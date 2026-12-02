@@ -10,6 +10,9 @@ class BiliPureModule : XposedModule() {
     private var processName = ""
     private val started = AtomicBoolean()
 
+    // Held for the process lifetime: remote preferences keep their change listener weakly.
+    private var runtime: HostRuntime? = null
+
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         processName = param.processName
     }
@@ -18,7 +21,7 @@ class BiliPureModule : XposedModule() {
         if (param.packageName != HOST_PACKAGE || processName != HOST_PACKAGE) return
         if (!started.compareAndSet(false, true)) return
         try {
-            HostRuntime(this, processName, param.classLoader).start()
+            runtime = HostRuntime(this, processName, param.classLoader).also { it.start() }
         } catch (t: Throwable) {
             Log.e(AndroidLogger.TAG, "startup failed", t)
         }
