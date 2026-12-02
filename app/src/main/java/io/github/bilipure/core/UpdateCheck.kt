@@ -1,5 +1,7 @@
 package io.github.bilipure.core
 
+import java.io.FileNotFoundException
+
 private const val HELPER = "tv.danmaku.bili.update.api.UpdateHelper"
 
 internal val updateCheck = Feature(
@@ -12,9 +14,10 @@ internal val updateCheck = Feature(
         Rule.Method(MethodRef(HELPER, "checkUpdateInStartup", listOf("android.app.Activity", "tv.danmaku.bili.update.api.updater.IUpdater"))) {
             Outcome.Return(null)
         },
-        // The callers read the task's result and treat null as "no cached update".
+        // Answers like an empty cache: the host's own lookup then fails with FileNotFoundException, and its callers
+        // skip the update dialog. A null result would reach `onSuccess` and queue an empty dialog.
         Rule.Method(MethodRef(HELPER, "getExistingForceUpdate", listOf("android.app.Activity"))) { call ->
-            Outcome.Return(call.returnType.getMethod("forResult", Any::class.java).invoke(null, null))
+            Outcome.Return(call.returnType.getMethod("forError", Exception::class.java).invoke(null, FileNotFoundException()))
         },
     ),
 )

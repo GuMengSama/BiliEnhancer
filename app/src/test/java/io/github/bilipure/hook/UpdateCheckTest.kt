@@ -7,6 +7,7 @@ import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.Rule
+import java.io.FileNotFoundException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,9 +36,10 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun theCachedForceUpdateLookupAnswersATaskWithoutAResultAndDoesNotLookUp() {
+    fun theCachedForceUpdateLookupFailsLikeAnEmptyCacheAndDoesNotLookUp() {
         val task = rig.xposed.call(existingForceUpdate, null, null) as Task<*>
         assertNull(task.result)
+        assertTrue(task.error.toString(), task.error is FileNotFoundException)
         assertEquals(0, UpdateHelper.cacheLookups)
     }
 
