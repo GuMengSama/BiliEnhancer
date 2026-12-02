@@ -13,6 +13,17 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.BiliPure" />
+        android:theme="@style/Theme.BiliPure">
+
+        <!-- Exported: it is the launcher entry, and Bilibili's settings page opens it with the diagnostics extra. -->
+        <activity
+            android:name=".app.SettingsActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
 
 </manifest>

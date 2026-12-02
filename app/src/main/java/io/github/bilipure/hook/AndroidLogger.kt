@@ -1,6 +1,7 @@
 package io.github.bilipure.hook
 
 import android.util.Log
+import io.github.bilipure.core.Contract
 import io.github.bilipure.core.Logger
 import io.github.libxposed.api.XposedInterface
 
@@ -29,6 +30,6 @@ class AndroidLogger(private val xposed: XposedInterface) : Logger {
     }
 
     companion object {
-        const val TAG = "BiliPure"
+        const val TAG = Contract.LOG_TAG
     }
 }

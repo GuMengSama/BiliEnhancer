@@ -2,4 +2,37 @@
 <resources>
     <string name="app_name">BiliPure</string>
     <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件。在框架里启用本模块，作用域选择哔哩哔哩。</string>
+
+    <string name="framework_connected">框架已连接：%1$s %2$s（API %3$d）</string>
+    <string name="framework_disconnected">框架未连接</string>
+    <string name="framework_disconnected_hint">请在 LSPosed、Vector 或 NPatch（本地模式）里启用本模块，作用域选择哔哩哔哩，再回到这里。</string>
+    <string name="framework_connected_hint">改动保存在框架里，哔哩哔哩不用重启就会读到新值。</string>
+
+    <string name="category_ad">广告</string>
+    <string name="category_bloat">臃肿组件</string>
+    <string name="category_popup">弹窗</string>
+    <string name="category_misc">杂项</string>
+
+    <string name="save_failed">保存失败：%s</string>
+
+    <string name="diag_title">诊断（来自哔哩哔哩）</string>
+    <string name="diag_invalid">诊断数据无效</string>
+    <string name="diag_process">进程：%s</string>
+    <string name="diag_config">配置来源：%s</string>
+    <string name="diag_adapters">适配层</string>
+    <string name="diag_features">功能</string>
+    <string name="diag_line">%1$s：%2$s</string>
+
+    <string name="adapter_moss">Moss（gRPC）</string>
+    <string name="adapter_rest">REST（retrofit）</string>
+    <string name="adapter_kotlinx">kotlinx 解码器</string>
+
+    <string name="adapter_installed">已安装，调用 %d 次</string>
+    <string name="adapter_missing">缺少：%1$s，调用 %2$d 次</string>
+    <string name="adapter_failed">失败：%1$s，调用 %2$d 次</string>
+
+    <string name="status_off">已关闭</string>
+    <string name="status_active">已启用，命中 %d 次</string>
+    <string name="status_missing">缺少：%s</string>
+    <string name="status_failed">失败：%s</string>
 </resources>

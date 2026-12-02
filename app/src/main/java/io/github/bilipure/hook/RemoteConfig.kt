@@ -2,12 +2,13 @@ package io.github.bilipure.hook
 
 import android.content.SharedPreferences
 import io.github.bilipure.core.Config
+import io.github.bilipure.core.Contract
 import io.github.bilipure.core.FlagSource
 import io.github.bilipure.core.Logger
 import io.github.libxposed.api.XposedInterface
 
 /**
- * Feeds [Config] from the framework's read-only remote preferences, group [GROUP], and follows later changes so
+ * Feeds [Config] from the framework's read-only remote preferences, group [Contract.PREFS_GROUP], and follows later changes so
  * most switches take effect without restarting the host. Without a channel (NPatch integrated mode) the
  * defaults stay and the reason goes into the diagnostics.
  */
@@ -18,7 +19,7 @@ class RemoteConfig(private val xposed: XposedInterface, private val config: Conf
 
     fun start() {
         try {
-            val remote = xposed.getRemotePreferences(GROUP)
+            val remote = xposed.getRemotePreferences(Contract.PREFS_GROUP)
             prefs = remote
             reload()
             remote.registerOnSharedPreferenceChangeListener(listener)
@@ -40,9 +41,5 @@ class RemoteConfig(private val xposed: XposedInterface, private val config: Conf
             },
         )
         if (changed) log.info("config changed")
-    }
-
-    companion object {
-        const val GROUP = "bilipure"
     }
 }
