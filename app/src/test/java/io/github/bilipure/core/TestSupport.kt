@@ -1,0 +1,22 @@
+package io.github.bilipure.core
+
+class RecordingLogger : Logger {
+    val infos = ArrayList<String>()
+    val warns = ArrayList<String>()
+    val errors = ArrayList<String>()
+
+    override fun info(message: String) {
+        infos.add(message)
+    }
+
+    override fun warn(message: String, error: Throwable?) {
+        warns.add(message)
+    }
+
+    override fun error(message: String, error: Throwable?) {
+        errors.add(message)
+    }
+}
+
+/** Flag source backed by a map. Missing keys fall back to the feature default. */
+fun flags(vararg pairs: Pair<String, Boolean>) = FlagSource { key, default -> pairs.toMap()[key] ?: default }
