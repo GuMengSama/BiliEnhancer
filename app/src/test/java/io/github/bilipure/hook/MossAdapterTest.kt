@@ -78,6 +78,20 @@ class MossAdapterTest {
     }
 
     @Test
+    fun aRetryWithTheAlreadyWrappedCallbackDoesNotRewriteTwice() {
+        installed()
+        rig.enable("dyn")
+        val callback = RecordingCallback()
+        call(callback)
+        val wrapped = engine.seenCallback!!
+        // The engine retries by calling the same method again with the same handler.
+        call(wrapped)
+        assertSame(wrapped, engine.seenCallback)
+        wrapped.onNext(byteArrayOf(5))
+        assertArrayEquals(byteArrayOf(5, 1), callback.replies.single())
+    }
+
+    @Test
     fun doesNotWrapRpcsNoEnabledFeatureWantsEvenWhenTheAdapterIsActive() {
         installed()
         rig.enable("other")

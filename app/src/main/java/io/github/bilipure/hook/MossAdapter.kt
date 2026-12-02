@@ -11,7 +11,8 @@ import java.lang.reflect.Modifier
 /**
  * Hooks `GrpcEngine`'s one unary entry `a(aiz0, bhz0, byte[], bnt0, qhz0)`, which both the Java and the KMP
  * Moss stacks reach. The callback `bnt0` is wrapped so `onNext(byte[])` sees the reply bytes. `qhz0 != null`
- * means the call is gRPC-over-REST and the bytes are JSON, so those calls are only traced.
+ * means the call is gRPC-over-REST and the bytes are JSON, so those calls are only traced. The engine retries by
+ * calling the same method again with the same callback, which by then is already wrapped.
  */
 class MossAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(AdapterKind.MOSS, xposed, router, log) {
     private lateinit var callbackType: Class<*>
@@ -49,7 +50,7 @@ class MossAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapte
         }
         router.trace(AdapterKind.MOSS, rpc, "gRPC", request.size, "req")
         val callback = args[3] ?: return null
-        if (!router.mossWanted(rpc)) return null
+        if (CallbackProxy.isWrapped(callback) || !router.mossWanted(rpc)) return null
         @Suppress("UNCHECKED_CAST")
         val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback) { reply ->
             router.trace(AdapterKind.MOSS, rpc, "gRPC", reply.size, "resp")

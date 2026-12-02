@@ -13,22 +13,32 @@ object CallbackProxy {
      */
     fun <T : Any> wrapOnNext(type: Class<T>, original: T, rewrite: (ByteArray) -> ByteArray): T {
         require(type.isInterface) { "$type is not an interface" }
-        val handler = InvocationHandler { _, method, args ->
+        return checkNotNull(type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), OnNextHandler(original, rewrite))))
+    }
+
+    /**
+     * True for a proxy made by [wrapOnNext]. The host retries a call by invoking the same method again with the same
+     * callback, so an adapter must not wrap a wrapper, or the rules would run twice on the reply.
+     */
+    fun isWrapped(candidate: Any?): Boolean =
+        candidate != null && Proxy.isProxyClass(candidate.javaClass) && Proxy.getInvocationHandler(candidate) is OnNextHandler
+
+    private class OnNextHandler(private val original: Any, private val rewrite: (ByteArray) -> ByteArray) : InvocationHandler {
+        override fun invoke(proxy: Any, method: Method, args: Array<Any?>?): Any? {
             val forwarded = if (isOnNext(method) && args?.get(0) is ByteArray) {
                 val bytes = args[0] as ByteArray
                 arrayOf<Any?>(try { rewrite(bytes) } catch (_: Throwable) { bytes })
             } else {
                 args
             }
-            try {
+            return try {
                 method.invoke(original, *(forwarded ?: emptyArray()))
             } catch (e: InvocationTargetException) {
                 throw e.targetException
             }
         }
-        return checkNotNull(type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler)))
-    }
 
-    private fun isOnNext(method: Method) =
-        method.name == "onNext" && method.parameterCount == 1 && method.parameterTypes[0] == ByteArray::class.java
+        private fun isOnNext(method: Method) =
+            method.name == "onNext" && method.parameterCount == 1 && method.parameterTypes[0] == ByteArray::class.java
+    }
 }

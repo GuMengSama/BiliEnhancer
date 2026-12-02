@@ -4,6 +4,7 @@ import io.github.bilipure.fakehost.MossCallback
 import io.github.bilipure.fakehost.RecordingCallback
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -78,6 +79,18 @@ class CallbackProxyTest {
         } catch (e: IllegalStateException) {
             assertEquals("downstream", e.message)
         }
+    }
+
+    @Test
+    fun recognisesItsOwnProxiesOnly() {
+        val original = RecordingCallback()
+        assertTrue(CallbackProxy.isWrapped(wrap(original) { it }))
+        assertFalse(CallbackProxy.isWrapped(original))
+        assertFalse(CallbackProxy.isWrapped(null))
+        val foreign = java.lang.reflect.Proxy.newProxyInstance(
+            MossCallback::class.java.classLoader, arrayOf(MossCallback::class.java),
+        ) { _, _, _ -> null }
+        assertFalse(CallbackProxy.isWrapped(foreign))
     }
 
     @Test
