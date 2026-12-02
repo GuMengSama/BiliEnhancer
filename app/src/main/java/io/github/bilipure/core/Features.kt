@@ -23,4 +23,7 @@ object Features {
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
+
+    /** The features with a rule on the hook point [pointId]. */
+    fun using(pointId: String): List<Feature> = all.filter { feature -> feature.rules.any { it.point == pointId } }
 }

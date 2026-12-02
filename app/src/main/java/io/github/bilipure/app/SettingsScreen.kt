@@ -1,11 +1,9 @@
 package io.github.bilipure.app
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -13,11 +11,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.bilipure.BuildConfig
 import io.github.bilipure.R
 import io.github.bilipure.core.Category
 import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.Feature
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.PointStatus
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -37,23 +37,26 @@ sealed interface Link {
         override fun isOn(feature: Feature) = feature.defaultOn
     }
 
-    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>) : Link {
+    /** [faults] are the hook point ids the debug switches have the host report as not found. */
+    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>, val faults: Set<String> = emptySet()) : Link {
         override fun isOn(feature: Feature) = on[feature.key] ?: feature.defaultOn
     }
 }
 
-sealed interface Report {
-    data object Absent : Report
-    data object Invalid : Report
-    data class Shown(val diagnostics: Diagnostics) : Report
-}
-
 @Composable
-fun SettingsScreen(link: Link, report: Report, onToggle: (Feature, Boolean) -> Unit) {
+fun SettingsScreen(
+    link: Link,
+    report: StoredReport?,
+    rescan: Rescan,
+    onToggle: (Feature, Boolean) -> Unit,
+    onRescan: () -> Unit,
+    onFault: (pointId: String, on: Boolean) -> Unit,
+) {
     val context = LocalContext.current
-    val statuses = remember(report) {
-        (report as? Report.Shown)?.diagnostics?.features.orEmpty().associate { it.key to it.status }
-    }
+    val diagnostics = report?.diagnostics
+    val featureStatuses = remember(report) { diagnostics?.features.orEmpty().associate { it.key to it.status } }
+    // Stable, so the points that did not get installed come first and the rest keep the host's order.
+    val points = remember(report) { diagnostics?.points.orEmpty().sortedBy { it.status == PointStatus.Installed } }
     val name = stringResource(R.string.app_name)
     MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
         val scroll = MiuixScrollBehavior()
@@ -63,6 +66,30 @@ fun SettingsScreen(link: Link, report: Report, onToggle: (Feature, Boolean) -> U
                 contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
             ) {
                 item { StatusCard(link) }
+                item { SmallTitle(stringResource(R.string.hooks_title)) }
+                item {
+                    Card(Modifier.padding(horizontal = 12.dp)) {
+                        BasicComponent(
+                            title = diagnostics?.let { DiagnosticsText.summary(context, it) } ?: stringResource(R.string.hooks_none),
+                            summary = listOfNotNull(report?.let { DiagnosticsText.updated(context, it.receivedAt) }, DiagnosticsText.rescan(context, rescan))
+                                .joinToString("\n").ifEmpty { null },
+                        )
+                        BasicComponent(
+                            title = stringResource(R.string.rescan_action),
+                            onClick = onRescan,
+                            enabled = link is Link.Connected,
+                        )
+                    }
+                }
+                if (points.isNotEmpty()) {
+                    item {
+                        Card(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                            for (point in points) {
+                                BasicComponent(title = DiagnosticsText.pointName(context, point.id), summary = DiagnosticsText.pointRow(context, point))
+                            }
+                        }
+                    }
+                }
                 for (category in Category.entries) {
                     val features = Features.all.filter { it.category == category }
                     if (features.isEmpty()) continue
@@ -70,7 +97,7 @@ fun SettingsScreen(link: Link, report: Report, onToggle: (Feature, Boolean) -> U
                     item {
                         Card(Modifier.padding(horizontal = 12.dp)) {
                             for (feature in features) {
-                                val status = statuses[feature.key]?.let { DiagnosticsText.feature(context, it) }
+                                val status = featureStatuses[feature.key]?.let { DiagnosticsText.feature(context, it) }
                                 SwitchPreference(
                                     checked = link.isOn(feature),
                                     onCheckedChange = { onToggle(feature, it) },
@@ -82,10 +109,25 @@ fun SettingsScreen(link: Link, report: Report, onToggle: (Feature, Boolean) -> U
                         }
                     }
                 }
-                when (report) {
-                    Report.Absent -> Unit
-                    Report.Invalid -> diagnosticsSection { BasicComponent(title = stringResource(R.string.diag_invalid)) }
-                    is Report.Shown -> diagnosticsSection { DiagnosticsRows(report.diagnostics) }
+                if (diagnostics != null) {
+                    item { SmallTitle(stringResource(R.string.diag_title)) }
+                    item { DiagnosticsCard(diagnostics) }
+                }
+                if (BuildConfig.DEBUG && points.isNotEmpty()) {
+                    item { SmallTitle(stringResource(R.string.debug_title)) }
+                    item {
+                        Card(Modifier.padding(horizontal = 12.dp)) {
+                            val faults = (link as? Link.Connected)?.faults.orEmpty()
+                            for (point in points) {
+                                SwitchPreference(
+                                    checked = point.id in faults,
+                                    onCheckedChange = { onFault(point.id, it) },
+                                    title = stringResource(R.string.debug_simulate, DiagnosticsText.pointName(context, point.id)),
+                                    enabled = link is Link.Connected,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -102,28 +144,12 @@ private fun StatusCard(link: Link) {
     Card(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) { BasicComponent(title = title, summary = hint) }
 }
 
-private fun LazyListScope.diagnosticsSection(rows: @Composable ColumnScope.() -> Unit) {
-    item { SmallTitle(stringResource(R.string.diag_title)) }
-    item { Card(Modifier.padding(horizontal = 12.dp), content = rows) }
-}
-
 @Composable
-private fun DiagnosticsRows(d: Diagnostics) {
-    val context = LocalContext.current
-    BasicComponent(title = stringResource(R.string.diag_process, d.process))
-    BasicComponent(title = stringResource(R.string.diag_config, d.config))
-    for (adapter in d.adapters) {
-        BasicComponent(title = adapterName(adapter.id), summary = DiagnosticsText.adapter(context, adapter))
+private fun DiagnosticsCard(d: Diagnostics) {
+    Card(Modifier.padding(horizontal = 12.dp)) {
+        BasicComponent(title = stringResource(R.string.diag_process, d.process))
+        BasicComponent(title = stringResource(R.string.diag_config, d.config))
     }
-}
-
-@Composable
-private fun adapterName(id: String) = when (id) {
-    "moss" -> stringResource(R.string.adapter_moss)
-    "rest" -> stringResource(R.string.adapter_rest)
-    "kotlinx" -> stringResource(R.string.adapter_kotlinx)
-    "method" -> stringResource(R.string.adapter_method)
-    else -> id
 }
 
 private fun categoryTitle(category: Category) = when (category) {

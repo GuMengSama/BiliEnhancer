@@ -5,12 +5,11 @@ import android.content.Context
 import com.bilibili.app.dialogmanager.MainDialogManager
 import com.bilibili.app.dialogmanager.MainDialogManager.DialogManagerInfo
 import com.bilibili.teenagersmode.TeenagersMode
-import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Call
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.Outcome
-import io.github.bilipure.core.Rule
+import io.github.bilipure.core.MethodRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,7 +19,7 @@ import org.junit.Test
 
 class PopupFeaturesTest {
     private val rig = AdapterRig(registry = Features.all)
-    private val methods = MethodHooks(rig.xposed, rig.router, rig.log)
+    private val methods = rig.methodPoints()
     private val teen = TeenagersMode()
     private val showDialogIfNeed = TeenagersMode::class.java.getMethod("showDialogIfNeed", Activity::class.java)
     private val addDialog = MainDialogManager::class.java.getMethod("addDialog", DialogManagerInfo::class.java, Context::class.java)
@@ -28,14 +27,12 @@ class PopupFeaturesTest {
     @Before
     fun install() {
         MainDialogManager.added.clear()
-        methods.install(testLoader)
+        methods.scanAll()
     }
 
     private fun add(key: String) = rig.xposed.call(addDialog, null, DialogManagerInfo(key), null) as Boolean
 
-    private fun status(key: String) = rig.router.featureStatuses { rule ->
-        if (rule is Rule.Method) methods.status(rule.target) else AdapterStatus.Installed
-    }.first { it.key == key }.status
+    private fun status(key: String) = rig.router.featureStatuses(methods.statuses()).first { it.key == key }.status
 
     @Test
     fun theTeenagerReminderDoesNotComeUpByDefault() {
@@ -53,14 +50,13 @@ class PopupFeaturesTest {
     }
 
     @Test
-    fun theTeenagerFeatureIsMissingWhenTheHostHasNoSuchClass() {
+    fun theTeenagerFeatureIsUnhookedWhenTheHostHasNoSuchClass() {
         val bare = AdapterRig(registry = Features.all)
-        val hooks = MethodHooks(bare.xposed, bare.router, bare.log)
-        hooks.install(HidingLoader(setOf("com.bilibili.teenagersmode.TeenagersMode")))
-        val status = bare.router.featureStatuses { rule ->
-            if (rule is Rule.Method) hooks.status(rule.target) else AdapterStatus.Installed
-        }.first { it.key == Features.TEEN_POPUP }.status
-        assertEquals(HookStatus.Missing("method: class com.bilibili.teenagersmode.TeenagersMode"), status)
+        val points = bare.methodPoints()
+        points.scanAll(HidingLoader(setOf("com.bilibili.teenagersmode.TeenagersMode")))
+        val status = bare.router.featureStatuses(points.statuses()).first { it.key == Features.TEEN_POPUP }.status
+        val teen = MethodRef("com.bilibili.teenagersmode.TeenagersMode", "showDialogIfNeed", listOf("android.app.Activity"))
+        assertEquals(HookStatus.Unhooked(listOf(teen.id)), status)
     }
 
     @Test

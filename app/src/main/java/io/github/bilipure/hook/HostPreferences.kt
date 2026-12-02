@@ -32,8 +32,6 @@ class HostPreferences(classLoader: ClassLoader) : PreferenceTree<Any> {
     private val getPreferenceCount = group.publicMethod("getPreferenceCount")
     private val getPreference = group.publicMethod("getPreference", Int::class.javaPrimitiveType!!)
 
-    val preferenceClass: Class<*> get() = preference
-
     /** A plain preference in the context of [like], so it takes the host's theme. */
     fun create(like: Any, key: String, title: String, intent: Intent): Any {
         val node = constructor.newInstance(getContext.invoke(like) as Context)

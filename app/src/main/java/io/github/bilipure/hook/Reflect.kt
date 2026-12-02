@@ -1,5 +1,6 @@
 package io.github.bilipure.hook
 
+import io.github.bilipure.core.MethodRef
 import java.lang.reflect.Method
 
 /** The hook point is not in this host build. [what] names the missing piece. */
@@ -19,6 +20,10 @@ private val PRIMITIVES: Map<String, Class<*>> = mapOf(
 )
 
 internal fun ClassLoader.loadType(name: String): Class<*> = PRIMITIVES[name] ?: load(name)
+
+/** The method [ref] names, declared by its class. Throws [HookMissing] when the class or the method is not in this host build. */
+internal fun ClassLoader.resolve(ref: MethodRef): Method =
+    load(ref.className).declaredMethod(ref.name, *ref.params.map { loadType(it) }.toTypedArray())
 
 internal fun Class<*>.publicMethod(name: String, vararg params: Class<*>): Method =
     try {

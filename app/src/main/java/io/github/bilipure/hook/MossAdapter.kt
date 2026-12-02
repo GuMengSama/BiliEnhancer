@@ -6,6 +6,7 @@ import io.github.bilipure.core.Logger
 import io.github.bilipure.core.Router
 import io.github.bilipure.core.RpcNameReader
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Executable
 import java.lang.reflect.Modifier
 
 /**
@@ -14,11 +15,11 @@ import java.lang.reflect.Modifier
  * means the call is gRPC-over-REST and the bytes are JSON, so those calls are only traced. The engine retries by
  * calling the same method again with the same callback, which by then is already wrapped.
  */
-class MossAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(AdapterKind.MOSS, xposed, router, log) {
+class MossAdapter(xposed: XposedInterface, private val router: Router, log: Logger) : HookPoint(AdapterKind.MOSS.id, xposed, log) {
     private lateinit var callbackType: Class<*>
     private lateinit var names: RpcNameReader
 
-    override fun attach(classLoader: ClassLoader) {
+    override fun locate(classLoader: ClassLoader): Executable {
         val engine = classLoader.load(ENGINE)
         val target = engine.declaredMethods.singleOrNull {
             Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) && !it.isBridge && !it.isSynthetic &&
@@ -27,17 +28,18 @@ class MossAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapte
         callbackType = target.parameterTypes[3]
         if (!callbackType.isInterface) throw HookMissing("callback parameter of ${target.name} is not an interface: $callbackType")
         names = calibrate(classLoader, target.parameterTypes[1])
-        xposed.hook(target).intercept { chain ->
-            callCount.incrementAndGet()
-            if (!router.isActive(AdapterKind.MOSS)) return@intercept chain.proceed()
-            val args = try {
-                rewriteCallback(chain.args)
-            } catch (t: Throwable) {
-                warnOnce("could not wrap the callback", t)
-                null
-            }
-            if (args == null) chain.proceed() else chain.proceed(args)
+        return target
+    }
+
+    override fun intercept(chain: XposedInterface.Chain): Any? {
+        if (!router.isActive(AdapterKind.MOSS)) return chain.proceed()
+        val args = try {
+            rewriteCallback(chain.args)
+        } catch (t: Throwable) {
+            warnOnce("could not wrap the callback", t)
+            null
         }
+        return if (args == null) chain.proceed() else chain.proceed(args)
     }
 
     /** Returns the arguments with the callback wrapped, or null to leave the call alone. */

@@ -1,9 +1,9 @@
 package io.github.bilipure.hook
 
-import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.MethodRef
 import io.github.bilipure.core.Outcome
+import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import io.github.bilipure.fakehost.Greeter
 import java.lang.reflect.Method
@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MethodHooksTest {
+class MethodPointTest {
     private val greeter = "io.github.bilipure.fakehost.Greeter"
     private val greetRef = MethodRef(greeter, "greet", listOf("java.lang.String", "int"))
     private val pingRef = MethodRef(greeter, "ping")
@@ -25,24 +25,32 @@ class MethodHooksTest {
             AdapterRig.feature("ghost", Rule.Method(absentClass) { Outcome.Return(null) }, Rule.Method(absentMethod) { Outcome.Return(null) }),
         ),
     )
-    private val hooks = MethodHooks(rig.xposed, rig.router, rig.log)
+    private val points = rig.methodPoints()
     private val host = Greeter()
     private val greet: Method = Greeter::class.java.getMethod("greet", String::class.java, Int::class.javaPrimitiveType)
     private val ping: Method = Greeter::class.java.getMethod("ping")
 
     private fun greet(name: String, times: Int) = rig.xposed.call(greet, host, name, times)
 
+    private fun point(ref: MethodRef) = points.single { it.id == ref.id }
+
+    @Test
+    fun aPointIsIdentifiedByItsMethodId() {
+        assertEquals("$greeter.greet(java.lang.String,int)", point(greetRef).id)
+        assertEquals(setOf(greetRef, pingRef, absentClass, absentMethod).map { it.id }.toSet(), points.map { it.id }.toSet())
+    }
+
     @Test
     fun installsOneHookPerTargetEvenWhenNoFeatureIsEnabled() {
-        hooks.install(testLoader)
+        points.scanAll()
         assertEquals(setOf(greet, ping), rig.xposed.hooks.map { it.target }.toSet())
-        assertEquals(AdapterStatus.Installed, hooks.status(greetRef))
-        assertEquals(AdapterStatus.Installed, hooks.status(pingRef))
+        assertEquals(PointStatus.Installed, point(greetRef).status)
+        assertEquals(PointStatus.Installed, point(pingRef).status)
     }
 
     @Test
     fun anEnabledFeatureAnswersTheCallWithoutRunningTheHostMethod() {
-        hooks.install(testLoader)
+        points.scanAll()
         rig.enable("greet", "ping")
         assertEquals("a-3-String", greet("a", 3))
         assertEquals(null, rig.xposed.call(ping, host))
@@ -51,7 +59,7 @@ class MethodHooksTest {
 
     @Test
     fun aDisabledFeatureLetsTheHostMethodRunAndTogglingNeedsNoReinstall() {
-        hooks.install(testLoader)
+        points.scanAll()
         assertEquals("a3", greet("a", 3))
         assertEquals(1, host.ran)
         rig.enable("greet")
@@ -62,58 +70,55 @@ class MethodHooksTest {
     }
 
     @Test
-    fun missingClassAndMissingMethodAreMissingWhileTheOtherTargetsStillWork() {
-        hooks.install(testLoader)
-        assertEquals(AdapterStatus.Missing("class io.github.bilipure.fakehost.Absent"), hooks.status(absentClass))
-        assertEquals(AdapterStatus.Missing("method $greeter.gone(int)"), hooks.status(absentMethod))
-        assertTrue(hooks.status is AdapterStatus.Missing)
+    fun aMissingClassAndAMissingMethodAreNotFoundWhileTheOtherTargetsStillWork() {
+        points.scanAll()
+        assertEquals(PointStatus.NotFound("class io.github.bilipure.fakehost.Absent"), point(absentClass).status)
+        assertEquals(PointStatus.NotFound("method $greeter.gone(int)"), point(absentMethod).status)
         rig.enable("ping")
         assertEquals(null, rig.xposed.call(ping, host))
         assertEquals(0, host.ran)
     }
 
     @Test
-    fun aFeatureNeedingAMissingTargetReportsMissingAndOneWithItsTargetReportsActive() {
-        hooks.install(testLoader)
+    fun aFeatureNeedingMissingTargetsIsUnhookedAndNamesThemWhileOneWithItsTargetIsActive() {
+        points.scanAll()
         rig.enable("ghost", "ping")
-        val status = rig.router.featureStatuses { rule -> if (rule is Rule.Method) hooks.status(rule.target) else AdapterStatus.Installed }
-            .associate { it.key to it.status }
-        assertEquals(HookStatus.Missing("method: class io.github.bilipure.fakehost.Absent"), status["ghost"])
+        val status = rig.router.featureStatuses(points.statuses()).associate { it.key to it.status }
+        assertEquals(HookStatus.Unhooked(listOf(absentClass.id, absentMethod.id)), status["ghost"])
         assertEquals(HookStatus.Active(0), status["ping"])
     }
 
     @Test
-    fun aRefusedHookIsFailedForThatTargetAlone() {
+    fun aRefusedHookIsInstallFailedForThatTargetAlone() {
         rig.xposed.refuseHooks = true
-        hooks.install(testLoader)
-        val status = hooks.status(pingRef)
-        assertTrue(status.toString(), status is AdapterStatus.Failed && "hook refused" in status.error)
-        assertEquals(AdapterStatus.Missing("class io.github.bilipure.fakehost.Absent"), hooks.status(absentClass))
-        assertTrue(hooks.status is AdapterStatus.Failed)
+        points.scanAll()
+        val status = point(pingRef).status
+        assertTrue(status.toString(), status is PointStatus.InstallFailed && "hook refused" in status.reason)
+        assertEquals(PointStatus.NotFound("class io.github.bilipure.fakehost.Absent"), point(absentClass).status)
     }
 
     @Test
     fun aRuleThatThrowsFailsItsFeatureAndTheHostMethodRuns() {
         val boom = AdapterRig(listOf(AdapterRig.feature("boom", Rule.Method(pingRef) { error("kaput") })))
-        val boomHooks = MethodHooks(boom.xposed, boom.router, boom.log)
-        boomHooks.install(testLoader)
+        val boomPoints = boom.methodPoints().also { it.scanAll() }
         boom.enable("boom")
         boom.xposed.call(ping, host)
         boom.xposed.call(ping, host)
         assertEquals(2, host.ran)
-        val status = boom.router.featureStatuses { AdapterStatus.Installed }.first { it.key == "boom" }.status
+        val status = boom.router.featureStatuses(boomPoints.statuses()).first { it.key == "boom" }.status
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
     }
 
     @Test
-    fun countsEveryCallThroughAHookAndLogsTheFirstHitOfAFeature() {
-        hooks.install(testLoader)
+    fun countsEveryCallThroughAPointAndLogsTheFirstHitOfAFeature() {
+        points.scanAll()
         greet("a", 1)
         rig.enable("greet")
         greet("a", 1)
         greet("a", 2)
-        assertEquals(3, hooks.calls)
-        assertEquals(listOf("hit feature=greet route=$greeter.greet"), rig.log.infos)
-        assertEquals(HookStatus.Active(2), rig.router.featureStatuses { AdapterStatus.Installed }.first { it.key == "greet" }.status)
+        assertEquals(3, point(greetRef).calls)
+        assertEquals(0, point(pingRef).calls)
+        assertEquals(listOf("hit feature=greet route=$greeter.greet"), rig.routeLog)
+        assertEquals(HookStatus.Active(2), rig.router.featureStatuses(points.statuses()).first { it.key == "greet" }.status)
     }
 }

@@ -10,6 +10,9 @@ import org.junit.Test
 
 private val teenRef = MethodRef("com.example.Teen", "show", listOf("android.app.Activity"))
 private val keyRef = MethodRef("com.example.Dialogs", "add", listOf("com.example.Info", "int"))
+private val plainRef = MethodRef("c.D", "m")
+private val stringRef = MethodRef("c.D", "m", listOf("java.lang.String"))
+private val installed = installedPoints(teenRef, keyRef, plainRef, stringRef)
 
 class RouterTest {
     private val log = RecordingLogger()
@@ -117,7 +120,7 @@ class RouterTest {
         for ((text, field) in listOf("[1]" to null, "nope" to null, "" to null, """{"data":null}""" to "data", """{"data":[1]}""" to "data", "{}" to "data")) {
             assertSame(text, r.applyKx("t.Data", text, field))
         }
-        assertEquals(HookStatus.Active(0), r.featureStatuses { AdapterStatus.Installed }.single().status)
+        assertEquals(HookStatus.Active(0), r.featureStatuses(installed).single().status)
     }
 
     @Test
@@ -153,7 +156,7 @@ class RouterTest {
         assertSame("{}", r.applyKx("t.Root", "{}", null))
         assertEquals(1, log.errors.size)
         assertEquals(listOf("good"), parse(r.applyKx("t.Root", "{}", null)).keys().asSequence().toList())
-        val status = r.featureStatuses { AdapterStatus.Installed }.first { it.key == "bad" }.status
+        val status = r.featureStatuses(installed).first { it.key == "bad" }.status
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
     }
 
@@ -180,7 +183,7 @@ class RouterTest {
         val last = Feature("last", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(2) }))
         val r = Router(listOf(pass, first, last), Config(listOf(pass, first, last)), log)
         assertEquals(Outcome.Return(1), r.decide(ref, call()))
-        val hits = r.featureStatuses { AdapterStatus.Installed }.associate { it.key to it.status }
+        val hits = r.featureStatuses(installed).associate { it.key to it.status }
         assertEquals(HookStatus.Active(0), hits["pass"])
         assertEquals(HookStatus.Active(1), hits["first"])
         assertEquals(HookStatus.Active(0), hits["last"])
@@ -206,7 +209,7 @@ class RouterTest {
         assertEquals(Outcome.Return(7), r.decide(ref, call()))
         assertEquals(Outcome.Return(7), r.decide(ref, call()))
         assertEquals(1, log.errors.size)
-        val status = r.featureStatuses { AdapterStatus.Installed }.first { it.key == "bad" }.status
+        val status = r.featureStatuses(installed).first { it.key == "bad" }.status
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
         assertEquals(Outcome.Proceed, Router(listOf(bad), Config(listOf(bad)), log).decide(ref, call()))
     }
@@ -231,16 +234,6 @@ class RouterTest {
     }
 
     @Test
-    fun methodRuleReportsItsOwnTargetsInstallStatus() {
-        enable("teen", "second")
-        val status = router.featureStatuses { rule ->
-            if (rule is Rule.Method) AdapterStatus.Missing("class com.example.Teen") else AdapterStatus.Installed
-        }.associate { it.key to it.status }
-        assertEquals(HookStatus.Missing("method: class com.example.Teen"), status["teen"])
-        assertEquals(HookStatus.Active(0), status["second"])
-    }
-
-    @Test
     fun firstHitOfAFeatureLogsOnceWithItsRoute() {
         enable("upper", "teen")
         router.applyRest("/x/y", "a")
@@ -262,7 +255,7 @@ class RouterTest {
         enable("upper", "second")
         repeat(3) { router.applyMoss("pkg.Svc/Rpc", byteArrayOf()) }
         router.applyRest("/x/y", "a")
-        val status = router.featureStatuses { AdapterStatus.Installed }.associate { it.key to it.status }
+        val status = router.featureStatuses(installed).associate { it.key to it.status }
         assertEquals(HookStatus.Active(4), status["upper"])
         assertEquals(HookStatus.Active(3), status["second"])
         assertEquals(HookStatus.Off, status["boom"])
@@ -275,7 +268,7 @@ class RouterTest {
         assertSame(body, router.applyRest("/boom", body))
         assertSame(body, router.applyRest("/boom", body))
         assertEquals(1, log.errors.size)
-        val status = router.featureStatuses { AdapterStatus.Installed }.first { it.key == "boom" }.status
+        val status = router.featureStatuses(installed).first { it.key == "boom" }.status
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
     }
 
@@ -286,17 +279,6 @@ class RouterTest {
         val c = Config(listOf(bad, good))
         val r = Router(listOf(bad, good), c, log)
         assertArrayEquals(byteArrayOf(0, 9), r.applyMoss("r", byteArrayOf(0)))
-    }
-
-    @Test
-    fun featureNeedingAMissingAdapterReportsMissing() {
-        enable("second")
-        val status = router.featureStatuses {
-            if (it.kind == AdapterKind.MOSS) AdapterStatus.Missing("GrpcEngine") else AdapterStatus.Installed
-        }.first { it.key == "second" }.status
-        assertEquals(HookStatus.Missing("moss: GrpcEngine"), status)
-        val failed = router.featureStatuses { AdapterStatus.Failed("calibration") }.first { it.key == "second" }.status
-        assertEquals(HookStatus.Failed("moss: calibration"), failed)
     }
 
     @Test
@@ -314,7 +296,7 @@ class RouterTest {
         assertEquals(5, log.infos.size)
         assertEquals("route kind=rest mode=JSON route=/a", log.infos[0])
         assertEquals("route kind=moss mode=gRPC req route=pkg.Svc/Rpc bytes=12", log.infos[2])
-        assertEquals(HookStatus.Active(5), router.featureStatuses { AdapterStatus.Installed }.first { it.key == Features.TRACE }.status)
+        assertEquals(HookStatus.Active(5), router.featureStatuses(installed).first { it.key == Features.TRACE }.status)
 
         enable()
         router.trace(AdapterKind.REST, "/c", "JSON")

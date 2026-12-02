@@ -18,7 +18,7 @@
         android:theme="@style/Theme.BiliPure"
         tools:replace="android:appComponentFactory">
 
-        <!-- Exported: it is the launcher entry, and Bilibili's settings page opens it with the diagnostics extra. -->
+        <!-- Exported: it is the launcher entry, and Bilibili's settings page opens it. -->
         <activity
             android:name=".app.SettingsActivity"
             android:exported="true">
@@ -27,6 +27,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Exported for the host to call. It refuses every caller but tv.danmaku.bili. -->
+        <provider
+            android:name=".app.ReportProvider"
+            android:authorities="io.github.bilipure.report"
+            android:exported="true" />
 
         <provider
             android:name="androidx.startup.InitializationProvider"

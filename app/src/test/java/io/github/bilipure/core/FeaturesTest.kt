@@ -53,4 +53,35 @@ class FeaturesTest {
         val targets = Features.all.flatMap { f -> f.rules.filterIsInstance<Rule.Method>().map { it.target } }
         assertEquals(targets.toSet().size, targets.size)
     }
+
+    @Test
+    fun usingListsTheFeaturesWithARuleOnThePoint() {
+        val teen = Features.byKey(Features.TEEN_POPUP)!!
+        val teenPoint = (teen.rules.single() as Rule.Method).target.id
+        assertEquals(listOf(teen), Features.using(teenPoint))
+        assertEquals(listOf(Features.byKey(Features.SPLASH_AD)!!), Features.using(AdapterKind.KX.id))
+        assertEquals(emptyList<Feature>(), Features.using("not.a.Point.m()"))
+    }
+
+    @Test
+    fun everyRuleRunsOnAPointWithoutSpaces() {
+        for (rule in Features.all.flatMap { it.rules }) {
+            assertTrue(rule.point, rule.point.isNotEmpty() && rule.point.none { it.isWhitespace() })
+            val expected = if (rule is Rule.Method) rule.target.id else rule.kind.id
+            assertEquals(expected, rule.point)
+        }
+    }
+
+    @Test
+    fun aMethodPointIdSpellsOutTheOwnerTheNameAndTheParameters() {
+        assertEquals("a.B\$C.m(int,java.lang.String)", MethodRef("a.B\$C", "m", listOf("int", "java.lang.String")).id)
+        assertEquals("a.B.m()", MethodRef("a.B", "m").id)
+    }
+
+    @Test
+    fun theRemoteKeysTheModuleAppWritesAreNotFeatureKeys() {
+        val keys = Features.all.map { it.key }
+        assertFalse(Contract.KEY_REPORT_REQUEST in keys)
+        assertFalse(Contract.KEY_DEBUG_FAULTS in keys)
+    }
 }

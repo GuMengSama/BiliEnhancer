@@ -4,6 +4,7 @@ import io.github.bilipure.core.AdapterKind
 import io.github.bilipure.core.Logger
 import io.github.bilipure.core.Router
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Executable
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
@@ -13,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Nested objects are not decoded through it, so the rule's type is either the root or the `data` field of a root
  * envelope, Bilibili's `{"code", "message", "data"}` response shape.
  */
-class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(AdapterKind.KX, xposed, router, log) {
+class KxAdapter(xposed: XposedInterface, private val router: Router, log: Logger) : HookPoint(AdapterKind.KX.id, xposed, log) {
     private lateinit var getDescriptor: Method
     private lateinit var getSerialName: Method
     private lateinit var getElementIndex: Method
@@ -24,7 +25,7 @@ class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(
     // `Envelope<B>` share the index.
     private val dataIndex = ConcurrentHashMap<String, Int>()
 
-    override fun attach(classLoader: ClassLoader) {
+    override fun locate(classLoader: ClassLoader): Executable {
         val strategy = classLoader.load("kotlinx.serialization.DeserializationStrategy")
         val target = classLoader.load("kotlinx.serialization.json.Json").publicMethod("decodeFromString", strategy, String::class.java)
         getDescriptor = strategy.publicMethod("getDescriptor")
@@ -32,17 +33,18 @@ class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(
         getSerialName = descriptor.publicMethod("getSerialName")
         getElementIndex = descriptor.publicMethod("getElementIndex", String::class.java)
         getElementDescriptor = descriptor.publicMethod("getElementDescriptor", Int::class.javaPrimitiveType!!)
-        xposed.hook(target).intercept { chain ->
-            callCount.incrementAndGet()
-            if (!router.isActive(AdapterKind.KX)) return@intercept chain.proceed()
-            val args = try {
-                rewrite(chain.args)
-            } catch (t: Throwable) {
-                warnOnce("could not read the serial name", t)
-                null
-            }
-            if (args == null) chain.proceed() else chain.proceed(args)
+        return target
+    }
+
+    override fun intercept(chain: XposedInterface.Chain): Any? {
+        if (!router.isActive(AdapterKind.KX)) return chain.proceed()
+        val args = try {
+            rewrite(chain.args)
+        } catch (t: Throwable) {
+            warnOnce("could not read the serial name", t)
+            null
         }
+        return if (args == null) chain.proceed() else chain.proceed(args)
     }
 
     private fun rewrite(args: List<Any?>): Array<Any?>? {

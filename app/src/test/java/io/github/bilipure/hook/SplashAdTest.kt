@@ -1,9 +1,8 @@
 package io.github.bilipure.hook
 
-import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
-import io.github.bilipure.core.Rule
+import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.resourceText
 import java.lang.reflect.Method
 import kotlinx.serialization.DeserializationStrategy
@@ -25,8 +24,8 @@ class SplashAdTest {
     private val fixture = resourceText("splash_list_fixture.json")
 
     private val rig = AdapterRig(registry = Features.all)
-    private val kx = KxAdapter(rig.xposed, rig.router, rig.log).also { it.install(testLoader) }
-    private val methods = MethodHooks(rig.xposed, rig.router, rig.log).also { it.install(testLoader) }
+    private val kx = KxAdapter(rig.xposed, rig.router, rig.log).also { it.scan(testLoader) }
+    private val methods = rig.methodPoints().also { it.scanAll() }
     private val json = Json()
     private val decode = Json::class.java.getMethod("decodeFromString", DeserializationStrategy::class.java, String::class.java)
 
@@ -145,11 +144,9 @@ class SplashAdTest {
     fun theFeatureReportsActiveWithItsHitsOnceEveryHookPointIsInstalled() {
         decode(FakeStrategy(FakeDescriptor(listType)), fixture)
         rig.xposed.call(getSplashList, listCall)
-        val status = rig.router.featureStatuses { rule ->
-            if (rule is Rule.Method) methods.status(rule.target) else kx.status
-        }.first { it.key == Features.SPLASH_AD }.status
+        val status = rig.router.featureStatuses(methods.statuses() + (kx.id to kx.status)).first { it.key == Features.SPLASH_AD }.status
         assertEquals(HookStatus.Active(2), status)
-        assertEquals(AdapterStatus.Installed, kx.status)
-        assertEquals(listOf("hit feature=splash_ad route=$listType"), rig.log.infos)
+        assertEquals(PointStatus.Installed, kx.status)
+        assertEquals(listOf("hit feature=splash_ad route=$listType"), rig.routeLog)
     }
 }

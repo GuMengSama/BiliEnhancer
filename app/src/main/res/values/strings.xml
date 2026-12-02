@@ -15,22 +15,36 @@
 
     <string name="save_failed">保存失败：%s</string>
 
+    <string name="hooks_title">Hook 状态</string>
+    <string name="hooks_none">还没有收到哔哩哔哩的报告</string>
+    <string name="bilibili">哔哩哔哩</string>
+    <string name="bilibili_version">哔哩哔哩 %s</string>
+    <string name="hooks_all_installed">%1$s：%2$d 个 hook 点全部装上</string>
+    <string name="hooks_some_missing">%1$s：%2$d 个 hook 点未装上（共 %3$d 个）</string>
+    <string name="hooks_updated">更新于 %s</string>
+    <string name="rescan_action">重新扫描</string>
+    <string name="rescan_waiting">正在等待哔哩哔哩回应…</string>
+    <string name="rescan_no_answer">哔哩哔哩没有回应：它可能没有运行，或在后台被系统冻结。切到哔哩哔哩后会自动上报。</string>
+
+    <string name="point_installed">已装上 · 触发 %d 次</string>
+    <string name="point_not_found">定位失败：%s</string>
+    <string name="point_install_failed">已定位，安装失败：%s</string>
+    <string name="point_pending">尚未扫描</string>
+    <string name="point_used_by">用于：%s</string>
+
     <string name="diag_title">诊断（来自哔哩哔哩）</string>
-    <string name="diag_invalid">诊断数据无效</string>
     <string name="diag_process">进程：%s</string>
     <string name="diag_config">配置来源：%s</string>
 
     <string name="adapter_moss">Moss（gRPC）</string>
     <string name="adapter_rest">REST（retrofit）</string>
     <string name="adapter_kotlinx">kotlinx 解码器</string>
-    <string name="adapter_method">方法 hook</string>
-
-    <string name="adapter_installed">已安装，调用 %d 次</string>
-    <string name="adapter_missing">缺少：%1$s，调用 %2$d 次</string>
-    <string name="adapter_failed">失败：%1$s，调用 %2$d 次</string>
 
     <string name="status_off">已关闭</string>
     <string name="status_active">已启用，命中 %d 次</string>
-    <string name="status_missing">缺少：%s</string>
+    <string name="status_unhooked">未装上的 hook 点：%s</string>
     <string name="status_failed">失败：%s</string>
+
+    <string name="debug_title">调试</string>
+    <string name="debug_simulate">模拟定位失败：%s</string>
 </resources>

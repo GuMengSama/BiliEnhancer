@@ -1,8 +1,8 @@
 package io.github.bilipure.hook
 
 import io.github.bilipure.core.AdapterKind
-import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import io.github.bilipure.fakehost.Ctx
 import io.github.bilipure.fakehost.Descriptor
@@ -32,7 +32,7 @@ class MossAdapterTest {
         "a", Ctx::class.java, Descriptor::class.java, ByteArray::class.java, MossCallback::class.java, RestSpec::class.java,
     )
 
-    private fun installed() = adapter.also { it.install(testLoader) }
+    private fun installed() = adapter.also { it.scan(testLoader) }
 
     private fun call(
         callback: MossCallback?,
@@ -45,7 +45,7 @@ class MossAdapterTest {
     @Test
     fun hooksTheOnlyPublicNonStaticFiveParameterMethodWithByteArrayThird() {
         installed()
-        assertEquals(AdapterStatus.Installed, adapter.status)
+        assertEquals(PointStatus.Installed, adapter.status)
         assertEquals(1, rig.xposed.hooks.size)
         assertEquals(publicA, rig.xposed.hooks[0].target)
     }
@@ -107,7 +107,7 @@ class MossAdapterTest {
         val callback = RecordingCallback()
         call(callback, rest = RestSpec())
         assertSame(callback, engine.seenCallback)
-        assertTrue(rig.log.infos.single().contains("mode=REST") && rig.log.infos.single().contains(dynAll))
+        assertTrue(rig.routeLog.single().contains("mode=REST") && rig.routeLog.single().contains(dynAll))
     }
 
     @Test
@@ -123,7 +123,7 @@ class MossAdapterTest {
                 "route kind=moss mode=gRPC req route=$dynAll bytes=3",
                 "route kind=moss mode=gRPC resp route=$dynAll bytes=4",
             ),
-            rig.log.infos,
+            rig.routeLog,
         )
         assertArrayEquals(byteArrayOf(1, 2, 3, 4), callback.replies.single())
     }
@@ -139,37 +139,50 @@ class MossAdapterTest {
     @Test
     fun aRuleThatThrowsStillDeliversTheOriginalReply() {
         val bad = AdapterRig(listOf(AdapterRig.feature("bad", Rule.Moss(dynAll) { error("boom") })))
-        val a = MossAdapter(bad.xposed, bad.router, bad.log).also { it.install(testLoader) }
+        val a = MossAdapter(bad.xposed, bad.router, bad.log).also { it.scan(testLoader) }
         bad.enable("bad")
         val callback = RecordingCallback()
         bad.xposed.call(publicA, engine, Ctx(), Descriptor("bilibili.app.dynamic.v2", "Dynamic", "DynAll"), byteArrayOf(), callback, null)
         engine.seenCallback!!.onNext(byteArrayOf(8))
         assertArrayEquals(byteArrayOf(8), callback.replies.single())
         assertEquals(1, bad.log.errors.size)
-        assertEquals(AdapterStatus.Installed, a.status)
+        assertEquals(PointStatus.Installed, a.status)
     }
 
     @Test
-    fun missingEngineClassIsMissingNotFailed() {
+    fun missingEngineClassIsNotFound() {
         val loader = HidingLoader(setOf("kntr.base.moss.ignet.impl.grpc.GrpcEngine"))
-        adapter.install(loader)
-        assertEquals(AdapterStatus.Missing("class kntr.base.moss.ignet.impl.grpc.GrpcEngine"), adapter.status)
+        adapter.scan(loader)
+        assertEquals(PointStatus.NotFound("class kntr.base.moss.ignet.impl.grpc.GrpcEngine"), adapter.status)
+        assertEquals(listOf("point moss: not found: class kntr.base.moss.ignet.impl.grpc.GrpcEngine"), rig.log.warns)
     }
 
     @Test
-    fun failedCalibrationIsFailedWithAClearMessage() {
-        adapter.install(HidingLoader(setOf("com.bapis.bilibili.app.dynamic.v2.KDynamicMoss")))
+    fun failedCalibrationIsNotFoundWithAClearReasonAndNoHook() {
+        adapter.scan(HidingLoader(setOf("com.bapis.bilibili.app.dynamic.v2.KDynamicMoss")))
         val status = adapter.status
-        assertTrue(status.toString(), status is AdapterStatus.Failed && "RPC name calibration failed" in status.error)
+        assertTrue(status.toString(), status is PointStatus.NotFound && "RPC name calibration failed" in status.reason)
         assertTrue(rig.xposed.hooks.isEmpty())
+        assertEquals(1, rig.log.warns.size)
     }
 
     @Test
-    fun refusedHookIsFailed() {
+    fun refusedHookIsInstallFailed() {
         rig.xposed.refuseHooks = true
-        adapter.install(testLoader)
+        adapter.scan(testLoader)
         val status = adapter.status
-        assertTrue(status.toString(), status is AdapterStatus.Failed && "hook refused" in status.error)
+        assertTrue(status.toString(), status is PointStatus.InstallFailed && "hook refused" in status.reason)
+        assertEquals(1, rig.log.errors.size)
         assertFalse(rig.router.isActive(AdapterKind.MOSS))
+    }
+
+    @Test
+    fun scanningAgainAfterTheEngineAppearsInstallsTheHookOnce() {
+        adapter.scan(HidingLoader(setOf("kntr.base.moss.ignet.impl.grpc.GrpcEngine")))
+        assertTrue(rig.xposed.hooks.isEmpty())
+        adapter.scan(testLoader)
+        adapter.scan(testLoader)
+        assertEquals(PointStatus.Installed, adapter.status)
+        assertEquals(1, rig.xposed.hooks.size)
     }
 }

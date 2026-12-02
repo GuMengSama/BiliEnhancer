@@ -1,8 +1,8 @@
 package io.github.bilipure.hook
 
 import io.github.bilipure.core.AdapterKind
-import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -26,14 +26,14 @@ class RestAdapterTest {
 
     @Test
     fun hooksTheTwoParameterSuccessOnly() {
-        adapter.install(testLoader)
-        assertEquals(AdapterStatus.Installed, adapter.status)
+        adapter.scan(testLoader)
+        assertEquals(PointStatus.Installed, adapter.status)
         assertEquals(success, rig.xposed.hooks.single().target)
     }
 
     @Test
     fun inactiveLeavesTheBodyAloneButCountsTheCall() {
-        adapter.install(testLoader)
+        adapter.scan(testLoader)
         val body = "abc"
         assertSame(body, call("/x/v2/splash/list", body).body)
         assertEquals(1, adapter.calls)
@@ -41,7 +41,7 @@ class RestAdapterTest {
 
     @Test
     fun replacesTheBodyOfARoutedPathKeepingTheRawResponse() {
-        adapter.install(testLoader)
+        adapter.scan(testLoader)
         rig.enable("list")
         val response = call("/x/v2/splash/list", "abc")
         assertEquals("ABC", response.body)
@@ -51,7 +51,7 @@ class RestAdapterTest {
 
     @Test
     fun nullBodyAndThrowingRuleBothPassThrough() {
-        adapter.install(testLoader)
+        adapter.scan(testLoader)
         rig.enable("list", "boom")
         assertNull(call("/x/v2/splash/list", null).body)
         assertEquals("keep", call("/boom", "keep").body)
@@ -60,21 +60,21 @@ class RestAdapterTest {
 
     @Test
     fun traceLogsEachPathOnce() {
-        adapter.install(testLoader)
+        adapter.scan(testLoader)
         rig.enable(Features.TRACE)
         call("/a", "x")
         call("/a", "x")
         call("/b", "x")
         assertEquals(
             listOf("route kind=rest mode=JSON route=/a", "route kind=rest mode=JSON route=/b"),
-            rig.log.infos,
+            rig.routeLog,
         )
         assertTrue(rig.router.isActive(AdapterKind.REST))
     }
 
     @Test
-    fun missingRetrofitIsMissing() {
-        adapter.install(HidingLoader(setOf("retrofit2.Response")))
-        assertEquals(AdapterStatus.Missing("class retrofit2.Response"), adapter.status)
+    fun missingRetrofitIsNotFound() {
+        adapter.scan(HidingLoader(setOf("retrofit2.Response")))
+        assertEquals(PointStatus.NotFound("class retrofit2.Response"), adapter.status)
     }
 }

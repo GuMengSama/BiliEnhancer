@@ -1,7 +1,7 @@
 package io.github.bilipure.hook
 
-import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.DeserializationStrategy
@@ -59,12 +59,12 @@ class KxAdapterTest {
         ),
     )
 
-    private fun installed() = adapter.also { it.install(testLoader) }
+    private fun installed() = adapter.also { it.scan(testLoader) }
 
     @Test
     fun hooksTheJsonDecodeFromStringOfTheStringFormat() {
         installed()
-        assertEquals(AdapterStatus.Installed, adapter.status)
+        assertEquals(PointStatus.Installed, adapter.status)
         assertEquals(decode, rig.xposed.hooks.single().target)
     }
 
@@ -166,7 +166,7 @@ class KxAdapterTest {
         decode(root("a.B"), "{}")
         decode(root("a.B"), "{}")
         decode(root("a.C?"), "{}")
-        assertEquals(listOf("route kind=kotlinx mode=kotlinx route=a.B", "route kind=kotlinx mode=kotlinx route=a.C"), rig.log.infos)
+        assertEquals(listOf("route kind=kotlinx mode=kotlinx route=a.B", "route kind=kotlinx mode=kotlinx route=a.C"), rig.routeLog)
     }
 
     @Test
@@ -180,9 +180,9 @@ class KxAdapterTest {
     }
 
     @Test
-    fun missingJsonClassIsMissing() {
-        adapter.install(HidingLoader(setOf("kotlinx.serialization.json.Json")))
-        assertEquals(AdapterStatus.Missing("class kotlinx.serialization.json.Json"), adapter.status)
+    fun missingJsonClassIsNotFound() {
+        adapter.scan(HidingLoader(setOf("kotlinx.serialization.json.Json")))
+        assertEquals(PointStatus.NotFound("class kotlinx.serialization.json.Json"), adapter.status)
         assertTrue(rig.xposed.hooks.isEmpty())
     }
 }

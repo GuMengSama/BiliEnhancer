@@ -1,6 +1,7 @@
 package io.github.bilipure.hook
 
 import android.util.Log
+import io.github.bilipure.core.Contract
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
@@ -18,16 +19,12 @@ class BiliPureModule : XposedModule() {
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
-        if (param.packageName != HOST_PACKAGE || processName != HOST_PACKAGE) return
+        if (param.packageName != Contract.HOST_PACKAGE || processName != Contract.HOST_PACKAGE) return
         if (!started.compareAndSet(false, true)) return
         try {
             runtime = HostRuntime(this, processName, param.classLoader).also { it.start() }
         } catch (t: Throwable) {
             Log.e(AndroidLogger.TAG, "startup failed", t)
         }
-    }
-
-    companion object {
-        const val HOST_PACKAGE = "tv.danmaku.bili"
     }
 }

@@ -3,8 +3,7 @@ package io.github.bilipure.hook
 import androidx.preference.Preference
 import com.bilibili.app.preferences.BiliPreferencesActivity.BiliPreferencesFragment
 import com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment
-import io.github.bilipure.core.AdapterStatus
-import io.github.bilipure.core.Diagnostics
+import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.RecordingLogger
 import io.github.bilipure.fakehost.FakeSettingsPage
 import org.junit.Assert.assertEquals
@@ -15,11 +14,7 @@ import org.junit.Test
 class SettingsEntryTest {
     private val xposed = FakeXposed()
     private val log = RecordingLogger()
-    private var snapshots = 0
-    private val entry = SettingsEntry(xposed, log) {
-        snapshots++
-        Diagnostics("tv.danmaku.bili", "remote", emptyList(), emptyList())
-    }
+    private val entry = SettingsEntry(xposed, log)
 
     private val phone = BiliPreferencesFragment::class.java
     private val tablet = WideBiliPreferencesFragment::class.java
@@ -32,16 +27,28 @@ class SettingsEntryTest {
     private fun titles(page: FakeSettingsPage) = (0 until page.category.preferenceCount).map { page.category.getPreference(it).title }
 
     @Test
-    fun installsBothLayoutsWithACreateAndAClickHookEach() {
-        val statuses = entry.install(testLoader)
-        assertEquals(2, statuses.size)
-        assertTrue(statuses.toString(), statuses.all { it.second == AdapterStatus.Installed })
+    fun hasACreateAndAClickPointForEachLayoutNamedByTheirMethodIds() {
+        assertEquals(
+            listOf(
+                "com.bilibili.app.preferences.BiliPreferencesActivity\$BiliPreferencesFragment.onCreatePreferences(android.os.Bundle,java.lang.String)",
+                "com.bilibili.app.preferences.BiliPreferencesActivity\$BiliPreferencesFragment.onPreferenceTreeClick(androidx.preference.Preference)",
+                "com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment.onCreatePreferences(android.os.Bundle,java.lang.String)",
+                "com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment.onPreferenceTreeClick(androidx.preference.Preference)",
+            ),
+            entry.points.map { it.id },
+        )
+    }
+
+    @Test
+    fun scanningInstallsBothLayoutsWithACreateAndAClickHookEach() {
+        entry.points.scanAll()
+        assertTrue(entry.points.statuses().toString(), entry.points.all { it.status == PointStatus.Installed })
         assertEquals(setOf(create(phone), click(phone), create(tablet), click(tablet)), xposed.hooks.map { it.target }.toSet())
     }
 
     @Test
     fun addsTheRowRightAfterAboutOnThePhoneLayoutAndTheTabletLayout() {
-        entry.install(testLoader)
+        entry.points.scanAll()
         for ((page, fragment) in listOf<Pair<Class<*>, FakeSettingsPage>>(phone to BiliPreferencesFragment(), tablet to WideBiliPreferencesFragment())) {
             xposed.call(create(page), fragment, null, null)
             assertEquals(listOf<CharSequence>("反馈", "关于哔哩哔哩", "BiliPure", "Advanced"), titles(fragment))
@@ -54,28 +61,26 @@ class SettingsEntryTest {
 
     @Test
     fun clickingTheRowOpensTheModuleAppAndSkipsTheHost() {
-        entry.install(testLoader)
+        entry.points.scanAll()
         val fragment = BiliPreferencesFragment()
         xposed.call(create(phone), fragment, null, null)
         val row = fragment.category.getPreference(2)
         assertEquals(true, xposed.call(click(phone), fragment, row))
         assertEquals(1, fragment.context.started.size)
-        assertEquals(1, snapshots)
     }
 
     @Test
     fun clickingAnyOtherRowGoesToTheHost() {
-        entry.install(testLoader)
+        entry.points.scanAll()
         val fragment = BiliPreferencesFragment()
         xposed.call(create(phone), fragment, null, null)
         assertEquals(false, xposed.call(click(phone), fragment, fragment.about))
         assertTrue(fragment.context.started.isEmpty())
-        assertEquals(0, snapshots)
     }
 
     @Test
     fun aRefusedStartActivityIsSwallowedAndLogged() {
-        entry.install(testLoader)
+        entry.points.scanAll()
         val fragment = BiliPreferencesFragment()
         xposed.call(create(phone), fragment, null, null)
         fragment.context.failWith = SecurityException("package not visible")
@@ -85,7 +90,7 @@ class SettingsEntryTest {
 
     @Test
     fun aPageWithoutAnAboutRowIsLeftAloneAndWarnedAboutOnce() {
-        entry.install(testLoader)
+        entry.points.scanAll()
         val fragment = object : BiliPreferencesFragment() {
             override fun onCreatePreferences(bundle: android.os.Bundle?, rootKey: String?) {
                 build("some.other.Fragment")
@@ -99,20 +104,31 @@ class SettingsEntryTest {
 
     @Test
     fun oneMissingLayoutDoesNotBlockTheOther() {
-        val statuses = SettingsEntry(xposed, log) { Diagnostics("", "", emptyList(), emptyList()) }
-            .install(HidingLoader(setOf("com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment")))
-            .toMap()
-        assertEquals(AdapterStatus.Installed, statuses.getValue("com.bilibili.app.preferences.BiliPreferencesActivity\$BiliPreferencesFragment"))
-        assertEquals(
-            AdapterStatus.Missing("class com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment"),
-            statuses.getValue("com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment"),
-        )
+        entry.points.scanAll(HidingLoader(setOf("com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment")))
+        val statuses = entry.points.statuses()
+        val wide = "class com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment"
+        assertEquals(2, statuses.values.count { it == PointStatus.Installed })
+        assertEquals(listOf(PointStatus.NotFound(wide), PointStatus.NotFound(wide)), entry.points.drop(2).map { it.status })
+        assertEquals(setOf(create(phone), click(phone)), xposed.hooks.map { it.target }.toSet())
     }
 
     @Test
-    fun noAndroidxPreferenceMeansBothLayoutsAreMissing() {
-        val statuses = entry.install(HidingLoader(setOf("androidx.preference.Preference")))
-        assertTrue(statuses.toString(), statuses.all { it.second == AdapterStatus.Missing("class androidx.preference.Preference") })
+    fun noAndroidxPreferenceMeansNoPointIsInstalled() {
+        entry.points.scanAll(HidingLoader(setOf("androidx.preference.Preference")))
+        assertTrue(
+            entry.points.statuses().toString(),
+            entry.points.all { it.status == PointStatus.NotFound("class androidx.preference.Preference") },
+        )
         assertTrue(xposed.hooks.isEmpty())
+        assertEquals(4, log.warns.size)
+    }
+
+    @Test
+    fun scanningAgainOnceAndroidxPreferenceIsThereInstallsEveryPointOnce() {
+        entry.points.scanAll(HidingLoader(setOf("androidx.preference.Preference")))
+        entry.points.scanAll()
+        entry.points.scanAll()
+        assertTrue(entry.points.all { it.status == PointStatus.Installed })
+        assertEquals(4, xposed.hooks.size)
     }
 }

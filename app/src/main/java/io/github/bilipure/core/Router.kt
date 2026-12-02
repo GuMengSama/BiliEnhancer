@@ -113,20 +113,18 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         log.info("route kind=${kind.id} mode=$mode$where route=$route$size")
     }
 
-    /** [install] says how well a rule's hook point got installed: its adapter for data rules, its own target for method rules. */
-    fun featureStatuses(install: (Rule) -> AdapterStatus): List<FeatureReport> =
-        featureList.map { FeatureReport(it.key, statusOf(it, install)) }
+    /**
+     * [points] maps a hook point id to how far it got. A feature that is on and not failed is [HookStatus.Unhooked]
+     * while any point of its rules is not [PointStatus.Installed], and a point missing from [points] is not installed.
+     */
+    fun featureStatuses(points: Map<String, PointStatus>): List<FeatureReport> =
+        featureList.map { FeatureReport(it.key, statusOf(it, points)) }
 
-    private fun statusOf(feature: Feature, install: (Rule) -> AdapterStatus): HookStatus {
+    private fun statusOf(feature: Feature, points: Map<String, PointStatus>): HookStatus {
         if (!config.isEnabled(feature.key)) return HookStatus.Off
         failures[feature.key]?.let { return HookStatus.Failed(it) }
-        for (rule in feature.rules) {
-            when (val status = install(rule)) {
-                AdapterStatus.Installed -> Unit
-                is AdapterStatus.Missing -> return HookStatus.Missing("${rule.kind.id}: ${status.what}")
-                is AdapterStatus.Failed -> return HookStatus.Failed("${rule.kind.id}: ${status.error}")
-            }
-        }
+        val unhooked = feature.rules.map { it.point }.distinct().filter { points[it] != PointStatus.Installed }
+        if (unhooked.isNotEmpty()) return HookStatus.Unhooked(unhooked)
         return HookStatus.Active(hits.getValue(feature.key).get())
     }
 
