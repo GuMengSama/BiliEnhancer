@@ -35,6 +35,7 @@ class FeaturesTest {
         val expected = mapOf(
             Features.SPLASH_AD to Category.AD,
             Features.TEEN_POPUP to Category.POPUP,
+            Features.UPDATE_CHECK to Category.MISC,
             Features.HOME_POPUP to Category.POPUP,
         )
         val config = Config(Features.all)

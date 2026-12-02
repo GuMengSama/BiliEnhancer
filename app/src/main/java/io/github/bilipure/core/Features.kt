@@ -5,6 +5,7 @@ object Features {
     const val TRACE = "trace"
     const val SPLASH_AD = "splash_ad"
     const val TEEN_POPUP = "teen_popup"
+    const val UPDATE_CHECK = "update_check"
     const val HOME_POPUP = "home_popup"
 
     val all: List<Feature> = listOf(
@@ -17,6 +18,7 @@ object Features {
         ),
         splashAd,
         teenPopup,
+        updateCheck,
         homePopup,
     )
 
