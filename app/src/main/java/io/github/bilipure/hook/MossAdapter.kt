@@ -1,0 +1,79 @@
+package io.github.bilipure.hook
+
+import io.github.bilipure.core.AdapterKind
+import io.github.bilipure.core.CallbackProxy
+import io.github.bilipure.core.Logger
+import io.github.bilipure.core.Router
+import io.github.bilipure.core.RpcNameReader
+import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Modifier
+
+/**
+ * Hooks `GrpcEngine`'s one unary entry `a(aiz0, bhz0, byte[], bnt0, qhz0)`, which both the Java and the KMP
+ * Moss stacks reach. The callback `bnt0` is wrapped so `onNext(byte[])` sees the reply bytes. `qhz0 != null`
+ * means the call is gRPC-over-REST and the bytes are JSON, so those calls are only traced.
+ */
+class MossAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(AdapterKind.MOSS, xposed, router, log) {
+    private lateinit var callbackType: Class<*>
+    private lateinit var names: RpcNameReader
+
+    override fun attach(classLoader: ClassLoader) {
+        val engine = classLoader.load(ENGINE)
+        val target = engine.declaredMethods.singleOrNull {
+            Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) && !it.isBridge && !it.isSynthetic &&
+                it.parameterCount == 5 && it.parameterTypes[2] == ByteArray::class.java
+        } ?: throw HookMissing("one public non-static method of $ENGINE with 5 parameters and byte[] third")
+        callbackType = target.parameterTypes[3]
+        if (!callbackType.isInterface) throw HookMissing("callback parameter of ${target.name} is not an interface: $callbackType")
+        names = calibrate(classLoader, target.parameterTypes[1])
+        xposed.hook(target).intercept { chain ->
+            callCount.incrementAndGet()
+            if (!router.isActive(AdapterKind.MOSS)) return@intercept chain.proceed()
+            val args = try {
+                rewriteCallback(chain.args)
+            } catch (t: Throwable) {
+                warnOnce("could not wrap the callback", t)
+                null
+            }
+            if (args == null) chain.proceed() else chain.proceed(args)
+        }
+    }
+
+    /** Returns the arguments with the callback wrapped, or null to leave the call alone. */
+    private fun rewriteCallback(args: List<Any?>): Array<Any?>? {
+        val request = args[2] as? ByteArray ?: return null
+        val rpc = names.read(args[1] ?: return null)
+        if (args[4] != null) {
+            router.trace(AdapterKind.MOSS, rpc, "REST", request.size, "req")
+            return null
+        }
+        router.trace(AdapterKind.MOSS, rpc, "gRPC", request.size, "req")
+        val callback = args[3] ?: return null
+        if (!router.mossWanted(rpc)) return null
+        @Suppress("UNCHECKED_CAST")
+        val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback) { reply ->
+            router.trace(AdapterKind.MOSS, rpc, "gRPC", reply.size, "resp")
+            router.applyMoss(rpc, reply)
+        }
+        return args.toTypedArray().also { it[3] = wrapped }
+    }
+
+    /** `KDynamicMoss.Companion.getDynAllMethod()` is a descriptor whose RPC name we know. */
+    private fun calibrate(classLoader: ClassLoader, descriptorType: Class<*>): RpcNameReader {
+        try {
+            val moss = Class.forName(CALIBRATION_CLASS, true, classLoader)
+            val companion = moss.getField("Companion").get(null)
+            val sample = checkNotNull(companion.javaClass.getMethod("getDynAllMethod").invoke(companion)) { "getDynAllMethod() returned null" }
+            check(descriptorType.isInstance(sample)) { "calibration sample is ${sample.javaClass}, the hook sees $descriptorType" }
+            return RpcNameReader.calibrate(sample, "bilibili.app.dynamic.v2", "Dynamic", "DynAll")
+        } catch (t: Throwable) {
+            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+            throw IllegalStateException("RPC name calibration failed: ${cause.message ?: cause.javaClass.simpleName}", cause)
+        }
+    }
+
+    private companion object {
+        const val ENGINE = "kntr.base.moss.ignet.impl.grpc.GrpcEngine"
+        const val CALIBRATION_CLASS = "com.bapis.bilibili.app.dynamic.v2.KDynamicMoss"
+    }
+}

@@ -59,4 +59,6 @@ dependencies {
     implementation(libs.npatch.remote.api)
 
     testImplementation(libs.junit)
+    // Adapter tests drive the hookers against fake host classes.
+    testImplementation(libs.libxposed.api)
 }
