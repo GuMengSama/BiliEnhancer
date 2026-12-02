@@ -10,11 +10,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Hooks `Json.decodeFromString(DeserializationStrategy, String)` and edits the JSON text before kotlinx decodes it.
  * Nested objects are not decoded through it, so the rule's type is either the root or a direct field of the root
- * (an envelope's `data`). Which fields can matter is read once per descriptor, see [candidates].
+ * (an envelope's `data`).
  */
 class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(AdapterKind.KX, xposed, router, log) {
-    /** A field of an envelope whose type some feature has a rule for, enabled or not, so config changes need no flush. */
-    private class Candidate(val field: String, val serialName: String)
+    private class RoutedField(val field: String, val serialName: String)
 
     private lateinit var getDescriptor: Method
     private lateinit var getSerialName: Method
@@ -23,7 +22,7 @@ class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(
     private lateinit var getElementDescriptor: Method
 
     // kotlinx descriptors compare by content, so one entry serves every `Envelope<A>` decode and generic envelopes do not grow the map.
-    private val candidates = ConcurrentHashMap<Any, List<Candidate>>()
+    private val routedFields = ConcurrentHashMap<Any, List<RoutedField>>()
 
     override fun attach(classLoader: ClassLoader) {
         val strategy = classLoader.load("kotlinx.serialization.DeserializationStrategy")
@@ -47,7 +46,6 @@ class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(
         }
     }
 
-    /** Returns the arguments with the JSON text edited, or null to leave the call alone. */
     private fun rewrite(args: List<Any?>): Array<Any?>? {
         val strategy = args[0] ?: return null
         val text = args[1] as? String ?: return null
@@ -57,23 +55,17 @@ class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(
         val edited = if (router.kxWanted(name)) {
             router.applyKx(name, text, null)
         } else {
-            val field = candidates.computeIfAbsent(descriptor, ::walk).firstOrNull { router.kxWanted(it.serialName) } ?: return null
+            val field = routedFields.computeIfAbsent(descriptor, ::walk).firstOrNull { router.kxWanted(it.serialName) } ?: return null
             router.applyKx(field.serialName, text, field.field)
         }
         return if (edited === text) null else arrayOf(strategy, edited)
     }
 
-    private fun walk(descriptor: Any): List<Candidate> {
-        val count = getElementsCount.invoke(descriptor) as Int
-        var found: ArrayList<Candidate>? = null
-        for (i in 0 until count) {
+    private fun walk(descriptor: Any): List<RoutedField> =
+        (0 until getElementsCount.invoke(descriptor) as Int).mapNotNull { i ->
             val type = serialName(getElementDescriptor.invoke(descriptor, i)!!)
-            if (!router.kxRouted(type)) continue
-            val list = found ?: ArrayList<Candidate>().also { found = it }
-            list.add(Candidate(getElementName.invoke(descriptor, i) as String, type))
+            if (router.kxRouted(type)) RoutedField(getElementName.invoke(descriptor, i) as String, type) else null
         }
-        return found ?: emptyList()
-    }
 
     /** Nullable types carry a trailing `?`. */
     private fun serialName(descriptor: Any): String = (getSerialName.invoke(descriptor) as String).removeSuffix("?")

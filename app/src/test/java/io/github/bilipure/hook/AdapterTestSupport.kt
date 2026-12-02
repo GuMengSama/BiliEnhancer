@@ -9,10 +9,6 @@ import io.github.bilipure.core.Router
 import io.github.bilipure.core.Rule
 import io.github.bilipure.core.flags
 
-/**
- * A router over [registry] plus [extra]. The default registry is only the trace feature, so what is on is what a test
- * enables. Pass [Features.all] to run the shipped features with their defaults.
- */
 class AdapterRig(extra: List<Feature> = emptyList(), registry: List<Feature> = listOfNotNull(Features.byKey(Features.TRACE))) {
     val log = RecordingLogger()
     val xposed = FakeXposed()
@@ -20,14 +16,15 @@ class AdapterRig(extra: List<Feature> = emptyList(), registry: List<Feature> = l
     val config = Config(features)
     val router = Router(features, config, log)
 
-    /** Each call replaces the whole config: [keys] on, everything else at its default. */
-    fun enable(vararg keys: String) {
-        config.reload(flags(*keys.map { it to true }.toTypedArray()))
-    }
+    private val overrides = mutableMapOf<String, Boolean>()
 
-    /** Each call replaces the whole config: [keys] off, everything else at its default. */
-    fun disable(vararg keys: String) {
-        config.reload(flags(*keys.map { it to false }.toTypedArray()))
+    fun enable(vararg keys: String) = set(keys, true)
+
+    fun disable(vararg keys: String) = set(keys, false)
+
+    private fun set(keys: Array<out String>, on: Boolean) {
+        keys.forEach { overrides[it] = on }
+        config.reload(flags(*overrides.toList().toTypedArray()))
     }
 
     companion object {

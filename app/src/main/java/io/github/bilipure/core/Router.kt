@@ -5,10 +5,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONException
 import org.json.JSONObject
 
-/**
- * Built once from the feature list. Four lookup tables keyed by RPC name, REST path, kotlinx serial name and
- * host method. Adapters ask [isActive] first, then call one of the `apply` functions. Method hooks call [decide].
- */
 class Router(features: List<Feature>, private val config: Config, private val log: Logger) {
     private class Entry<R : Rule>(val feature: Feature, val rule: R)
 
@@ -17,7 +13,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private val kx: Map<String, List<Entry<Rule.Kx>>> = index(features) { it.serialName }
     private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(features) { it.target }
 
-    /** Every host method some feature wants to hook, enabled or not. Installers hook them all so toggles stay live. */
+    /** Every host method some feature wants to hook, enabled or not. */
     val methodTargets: Set<MethodRef> get() = method.keys
 
     private val featureList = features
@@ -57,7 +53,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     /** True when an enabled feature wants the JSON of the decoded type [serialName] edited. */
     fun kxWanted(serialName: String): Boolean = kx[serialName]?.any { usable(it) } == true
 
-    /** True when some feature has a rule for [serialName], enabled or not. Adapters cache which fields of an envelope can matter. */
+    /** True when some feature has a rule for [serialName], enabled or not. */
     fun kxRouted(serialName: String): Boolean = kx.containsKey(serialName)
 
     /**
@@ -168,7 +164,6 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         return config.isEnabled(key) && !failures.containsKey(key)
     }
 
-    /** Scripts grep the line, so a feature logs its first hit and no more. */
     private fun hit(entry: Entry<*>) {
         val key = entry.feature.key
         if (hits.getValue(key).incrementAndGet() == 1) log.info("hit feature=$key route=${entry.rule.route}")

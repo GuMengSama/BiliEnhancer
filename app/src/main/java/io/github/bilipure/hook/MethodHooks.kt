@@ -10,18 +10,12 @@ import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * One hook per host method some feature has a [io.github.bilipure.core.Rule.Method] for, installed at startup whatever
- * the config says so toggles stay live. The router decides each call: it either runs or is answered with the rule's value.
- * Every target has its own install status, so one missing method fails only the features that need it.
- */
 class MethodHooks(private val xposed: XposedInterface, private val router: Router, private val log: Logger) {
     private val statuses = ConcurrentHashMap<MethodRef, AdapterStatus>()
     private val callCount = AtomicLong()
 
     val calls: Long get() = callCount.get()
 
-    /** Missing and Failed targets show up here before Installed ones. */
     val status: AdapterStatus
         get() {
             val all = router.methodTargets.map { status(it) }

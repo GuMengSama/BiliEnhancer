@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 enum class Category { AD, BLOAT, POPUP, MISC }
 
-/** The generic response entry points and the per-method hooks. [id] is the stable name used in logs and diagnostics. */
+/** [id] is the stable name used in logs and diagnostics. */
 enum class AdapterKind(val id: String) {
     MOSS("moss"),
     REST("rest"),
@@ -15,11 +15,9 @@ enum class AdapterKind(val id: String) {
 /** One host method. [className] is the binary name (`Outer$Inner` for nested), [params] the parameter types' names, primitives as `"int"`. */
 data class MethodRef(val className: String, val name: String, val params: List<String> = emptyList())
 
-/** What a hooked method was called with. [returnType] lets a rule build a value of the host's own type. */
 class Call(val args: List<Any?>, val returnType: Class<*>)
 
 sealed interface Outcome {
-    /** Let the host method run. */
     data object Proceed : Outcome
 
     /** Answer the call with [value] and skip the host method. */
@@ -29,7 +27,6 @@ sealed interface Outcome {
 sealed interface Rule {
     val kind: AdapterKind
 
-    /** What the `hit` log line calls this rule's route. */
     val route: String
 
     /** [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. */
@@ -54,7 +51,6 @@ sealed interface Rule {
         override val route get() = serialName
     }
 
-    /** One host method. [decide] lets the call run or answers it. */
     data class Method(val target: MethodRef, val decide: (Call) -> Outcome) : Rule {
         override val kind get() = AdapterKind.METHOD
         override val route get() = "${target.className}.${target.name}"

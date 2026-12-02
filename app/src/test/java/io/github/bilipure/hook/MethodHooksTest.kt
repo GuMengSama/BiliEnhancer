@@ -56,7 +56,7 @@ class MethodHooksTest {
         assertEquals(1, host.ran)
         rig.enable("greet")
         assertEquals("b-4-String", greet("b", 4))
-        rig.enable()
+        rig.disable("greet")
         assertEquals("c5", greet("c", 5))
         assertEquals(2, host.ran)
     }

@@ -18,7 +18,6 @@ private val PRIMITIVES: Map<String, Class<*>> = mapOf(
     "float" to java.lang.Float.TYPE, "double" to java.lang.Double.TYPE,
 )
 
-/** [name] is a binary class name, or a primitive's keyword. */
 internal fun ClassLoader.loadType(name: String): Class<*> = PRIMITIVES[name] ?: load(name)
 
 internal fun Class<*>.publicMethod(name: String, vararg params: Class<*>): Method =

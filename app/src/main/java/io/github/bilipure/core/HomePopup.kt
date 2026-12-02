@@ -2,7 +2,6 @@ package io.github.bilipure.core
 
 private const val MANAGER = "com.bilibili.app.dialogmanager.MainDialogManager"
 
-/** `MainDialogManager.PRIORITY_KEY_*`: operations, rating, review, push opt-in, fission, game reminder and ad app guidance. */
 private val BLOCKED_KEYS = setOf(
     "op_biz_dialog", "main_rating", "app_review_guide", "push_guide", "fission_act", "bottom_game_reminder", "ad_apk_open",
 )

@@ -52,7 +52,6 @@ class KxAdapterTest {
     private val decode = Json::class.java.getMethod("decodeFromString", DeserializationStrategy::class.java, String::class.java)
     private val body = """{"max_time":10,"list":[{"id":1}],"splash_request_id":"r"}"""
 
-    /** The fake decoder "decodes" to the text it was given, so the result is what the host would have parsed. */
     private fun decode(strategy: DeserializationStrategy<Any>, text: String) =
         rig.xposed.call(decode, json, strategy, text) as String
 
@@ -139,7 +138,7 @@ class KxAdapterTest {
         assertSame(text, decode(strategy, text))
         rig.enable(Features.TRACE, "splash")
         assertEquals(0, JSONObject(decode(strategy, text)).getJSONObject("data").getJSONArray("list").length())
-        rig.enable(Features.TRACE)
+        rig.disable("splash")
         assertSame(text, decode(strategy, text))
     }
 

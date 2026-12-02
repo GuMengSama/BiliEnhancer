@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainDialogManager {
-    /** Keys of the dialogs that were really queued. */
     public static final List<String> added = new ArrayList<>();
 
     public static boolean addDialog(DialogManagerInfo info, Context context) {
