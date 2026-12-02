@@ -121,11 +121,9 @@ class RouterTest {
     }
 
     @Test
-    fun kxWantedFollowsTheConfigWhileKxRoutedDoesNot() {
+    fun kxWantedFollowsTheConfig() {
         val r = kxRouter(Rule.Kx("t.Root") { }, enabled = false)
         assertFalse(r.kxWanted("t.Root"))
-        assertTrue(r.kxRouted("t.Root"))
-        assertFalse(r.kxRouted("t.Other"))
         val on = kxRouter(Rule.Kx("t.Root") { })
         assertTrue(on.kxWanted("t.Root"))
         assertFalse(on.kxWanted("t.Other"))

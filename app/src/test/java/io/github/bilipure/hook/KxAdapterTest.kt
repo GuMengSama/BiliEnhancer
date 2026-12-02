@@ -14,25 +14,19 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Mirrors kotlinx descriptors: equal by content, so two decodes of the same envelope type share one cache entry. */
+/** Like kotlinx, an unknown name is -3 for a class and an exception for a list, a map or a primitive. */
 class FakeDescriptor(
     private val name: String,
-    private val elements: List<Pair<String, FakeDescriptor>> = emptyList(),
-    val elementReads: AtomicInteger = AtomicInteger(),
+    private val elements: List<Pair<String, FakeDescriptor>>? = emptyList(),
+    val indexReads: AtomicInteger = AtomicInteger(),
 ) : SerialDescriptor {
     override fun getSerialName() = name
-    override fun getElementsCount() = elements.size
-    override fun getElementName(index: Int) = elements[index].first
-    override fun getElementDescriptor(index: Int): SerialDescriptor {
-        elementReads.incrementAndGet()
-        return elements[index].second
+    override fun getElementIndex(name: String): Int {
+        indexReads.incrementAndGet()
+        val fields = elements ?: throw IllegalArgumentException("$name is not a valid list index")
+        return fields.indexOfFirst { it.first == name }.takeIf { it >= 0 } ?: -3
     }
-
-    private fun shape() = elements.map { it.first to it.second.name }
-
-    override fun equals(other: Any?) = other is FakeDescriptor && name == other.name && shape() == other.shape()
-
-    override fun hashCode() = name.hashCode()
+    override fun getElementDescriptor(index: Int): SerialDescriptor = elements!![index].second
 }
 
 class FakeStrategy(private val descriptor: () -> SerialDescriptor) : DeserializationStrategy<Any> {
@@ -143,13 +137,26 @@ class KxAdapterTest {
     }
 
     @Test
-    fun readsAnEnvelopesFieldsOncePerDescriptorEvenAcrossEqualInstances() {
+    fun looksUpDataOncePerSerialNameAcrossTypeArguments() {
         installed()
         rig.enable("splash")
         val reads = AtomicInteger()
         val text = """{"code":0,"message":"0","data":$body}"""
-        repeat(5) { decode(wrapped("$splashList?", reads), text) }
-        assertEquals(3, reads.get())
+        repeat(3) {
+            decode(wrapped("$splashList?", reads), text)
+            assertSame(text, decode(wrapped("kntr.other.Thing", reads), text))
+        }
+        assertEquals(1, reads.get())
+    }
+
+    @Test
+    fun aListRootPassesThroughAndIsAskedOnce() {
+        installed()
+        rig.enable("splash")
+        val reads = AtomicInteger()
+        repeat(3) { assertSame("[1]", decode(FakeStrategy(FakeDescriptor("kotlin.collections.ArrayList", null, reads)), "[1]")) }
+        assertEquals(1, reads.get())
+        assertTrue(rig.log.warns.isEmpty())
     }
 
     @Test

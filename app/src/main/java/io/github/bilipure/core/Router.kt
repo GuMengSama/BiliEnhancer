@@ -53,9 +53,6 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     /** True when an enabled feature wants the JSON of the decoded type [serialName] edited. */
     fun kxWanted(serialName: String): Boolean = kx[serialName]?.any { usable(it) } == true
 
-    /** True when some feature has a rule for [serialName], enabled or not. */
-    fun kxRouted(serialName: String): Boolean = kx.containsKey(serialName)
-
     /**
      * Runs the enabled rules of [serialName] on the JSON object in [text], or on its [field] when given, and returns the
      * new text. [text] comes back as it is when no rule runs, when it or the field is not a JSON object, or when a rule throws.
