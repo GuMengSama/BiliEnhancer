@@ -19,7 +19,6 @@ private class Target {
     }
 }
 
-/** Locates [Target.run] unless told otherwise. [failure] is thrown by [locate] while set. */
 private class Probe(xposed: XposedInterface, log: RecordingLogger) : HookPoint("probe", xposed, log) {
     var failure: Throwable? = null
     var intercepted = 0

@@ -13,16 +13,11 @@ import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 
 /**
- * Adds a "BiliPure" row after the "About" row of Bilibili's settings page, phone and tablet layouts. The row opens
- * the module app's settings.
+ * Adds a "BiliPure" row after the "About" row of Bilibili's settings page, phone and tablet layouts.
  */
 class SettingsEntry(private val xposed: XposedInterface, private val log: Logger) {
     @Volatile private var host: HostPreferences? = null
 
-    /**
-     * For each of the two layouts, one point that adds the row and one that opens the settings when it is clicked.
-     * Without the click point the row still works through the plain intent set on it, minus the toast on failure.
-     */
     val points: List<HookPoint> = FRAGMENTS.flatMap { fragment ->
         listOf(
             CreatePoint(MethodRef(fragment, "onCreatePreferences", listOf("android.os.Bundle", "java.lang.String"))),
@@ -30,7 +25,6 @@ class SettingsEntry(private val xposed: XposedInterface, private val log: Logger
         )
     }
 
-    /** Created on first use and shared by every point. Throws [HookMissing] when the host has no `androidx.preference`. */
     @Synchronized
     private fun preferences(classLoader: ClassLoader): HostPreferences = host ?: HostPreferences(classLoader).also { host = it }
 
@@ -66,7 +60,6 @@ class SettingsEntry(private val xposed: XposedInterface, private val log: Logger
         }
     }
 
-    /** Null when the fragment has no screen. */
     private fun addEntry(fragment: Any): Injection? {
         val prefs = checkNotNull(host)
         val screen = fragment.javaClass.getMethod("getPreferenceScreen").invoke(fragment) ?: return null

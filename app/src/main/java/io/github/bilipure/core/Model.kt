@@ -14,7 +14,6 @@ enum class AdapterKind(val id: String) {
 
 /** One host method. [className] is the binary name (`Outer$Inner` for nested), [params] the parameter types' names, primitives as `"int"`. */
 data class MethodRef(val className: String, val name: String, val params: List<String> = emptyList()) {
-    /** Id of the hook point on this method: `className.name(params)`, the params comma separated, no spaces. */
     val id: String get() = "$className.$name(${params.joinToString(",")})"
 }
 
@@ -32,7 +31,6 @@ sealed interface Rule {
 
     val route: String
 
-    /** Id of the hook point the rule runs on: [AdapterKind.id] for the data kinds, the target's [MethodRef.id] for a method. */
     val point: String
 
     /** [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. */
@@ -76,15 +74,11 @@ class Feature(
     val rules: List<Rule> = emptyList(),
 )
 
-/** How far one hook point got in this host process. Locating comes before installing. */
 sealed interface PointStatus {
-    /** Not looked for yet. */
     data object Pending : PointStatus
 
-    /** The target is not in this host build, or could not be told apart from its neighbours. */
     data class NotFound(val reason: String) : PointStatus
 
-    /** The target was located and the framework refused the hook. */
     data class InstallFailed(val reason: String) : PointStatus
 
     data object Installed : PointStatus
@@ -94,10 +88,8 @@ sealed interface HookStatus {
     data object Off : HookStatus
     data class Active(val hits: Int) : HookStatus
 
-    /** The feature is enabled and these hook point ids of it are not [PointStatus.Installed]. */
     data class Unhooked(val points: List<String>) : HookStatus
 
-    /** A rule of the feature threw. */
     data class Failed(val error: String) : HookStatus
 }
 

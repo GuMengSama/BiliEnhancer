@@ -26,6 +26,5 @@ fun flags(vararg pairs: Pair<String, Boolean>) = FlagSource { key, default -> pa
 fun resourceText(name: String): String =
     checkNotNull(RecordingLogger::class.java.classLoader?.getResource(name)) { "no test resource $name" }.readText()
 
-/** Every adapter point and each of [methods], installed. */
 fun installedPoints(vararg methods: MethodRef): Map<String, PointStatus> =
     (AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id } + methods.map { it.id }).associateWith { PointStatus.Installed }

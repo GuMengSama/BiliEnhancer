@@ -37,8 +37,7 @@ sealed interface Link {
         override fun isOn(feature: Feature) = feature.defaultOn
     }
 
-    /** [faults] are the hook point ids the debug switches have the host report as not found. */
-    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>, val faults: Set<String> = emptySet()) : Link {
+    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>, val simulatedNotFound: Set<String> = emptySet()) : Link {
         override fun isOn(feature: Feature) = on[feature.key] ?: feature.defaultOn
     }
 }
@@ -50,13 +49,15 @@ fun SettingsScreen(
     rescan: Rescan,
     onToggle: (Feature, Boolean) -> Unit,
     onRescan: () -> Unit,
-    onFault: (pointId: String, on: Boolean) -> Unit,
+    onSimulateNotFound: (pointId: String, on: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val diagnostics = report?.diagnostics
     val featureStatuses = remember(report) { diagnostics?.features.orEmpty().associate { it.key to it.status } }
-    // Stable, so the points that did not get installed come first and the rest keep the host's order.
-    val points = remember(report) { diagnostics?.points.orEmpty().sortedBy { it.status == PointStatus.Installed } }
+    val points = remember(report) {
+        val (installed, notInstalled) = diagnostics?.points.orEmpty().partition { it.status == PointStatus.Installed }
+        notInstalled + installed
+    }
     val name = stringResource(R.string.app_name)
     MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
         val scroll = MiuixScrollBehavior()
@@ -117,11 +118,11 @@ fun SettingsScreen(
                     item { SmallTitle(stringResource(R.string.debug_title)) }
                     item {
                         Card(Modifier.padding(horizontal = 12.dp)) {
-                            val faults = (link as? Link.Connected)?.faults.orEmpty()
+                            val simulatedNotFound = (link as? Link.Connected)?.simulatedNotFound.orEmpty()
                             for (point in points) {
                                 SwitchPreference(
-                                    checked = point.id in faults,
-                                    onCheckedChange = { onFault(point.id, it) },
+                                    checked = point.id in simulatedNotFound,
+                                    onCheckedChange = { onSimulateNotFound(point.id, it) },
                                     title = stringResource(R.string.debug_simulate, DiagnosticsText.pointName(context, point.id)),
                                     enabled = link is Link.Connected,
                                 )

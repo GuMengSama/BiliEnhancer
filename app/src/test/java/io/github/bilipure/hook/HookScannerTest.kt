@@ -13,7 +13,6 @@ private class Fake {
     fun b() {}
 }
 
-/** Locates one method of [Fake], or reports it missing while [present] is false. */
 private class FakePoint(name: String, xposed: XposedInterface, log: RecordingLogger) : HookPoint(name, xposed, log) {
     var present = true
 
@@ -30,10 +29,10 @@ class HookScannerTest {
     private val log = RecordingLogger()
     private val a = FakePoint("a", xposed, log)
     private val b = FakePoint("b", xposed, log)
-    private var faults = emptySet<String>()
-    private val sent = ArrayList<String>()
+    private var simulatedNotFound = emptySet<String>()
+    private val sent = ArrayList<String?>()
     private val tasks = ArrayList<Pair<Long, Runnable>>()
-    private val scanner = HookScanner(listOf(a, b), testLoader, { faults }, { sent.add(it) }, { delay, task -> tasks.add(delay to task) })
+    private val scanner = HookScanner(listOf(a, b), testLoader, { simulatedNotFound }, { sent.add(it) }, { delay, task -> tasks.add(delay to task) })
 
     private fun runTasks() {
         while (tasks.isNotEmpty()) tasks.removeAt(0).second.run()
@@ -68,7 +67,7 @@ class HookScannerTest {
         scanner.start(null)
         assertEquals(listOf(HookScanner.STARTUP_DELAY_MS), tasks.map { it.first })
         runTasks()
-        assertEquals(listOf(""), sent)
+        assertEquals(listOf<String?>(null), sent)
     }
 
     @Test
@@ -121,23 +120,23 @@ class HookScannerTest {
 
     @Test
     fun theDebugFaultsAreScannedAsNotFoundAndDroppedByTheNextRequest() {
-        faults = setOf("a")
+        simulatedNotFound = setOf("a")
         scanner.start(null)
         assertEquals(PointStatus.NotFound("simulated by the debug settings"), a.status)
         assertEquals(PointStatus.Installed, b.status)
         runTasks()
-        faults = emptySet()
+        simulatedNotFound = emptySet()
         scanner.onRequest("n2")
         runTasks()
         assertEquals(PointStatus.Installed, a.status)
-        assertEquals(listOf("", "n2"), sent)
+        assertEquals(listOf(null, "n2"), sent)
         assertEquals(2, xposed.hooks.size)
     }
 
     @Test
     fun aFaultOnAPointThatIsAlreadyInstalledChangesNothing() {
         scanner.start(null)
-        faults = setOf("a")
+        simulatedNotFound = setOf("a")
         scanner.onRequest("n2")
         runTasks()
         assertEquals(PointStatus.Installed, a.status)

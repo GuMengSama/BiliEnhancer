@@ -10,8 +10,7 @@ import io.github.libxposed.api.XposedInterface
 /**
  * Feeds [Config] from the framework's read-only remote preferences, group [Contract.PREFS_GROUP], and follows later changes so
  * most switches take effect without restarting the host. Without a channel (NPatch integrated mode) the
- * defaults stay and the reason goes into the diagnostics. [onChange] runs after every change of any preference, with
- * the config already reloaded, on the framework's callback thread.
+ * defaults stay and the reason goes into the diagnostics.
  */
 class RemoteConfig(
     private val xposed: XposedInterface,
@@ -42,7 +41,6 @@ class RemoteConfig(
         }
     }
 
-    /** The string at [key], null when it is absent or not a string. */
     fun string(key: String): String? =
         try {
             prefs?.getString(key, null)
@@ -50,7 +48,6 @@ class RemoteConfig(
             null
         }
 
-    /** The string set at [key], empty when it is absent or not a string set. */
     fun strings(key: String): Set<String> =
         try {
             prefs?.getStringSet(key, null)?.toSet().orEmpty()

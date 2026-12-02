@@ -10,13 +10,10 @@ import io.github.bilipure.core.DiagnosticsCodec
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** The last report the host pushed, and when it arrived. */
 data class StoredReport(val diagnostics: Diagnostics, val receivedAt: Long) {
-    /** The arrival time in milliseconds on the first line, then the codec's lines. */
     fun encode(): String = (listOf(receivedAt.toString()) + DiagnosticsCodec.encode(diagnostics)).joinToString("\n")
 
     companion object {
-        /** Null for text that is not an [encode] result of this codec version. */
         fun decode(text: String): StoredReport? {
             val lines = text.split('\n')
             val receivedAt = lines.first().toLongOrNull() ?: return null
@@ -25,7 +22,6 @@ data class StoredReport(val diagnostics: Diagnostics, val receivedAt: Long) {
     }
 }
 
-/** Keeps the last [StoredReport] in one file of the app's own storage, so it outlives the process. */
 object ReportStore {
     private const val TAG = Contract.LOG_TAG
     private const val FILE = "report.txt"
@@ -35,7 +31,6 @@ object ReportStore {
     private var loaded = false
     private var current: StoredReport? = null
 
-    /** [listener] runs on the main thread after every [put]. */
     fun addListener(listener: () -> Unit) {
         listeners.add(listener)
     }
@@ -44,7 +39,6 @@ object ReportStore {
         listeners.remove(listener)
     }
 
-    /** Null when the host has not reported yet, or the file is not a report of this version. */
     @Synchronized
     fun read(context: Context): StoredReport? {
         if (!loaded) {

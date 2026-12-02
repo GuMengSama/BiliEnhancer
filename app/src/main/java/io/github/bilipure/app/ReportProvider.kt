@@ -11,10 +11,6 @@ import android.util.Log
 import io.github.bilipure.core.Contract
 import io.github.bilipure.core.DiagnosticsCodec
 
-/**
- * Where the host pushes its report: `call(METHOD_PUBLISH)` with the codec's lines in [Contract.EXTRA_LINES]. Only the
- * host app may call, and its bundle is untrusted. There is no data behind the provider, so everything else is empty.
- */
 class ReportProvider : ContentProvider() {
     override fun onCreate() = true
 

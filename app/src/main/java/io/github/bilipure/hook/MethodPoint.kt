@@ -8,7 +8,6 @@ import io.github.bilipure.core.Router
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 
-/** Hooks one host method that some feature's [io.github.bilipure.core.Rule.Method] targets. The router decides each call. */
 class MethodPoint(
     private val target: MethodRef,
     xposed: XposedInterface,

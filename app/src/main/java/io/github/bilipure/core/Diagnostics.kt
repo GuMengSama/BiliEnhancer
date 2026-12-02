@@ -1,25 +1,19 @@
 package io.github.bilipure.core
 
-/** [calls] counts every call that reached the point's hook, whether or not a feature acted on it. */
 data class PointReport(val id: String, val status: PointStatus, val calls: Long)
 
 data class FeatureReport(val key: String, val status: HookStatus)
 
-/**
- * What the host knows about its hook points at one moment. [host] is `9.21.0 (9210300)`, empty when unknown.
- * [answers] is the report request this report answers, empty when it answers none.
- */
 data class Diagnostics(
     val process: String,
-    val host: String,
+    val host: String?,
     val config: String,
-    val answers: String,
+    val answers: String?,
     val points: List<PointReport>,
     val features: List<FeatureReport>,
 )
 
 /**
- * Crosses from the host process into the module app as `ArrayList<String>`, in the extras of a provider call.
  * One line per fact, tab separated, `%`, tab, CR and LF percent-escaped. [decode] treats its input as untrusted.
  */
 object DiagnosticsCodec {
@@ -31,9 +25,9 @@ object DiagnosticsCodec {
     fun encode(diagnostics: Diagnostics): List<String> = buildList {
         add(HEADER)
         add(line("info", "process", diagnostics.process))
-        add(line("info", "host", diagnostics.host))
+        add(line("info", "host", diagnostics.host.orEmpty()))
         add(line("info", "config", diagnostics.config))
-        add(line("info", "answers", diagnostics.answers))
+        add(line("info", "answers", diagnostics.answers.orEmpty()))
         for (p in diagnostics.points) {
             val (state, reason) = when (val s = p.status) {
                 PointStatus.Pending -> "pending" to ""
@@ -57,9 +51,9 @@ object DiagnosticsCodec {
     fun decode(lines: List<String?>?): Diagnostics? {
         if (lines == null || lines.firstOrNull() != HEADER) return null
         var process = ""
-        var host = ""
+        var host: String? = null
         var config = ""
-        var answers = ""
+        var answers: String? = null
         val points = ArrayList<PointReport>()
         val features = ArrayList<FeatureReport>()
         for (raw in lines.asSequence().drop(1).take(MAX_LINES)) {
@@ -68,9 +62,9 @@ object DiagnosticsCodec {
             when (p[0]) {
                 "info" -> if (p.size == 3) when (p[1]) {
                     "process" -> process = p[2]
-                    "host" -> host = p[2]
+                    "host" -> host = p[2].ifEmpty { null }
                     "config" -> config = p[2]
-                    "answers" -> answers = p[2]
+                    "answers" -> answers = p[2].ifEmpty { null }
                 }
                 "point" -> if (p.size == 5) {
                     val calls = p[4].toLongOrNull() ?: continue

@@ -13,9 +13,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Plain text for what the host reported. Values from the host are shown verbatim and never interpreted. */
 object DiagnosticsText {
-    /** The adapters' points have names of their own, a method point's name is its short id. */
     fun pointName(context: Context, id: String): String = when (id) {
         AdapterKind.MOSS.id -> context.getString(R.string.adapter_moss)
         AdapterKind.REST.id -> context.getString(R.string.adapter_rest)
@@ -30,7 +28,6 @@ object DiagnosticsText {
         PointStatus.Pending -> context.getString(R.string.point_pending)
     }
 
-    /** The point's status, then the features that use it. */
     fun pointRow(context: Context, report: PointReport): String {
         val users = Features.using(report.id)
         val status = point(context, report)
@@ -44,9 +41,8 @@ object DiagnosticsText {
         is HookStatus.Failed -> context.getString(R.string.status_failed, status.error)
     }
 
-    /** `哔哩哔哩 9.21.0 (9210300)：15 个 hook 点全部装上`, or how many of them are not installed. */
     fun summary(context: Context, report: Diagnostics): String {
-        val who = if (report.host.isEmpty()) context.getString(R.string.bilibili) else context.getString(R.string.bilibili_version, report.host)
+        val who = report.host?.let { context.getString(R.string.bilibili_version, it) } ?: context.getString(R.string.bilibili)
         val missing = report.points.count { it.status != PointStatus.Installed }
         return if (missing == 0) {
             context.getString(R.string.hooks_all_installed, who, report.points.size)

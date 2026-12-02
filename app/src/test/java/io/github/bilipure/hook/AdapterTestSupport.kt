@@ -10,10 +10,8 @@ import io.github.bilipure.core.Router
 import io.github.bilipure.core.Rule
 import io.github.bilipure.core.flags
 
-/** One [MethodPoint] per method rule of the rig's features, the way `HostRuntime` builds them. */
 fun AdapterRig.methodPoints(): List<MethodPoint> = router.methodTargets.map { MethodPoint(it, xposed, router, log) }
 
-/** Info lines other than the points' own install lines. */
 val AdapterRig.routeLog: List<String> get() = log.infos.filterNot { it.startsWith("point ") }
 
 fun List<HookPoint>.scanAll(loader: ClassLoader = testLoader) {

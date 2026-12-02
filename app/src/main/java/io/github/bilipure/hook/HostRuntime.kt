@@ -12,7 +12,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-/** Everything that lives in the host process. Each hook point installs on its own and a failure stays in that point. */
 class HostRuntime(
     private val module: XposedModule,
     private val processName: String,
@@ -33,9 +32,9 @@ class HostRuntime(
     private val scanner = HookScanner(
         points = points,
         classLoader = classLoader,
-        faults = ::debugFaults,
+        simulatedNotFound = ::simulatedNotFound,
         send = ::report,
-        later = { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) },
+        onWorker = { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) },
     )
 
     fun start() {
@@ -63,17 +62,10 @@ class HostRuntime(
         scanner.onRequest(remoteConfig.string(Contract.KEY_REPORT_REQUEST))
     }
 
-    private fun debugFaults(): Set<String> {
-        if (!BuildConfig.DEBUG) return emptySet()
-        return try {
-            remoteConfig.strings(Contract.KEY_DEBUG_FAULTS)
-        } catch (t: Throwable) {
-            log.warn("debug faults unreadable, scanning without them", t)
-            emptySet()
-        }
-    }
+    private fun simulatedNotFound(): Set<String> =
+        if (BuildConfig.DEBUG) remoteConfig.strings(Contract.KEY_SIMULATE_NOT_FOUND) else emptySet()
 
-    private fun report(answers: String) {
+    private fun report(answers: String?) {
         try {
             sender.send(diagnostics(answers))
         } catch (t: Throwable) {
@@ -81,7 +73,7 @@ class HostRuntime(
         }
     }
 
-    private fun diagnostics(answers: String) = Diagnostics(
+    private fun diagnostics(answers: String?) = Diagnostics(
         process = processName,
         host = sender.hostVersion(),
         config = config.source,

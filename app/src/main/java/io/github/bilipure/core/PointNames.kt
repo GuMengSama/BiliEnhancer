@@ -1,11 +1,6 @@
 package io.github.bilipure.core
 
-/** Short names for hook point ids, for people to read. */
 object PointNames {
-    /**
-     * `a.b.C$D.m(x.Y,int)` becomes `C.D.m(Y, int)`: package prefixes go, a nested class keeps its outer class.
-     * An id that is not a method id, such as an adapter's, comes back as it is.
-     */
     fun short(id: String): String {
         val open = id.indexOf('(')
         if (open < 0 || !id.endsWith(")")) return id

@@ -113,10 +113,6 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         log.info("route kind=${kind.id} mode=$mode$where route=$route$size")
     }
 
-    /**
-     * [points] maps a hook point id to how far it got. A feature that is on and not failed is [HookStatus.Unhooked]
-     * while any point of its rules is not [PointStatus.Installed], and a point missing from [points] is not installed.
-     */
     fun featureStatuses(points: Map<String, PointStatus>): List<FeatureReport> =
         featureList.map { FeatureReport(it.key, statusOf(it, points)) }
 

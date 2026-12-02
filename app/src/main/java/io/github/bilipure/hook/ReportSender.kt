@@ -8,7 +8,6 @@ import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.DiagnosticsCodec
 import io.github.bilipure.core.Logger
 
-/** Pushes a report into the module app's provider. A failure is logged and goes no further. [context] is the host's application, null when there is none yet. */
 class ReportSender(private val log: Logger, private val context: () -> Context?) {
     @Volatile private var host: String? = null
 
@@ -26,20 +25,18 @@ class ReportSender(private val log: Logger, private val context: () -> Context?)
         }
     }
 
-    /** `9.21.0 (9210300)`, empty when the host's package info cannot be read. */
-    fun hostVersion(): String {
+    fun hostVersion(): String? {
         host?.let { return it }
-        val app = context() ?: return ""
+        val app = context() ?: return null
         return try {
             val info = app.packageManager.getPackageInfo(app.packageName, 0)
             "${info.versionName} (${info.longVersionCode})".also { host = it }
         } catch (_: Throwable) {
-            ""
+            null
         }
     }
 
     companion object {
-        /** `ActivityThread.currentApplication()`, a hidden API. */
         fun currentApplication(): Context? = try {
             Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
         } catch (_: Throwable) {

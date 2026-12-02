@@ -45,9 +45,9 @@ class SettingsActivity : ComponentActivity() {
                 link = link,
                 report = report,
                 rescan = rescan,
-                onToggle = ::save,
+                onToggle = ::saveAndRequestReport,
                 onRescan = ::requestReport,
-                onFault = ::setFault,
+                onSimulateNotFound = ::setSimulatedNotFound,
             )
         }
     }
@@ -80,16 +80,15 @@ class SettingsActivity : ComponentActivity() {
     private fun readLink(): Link {
         val info = ConfigChannel.frameworkInfo() ?: return Link.Disconnected
         val prefs = ConfigChannel.prefs() ?: return Link.Disconnected
-        val faults = try {
-            prefs.getStringSet(Contract.KEY_DEBUG_FAULTS, null).orEmpty().toSet()
+        val simulatedNotFound = try {
+            prefs.getStringSet(Contract.KEY_SIMULATE_NOT_FOUND, null).orEmpty().toSet()
         } catch (_: ClassCastException) {
             emptySet()
         }
-        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, faults)
+        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedNotFound)
     }
 
-    /** The status line under a switch is the host's last report, so the toggle asks for a fresh one in the same write. */
-    private fun save(feature: Feature, on: Boolean) {
+    private fun saveAndRequestReport(feature: Feature, on: Boolean) {
         val nonce = newNonce()
         val written = edit {
             it.putBoolean(feature.key, on)
@@ -99,13 +98,12 @@ class SettingsActivity : ComponentActivity() {
         link = readLink()
     }
 
-    private fun setFault(pointId: String, on: Boolean) {
-        val current = (link as? Link.Connected)?.faults.orEmpty()
-        edit { it.putStringSet(Contract.KEY_DEBUG_FAULTS, if (on) current + pointId else current - pointId) }
+    private fun setSimulatedNotFound(pointId: String, on: Boolean) {
+        val current = (link as? Link.Connected)?.simulatedNotFound.orEmpty()
+        edit { it.putStringSet(Contract.KEY_SIMULATE_NOT_FOUND, if (on) current + pointId else current - pointId) }
         link = readLink()
     }
 
-    /** True when the change was handed to the framework. A failure is toasted. */
     private fun edit(change: (SharedPreferences.Editor) -> Unit): Boolean {
         try {
             val prefs = checkNotNull(ConfigChannel.prefs()) { getString(R.string.framework_disconnected) }
@@ -117,7 +115,6 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    /** Asks the host for a report once per visit, as soon as there is a framework to ask through. */
     private fun requestIfReady() {
         if (started && !requested && link is Link.Connected) requestReport()
     }
@@ -136,7 +133,6 @@ class SettingsActivity : ComponentActivity() {
 
     private fun newNonce() = UUID.randomUUID().toString()
 
-    /** [nonce] is written. The host has [Rescan.TIMEOUT_MS] to echo it in a report. */
     private fun awaitReport(nonce: String) {
         requested = true
         rescan = Rescan.Waiting(nonce)
@@ -144,7 +140,6 @@ class SettingsActivity : ComponentActivity() {
         main.postDelayed(onTimeout, Rescan.TIMEOUT_MS)
     }
 
-    /** The request is a nonce the host compares, so a stale one left behind would only be answered at the host's next start. */
     private fun withdrawRequest() {
         try {
             ConfigChannel.prefs()?.edit()?.remove(Contract.KEY_REPORT_REQUEST)?.apply()

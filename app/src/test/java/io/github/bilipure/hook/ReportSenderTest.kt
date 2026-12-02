@@ -5,12 +5,12 @@ import android.content.ContextWrapper
 import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.RecordingLogger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The provider call itself needs a framework. These cover what must not escape into the host. */
 class ReportSenderTest {
     private val log = RecordingLogger()
-    private val report = Diagnostics("tv.danmaku.bili", "", "defaults", "", emptyList(), emptyList())
+    private val report = Diagnostics("tv.danmaku.bili", null, "defaults", null, emptyList(), emptyList())
 
     @Test
     fun aHostWithoutAnApplicationYetIsAWarningNotACrash() {
@@ -29,7 +29,7 @@ class ReportSenderTest {
     }
 
     @Test
-    fun anUnknownHostVersionIsEmpty() {
-        assertEquals("", ReportSender(log) { null }.hostVersion())
+    fun anUnknownHostVersionIsNull() {
+        assertNull(ReportSender(log) { null }.hostVersion())
     }
 }

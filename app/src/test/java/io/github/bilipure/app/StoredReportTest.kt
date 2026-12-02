@@ -38,7 +38,7 @@ class StoredReportTest {
 
     @Test
     fun anEmptyReportRoundTrips() {
-        val empty = StoredReport(Diagnostics("", "", "", "", emptyList(), emptyList()), 0)
+        val empty = StoredReport(Diagnostics("", null, "", null, emptyList(), emptyList()), 0)
         assertEquals(empty, StoredReport.decode(empty.encode()))
     }
 

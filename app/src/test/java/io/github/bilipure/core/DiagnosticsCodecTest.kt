@@ -33,7 +33,7 @@ class DiagnosticsCodecTest {
 
     @Test
     fun roundTripsEmpty() {
-        val empty = Diagnostics("", "", "", "", emptyList(), emptyList())
+        val empty = Diagnostics("", null, "", null, emptyList(), emptyList())
         assertEquals(empty, DiagnosticsCodec.decode(DiagnosticsCodec.encode(empty)))
     }
 
