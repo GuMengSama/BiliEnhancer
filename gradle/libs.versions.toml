@@ -4,6 +4,7 @@ kotlin = "2.4.21"
 libxposed = "102.0.0"
 npatchRemote = "v1.0.1"
 junit = "4.13.2"
+orgJson = "20240303"
 
 [libraries]
 libxposed-api = { module = "io.github.libxposed:api", version.ref = "libxposed" }
@@ -11,6 +12,7 @@ libxposed-aidl = { module = "io.github.libxposed:interface", version.ref = "libx
 libxposed-service = { module = "io.github.libxposed:service", version.ref = "libxposed" }
 npatch-remote-api = { module = "com.github.7723mod:NPatch-Remote-API", version.ref = "npatchRemote" }
 junit = { module = "junit:junit", version.ref = "junit" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

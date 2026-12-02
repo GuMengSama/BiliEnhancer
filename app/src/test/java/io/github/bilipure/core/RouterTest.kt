@@ -1,5 +1,6 @@
 package io.github.bilipure.core
 
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,7 +19,7 @@ class RouterTest {
         rules = listOf(
             Rule.Moss("pkg.Svc/Rpc") { it + 1 },
             Rule.Rest("/x/y") { (it as String).uppercase() },
-            Rule.Kx("a.B") { (it as String) + "!" },
+            Rule.Kx("a.B") { it.put("seen", "upper") },
         ),
     )
     private val second = Feature(
@@ -77,7 +78,7 @@ class RouterTest {
         assertArrayEquals(byteArrayOf(0, 1, 2), router.applyMoss("pkg.Svc/Rpc", input))
         assertSame(input, router.applyMoss("pkg.Svc/Other", input))
         assertEquals("ABC", router.applyRest("/x/y", "abc"))
-        assertEquals("v!", router.applyKx("a.B", "v"))
+        assertEquals("""{"seen":"upper"}""", router.applyKx("a.B", "{}", null))
         val body = Any()
         assertSame(body, router.applyRest("/not/routed", body))
         assertTrue(router.mossWanted("pkg.Svc/Rpc"))
@@ -85,6 +86,78 @@ class RouterTest {
     }
 
     private fun call(vararg args: Any?) = Call(args.toList(), Any::class.java)
+
+    private fun kxRouter(vararg rules: Rule.Kx, enabled: Boolean = true): Router {
+        val feature = Feature("kx", "t", "s", Category.AD, enabled, rules.toList())
+        return Router(listOf(feature), Config(listOf(feature)), log)
+    }
+
+    private fun parse(text: String) = JSONObject(text)
+
+    @Test
+    fun kxEditsTheRootObjectOfTheTextAndKeepsTheRest() {
+        val r = kxRouter(Rule.Kx("t.Root") { it.put("list", org.json.JSONArray()) })
+        val out = parse(r.applyKx("t.Root", """{"list":[1,2],"keep":"me"}""", null))
+        assertEquals(0, out.getJSONArray("list").length())
+        assertEquals("me", out.getString("keep"))
+    }
+
+    @Test
+    fun kxWithAFieldEditsOnlyThatObjectInsideTheEnvelope() {
+        val r = kxRouter(Rule.Kx("t.Data") { it.put("show", org.json.JSONArray()) })
+        val out = parse(r.applyKx("t.Data", """{"code":0,"show":[1],"data":{"show":[1],"id":7}}""", "data"))
+        assertEquals(1, out.getJSONArray("show").length())
+        assertEquals(0, out.getJSONObject("data").getJSONArray("show").length())
+        assertEquals(7, out.getJSONObject("data").getInt("id"))
+    }
+
+    @Test
+    fun kxTextThatIsNotAnObjectOrWithoutTheFieldObjectComesBackAsItWas() {
+        val r = kxRouter(Rule.Kx("t.Data") { it.put("x", 1) })
+        for ((text, field) in listOf("[1]" to null, "nope" to null, "" to null, """{"data":null}""" to "data", """{"data":[1]}""" to "data", "{}" to "data")) {
+            assertSame(text, r.applyKx("t.Data", text, field))
+        }
+        assertEquals(HookStatus.Active(0), r.featureStatuses { AdapterStatus.Installed }.single().status)
+    }
+
+    @Test
+    fun kxWantedFollowsTheConfigWhileKxRoutedDoesNot() {
+        val r = kxRouter(Rule.Kx("t.Root") { }, enabled = false)
+        assertFalse(r.kxWanted("t.Root"))
+        assertTrue(r.kxRouted("t.Root"))
+        assertFalse(r.kxRouted("t.Other"))
+        val on = kxRouter(Rule.Kx("t.Root") { })
+        assertTrue(on.kxWanted("t.Root"))
+        assertFalse(on.kxWanted("t.Other"))
+    }
+
+    @Test
+    fun kxRuleOfADisabledFeatureLeavesTheTextAlone() {
+        val r = kxRouter(Rule.Kx("t.Root") { it.put("x", 1) }, enabled = false)
+        assertSame("{}", r.applyKx("t.Root", "{}", null))
+    }
+
+    @Test
+    fun kxRulesOfSeveralFeaturesAllEditTheSameParse() {
+        val a = Feature("a", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("a", 1) }))
+        val b = Feature("b", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("b", 2) }))
+        val r = Router(listOf(a, b), Config(listOf(a, b)), log)
+        val out = parse(r.applyKx("t.Root", "{}", null))
+        assertEquals(1, out.getInt("a"))
+        assertEquals(2, out.getInt("b"))
+    }
+
+    @Test
+    fun throwingKxRuleFailsItsFeatureAndTheTextPassesOnUnedited() {
+        val bad = Feature("bad", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("half", 1); error("kaput") }))
+        val good = Feature("good", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("good", 1) }))
+        val r = Router(listOf(bad, good), Config(listOf(bad, good)), log)
+        assertSame("{}", r.applyKx("t.Root", "{}", null))
+        assertEquals(1, log.errors.size)
+        assertEquals(listOf("good"), parse(r.applyKx("t.Root", "{}", null)).keys().asSequence().toList())
+        val status = r.featureStatuses { AdapterStatus.Installed }.first { it.key == "bad" }.status
+        assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
+    }
 
     @Test
     fun methodTargetsListEveryRuleWhetherEnabledOrNot() {

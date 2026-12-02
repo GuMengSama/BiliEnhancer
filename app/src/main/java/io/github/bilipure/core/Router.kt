@@ -2,6 +2,8 @@ package io.github.bilipure.core
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * Built once from the feature list. Four lookup tables keyed by RPC name, REST path, kotlinx serial name and
@@ -52,8 +54,38 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     fun applyRest(path: String, body: Any): Any =
         apply(rest[path], body) { rule, value -> rule.edit(value) }
 
-    fun applyKx(serialName: String, value: Any): Any =
-        apply(kx[serialName], value) { rule, v -> rule.edit(v) }
+    /** True when an enabled feature wants the JSON of the decoded type [serialName] edited. */
+    fun kxWanted(serialName: String): Boolean = kx[serialName]?.any { usable(it) } == true
+
+    /** True when some feature has a rule for [serialName], enabled or not. Adapters cache which fields of an envelope can matter. */
+    fun kxRouted(serialName: String): Boolean = kx.containsKey(serialName)
+
+    /**
+     * Runs the enabled rules of [serialName] on the JSON object in [text], or on its [field] when given, and returns the
+     * new text. [text] comes back as it is when no rule runs, when it or the field is not a JSON object, or when a rule throws.
+     */
+    fun applyKx(serialName: String, text: String, field: String?): String {
+        val entries = kx[serialName]?.filter { usable(it) }
+        if (entries.isNullOrEmpty()) return text
+        val root = try {
+            JSONObject(text)
+        } catch (_: JSONException) {
+            return text
+        }
+        val target = if (field == null) root else root.optJSONObject(field) ?: return text
+        var broken = false
+        for (entry in entries) {
+            try {
+                entry.rule.edit(target)
+            } catch (t: Throwable) {
+                fail(entry.feature, t)
+                broken = true
+            }
+        }
+        if (broken) return text
+        entries.forEach(::hit)
+        return root.toString()
+    }
 
     /**
      * Asks the enabled features whether the call to [ref] runs or is answered. The first [Outcome.Return] wins.

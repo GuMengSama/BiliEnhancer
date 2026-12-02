@@ -64,6 +64,8 @@ dependencies {
     implementation(libs.npatch.remote.api)
 
     testImplementation(libs.junit)
+    // The android.jar stub of org.json returns defaults, which would hide every Kx edit.
+    testImplementation(libs.org.json)
     // Adapter tests drive the hookers against fake host classes.
     testImplementation(libs.libxposed.api)
 }

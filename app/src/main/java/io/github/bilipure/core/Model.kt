@@ -1,5 +1,7 @@
 package io.github.bilipure.core
 
+import org.json.JSONObject
+
 enum class Category { AD, BLOAT, POPUP, MISC }
 
 /** The generic response entry points and the per-method hooks. [id] is the stable name used in logs and diagnostics. */
@@ -42,8 +44,12 @@ sealed interface Rule {
         override val route get() = path
     }
 
-    /** [serialName] is a kotlinx serial name, such as `"kntr.srcs.app.splash.model.SplashListResponse"`. */
-    data class Kx(val serialName: String, val edit: (Any) -> Any) : Rule {
+    /**
+     * [serialName] is a kotlinx serial name, such as `"kntr.srcs.app.splash.model.SplashListResponse"`. It matches the
+     * decoded type itself or one field of it, an envelope's `data`. [edit] changes that object in place, on the JSON
+     * text before kotlinx decodes it.
+     */
+    data class Kx(val serialName: String, val edit: (JSONObject) -> Unit) : Rule {
         override val kind get() = AdapterKind.KX
         override val route get() = serialName
     }
