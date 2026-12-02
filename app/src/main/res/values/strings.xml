@@ -26,6 +26,7 @@
     <string name="adapter_moss">Moss（gRPC）</string>
     <string name="adapter_rest">REST（retrofit）</string>
     <string name="adapter_kotlinx">kotlinx 解码器</string>
+    <string name="adapter_method">方法 hook</string>
 
     <string name="adapter_installed">已安装，调用 %d 次</string>
     <string name="adapter_missing">缺少：%1$s，调用 %2$d 次</string>

@@ -143,6 +143,7 @@ class SettingsActivity : Activity() {
         "moss" -> getString(R.string.adapter_moss)
         "rest" -> getString(R.string.adapter_rest)
         "kotlinx" -> getString(R.string.adapter_kotlinx)
+        "method" -> getString(R.string.adapter_method)
         else -> id
     }
 
