@@ -17,11 +17,7 @@ class KxAdapter(xposed: XposedInterface, router: Router, log: Logger) : Adapter(
     override fun attach(classLoader: ClassLoader) {
         val strategy = classLoader.load("kotlinx.serialization.DeserializationStrategy")
         val decoder = classLoader.load("kotlinx.serialization.json.internal.StreamingJsonDecoder")
-        val target = try {
-            decoder.getDeclaredMethod("decodeSerializableValue", strategy)
-        } catch (_: NoSuchMethodException) {
-            throw HookMissing("method ${decoder.name}.decodeSerializableValue(DeserializationStrategy)")
-        }
+        val target = decoder.declaredMethod("decodeSerializableValue", strategy)
         getDescriptor = strategy.publicMethod("getDescriptor")
         getSerialName = getDescriptor.returnType.publicMethod("getSerialName")
         xposed.hook(target).intercept { chain ->

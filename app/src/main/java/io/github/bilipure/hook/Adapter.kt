@@ -5,12 +5,8 @@ import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Logger
 import io.github.bilipure.core.Router
 import io.github.libxposed.api.XposedInterface
-import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-
-/** The hook point is not in this host build. [what] names the missing piece. */
-class HookMissing(val what: String) : Exception(what)
 
 /**
  * One generic response entry point. [install] never throws: a failure becomes [status], so the other adapters
@@ -48,18 +44,4 @@ abstract class Adapter(
     protected fun warnOnce(what: String, error: Throwable) {
         if (warned.compareAndSet(false, true)) log.warn("adapter ${kind.id}: $what, passing the call through", error)
     }
-
-    protected fun ClassLoader.load(name: String): Class<*> =
-        try {
-            Class.forName(name, false, this)
-        } catch (_: ClassNotFoundException) {
-            throw HookMissing("class $name")
-        }
-
-    protected fun Class<*>.publicMethod(name: String, vararg params: Class<*>): Method =
-        try {
-            getMethod(name, *params)
-        } catch (_: NoSuchMethodException) {
-            throw HookMissing("method ${this.name}.$name(${params.joinToString { it.simpleName }})")
-        }
 }

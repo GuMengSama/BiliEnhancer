@@ -26,7 +26,7 @@ object CallbackProxy {
                 throw e.targetException
             }
         }
-        return type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler))
+        return checkNotNull(type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler)))
     }
 
     private fun isOnNext(method: Method) =

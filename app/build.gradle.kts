@@ -31,6 +31,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    testOptions {
+        // Hook code touches Intent and Toast; CorePurityTest keeps the pure packages off the Android API.
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources {
             excludes += setOf(

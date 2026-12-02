@@ -4,6 +4,7 @@ class RecordingLogger : Logger {
     val infos = ArrayList<String>()
     val warns = ArrayList<String>()
     val errors = ArrayList<String>()
+    val throwables = ArrayList<Throwable>()
 
     override fun info(message: String) {
         infos.add(message)
@@ -11,6 +12,7 @@ class RecordingLogger : Logger {
 
     override fun warn(message: String, error: Throwable?) {
         warns.add(message)
+        error?.let { throwables.add(it) }
     }
 
     override fun error(message: String, error: Throwable?) {

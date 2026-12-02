@@ -1,5 +1,6 @@
 package io.github.bilipure.hook
 
+import android.util.Log
 import io.github.bilipure.core.AdapterReport
 import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Config
@@ -18,6 +19,7 @@ class HostRuntime(
     private val config = Config(Features.all)
     private val router = Router(Features.all, config, log)
     private val remoteConfig = RemoteConfig(module, config, log)
+    private val settingsEntry = SettingsEntry(module, log, ::diagnostics)
     private val adapters = listOf<Adapter>(
         MossAdapter(module, router, log),
         RestAdapter(module, router, log),
@@ -25,12 +27,30 @@ class HostRuntime(
     )
 
     fun start() {
-        log.info("start process=$processName framework=${module.frameworkName} ${module.frameworkVersion}")
-        remoteConfig.start()
-        log.info("config source=${config.source}")
+        step("banner") { log.info("start process=$processName framework=${module.frameworkName} ${module.frameworkVersion}") }
+        step("config") {
+            remoteConfig.start()
+            log.info("config source=${config.source}")
+        }
         for (adapter in adapters) {
-            adapter.install(classLoader)
-            log.info("adapter ${adapter.kind.id}: ${adapter.status}")
+            step("adapter ${adapter.kind.id}") {
+                adapter.install(classLoader)
+                log.info("adapter ${adapter.kind.id}: ${adapter.status}")
+            }
+        }
+        step("settings entry") {
+            for ((fragment, status) in settingsEntry.install(classLoader)) {
+                log.info("settings entry $fragment: $status")
+            }
+        }
+    }
+
+    /** Nothing a part does may stop the next part or reach the host. */
+    private fun step(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            Log.e(AndroidLogger.TAG, "$name failed", t)
         }
     }
 
