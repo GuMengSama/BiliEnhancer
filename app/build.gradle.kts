@@ -14,6 +14,11 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("boolean", "EMPTY", "false")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -23,6 +28,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Debug key until a release key exists.
             signingConfig = signingConfigs.getByName("debug")
+        }
+        // The cold-start baseline for `scripts/verify.sh --ab`: loads and logs its start line, reads no config, installs
+        // no hook. Same id and key as release, so the two install over each other.
+        create("empty") {
+            initWith(getByName("release"))
+            buildConfigField("boolean", "EMPTY", "true")
         }
     }
 

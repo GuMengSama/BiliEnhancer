@@ -1,6 +1,7 @@
 package io.github.bilipure.hook
 
 import android.util.Log
+import io.github.bilipure.BuildConfig
 import io.github.bilipure.core.AdapterKind
 import io.github.bilipure.core.AdapterReport
 import io.github.bilipure.core.AdapterStatus
@@ -30,7 +31,10 @@ class HostRuntime(
     private val methodHooks = MethodHooks(module, router, log)
 
     fun start() {
-        step("banner") { log.info("start process=$processName framework=${module.frameworkName} ${module.frameworkVersion}") }
+        step("banner") {
+            log.info("start process=$processName framework=${module.frameworkName} ${module.frameworkVersion} build=${BuildConfig.BUILD_TYPE}")
+        }
+        if (BuildConfig.EMPTY) return
         step("config") {
             remoteConfig.start()
             log.info("config source=${config.source}")
