@@ -22,3 +22,7 @@ class RecordingLogger : Logger {
 
 /** Flag source backed by a map. Missing keys fall back to the feature default. */
 fun flags(vararg pairs: Pair<String, Boolean>) = FlagSource { key, default -> pairs.toMap()[key] ?: default }
+
+/** A file of `src/test/resources`. */
+fun resourceText(name: String): String =
+    checkNotNull(RecordingLogger::class.java.classLoader?.getResource(name)) { "no test resource $name" }.readText()

@@ -29,4 +29,23 @@ class FeaturesTest {
         assertFalse(trace!!.defaultOn)
         assertEquals(Category.MISC, trace.category)
     }
+
+    @Test
+    fun theSplashAdFeatureIsOnByDefaultAndSortedAsAnAd() {
+        val expected = mapOf(Features.SPLASH_AD to Category.AD)
+        val config = Config(Features.all)
+        for ((key, category) in expected) {
+            val feature = Features.byKey(key)!!
+            assertTrue(key, feature.defaultOn)
+            assertEquals(key, category, feature.category)
+            assertTrue(key, config.isEnabled(key))
+        }
+        assertFalse(config.isEnabled(Features.TRACE))
+    }
+
+    @Test
+    fun noTwoFeaturesHookTheSameHostMethod() {
+        val targets = Features.all.flatMap { f -> f.rules.filterIsInstance<Rule.Method>().map { it.target } }
+        assertEquals(targets.toSet().size, targets.size)
+    }
 }

@@ -1,0 +1,39 @@
+{
+ "max_time": 10,
+ "min_interval": 3600,
+ "pull_interval": 900,
+ "splash_request_id": "fixture-request-id",
+ "disperse_interval": 0,
+ "show": [
+  {
+   "id": 93566,
+   "stime": 1796140800,
+   "etime": 1796227199
+  },
+  {
+   "id": 93498,
+   "stime": 1796140800,
+   "etime": 1796227199
+  }
+ ],
+ "list": [
+  {
+   "id": 5438,
+   "type": 4,
+   "is_ad": true,
+   "duration": 5,
+   "uri": "https://example.invalid/creative/0"
+  },
+  {
+   "id": 93498,
+   "type": 1,
+   "is_ad": true,
+   "duration": 5,
+   "uri": "https://example.invalid/creative/1"
+  }
+ ],
+ "keep_ids": [
+  5438,
+  93498
+ ]
+}

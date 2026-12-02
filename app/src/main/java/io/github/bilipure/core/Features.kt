@@ -3,6 +3,7 @@ package io.github.bilipure.core
 /** The one place a feature is declared. Settings UI, config reads and diagnostics are generated from [all]. */
 object Features {
     const val TRACE = "trace"
+    const val SPLASH_AD = "splash_ad"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -12,6 +13,7 @@ object Features {
             category = Category.MISC,
             defaultOn = false,
         ),
+        splashAd,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
