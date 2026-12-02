@@ -1,12 +1,14 @@
 package io.github.bilipure.hook
 
 import android.util.Log
+import io.github.bilipure.core.AdapterKind
 import io.github.bilipure.core.AdapterReport
 import io.github.bilipure.core.AdapterStatus
 import io.github.bilipure.core.Config
 import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.Router
+import io.github.bilipure.core.Rule
 import io.github.libxposed.api.XposedModule
 
 /** Everything that lives in the host process. Each part installs on its own and a failure stays in that part. */
@@ -25,6 +27,7 @@ class HostRuntime(
         RestAdapter(module, router, log),
         KxAdapter(module, router, log),
     )
+    private val methodHooks = MethodHooks(module, router, log)
 
     fun start() {
         step("banner") { log.info("start process=$processName framework=${module.frameworkName} ${module.frameworkVersion}") }
@@ -36,6 +39,12 @@ class HostRuntime(
             step("adapter ${adapter.kind.id}") {
                 adapter.install(classLoader)
                 log.info("adapter ${adapter.kind.id}: ${adapter.status}")
+            }
+        }
+        step("method hooks") {
+            methodHooks.install(classLoader)
+            for (target in router.methodTargets) {
+                log.info("method hook ${target.className}.${target.name}: ${methodHooks.status(target)}")
             }
         }
         step("settings entry") {
@@ -60,8 +69,11 @@ class HostRuntime(
         return Diagnostics(
             process = processName,
             config = config.source,
-            adapters = adapters.map { AdapterReport(it.kind.id, it.status, it.calls) },
-            features = router.featureStatuses { byKind.getValue(it.kind).status },
+            adapters = adapters.map { AdapterReport(it.kind.id, it.status, it.calls) } +
+                AdapterReport(AdapterKind.METHOD.id, methodHooks.status, methodHooks.calls),
+            features = router.featureStatuses { rule ->
+                if (rule is Rule.Method) methodHooks.status(rule.target) else byKind.getValue(rule.kind).status
+            },
         )
     }
 }

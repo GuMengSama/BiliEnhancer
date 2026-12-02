@@ -12,6 +12,15 @@ internal fun ClassLoader.load(name: String): Class<*> =
         throw HookMissing("class $name")
     }
 
+private val PRIMITIVES: Map<String, Class<*>> = mapOf(
+    "boolean" to java.lang.Boolean.TYPE, "byte" to java.lang.Byte.TYPE, "char" to Character.TYPE,
+    "short" to java.lang.Short.TYPE, "int" to Integer.TYPE, "long" to java.lang.Long.TYPE,
+    "float" to java.lang.Float.TYPE, "double" to java.lang.Double.TYPE,
+)
+
+/** [name] is a binary class name, or a primitive's keyword. */
+internal fun ClassLoader.loadType(name: String): Class<*> = PRIMITIVES[name] ?: load(name)
+
 internal fun Class<*>.publicMethod(name: String, vararg params: Class<*>): Method =
     try {
         getMethod(name, *params)
