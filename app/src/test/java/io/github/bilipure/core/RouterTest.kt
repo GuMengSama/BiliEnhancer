@@ -7,6 +7,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private val teenRef = MethodRef("com.example.Teen", "show", listOf("android.app.Activity"))
+private val keyRef = MethodRef("com.example.Dialogs", "add", listOf("com.example.Info", "int"))
+
 class RouterTest {
     private val log = RecordingLogger()
 
@@ -26,7 +29,11 @@ class RouterTest {
         key = "boom", title = "t", summary = "s", category = Category.BLOAT, defaultOn = false,
         rules = listOf(Rule.Rest("/boom") { error("kaput") }),
     )
-    private val features = Features.all + listOf(upper, second, boom)
+    private val teen = Feature(
+        key = "teen", title = "t", summary = "s", category = Category.POPUP, defaultOn = false,
+        rules = listOf(Rule.Method(teenRef) { Outcome.Return("teen") }),
+    )
+    private val features = listOfNotNull(Features.byKey(Features.TRACE)) + listOf(upper, second, boom, teen)
 
     private val config = Config(features)
     private val router = Router(features, config, log)
@@ -47,14 +54,18 @@ class RouterTest {
         assertTrue(router.isActive(AdapterKind.MOSS))
         assertFalse(router.isActive(AdapterKind.REST))
         assertFalse(router.isActive(AdapterKind.KX))
+        assertFalse(router.isActive(AdapterKind.METHOD))
+        enable("teen")
+        assertTrue(router.isActive(AdapterKind.METHOD))
         enable()
         assertFalse(router.isActive(AdapterKind.MOSS))
+        assertFalse(router.isActive(AdapterKind.METHOD))
     }
 
     @Test
-    fun traceActivatesEveryAdapter() {
+    fun traceActivatesTheResponseAdapters() {
         enable(Features.TRACE)
-        AdapterKind.entries.forEach { assertTrue(it.id, router.isActive(it)) }
+        listOf(AdapterKind.MOSS, AdapterKind.REST, AdapterKind.KX).forEach { assertTrue(it.id, router.isActive(it)) }
         assertTrue(router.mossWanted("anything"))
     }
 
@@ -71,6 +82,89 @@ class RouterTest {
         assertSame(body, router.applyRest("/not/routed", body))
         assertTrue(router.mossWanted("pkg.Svc/Rpc"))
         assertFalse(router.mossWanted("pkg.Svc/Other"))
+    }
+
+    private fun call(vararg args: Any?) = Call(args.toList(), Any::class.java)
+
+    @Test
+    fun methodTargetsListEveryRuleWhetherEnabledOrNot() {
+        assertEquals(setOf(teenRef), router.methodTargets)
+    }
+
+    @Test
+    fun decideAnswersForAnEnabledFeatureAndProceedsOtherwise() {
+        assertEquals(Outcome.Proceed, router.decide(teenRef, call()))
+        enable("teen")
+        assertEquals(Outcome.Return("teen"), router.decide(teenRef, call()))
+        assertEquals(Outcome.Proceed, router.decide(keyRef, call()))
+        enable()
+        assertEquals(Outcome.Proceed, router.decide(teenRef, call()))
+    }
+
+    @Test
+    fun decideLetsTheFirstAnsweringFeatureWinAndSkipsThoseThatProceed() {
+        val ref = MethodRef("c.D", "m")
+        val pass = Feature("pass", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Proceed }))
+        val first = Feature("first", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(1) }))
+        val last = Feature("last", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(2) }))
+        val r = Router(listOf(pass, first, last), Config(listOf(pass, first, last)), log)
+        assertEquals(Outcome.Return(1), r.decide(ref, call()))
+        val hits = r.featureStatuses { AdapterStatus.Installed }.associate { it.key to it.status }
+        assertEquals(HookStatus.Active(0), hits["pass"])
+        assertEquals(HookStatus.Active(1), hits["first"])
+        assertEquals(HookStatus.Active(0), hits["last"])
+    }
+
+    @Test
+    fun decideHandsTheRuleTheCallArguments() {
+        val ref = MethodRef("c.D", "m", listOf("java.lang.String"))
+        val echo = Feature("echo", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { c ->
+            if (c.args[0] == "block") Outcome.Return(c.returnType) else Outcome.Proceed
+        }))
+        val r = Router(listOf(echo), Config(listOf(echo)), log)
+        assertEquals(Outcome.Proceed, r.decide(ref, Call(listOf("other"), String::class.java)))
+        assertEquals(Outcome.Return(String::class.java), r.decide(ref, Call(listOf("block"), String::class.java)))
+    }
+
+    @Test
+    fun throwingMethodRuleFailsTheFeatureAndTheCallProceeds() {
+        val ref = MethodRef("c.D", "m")
+        val bad = Feature("bad", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { error("kaput") }))
+        val good = Feature("good", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(7) }))
+        val r = Router(listOf(bad, good), Config(listOf(bad, good)), log)
+        assertEquals(Outcome.Return(7), r.decide(ref, call()))
+        assertEquals(Outcome.Return(7), r.decide(ref, call()))
+        assertEquals(1, log.errors.size)
+        val status = r.featureStatuses { AdapterStatus.Installed }.first { it.key == "bad" }.status
+        assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
+        assertEquals(Outcome.Proceed, Router(listOf(bad), Config(listOf(bad)), log).decide(ref, call()))
+    }
+
+    @Test
+    fun methodRuleReportsItsOwnTargetsInstallStatus() {
+        enable("teen", "second")
+        val status = router.featureStatuses { rule ->
+            if (rule is Rule.Method) AdapterStatus.Missing("class com.example.Teen") else AdapterStatus.Installed
+        }.associate { it.key to it.status }
+        assertEquals(HookStatus.Missing("method: class com.example.Teen"), status["teen"])
+        assertEquals(HookStatus.Active(0), status["second"])
+    }
+
+    @Test
+    fun firstHitOfAFeatureLogsOnceWithItsRoute() {
+        enable("upper", "teen")
+        router.applyRest("/x/y", "a")
+        router.applyRest("/x/y", "a")
+        router.applyMoss("pkg.Svc/Rpc", byteArrayOf())
+        router.decide(teenRef, call())
+        router.decide(teenRef, call())
+        assertEquals(
+            listOf(
+                "hit feature=upper route=/x/y",
+                "hit feature=teen route=com.example.Teen.show",
+            ),
+            log.infos,
+        )
     }
 
     @Test
@@ -108,7 +202,7 @@ class RouterTest {
     fun featureNeedingAMissingAdapterReportsMissing() {
         enable("second")
         val status = router.featureStatuses {
-            if (it == AdapterKind.MOSS) AdapterStatus.Missing("GrpcEngine") else AdapterStatus.Installed
+            if (it.kind == AdapterKind.MOSS) AdapterStatus.Missing("GrpcEngine") else AdapterStatus.Installed
         }.first { it.key == "second" }.status
         assertEquals(HookStatus.Missing("moss: GrpcEngine"), status)
         val failed = router.featureStatuses { AdapterStatus.Failed("calibration") }.first { it.key == "second" }.status

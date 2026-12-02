@@ -4,8 +4,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Built once from the feature list. Three lookup tables keyed by RPC name, REST path and kotlinx serial name.
- * Adapters ask [isActive] first, then call one of the `apply` functions.
+ * Built once from the feature list. Four lookup tables keyed by RPC name, REST path, kotlinx serial name and
+ * host method. Adapters ask [isActive] first, then call one of the `apply` functions. Method hooks call [decide].
  */
 class Router(features: List<Feature>, private val config: Config, private val log: Logger) {
     private class Entry<R : Rule>(val feature: Feature, val rule: R)
@@ -13,6 +13,10 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private val moss: Map<String, List<Entry<Rule.Moss>>> = index(features) { it.rpc }
     private val rest: Map<String, List<Entry<Rule.Rest>>> = index(features) { it.path }
     private val kx: Map<String, List<Entry<Rule.Kx>>> = index(features) { it.serialName }
+    private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(features) { it.target }
+
+    /** Every host method some feature wants to hook, enabled or not. Installers hook them all so toggles stay live. */
+    val methodTargets: Set<MethodRef> get() = method.keys
 
     private val featureList = features
     private val hits: Map<String, AtomicInteger> = features.associate { it.key to AtomicInteger() }
@@ -23,6 +27,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     @Volatile private var mossActive = false
     @Volatile private var restActive = false
     @Volatile private var kxActive = false
+    @Volatile private var methodActive = false
 
     init {
         refresh()
@@ -34,6 +39,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         AdapterKind.MOSS -> mossActive
         AdapterKind.REST -> restActive
         AdapterKind.KX -> kxActive
+        AdapterKind.METHOD -> methodActive
     }
 
     /** True when the reply of [rpc] is worth intercepting: trace is on, or an enabled feature has a rule for it. */
@@ -49,6 +55,27 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     fun applyKx(serialName: String, value: Any): Any =
         apply(kx[serialName], value) { rule, v -> rule.edit(v) }
 
+    /**
+     * Asks the enabled features whether the call to [ref] runs or is answered. The first [Outcome.Return] wins.
+     * A rule that throws fails its feature and the call proceeds. Only a rule that answers counts as a hit.
+     */
+    fun decide(ref: MethodRef, call: Call): Outcome {
+        val entries = method[ref] ?: return Outcome.Proceed
+        for (entry in entries) {
+            if (!usable(entry)) continue
+            try {
+                val outcome = entry.rule.decide(call)
+                if (outcome is Outcome.Return) {
+                    hit(entry)
+                    return outcome
+                }
+            } catch (t: Throwable) {
+                fail(entry.feature, t)
+            }
+        }
+        return Outcome.Proceed
+    }
+
     /** With trace on, logs [route] the first time it shows up since trace was turned on. */
     fun trace(kind: AdapterKind, route: String, mode: String, bytes: Int? = null, phase: String = "") {
         if (!traceOn) return
@@ -59,17 +86,18 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         log.info("route kind=${kind.id} mode=$mode$where route=$route$size")
     }
 
-    fun featureStatuses(adapter: (AdapterKind) -> AdapterStatus): List<FeatureReport> =
-        featureList.map { FeatureReport(it.key, statusOf(it, adapter)) }
+    /** [install] says how well a rule's hook point got installed: its adapter for data rules, its own target for method rules. */
+    fun featureStatuses(install: (Rule) -> AdapterStatus): List<FeatureReport> =
+        featureList.map { FeatureReport(it.key, statusOf(it, install)) }
 
-    private fun statusOf(feature: Feature, adapter: (AdapterKind) -> AdapterStatus): HookStatus {
+    private fun statusOf(feature: Feature, install: (Rule) -> AdapterStatus): HookStatus {
         if (!config.isEnabled(feature.key)) return HookStatus.Off
         failures[feature.key]?.let { return HookStatus.Failed(it) }
-        for (kind in feature.rules.map { it.kind }.distinct()) {
-            when (val status = adapter(kind)) {
+        for (rule in feature.rules) {
+            when (val status = install(rule)) {
                 AdapterStatus.Installed -> Unit
-                is AdapterStatus.Missing -> return HookStatus.Missing("${kind.id}: ${status.what}")
-                is AdapterStatus.Failed -> return HookStatus.Failed("${kind.id}: ${status.error}")
+                is AdapterStatus.Missing -> return HookStatus.Missing("${rule.kind.id}: ${status.what}")
+                is AdapterStatus.Failed -> return HookStatus.Failed("${rule.kind.id}: ${status.error}")
             }
         }
         return HookStatus.Active(hits.getValue(feature.key).get())
@@ -82,25 +110,36 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         mossActive = trace || anyEnabled(moss)
         restActive = trace || anyEnabled(rest)
         kxActive = trace || anyEnabled(kx)
+        methodActive = anyEnabled(method)
     }
 
-    private fun anyEnabled(table: Map<String, List<Entry<*>>>): Boolean =
+    private fun anyEnabled(table: Map<*, List<Entry<*>>>): Boolean =
         table.values.any { entries -> entries.any { config.isEnabled(it.feature.key) } }
 
     private inline fun <R : Rule, T : Any> apply(entries: List<Entry<R>>?, value: T, edit: (R, T) -> T): T {
         if (entries == null) return value
         var current = value
         for (entry in entries) {
-            val key = entry.feature.key
-            if (!config.isEnabled(key) || failures.containsKey(key)) continue
+            if (!usable(entry)) continue
             try {
                 current = edit(entry.rule, current)
-                hits.getValue(key).incrementAndGet()
+                hit(entry)
             } catch (t: Throwable) {
                 fail(entry.feature, t)
             }
         }
         return current
+    }
+
+    private fun usable(entry: Entry<*>): Boolean {
+        val key = entry.feature.key
+        return config.isEnabled(key) && !failures.containsKey(key)
+    }
+
+    /** Scripts grep the line, so a feature logs its first hit and no more. */
+    private fun hit(entry: Entry<*>) {
+        val key = entry.feature.key
+        if (hits.getValue(key).incrementAndGet() == 1) log.info("hit feature=$key route=${entry.rule.route}")
     }
 
     private fun fail(feature: Feature, error: Throwable) {
@@ -111,7 +150,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     }
 
     private companion object {
-        inline fun <reified R : Rule> index(features: List<Feature>, route: (R) -> String): Map<String, List<Entry<R>>> =
+        inline fun <reified R : Rule, K> index(features: List<Feature>, route: (R) -> K): Map<K, List<Entry<R>>> =
             features
                 .flatMap { feature -> feature.rules.filterIsInstance<R>().map { Entry(feature, it) } }
                 .groupBy { route(it.rule) }

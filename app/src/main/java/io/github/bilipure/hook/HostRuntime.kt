@@ -61,7 +61,7 @@ class HostRuntime(
             process = processName,
             config = config.source,
             adapters = adapters.map { AdapterReport(it.kind.id, it.status, it.calls) },
-            features = router.featureStatuses { byKind.getValue(it).status },
+            features = router.featureStatuses { byKind.getValue(it.kind).status },
         )
     }
 }
