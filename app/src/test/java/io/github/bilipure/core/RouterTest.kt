@@ -190,11 +190,11 @@ class RouterTest {
     fun decideHandsTheRuleTheCallArguments() {
         val ref = MethodRef("c.D", "m", listOf("java.lang.String"))
         val echo = Feature("echo", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { c ->
-            if (c.args[0] == "block") Outcome.Return(c.returnType) else Outcome.Proceed
+            if (c.args[0] == "block") Outcome.Return(c.returnType.name) else Outcome.Proceed
         }))
         val r = Router(listOf(echo), Config(listOf(echo)), log)
         assertEquals(Outcome.Proceed, r.decide(ref, Call(listOf("other"), String::class.java)))
-        assertEquals(Outcome.Return(String::class.java), r.decide(ref, Call(listOf("block"), String::class.java)))
+        assertEquals(Outcome.Return("java.lang.String"), r.decide(ref, Call(listOf("block"), String::class.java)))
     }
 
     @Test
@@ -209,6 +209,25 @@ class RouterTest {
         val status = r.featureStatuses { AdapterStatus.Installed }.first { it.key == "bad" }.status
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
         assertEquals(Outcome.Proceed, Router(listOf(bad), Config(listOf(bad)), log).decide(ref, call()))
+    }
+
+    @Test
+    fun anAnswerTheMethodCannotReturnFailsTheFeatureAndTheCallProceeds() {
+        val ref = MethodRef("c.D", "m")
+        fun answering(value: Any?) = Feature("f", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(value) }))
+        fun decide(value: Any?, type: Class<*>): Outcome {
+            val f = answering(value)
+            return Router(listOf(f), Config(listOf(f)), log).decide(ref, Call(emptyList(), type))
+        }
+        assertEquals(Outcome.Return(false), decide(false, Boolean::class.javaPrimitiveType!!))
+        assertEquals(Outcome.Return(null), decide(null, Void.TYPE))
+        assertEquals(Outcome.Return(null), decide(null, String::class.java))
+        assertEquals(Outcome.Return(arrayListOf<Any>()), decide(arrayListOf<Any>(), List::class.java))
+        assertEquals(Outcome.Proceed, decide(null, Boolean::class.javaPrimitiveType!!))
+        assertEquals(Outcome.Proceed, decide("x", Boolean::class.javaPrimitiveType!!))
+        assertEquals(Outcome.Proceed, decide(1, Void.TYPE))
+        assertEquals(Outcome.Proceed, decide(1, String::class.java))
+        assertEquals(4, log.errors.size)
     }
 
     @Test

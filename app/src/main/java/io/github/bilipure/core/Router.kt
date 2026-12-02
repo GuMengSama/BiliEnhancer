@@ -32,7 +32,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         config.subscribe(::refresh)
     }
 
-    /** Active = trace is on, or some enabled feature has a rule of that kind. */
+    /** Active = some enabled feature has a rule of that kind, or, for the data kinds, trace is on. */
     fun isActive(kind: AdapterKind): Boolean = when (kind) {
         AdapterKind.MOSS -> mossActive
         AdapterKind.REST -> restActive
@@ -82,7 +82,8 @@ class Router(features: List<Feature>, private val config: Config, private val lo
 
     /**
      * Asks the enabled features whether the call to [ref] runs or is answered. The first [Outcome.Return] wins.
-     * A rule that throws fails its feature and the call proceeds. Only a rule that answers counts as a hit.
+     * A rule that throws, or answers with a value the method cannot return, fails its feature, and the call proceeds.
+     * Only a rule that answers counts as a hit.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
@@ -91,6 +92,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
             try {
                 val outcome = entry.rule.decide(call)
                 if (outcome is Outcome.Return) {
+                    check(fits(outcome.value, call.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${call.returnType.name}" }
                     hit(entry)
                     return outcome
                 }
@@ -164,6 +166,13 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private fun hit(entry: Entry<*>) {
         val key = entry.feature.key
         if (hits.getValue(key).incrementAndGet() == 1) log.info("hit feature=$key route=${entry.rule.route}")
+    }
+
+    // The framework casts the answer to the return type inside host code, where a mismatch is no longer contained.
+    private fun fits(value: Any?, type: Class<*>): Boolean = when {
+        type == Void.TYPE -> value == null
+        value == null -> !type.isPrimitive
+        else -> type.kotlin.javaObjectType.isInstance(value)
     }
 
     private fun fail(feature: Feature, error: Throwable) {
