@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
     id("bilipure.ui-dex-split")
 }
 
@@ -69,6 +70,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
+    implementation(libs.activity.compose)
     // Vector rejects modules that bundle the API, so it stays compile-only.
     compileOnly(libs.libxposed.api)
     compileOnly(libs.libxposed.aidl)

@@ -1,6 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.21"
+miuix = "0.9.4"
+activityCompose = "1.13.0"
 libxposed = "102.0.0"
 npatchRemote = "v1.0.1"
 junit = "4.13.2"
@@ -8,6 +10,9 @@ orgJson = "20240303"
 
 [libraries]
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
+miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 libxposed-api = { module = "io.github.libxposed:api", version.ref = "libxposed" }
 libxposed-aidl = { module = "io.github.libxposed:interface", version.ref = "libxposed" }
 libxposed-service = { module = "io.github.libxposed:service", version.ref = "libxposed" }
@@ -18,3 +23,4 @@ org-json = { module = "org.json:json", version.ref = "orgJson" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

@@ -19,9 +19,6 @@
     <string name="diag_invalid">诊断数据无效</string>
     <string name="diag_process">进程：%s</string>
     <string name="diag_config">配置来源：%s</string>
-    <string name="diag_adapters">适配层</string>
-    <string name="diag_features">功能</string>
-    <string name="diag_line">%1$s：%2$s</string>
 
     <string name="adapter_moss">Moss（gRPC）</string>
     <string name="adapter_rest">REST（retrofit）</string>

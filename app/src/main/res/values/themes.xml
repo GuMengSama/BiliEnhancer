@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BiliPure" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
-        <!-- Edge to edge on API 35+ leaves the status bar icons white on this light background. -->
-        <item name="android:windowLightStatusBar">true</item>
-    </style>
+    <style name="Theme.BiliPure" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 </resources>
