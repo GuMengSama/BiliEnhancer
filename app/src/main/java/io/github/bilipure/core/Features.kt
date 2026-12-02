@@ -4,6 +4,8 @@ package io.github.bilipure.core
 object Features {
     const val TRACE = "trace"
     const val SPLASH_AD = "splash_ad"
+    const val TEEN_POPUP = "teen_popup"
+    const val HOME_POPUP = "home_popup"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -14,6 +16,8 @@ object Features {
             defaultOn = false,
         ),
         splashAd,
+        teenPopup,
+        homePopup,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
