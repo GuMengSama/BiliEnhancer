@@ -14,8 +14,10 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tv.danmaku.bili.splash.ad.core.SplashOrderSelectComponentKt
 import tv.danmaku.bili.splash.ad.model.SplashListResponse
 import tv.danmaku.bili.splash.ad.model.SplashShowResponse
+import tv.danmaku.bili.splash.ad.model.SplashSource
 
 class SplashAdTest {
     private val listType = "kntr.srcs.app.splash.model.SplashListResponse"
@@ -123,6 +125,20 @@ class SplashAdTest {
         rig.disable(Features.SPLASH_AD)
         assertEquals(listOf("ad"), rig.xposed.call(getSplashList, listCall))
         assertEquals(listOf("strategy"), rig.xposed.call(getStrategyList, listCall))
+    }
+
+    private val loadSplashForShow: Method =
+        SplashOrderSelectComponentKt::class.java.getMethod("loadSplashForShowInner", Boolean::class.javaPrimitiveType, SplashSource::class.java)
+
+    @Test
+    fun noLegacyOrderIsSelectedSoTheDiskCacheIsNotRead() {
+        SplashOrderSelectComponentKt.loads = 0
+        rig.xposed.call(loadSplashForShow, null, false, SplashSource.COLD)
+        rig.xposed.call(loadSplashForShow, null, true, SplashSource.HOT)
+        assertEquals(0, SplashOrderSelectComponentKt.loads)
+        rig.disable(Features.SPLASH_AD)
+        rig.xposed.call(loadSplashForShow, null, false, SplashSource.COLD)
+        assertEquals(1, SplashOrderSelectComponentKt.loads)
     }
 
     @Test
