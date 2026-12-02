@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BiliPure</string>
+    <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件。在框架里启用本模块，作用域选择哔哩哔哩。</string>
+</resources>

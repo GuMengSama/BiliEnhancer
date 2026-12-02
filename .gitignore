@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.iml
+
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+captures/
+local.properties
+
+# Artifacts
+*.apk
+*.zip
+
+# Python
+__pycache__/
+
+# Local tooling
+.audit/
+.claude/
+.research/
+.worktrees/
