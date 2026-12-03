@@ -15,15 +15,29 @@ enum class AdapterKind(val id: String) {
 /** One host method. [className] is the binary name (`Outer$Inner` for nested), [params] the parameter types' names, primitives as `"int"`. */
 data class MethodRef(val className: String, val name: String, val params: List<String> = emptyList()) {
     val id: String get() = "$className.$name(${params.joinToString(",")})"
+
+    val isConstructor: Boolean get() = name == "<init>"
 }
 
-class Call(val args: List<Any?>, val returnType: Class<*>)
+/**
+ * One call to a hooked method. [params] are its parameter types, which a [Outcome.Rewrite] has to fit. [loader] is the
+ * class loader that found the method, for a rule that builds host objects. A constructor's [returnType] is `void`.
+ */
+class Call(
+    val args: List<Any?>,
+    val returnType: Class<*>,
+    val params: List<Class<*>> = emptyList(),
+    val loader: ClassLoader = Call::class.java.classLoader!!,
+)
 
 sealed interface Outcome {
     data object Proceed : Outcome
 
-    /** Answer the call with [value] and skip the host method. */
+    /** Answer the call with [value] and skip the host method. A constructor cannot be answered. */
     data class Return(val value: Any?) : Outcome
+
+    /** Run the host method with [args] instead: one per parameter, each of its type. The only answer besides Proceed a constructor can give. */
+    data class Rewrite(val args: List<Any?>) : Outcome
 }
 
 /** Host versionCodes a rule applies to, from [since] up to but not including [until]. Null leaves that end open. */

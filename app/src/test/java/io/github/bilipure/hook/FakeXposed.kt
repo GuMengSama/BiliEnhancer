@@ -23,8 +23,8 @@ class FakeXposed : XposedInterface {
     val hooks = ArrayList<Hooked>()
     var refuseHooks = false
 
-    /** Invokes [target] through its hooker; proceed runs the real method on the fake host class. */
-    fun call(target: Method, receiver: Any?, vararg args: Any?): Any? {
+    /** Invokes [target] through its hooker; proceed runs the real method, or builds the object, on the fake host class. */
+    fun call(target: Executable, receiver: Any?, vararg args: Any?): Any? {
         val hooked = hooks.single { it.target == target }
         return hooked.hooker.intercept(object : Chain {
             override fun getExecutable() = target
@@ -37,7 +37,8 @@ class FakeXposed : XposedInterface {
             override fun proceedWith(thisObject: Any, newArgs: Array<Any?>): Any? = run(thisObject, newArgs)
 
             private fun run(self: Any?, values: Array<out Any?>): Any? = try {
-                target.also { it.isAccessible = true }.invoke(self, *values)
+                target.isAccessible = true
+                if (target is Constructor<*>) target.newInstance(*values) else (target as Method).invoke(self, *values)
             } catch (e: InvocationTargetException) {
                 throw e.targetException
             }

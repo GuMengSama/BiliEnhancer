@@ -1,8 +1,10 @@
 package io.github.bilipure.hook
 
 import io.github.bilipure.core.DexMethod
+import io.github.bilipure.core.MethodRef
 import io.github.bilipure.fakehost.CovariantBridge
 import io.github.bilipure.fakehost.DescriptorShapes
+import io.github.bilipure.fakehost.Basket
 import io.github.bilipure.fakehost.Greeter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -74,6 +76,20 @@ class ReflectTest {
         assertEquals(
             "constructor io.github.bilipure.fakehost.Greeter(int)",
             assertThrows(HookMissing::class.java) { resolve("Lio/github/bilipure/fakehost/Greeter;-><init>(I)V") }.what,
+        )
+    }
+
+    @Test
+    fun aMethodRefNamedInitResolvesTheConstructorAndAnyOtherNameTheMethod() {
+        val basket = "io.github.bilipure.fakehost.Basket"
+        assertEquals(
+            Basket::class.java.getConstructor(List::class.java, Int::class.javaPrimitiveType),
+            testLoader.resolve(MethodRef(basket, "<init>", listOf("java.util.List", "int"))),
+        )
+        assertEquals(Greeter::class.java.getMethod("ping"), testLoader.resolve(MethodRef("io.github.bilipure.fakehost.Greeter", "ping")))
+        assertEquals(
+            "constructor $basket(int)",
+            assertThrows(HookMissing::class.java) { testLoader.resolve(MethodRef(basket, "<init>", listOf("int"))) }.what,
         )
     }
 

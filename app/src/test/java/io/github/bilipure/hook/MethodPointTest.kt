@@ -1,5 +1,6 @@
 package io.github.bilipure.hook
 
+import io.github.bilipure.core.Call
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.Locations
 import io.github.bilipure.core.Locator
@@ -8,9 +9,12 @@ import io.github.bilipure.core.Outcome
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import io.github.bilipure.core.foundAt
+import io.github.bilipure.fakehost.Basket
 import io.github.bilipure.fakehost.Greeter
+import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -146,5 +150,100 @@ class MethodPointTest {
         )
         point(pingRef).scan(MissesOnce(greeter), locations)
         assertEquals(PointStatus.NotFound("io.github.bilipure.fakehost.Greeter.<init>() is not a method"), point(pingRef).status)
+    }
+
+    private val basketClass = "io.github.bilipure.fakehost.Basket"
+    private val basketRef = MethodRef(basketClass, "<init>", listOf("java.util.List", "int"))
+    private val basket: Constructor<*> = Basket::class.java.getConstructor(List::class.java, Int::class.javaPrimitiveType)
+
+    private fun basketRig(decide: (Call) -> Outcome): Pair<AdapterRig, List<MethodPoint>> {
+        val basketRig = AdapterRig(listOf(AdapterRig.feature("basket", Rule.Method(basketRef, decide = decide))))
+        val basketPoints = basketRig.methodPoints().also { it.scanAll() }
+        basketRig.enable("basket")
+        return basketRig to basketPoints
+    }
+
+    private fun build(rig: AdapterRig, items: List<String>, limit: Int) = rig.xposed.call(basket, null, items, limit) as Basket
+
+    private fun featureStatus(rig: AdapterRig, points: List<MethodPoint>) =
+        rig.router.featureStatuses(points.statuses()).first { it.key == "basket" }.status
+
+    @Test
+    fun aConstructorRewriteReachesTheHostConstructorWithTheNewArguments() {
+        val (rig, points) = basketRig { call -> Outcome.Rewrite(listOf((call.args[0] as List<*>).filter { it != "ad" }, 9)) }
+        val made = build(rig, listOf("a", "ad", "b"), 3)
+        assertEquals(listOf("a", "b"), made.items)
+        assertEquals(9, made.limit)
+        assertEquals(HookStatus.Active(1), featureStatus(rig, points))
+    }
+
+    @Test
+    fun aConstructorRuleSeesItsParameterTypesTheLoaderThatFoundItAndNoReturnType() {
+        var seen: Call? = null
+        val (rig, _) = basketRig { call -> seen = call; Outcome.Proceed }
+        val items = listOf("a")
+        val made = build(rig, items, 3)
+        assertSame(items, made.items)
+        val call = checkNotNull(seen)
+        assertEquals(listOf(List::class.java, Int::class.javaPrimitiveType), call.params)
+        assertEquals(Void.TYPE, call.returnType)
+        assertSame(testLoader, call.loader)
+        assertEquals(listOf(items, 3), call.args)
+    }
+
+    @Test
+    fun aRewriteOfAPlainMethodRunsTheHostMethodWithTheNewArguments() {
+        val swap = AdapterRig(listOf(AdapterRig.feature("swap", Rule.Method(greetRef) { Outcome.Rewrite(listOf("x", 9)) })))
+        swap.methodPoints().scanAll()
+        swap.enable("swap")
+        assertEquals("x9", swap.xposed.call(greet, host, "a", 3))
+        assertEquals(1, host.ran)
+    }
+
+    @Test
+    fun aReturnOnAConstructorFailsTheFeatureAndTheConstructorStillRuns() {
+        val (rig, points) = basketRig { Outcome.Return(null) }
+        val items = listOf("a")
+        val made = build(rig, items, 3)
+        assertSame(items, made.items)
+        assertEquals(3, made.limit)
+        val status = featureStatus(rig, points)
+        assertTrue(status.toString(), status is HookStatus.Failed && "constructor" in status.error)
+    }
+
+    @Test
+    fun aBadRewriteFailsTheFeatureAndTheConstructorStillRunsWithTheOriginalArguments() {
+        listOf(listOf<Any?>(emptyList<String>()), listOf("not a list", 1), listOf(emptyList<String>(), null)).forEach { args ->
+            val (rig, points) = basketRig { Outcome.Rewrite(args) }
+            val items = listOf("a")
+            val made = build(rig, items, 3)
+            assertSame(items, made.items)
+            assertEquals(3, made.limit)
+            assertTrue(featureStatus(rig, points) is HookStatus.Failed)
+        }
+    }
+
+    @Test
+    fun aConstructorPointIsInstalledAndAMissingConstructorIsNotFound() {
+        val ghost = MethodRef(basketClass, "<init>", listOf("int"))
+        val ghostRig = AdapterRig(listOf(AdapterRig.feature("ghost", Rule.Method(ghost) { Outcome.Proceed }, Rule.Method(basketRef) { Outcome.Proceed })))
+        val ghostPoints = ghostRig.methodPoints().also { it.scanAll() }
+        assertEquals(PointStatus.Installed(Locator.NAME), ghostPoints.single { it.id == basketRef.id }.status)
+        assertEquals(PointStatus.NotFound("constructor $basketClass(int)"), ghostPoints.single { it.id == ghost.id }.status)
+        assertEquals(setOf<Any>(basket), ghostRig.xposed.hooks.map { it.target }.toSet())
+    }
+
+    @Test
+    fun aScanThatFoundAConstructorForAConstructorPointHooksItAndOneThatFoundAMethodDoesNot() {
+        val (rig, points) = basketRig { Outcome.Proceed }
+        val fresh = MethodPoint(basketRef, rig.xposed, rig.router, rig.log)
+        val ctor = Locations("/host/base.apk", "/module/base.apk", mapOf(basketRef.id to foundAt("Lio/github/bilipure/fakehost/Basket;-><init>(Ljava/util/List;I)V")))
+        fresh.scan(MissesOnce(basketClass), ctor)
+        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), fresh.status)
+        val wrong = Locations("/host/base.apk", "/module/base.apk", mapOf(basketRef.id to foundAt("Lio/github/bilipure/fakehost/Greeter;->ping()V")))
+        val other = MethodPoint(basketRef, rig.xposed, rig.router, rig.log)
+        other.scan(MissesOnce(basketClass), wrong)
+        assertEquals(PointStatus.NotFound("$greeter.ping() is not a constructor"), other.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), points.single().status)
     }
 }

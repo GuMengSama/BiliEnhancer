@@ -21,6 +21,7 @@ private val oldRef = MethodRef("c.D", "old")
 private val movedRef = MethodRef("c.D", "moved")
 private val baseRef = MethodRef("c.D", "base")
 private val addedRef = MethodRef("c.D", "added")
+private val ctorRef = MethodRef("c.D", "<init>", listOf("java.util.List", "int"))
 
 // Adjacent, so the since and until edges are all that tell the two versions apart.
 private const val V2 = 200L
@@ -101,6 +102,14 @@ class RouterTest {
     }
 
     private fun call(vararg args: Any?) = Call(args.toList(), Any::class.java)
+
+    private fun ctorCall(vararg args: Any?) =
+        Call(args.toList(), Void.TYPE, listOf(List::class.java, Int::class.javaPrimitiveType!!))
+
+    private fun methodRouter(ref: MethodRef, decide: (Call) -> Outcome): Router {
+        val feature = Feature("f", "t", "s", Category.AD, true, listOf(Rule.Method(ref, decide = decide)))
+        return Router(listOf(feature), Config(listOf(feature)), log)
+    }
 
     private fun kxRouter(vararg rules: Rule.Kx, enabled: Boolean = true, host: Long? = null): Router {
         val feature = Feature("kx", "t", "s", Category.AD, enabled, rules.toList())
@@ -394,6 +403,71 @@ class RouterTest {
         assertEquals(Outcome.Proceed, decide(1, Void.TYPE))
         assertEquals(Outcome.Proceed, decide(1, String::class.java))
         assertEquals(4, log.errors.size)
+    }
+
+    @Test
+    fun aMethodRefNamedInitIsAConstructor() {
+        assertTrue(ctorRef.isConstructor)
+        assertFalse(plainRef.isConstructor)
+    }
+
+    @Test
+    fun aRewriteThatFitsTheParametersIsTheAnswerAndCountsAHit() {
+        val r = methodRouter(ctorRef) { Outcome.Rewrite(listOf(emptyList<String>(), 9)) }
+        assertEquals(Outcome.Rewrite(listOf(emptyList<String>(), 9)), r.decide(ctorRef, ctorCall(listOf("a"), 3)))
+        assertEquals(HookStatus.Active(1), r.featureStatuses(installedPoints(ctorRef)).single().status)
+        assertTrue(log.errors.isEmpty())
+    }
+
+    @Test
+    fun aRewriteOfAPlainMethodIsAnAnswerToo() {
+        val r = methodRouter(stringRef) { Outcome.Rewrite(listOf("b")) }
+        val call = Call(listOf("a"), String::class.java, listOf(String::class.java))
+        assertEquals(Outcome.Rewrite(listOf("b")), r.decide(stringRef, call))
+    }
+
+    @Test
+    fun aRewriteWithAnotherArityFailsTheFeatureAndTheCallProceeds() {
+        val r = methodRouter(ctorRef) { Outcome.Rewrite(listOf(emptyList<String>())) }
+        assertEquals(Outcome.Proceed, r.decide(ctorRef, ctorCall(listOf("a"), 3)))
+        assertEquals(Outcome.Proceed, r.decide(ctorRef, ctorCall(listOf("a"), 3)))
+        val status = r.featureStatuses(installedPoints(ctorRef)).single().status
+        assertTrue(status.toString(), status is HookStatus.Failed && "1 arguments, the method takes 2" in status.error)
+        assertEquals(1, log.errors.size)
+    }
+
+    @Test
+    fun aRewriteOfAnArgumentItsParameterCannotTakeFailsTheFeatureAndTheCallProceeds() {
+        fun rewriting(vararg args: Any?): Outcome {
+            val r = methodRouter(ctorRef) { Outcome.Rewrite(args.toList()) }
+            return r.decide(ctorRef, ctorCall(listOf("a"), 3))
+        }
+        assertEquals(Outcome.Rewrite(listOf(null, 1)), rewriting(null, 1))
+        assertEquals(Outcome.Rewrite(listOf(arrayListOf<Any>(), 1)), rewriting(arrayListOf<Any>(), 1))
+        assertEquals(Outcome.Proceed, rewriting("not a list", 1))
+        assertEquals(Outcome.Proceed, rewriting(emptyList<String>(), "1"))
+        assertEquals(Outcome.Proceed, rewriting(emptyList<String>(), null))
+        assertEquals(Outcome.Proceed, rewriting(emptyList<String>(), 1L))
+        assertEquals(4, log.errors.size)
+    }
+
+    @Test
+    fun aReturnFromAConstructorFailsTheFeatureWhateverItAnswersAndTheCallProceeds() {
+        val r = methodRouter(ctorRef) { Outcome.Return(null) }
+        assertEquals(Outcome.Proceed, r.decide(ctorRef, ctorCall(listOf("a"), 3)))
+        val status = r.featureStatuses(installedPoints(ctorRef)).single().status
+        assertTrue(status.toString(), status is HookStatus.Failed && "constructor" in status.error)
+    }
+
+    @Test
+    fun theFirstAnswerWinsWhetherItReturnsOrRewrites() {
+        val rewrite = Feature("rewrite", "t", "s", Category.AD, true, listOf(Rule.Method(stringRef) { Outcome.Rewrite(listOf("b")) }))
+        val answer = Feature("answer", "t", "s", Category.AD, true, listOf(Rule.Method(stringRef) { Outcome.Return("c") }))
+        val r = Router(listOf(rewrite, answer), Config(listOf(rewrite, answer)), log)
+        assertEquals(Outcome.Rewrite(listOf("b")), r.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
+        val status = r.featureStatuses(installedPoints(stringRef)).associate { it.key to it.status }
+        assertEquals(HookStatus.Active(1), status["rewrite"])
+        assertEquals(HookStatus.Active(0), status["answer"])
     }
 
     @Test

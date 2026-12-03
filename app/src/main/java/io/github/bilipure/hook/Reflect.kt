@@ -3,6 +3,7 @@ package io.github.bilipure.hook
 import android.content.pm.ApplicationInfo
 import io.github.bilipure.core.DexMethod
 import io.github.bilipure.core.MethodRef
+import java.lang.reflect.Constructor
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
 
@@ -24,19 +25,16 @@ private val PRIMITIVES: Map<String, Class<*>> = mapOf(
 
 internal fun ClassLoader.loadType(name: String): Class<*> = PRIMITIVES[name] ?: load(name)
 
-internal fun ClassLoader.resolve(ref: MethodRef): Method =
-    load(ref.className).declaredMethod(ref.name, *ref.params.map { loadType(it) }.toTypedArray())
+internal fun ClassLoader.resolve(ref: MethodRef): Executable {
+    val owner = load(ref.className)
+    val params = ref.params.map { loadType(it) }.toTypedArray()
+    return if (ref.isConstructor) owner.declaredConstructor(*params) else owner.declaredMethod(ref.name, *params)
+}
 
 internal fun ClassLoader.resolve(method: DexMethod): Executable {
     val owner = load(method.className)
     val params = method.params.map { loadType(it) }.toTypedArray()
-    if (method.name == "<init>") {
-        return try {
-            owner.getDeclaredConstructor(*params)
-        } catch (_: NoSuchMethodException) {
-            throw HookMissing("constructor ${owner.name}(${params.joinToString { it.simpleName }})")
-        }
-    }
+    if (method.name == "<init>") return owner.declaredConstructor(*params)
     return owner.declaredMethods.firstOrNull {
         it.name == method.name && it.parameterTypes.contentEquals(params) && it.returnType.name == method.returnType
     } ?: throw HookMissing("method ${owner.name}.${method.name}(${params.joinToString { it.simpleName }}) returning ${method.returnType}")
@@ -49,6 +47,13 @@ internal fun Class<*>.publicMethod(name: String, vararg params: Class<*>): Metho
         getMethod(name, *params)
     } catch (_: NoSuchMethodException) {
         throw HookMissing("method ${this.name}.$name(${params.joinToString { it.simpleName }})")
+    }
+
+internal fun Class<*>.declaredConstructor(vararg params: Class<*>): Constructor<*> =
+    try {
+        getDeclaredConstructor(*params)
+    } catch (_: NoSuchMethodException) {
+        throw HookMissing("constructor ${this.name}(${params.joinToString { it.simpleName }})")
     }
 
 internal fun Class<*>.declaredMethod(name: String, vararg params: Class<*>): Method =

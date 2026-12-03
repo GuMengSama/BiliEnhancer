@@ -6,6 +6,7 @@ import io.github.bilipure.core.MethodRef
 import io.github.bilipure.core.Outcome
 import io.github.bilipure.core.Router
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Constructor
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
 
@@ -16,16 +17,25 @@ class MethodPoint(
     log: Logger,
 ) : HookPoint(target.id, xposed, log) {
     private lateinit var returnType: Class<*>
+    private lateinit var params: List<Class<*>>
+    private lateinit var loader: ClassLoader
 
     override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
 
     override fun bind(target: Executable, classLoader: ClassLoader) {
-        returnType = (target as? Method ?: throw HookMissing("${target.show()} is not a method")).returnType
+        returnType = when {
+            this.target.isConstructor && target is Constructor<*> -> Void.TYPE
+            !this.target.isConstructor && target is Method -> target.returnType
+            else -> throw HookMissing("${target.show()} is not a ${if (this.target.isConstructor) "constructor" else "method"}")
+        }
+        params = target.parameterTypes.asList()
+        loader = classLoader
     }
 
     override fun intercept(chain: XposedInterface.Chain): Any? =
-        when (val outcome = router.decide(target, Call(chain.args, returnType))) {
+        when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader))) {
             is Outcome.Return -> outcome.value
+            is Outcome.Rewrite -> chain.proceed(outcome.args.toTypedArray())
             Outcome.Proceed -> chain.proceed()
         }
 }

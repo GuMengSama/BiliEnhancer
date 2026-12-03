@@ -85,9 +85,10 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     }
 
     /**
-     * Asks the enabled features whether the call to [ref] runs or is answered. The first [Outcome.Return] wins.
-     * A rule that throws, or answers with a value the method cannot return, fails its feature, and the call proceeds.
-     * Only a rule that answers counts as a hit.
+     * Asks the enabled features whether the call to [ref] runs, runs with other arguments or is answered. The first
+     * [Outcome.Return] or [Outcome.Rewrite] wins. A rule that throws, answers a constructor with [Outcome.Return],
+     * answers with a value the method cannot return, or rewrites to arguments it cannot take fails its feature, and
+     * the call proceeds. Only a rule that answers counts as a hit.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
@@ -95,11 +96,16 @@ class Router(features: List<Feature>, private val config: Config, private val lo
             if (!usable(entry)) continue
             try {
                 val outcome = entry.rule.decide(call)
-                if (outcome is Outcome.Return) {
-                    check(fits(outcome.value, call.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${call.returnType.name}" }
-                    hit(entry)
-                    return outcome
+                when (outcome) {
+                    Outcome.Proceed -> continue
+                    is Outcome.Return -> {
+                        check(!ref.isConstructor) { "answered a constructor, which would leave the object unbuilt" }
+                        check(fits(outcome.value, call.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${call.returnType.name}" }
+                    }
+                    is Outcome.Rewrite -> checkRewrite(outcome.args, call.params)
                 }
+                hit(entry)
+                return outcome
             } catch (t: Throwable) {
                 fail(entry.feature, t)
             }
@@ -169,6 +175,13 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private fun hit(entry: Entry<*>) {
         val key = entry.feature.key
         if (hits.getValue(key).incrementAndGet() == 1) log.info("hit feature=$key route=${entry.rule.route}")
+    }
+
+    private fun checkRewrite(args: List<Any?>, params: List<Class<*>>) {
+        check(args.size == params.size) { "rewrote to ${args.size} arguments, the method takes ${params.size}" }
+        args.forEachIndexed { index, value ->
+            check(fits(value, params[index])) { "rewrote argument $index to ${value?.javaClass?.name} for ${params[index].name}" }
+        }
     }
 
     // The framework casts the answer to the return type inside host code, where a mismatch is no longer contained.
