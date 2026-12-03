@@ -7,6 +7,7 @@ import io.github.bilipure.core.Outcome
 import io.github.bilipure.core.Router
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
+import java.lang.reflect.Method
 
 class MethodPoint(
     private val target: MethodRef,
@@ -16,10 +17,10 @@ class MethodPoint(
 ) : HookPoint(target.id, xposed, log) {
     private lateinit var returnType: Class<*>
 
-    override fun locate(classLoader: ClassLoader): Executable {
-        val method = classLoader.resolve(target)
-        returnType = method.returnType
-        return method
+    override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
+
+    override fun bind(target: Executable, classLoader: ClassLoader) {
+        returnType = (target as? Method ?: throw HookMissing("${target.show()} is not a method")).returnType
     }
 
     override fun intercept(chain: XposedInterface.Chain): Any? =

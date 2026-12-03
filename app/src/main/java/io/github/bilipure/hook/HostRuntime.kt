@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 class HostRuntime(
     private val module: XposedModule,
     private val processName: String,
+    private val hostApk: String,
     classLoader: ClassLoader,
 ) {
     private val log = AndroidLogger(module)
@@ -32,7 +33,9 @@ class HostRuntime(
     private val scanner = HookScanner(
         points = points,
         classLoader = classLoader,
-        simulatedNotFound = ::simulatedNotFound,
+        hostApk = hostApk,
+        simulatedRename = ::simulatedRename,
+        locationsText = { remoteConfig.string(Contract.KEY_LOCATIONS) },
         send = ::report,
         onWorker = { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) },
     )
@@ -59,11 +62,11 @@ class HostRuntime(
     }
 
     private fun onRemoteChange() {
-        scanner.onRequest(remoteConfig.string(Contract.KEY_REPORT_REQUEST))
+        scanner.onChange(remoteConfig.string(Contract.KEY_REPORT_REQUEST))
     }
 
-    private fun simulatedNotFound(): Set<String> =
-        if (BuildConfig.DEBUG) remoteConfig.strings(Contract.KEY_SIMULATE_NOT_FOUND) else emptySet()
+    private fun simulatedRename(): Set<String> =
+        if (BuildConfig.DEBUG) remoteConfig.strings(Contract.KEY_SIMULATE_RENAME) else emptySet()
 
     private fun report(answers: String?) {
         try {
@@ -76,6 +79,7 @@ class HostRuntime(
     private fun diagnostics(answers: String?) = Diagnostics(
         process = processName,
         host = sender.hostVersion(),
+        apk = hostApk,
         config = config.source,
         answers = answers,
         points = points.map { it.report() },

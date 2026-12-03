@@ -48,7 +48,7 @@ abstract class HostDexTask : DefaultTask() {
     @get:OutputFile abstract val mapping: RegularFileProperty
 
     init {
-        uiOnlyPackages.convention(listOf("androidx.compose.", "top.yukonga."))
+        uiOnlyPackages.convention(listOf("androidx.compose.", "top.yukonga.", "org.luckypray.dexkit.", "com.google.flatbuffers."))
     }
 
     @TaskAction

@@ -1,6 +1,7 @@
 package io.github.bilipure.hook
 
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import java.util.concurrent.atomic.AtomicInteger
@@ -64,7 +65,7 @@ class KxAdapterTest {
     @Test
     fun hooksTheJsonDecodeFromStringOfTheStringFormat() {
         installed()
-        assertEquals(PointStatus.Installed, adapter.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), adapter.status)
         assertEquals(decode, rig.xposed.hooks.single().target)
     }
 

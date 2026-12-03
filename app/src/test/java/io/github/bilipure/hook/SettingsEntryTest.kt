@@ -3,8 +3,11 @@ package io.github.bilipure.hook
 import androidx.preference.Preference
 import com.bilibili.app.preferences.BiliPreferencesActivity.BiliPreferencesFragment
 import com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment
+import io.github.bilipure.core.Locations
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.RecordingLogger
+import io.github.bilipure.core.foundAt
 import io.github.bilipure.fakehost.FakeSettingsPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -42,7 +45,7 @@ class SettingsEntryTest {
     @Test
     fun scanningInstallsBothLayoutsWithACreateAndAClickHookEach() {
         entry.points.scanAll()
-        assertTrue(entry.points.statuses().toString(), entry.points.all { it.status == PointStatus.Installed })
+        assertTrue(entry.points.statuses().toString(), entry.points.all { it.status == PointStatus.Installed(Locator.NAME) })
         assertEquals(setOf(create(phone), click(phone), create(tablet), click(tablet)), xposed.hooks.map { it.target }.toSet())
     }
 
@@ -107,7 +110,7 @@ class SettingsEntryTest {
         entry.points.scanAll(HidingLoader(setOf("com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment")))
         val statuses = entry.points.statuses()
         val wide = "class com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment"
-        assertEquals(2, statuses.values.count { it == PointStatus.Installed })
+        assertEquals(2, statuses.values.count { it == PointStatus.Installed(Locator.NAME) })
         assertEquals(listOf(PointStatus.NotFound(wide), PointStatus.NotFound(wide)), entry.points.drop(2).map { it.status })
         assertEquals(setOf(create(phone), click(phone)), xposed.hooks.map { it.target }.toSet())
     }
@@ -128,7 +131,24 @@ class SettingsEntryTest {
         entry.points.scanAll(HidingLoader(setOf("androidx.preference.Preference")))
         entry.points.scanAll()
         entry.points.scanAll()
-        assertTrue(entry.points.all { it.status == PointStatus.Installed })
+        assertTrue(entry.points.all { it.status == PointStatus.Installed(Locator.NAME) })
         assertEquals(4, xposed.hooks.size)
+    }
+
+    @Test
+    fun everyPointIsHookedByTheScanWhenTheNamesAreGone() {
+        val locations = Locations(
+            "/host/base.apk", "/module/base.apk",
+            entry.points.associate { point ->
+                val target = (listOf(create(phone), click(phone), create(tablet), click(tablet))).single { "${it.declaringClass.name}.${it.name}" in point.id }
+                point.id to foundAt(target)
+            },
+        )
+        entry.points.forEach { it.scan(testLoader, locations, simulateRename = true) }
+        assertTrue(entry.points.statuses().toString(), entry.points.all { it.status == PointStatus.Installed(Locator.FINGERPRINT) })
+        assertEquals(setOf(create(phone), click(phone), create(tablet), click(tablet)), xposed.hooks.map { it.target }.toSet())
+        val fragment = BiliPreferencesFragment()
+        xposed.call(create(phone), fragment, null, null)
+        assertEquals(listOf<CharSequence>("反馈", "关于哔哩哔哩", "BiliPure", "Advanced"), titles(fragment))
     }
 }

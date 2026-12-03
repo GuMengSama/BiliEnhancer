@@ -119,7 +119,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private fun statusOf(feature: Feature, points: Map<String, PointStatus>): HookStatus {
         if (!config.isEnabled(feature.key)) return HookStatus.Off
         failures[feature.key]?.let { return HookStatus.Failed(it) }
-        val unhooked = feature.rules.map { it.point }.distinct().filter { points[it] != PointStatus.Installed }
+        val unhooked = feature.rules.map { it.point }.distinct().filter { points[it]?.isInstalled != true }
         if (unhooked.isNotEmpty()) return HookStatus.Unhooked(unhooked)
         return HookStatus.Active(hits.getValue(feature.key).get())
     }

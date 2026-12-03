@@ -32,6 +32,11 @@ class ReportProvider : ContentProvider() {
             return null
         }
         ReportStore.put(app, diagnostics)
+        try {
+            LocationScan.scanAndStoreBlocking(app, diagnostics)
+        } catch (t: Throwable) {
+            Log.w(Contract.LOG_TAG, "locations: scan failed", t)
+        }
         return null
     }
 

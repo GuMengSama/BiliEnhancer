@@ -4,6 +4,7 @@ import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.FeatureReport
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointReport
 import io.github.bilipure.core.PointStatus
 import org.junit.Assert.assertEquals
@@ -13,7 +14,7 @@ class ModuleStateTest {
     private val connected = Link.Connected(FrameworkInfo("LSPosed", "2.2.1", 102), emptyMap())
 
     private fun report(vararg features: Pair<String, HookStatus>, points: List<PointReport> = emptyList()) =
-        Diagnostics("p", null, "remote", null, points, features.map { (key, status) -> FeatureReport(key, status) })
+        Diagnostics("p", null, null, "remote", null, points, features.map { (key, status) -> FeatureReport(key, status) })
 
     @Test
     fun withoutAFrameworkTheModuleIsInactiveWhateverTheLastReportSaid() {
@@ -51,7 +52,7 @@ class ModuleStateTest {
                 Features.SPLASH_AD to HookStatus.Active(3),
                 Features.TEEN_POPUP to HookStatus.Unhooked(listOf("p.m()")),
                 "gone" to HookStatus.Unhooked(listOf("y")),
-                points = listOf(missing, PointReport("q.n()", PointStatus.Installed, 4)),
+                points = listOf(missing, PointReport("q.n()", PointStatus.Installed(Locator.NAME), 4)),
             ),
         )
         val expected = listOf(

@@ -98,7 +98,7 @@ abstract class PackSplitApkTask : DefaultTask() {
     }
 }
 
-/** Stored `resources.arsc` and dex files need their data on a 4-byte boundary. */
+/** Stored `resources.arsc` and dex files need their data on a 4-byte boundary, stored native libraries on a 16 KB page. */
 private class AlignedZip(file: File) : AutoCloseable {
     private val counter = CountingStream(file.outputStream().buffered())
     private val zip = ZipOutputStream(counter)
@@ -132,9 +132,12 @@ private class AlignedZip(file: File) : AutoCloseable {
     }
 
     private fun padding(name: String): ByteArray {
-        val gap = ((-(counter.count + LOCAL_HEADER + name.toByteArray().size)) and 3).toInt()
-        // A well-formed extra field is at least 4 bytes (id and length), so a gap of 1 to 3 becomes 5 to 7.
-        return if (gap == 0) ByteArray(0) else ByteArray(gap + 4).also { it[2] = gap.toByte() }
+        val align = if (name.endsWith(".so")) 16384L else 4L
+        var size = ((-(counter.count + LOCAL_HEADER + name.toByteArray().size)) and (align - 1)).toInt()
+        if (size == 0) return ByteArray(0)
+        // A well-formed extra field is at least 4 bytes (id and length).
+        if (size < 4) size += align.toInt()
+        return ByteArray(size).also { it[2] = ((size - 4) and 0xff).toByte(); it[3] = ((size - 4) shr 8).toByte() }
     }
 
     override fun close() = zip.close()

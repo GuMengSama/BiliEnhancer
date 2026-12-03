@@ -1,6 +1,8 @@
 package io.github.bilipure.hook
 
+import io.github.bilipure.core.DexMethod
 import io.github.bilipure.core.MethodRef
+import java.lang.reflect.Executable
 import java.lang.reflect.Method
 
 /** The hook point is not in this host build. [what] names the missing piece. */
@@ -23,6 +25,23 @@ internal fun ClassLoader.loadType(name: String): Class<*> = PRIMITIVES[name] ?: 
 
 internal fun ClassLoader.resolve(ref: MethodRef): Method =
     load(ref.className).declaredMethod(ref.name, *ref.params.map { loadType(it) }.toTypedArray())
+
+internal fun ClassLoader.resolve(method: DexMethod): Executable {
+    val owner = load(method.className)
+    val params = method.params.map { loadType(it) }.toTypedArray()
+    if (method.name == "<init>") {
+        return try {
+            owner.getDeclaredConstructor(*params)
+        } catch (_: NoSuchMethodException) {
+            throw HookMissing("constructor ${owner.name}(${params.joinToString { it.simpleName }})")
+        }
+    }
+    return owner.declaredMethods.firstOrNull {
+        it.name == method.name && it.parameterTypes.contentEquals(params) && it.returnType.name == method.returnType
+    } ?: throw HookMissing("method ${owner.name}.${method.name}(${params.joinToString { it.simpleName }}) returning ${method.returnType}")
+}
+
+internal fun Executable.show(): String = "${declaringClass.name}.${if (this is Method) name else "<init>"}(${parameterTypes.joinToString(",") { it.name }})"
 
 internal fun Class<*>.publicMethod(name: String, vararg params: Class<*>): Method =
     try {

@@ -25,7 +25,7 @@ class KxAdapter(xposed: XposedInterface, private val router: Router, log: Logger
     // `Envelope<B>` share the index.
     private val dataIndex = ConcurrentHashMap<String, Int>()
 
-    override fun locate(classLoader: ClassLoader): Executable {
+    override fun find(classLoader: ClassLoader): Executable {
         val strategy = classLoader.load("kotlinx.serialization.DeserializationStrategy")
         val target = classLoader.load("kotlinx.serialization.json.Json").publicMethod("decodeFromString", strategy, String::class.java)
         getDescriptor = strategy.publicMethod("getDescriptor")

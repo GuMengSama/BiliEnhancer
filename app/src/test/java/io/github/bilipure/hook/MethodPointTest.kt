@@ -1,10 +1,13 @@
 package io.github.bilipure.hook
 
 import io.github.bilipure.core.HookStatus
+import io.github.bilipure.core.Locations
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.MethodRef
 import io.github.bilipure.core.Outcome
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
+import io.github.bilipure.core.foundAt
 import io.github.bilipure.fakehost.Greeter
 import java.lang.reflect.Method
 import org.junit.Assert.assertEquals
@@ -44,8 +47,8 @@ class MethodPointTest {
     fun installsOneHookPerTargetEvenWhenNoFeatureIsEnabled() {
         points.scanAll()
         assertEquals(setOf(greet, ping), rig.xposed.hooks.map { it.target }.toSet())
-        assertEquals(PointStatus.Installed, point(greetRef).status)
-        assertEquals(PointStatus.Installed, point(pingRef).status)
+        assertEquals(PointStatus.Installed(Locator.NAME), point(greetRef).status)
+        assertEquals(PointStatus.Installed(Locator.NAME), point(pingRef).status)
     }
 
     @Test
@@ -120,5 +123,28 @@ class MethodPointTest {
         assertEquals(0, point(pingRef).calls)
         assertEquals(listOf("hit feature=greet route=$greeter.greet"), rig.routeLog)
         assertEquals(HookStatus.Active(2), rig.router.featureStatuses(points.statuses()).first { it.key == "greet" }.status)
+    }
+
+    @Test
+    fun aRenamedMethodTheScanFoundIsHookedWithTheReturnTypeItReallyHas() {
+        val locations = Locations(
+            "/host/base.apk", "/module/base.apk",
+            mapOf(greetRef.id to foundAt("Lio/github/bilipure/fakehost/Greeter;->greet(Ljava/lang/String;I)Ljava/lang/String;")),
+        )
+        point(greetRef).scan(testLoader, locations, simulateRename = true)
+        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point(greetRef).status)
+        rig.enable("greet")
+        assertEquals("a-3-String", greet("a", 3))
+        assertEquals(0, host.ran)
+    }
+
+    @Test
+    fun aScanThatFoundAConstructorForAMethodPointIsNotFound() {
+        val locations = Locations(
+            "/host/base.apk", "/module/base.apk",
+            mapOf(pingRef.id to foundAt("Lio/github/bilipure/fakehost/Greeter;-><init>()V")),
+        )
+        point(pingRef).scan(MissesOnce(greeter), locations)
+        assertEquals(PointStatus.NotFound("io.github.bilipure.fakehost.Greeter.<init>() is not a method"), point(pingRef).status)
     }
 }

@@ -1,37 +1,46 @@
 package io.github.bilipure.hook
 
-import io.github.bilipure.core.PointStatus
+import io.github.bilipure.core.LocationsCodec
+import io.github.bilipure.core.isInstalled
 import java.util.concurrent.atomic.AtomicReference
 
 class HookScanner(
     private val points: List<HookPoint>,
     private val classLoader: ClassLoader,
-    private val simulatedNotFound: () -> Set<String>,
+    private val hostApk: String,
+    private val simulatedRename: () -> Set<String>,
+    private val locationsText: () -> String?,
     private val send: (answers: String?) -> Unit,
     private val onWorker: (delayMs: Long, Runnable) -> Unit,
 ) {
     private val answered = AtomicReference<String?>()
+    private val scannedWith = AtomicReference<String?>()
 
     fun start(request: String?) {
         answered.set(request)
         scan()
-        if (request != null || points.any { it.status != PointStatus.Installed }) {
+        if (request != null || points.any { !it.status.isInstalled }) {
             onWorker(STARTUP_DELAY_MS) { send(request) }
         }
     }
 
-    fun onRequest(request: String?) {
-        if (request == null || answered.getAndSet(request) == request) return
+    fun onChange(request: String?) {
+        val asked = request != null && answered.getAndSet(request) != request
+        val located = locationsText() != scannedWith.get() && points.any { !it.status.isInstalled }
+        if (!asked && !located) return
         onWorker(0) {
             scan()
-            send(request)
+            send(if (asked) request else null)
         }
     }
 
     @Synchronized
     fun scan() {
-        val simulated = simulatedNotFound()
-        for (point in points) point.scan(classLoader, point.id in simulated)
+        val text = locationsText()
+        scannedWith.set(text)
+        val locations = LocationsCodec.decode(text)?.takeIf { it.apk == hostApk }
+        val simulated = simulatedRename()
+        for (point in points) point.scan(classLoader, locations, point.id in simulated)
     }
 
     companion object {

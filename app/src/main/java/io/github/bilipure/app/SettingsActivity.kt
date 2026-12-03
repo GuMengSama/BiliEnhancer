@@ -1,5 +1,6 @@
 package io.github.bilipure.app
 
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Handler
@@ -12,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.bilipure.BuildConfig
 import io.github.bilipure.R
 import io.github.bilipure.core.Contract
 import io.github.bilipure.core.Feature
@@ -27,9 +29,11 @@ class SettingsActivity : ComponentActivity() {
     private var statusStyle by mutableStateOf(StatusStyle.GLOW)
     private var started = false
     private var requested = false
+    private var debugCommands = emptyList<String>()
 
     private val onChannelChanged = {
         link = readLink()
+        runDebugCommands()
         requestIfReady()
     }
     private val onReport = {
@@ -41,6 +45,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        debugCommands = debugCommandsOf(intent)
         ConfigChannel.addListener(onChannelChanged)
         statusStyle = StatusStyle.read(uiPrefs)
         setContent {
@@ -51,10 +56,17 @@ class SettingsActivity : ComponentActivity() {
                 statusStyle = statusStyle,
                 onToggle = ::saveAndRequestReport,
                 onRescan = ::requestReport,
-                onSimulateNotFound = ::setSimulatedNotFound,
+                onSimulateRename = ::setSimulatedRename,
                 onStatusStyle = ::saveStatusStyle,
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        debugCommands = debugCommandsOf(intent)
+        runDebugCommands()
     }
 
     override fun onStart() {
@@ -64,6 +76,7 @@ class SettingsActivity : ComponentActivity() {
         ReportStore.addListener(onReport)
         report = ReportStore.read(this)
         link = readLink()
+        runDebugCommands()
         requestIfReady()
     }
 
@@ -85,12 +98,31 @@ class SettingsActivity : ComponentActivity() {
     private fun readLink(): Link {
         val info = ConfigChannel.frameworkInfo() ?: return Link.Disconnected
         val prefs = ConfigChannel.prefs() ?: return Link.Disconnected
-        val simulatedNotFound = try {
-            prefs.getStringSet(Contract.KEY_SIMULATE_NOT_FOUND, null).orEmpty().toSet()
+        val simulatedRename = try {
+            prefs.getStringSet(Contract.KEY_SIMULATE_RENAME, null).orEmpty().toSet()
         } catch (_: ClassCastException) {
             emptySet()
         }
-        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedNotFound)
+        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename)
+    }
+
+    private fun debugCommandsOf(intent: Intent): List<String> =
+        if (BuildConfig.DEBUG) intent.getStringExtra(EXTRA_DEBUG)?.split(',').orEmpty() else emptyList()
+
+    private fun runDebugCommands() {
+        val commands = debugCommands
+        if (commands.isEmpty() || link !is Link.Connected) return
+        debugCommands = emptyList()
+        val written = edit { prefs ->
+            for (command in commands) when (command) {
+                "simulate-all" -> prefs.putStringSet(Contract.KEY_SIMULATE_RENAME, Fingerprints.all.keys.toSet())
+                "simulate-none" -> prefs.remove(Contract.KEY_SIMULATE_RENAME)
+                "forget-locations" -> prefs.remove(Contract.KEY_LOCATIONS)
+                else -> Log.w(Contract.LOG_TAG, "debug: unknown command $command")
+            }
+        }
+        if (written) Log.i(Contract.LOG_TAG, "debug: ${commands.joinToString(",")} done")
+        link = readLink()
     }
 
     private fun saveAndRequestReport(feature: Feature, on: Boolean) {
@@ -103,9 +135,9 @@ class SettingsActivity : ComponentActivity() {
         link = readLink()
     }
 
-    private fun setSimulatedNotFound(pointId: String, on: Boolean) {
-        val current = (link as? Link.Connected)?.simulatedNotFound.orEmpty()
-        edit { it.putStringSet(Contract.KEY_SIMULATE_NOT_FOUND, if (on) current + pointId else current - pointId) }
+    private fun setSimulatedRename(pointId: String, on: Boolean) {
+        val current = (link as? Link.Connected)?.simulatedRename.orEmpty()
+        edit { it.putStringSet(Contract.KEY_SIMULATE_RENAME, if (on) current + pointId else current - pointId) }
         link = readLink()
     }
 
@@ -156,5 +188,9 @@ class SettingsActivity : ComponentActivity() {
         } catch (t: Throwable) {
             Log.w(Contract.LOG_TAG, "report request not withdrawn", t)
         }
+    }
+
+    companion object {
+        const val EXTRA_DEBUG = "bilipure.debug"
     }
 }

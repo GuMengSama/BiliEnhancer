@@ -8,6 +8,7 @@ libxposed = "102.0.0"
 npatchRemote = "v1.0.1"
 junit = "4.13.2"
 orgJson = "20240303"
+dexkit = "2.3.1"
 
 [libraries]
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
@@ -21,6 +22,7 @@ libxposed-service = { module = "io.github.libxposed:service", version.ref = "lib
 npatch-remote-api = { module = "com.github.7723mod:NPatch-Remote-API", version.ref = "npatchRemote" }
 junit = { module = "junit:junit", version.ref = "junit" }
 org-json = { module = "org.json:json", version.ref = "orgJson" }
+dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

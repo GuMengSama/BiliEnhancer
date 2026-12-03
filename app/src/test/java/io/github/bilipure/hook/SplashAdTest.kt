@@ -2,6 +2,7 @@ package io.github.bilipure.hook
 
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.resourceText
 import java.lang.reflect.Method
@@ -146,7 +147,7 @@ class SplashAdTest {
         rig.xposed.call(getSplashList, listCall)
         val status = rig.router.featureStatuses(methods.statuses() + (kx.id to kx.status)).first { it.key == Features.SPLASH_AD }.status
         assertEquals(HookStatus.Active(2), status)
-        assertEquals(PointStatus.Installed, kx.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), kx.status)
         assertEquals(listOf("hit feature=splash_ad route=$listType"), rig.routeLog)
     }
 }

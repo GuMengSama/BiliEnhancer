@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RescanTest {
-    private fun answering(nonce: String) = StoredReport(Diagnostics("", null, "", nonce, emptyList(), emptyList()), 1)
+    private fun answering(nonce: String) = StoredReport(Diagnostics("", null, null, "", nonce, emptyList(), emptyList()), 1)
 
     @Test
     fun aReportThatEchoesTheNonceEndsTheWaitAndTheNoAnswer() {

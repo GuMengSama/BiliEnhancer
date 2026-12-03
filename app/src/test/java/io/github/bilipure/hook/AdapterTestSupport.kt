@@ -52,4 +52,16 @@ class HidingLoader(private val hidden: Set<String>) : ClassLoader(testLoader) {
     }
 }
 
+class MissesOnce(private val hidden: String) : ClassLoader(testLoader) {
+    private var missed = false
+
+    override fun loadClass(name: String, resolve: Boolean): Class<*> {
+        if (name == hidden && !missed) {
+            missed = true
+            throw ClassNotFoundException(name)
+        }
+        return super.loadClass(name, resolve)
+    }
+}
+
 val testLoader: ClassLoader = checkNotNull(AdapterRig::class.java.classLoader)

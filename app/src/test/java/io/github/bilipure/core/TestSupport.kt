@@ -1,5 +1,7 @@
 package io.github.bilipure.core
 
+import java.lang.reflect.Method
+
 class RecordingLogger : Logger {
     val infos = ArrayList<String>()
     val warns = ArrayList<String>()
@@ -20,6 +22,11 @@ class RecordingLogger : Logger {
     }
 }
 
+fun foundAt(descriptor: String) = Location.Found(checkNotNull(DexMethod.parse(descriptor)) { "not a descriptor: $descriptor" })
+
+fun foundAt(method: Method) =
+    Location.Found(DexMethod(method.declaringClass.name, method.name, method.parameterTypes.map { it.name }, method.returnType.name))
+
 /** Flag source backed by a map. Missing keys fall back to the feature default. */
 fun flags(vararg pairs: Pair<String, Boolean>) = FlagSource { key, default -> pairs.toMap()[key] ?: default }
 
@@ -27,4 +34,4 @@ fun resourceText(name: String): String =
     checkNotNull(RecordingLogger::class.java.classLoader?.getResource(name)) { "no test resource $name" }.readText()
 
 fun installedPoints(vararg methods: MethodRef): Map<String, PointStatus> =
-    (AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id } + methods.map { it.id }).associateWith { PointStatus.Installed }
+    (AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id } + methods.map { it.id }).associateWith { PointStatus.Installed(Locator.NAME) }

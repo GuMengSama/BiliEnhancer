@@ -7,6 +7,7 @@ data class FeatureReport(val key: String, val status: HookStatus)
 data class Diagnostics(
     val process: String,
     val host: String?,
+    val apk: String?,
     val config: String,
     val answers: String?,
     val points: List<PointReport>,
@@ -17,25 +18,26 @@ data class Diagnostics(
  * One line per fact, tab separated, `%`, tab, CR and LF percent-escaped. [decode] treats its input as untrusted.
  */
 object DiagnosticsCodec {
-    const val HEADER = "bilipure-diag/2"
+    const val HEADER = "bilipure-diag/3"
     const val MAX_LINES = 512
     const val MAX_LINE_LENGTH = 4096
     const val MAX_FIELD_LENGTH = 1024
 
     fun encode(diagnostics: Diagnostics): List<String> = buildList {
         add(HEADER)
-        add(line("info", "process", diagnostics.process))
-        add(line("info", "host", diagnostics.host.orEmpty()))
-        add(line("info", "config", diagnostics.config))
-        add(line("info", "answers", diagnostics.answers.orEmpty()))
+        add(Fields.line("info", "process", diagnostics.process))
+        add(Fields.line("info", "host", diagnostics.host.orEmpty()))
+        add(Fields.line("info", "apk", diagnostics.apk.orEmpty()))
+        add(Fields.line("info", "config", diagnostics.config))
+        add(Fields.line("info", "answers", diagnostics.answers.orEmpty()))
         for (p in diagnostics.points) {
-            val (state, reason) = when (val s = p.status) {
-                PointStatus.Pending -> "pending" to ""
-                is PointStatus.NotFound -> "notfound" to s.reason
-                is PointStatus.InstallFailed -> "installfailed" to s.reason
-                PointStatus.Installed -> "installed" to ""
+            val (state, reason, by) = when (val s = p.status) {
+                PointStatus.Pending -> Triple("pending", "", "")
+                is PointStatus.NotFound -> Triple("notfound", s.reason, "")
+                is PointStatus.InstallFailed -> Triple("installfailed", s.reason, s.by.name)
+                is PointStatus.Installed -> Triple("installed", "", s.by.name)
             }
-            add(line("point", p.id, state, reason, p.calls.toString()))
+            add(Fields.line("point", p.id, state, reason, p.calls.toString(), by))
         }
         for (f in diagnostics.features) {
             val (state, detail) = when (val s = f.status) {
@@ -44,7 +46,7 @@ object DiagnosticsCodec {
                 is HookStatus.Unhooked -> "unhooked" to s.points.joinToString(" ")
                 is HookStatus.Failed -> "failed" to s.error
             }
-            add(line("feature", f.key, state, detail))
+            add(Fields.line("feature", f.key, state, detail))
         }
     }
 
@@ -52,27 +54,30 @@ object DiagnosticsCodec {
         if (lines == null || lines.firstOrNull() != HEADER) return null
         var process = ""
         var host: String? = null
+        var apk: String? = null
         var config = ""
         var answers: String? = null
         val points = ArrayList<PointReport>()
         val features = ArrayList<FeatureReport>()
         for (raw in lines.asSequence().drop(1).take(MAX_LINES)) {
             if (raw == null || raw.length > MAX_LINE_LENGTH) continue
-            val p = raw.split('\t').map { unescape(it).take(MAX_FIELD_LENGTH) }
+            val p = Fields.split(raw, MAX_FIELD_LENGTH)
             when (p[0]) {
                 "info" -> if (p.size == 3) when (p[1]) {
                     "process" -> process = p[2]
                     "host" -> host = p[2].ifEmpty { null }
+                    "apk" -> apk = p[2].ifEmpty { null }
                     "config" -> config = p[2]
                     "answers" -> answers = p[2].ifEmpty { null }
                 }
-                "point" -> if (p.size == 5) {
+                "point" -> if (p.size == 6) {
                     val calls = p[4].toLongOrNull() ?: continue
+                    val by = Locator.entries.firstOrNull { it.name == p[5] }
                     val status = when (p[2]) {
                         "pending" -> PointStatus.Pending
                         "notfound" -> PointStatus.NotFound(p[3])
-                        "installfailed" -> PointStatus.InstallFailed(p[3])
-                        "installed" -> PointStatus.Installed
+                        "installfailed" -> PointStatus.InstallFailed(p[3], by ?: continue)
+                        "installed" -> PointStatus.Installed(by ?: continue)
                         else -> continue
                     }
                     points.add(PointReport(p[1], status, calls))
@@ -89,40 +94,6 @@ object DiagnosticsCodec {
                 }
             }
         }
-        return Diagnostics(process, host, config, answers, points, features)
-    }
-
-    private fun line(vararg fields: String) = fields.joinToString("\t") { escape(it) }
-
-    private fun escape(s: String): String {
-        if (s.none { it == '%' || it == '\t' || it == '\n' || it == '\r' }) return s
-        return buildString {
-            for (c in s) when (c) {
-                '%' -> append("%25")
-                '\t' -> append("%09")
-                '\n' -> append("%0A")
-                '\r' -> append("%0D")
-                else -> append(c)
-            }
-        }
-    }
-
-    private val ESCAPES = mapOf("%25" to '%', "%09" to '\t', "%0A" to '\n', "%0D" to '\r')
-
-    private fun unescape(s: String): String {
-        if ('%' !in s) return s
-        val out = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val decoded = if (s[i] == '%' && i + 3 <= s.length) ESCAPES[s.substring(i, i + 3)] else null
-            if (decoded != null) {
-                out.append(decoded)
-                i += 3
-            } else {
-                out.append(s[i])
-                i++
-            }
-        }
-        return out.toString()
+        return Diagnostics(process, host, apk, config, answers, points, features)
     }
 }

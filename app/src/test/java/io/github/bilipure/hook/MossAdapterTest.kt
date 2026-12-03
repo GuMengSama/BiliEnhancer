@@ -2,8 +2,11 @@ package io.github.bilipure.hook
 
 import io.github.bilipure.core.AdapterKind
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.Locations
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
+import io.github.bilipure.core.foundAt
 import io.github.bilipure.fakehost.Ctx
 import io.github.bilipure.fakehost.Descriptor
 import io.github.bilipure.fakehost.MossCallback
@@ -45,7 +48,7 @@ class MossAdapterTest {
     @Test
     fun hooksTheOnlyPublicNonStaticFiveParameterMethodWithByteArrayThird() {
         installed()
-        assertEquals(PointStatus.Installed, adapter.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), adapter.status)
         assertEquals(1, rig.xposed.hooks.size)
         assertEquals(publicA, rig.xposed.hooks[0].target)
     }
@@ -146,7 +149,7 @@ class MossAdapterTest {
         engine.seenCallback!!.onNext(byteArrayOf(8))
         assertArrayEquals(byteArrayOf(8), callback.replies.single())
         assertEquals(1, bad.log.errors.size)
-        assertEquals(PointStatus.Installed, a.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), a.status)
     }
 
     @Test
@@ -182,7 +185,44 @@ class MossAdapterTest {
         assertTrue(rig.xposed.hooks.isEmpty())
         adapter.scan(testLoader)
         adapter.scan(testLoader)
-        assertEquals(PointStatus.Installed, adapter.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), adapter.status)
         assertEquals(1, rig.xposed.hooks.size)
     }
+
+    private fun engineLocations(member: String) = Locations(
+        "/host/base.apk", "/module/base.apk",
+        mapOf("moss" to foundAt("Lkntr/base/moss/ignet/impl/grpc/GrpcEngine;->$member")),
+    )
+
+    @Test
+    fun aRenamedEngineMethodTheScanFoundIsHookedAndRewritesRepliesLikeTheNamedOne() {
+        adapter.scan(testLoader, engineLocations(shape("a")), simulateRename = true)
+        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), adapter.status)
+        assertEquals(publicA, rig.xposed.hooks.single().target)
+        rig.enable("dyn")
+        val callback = RecordingCallback()
+        call(callback)
+        engine.seenCallback!!.onNext(byteArrayOf(5))
+        assertArrayEquals(byteArrayOf(5, 1), callback.replies.single())
+    }
+
+    @Test
+    fun aScanThatFoundAMethodOfTheWrongShapeIsNotFoundAndNothingIsHooked() {
+        adapter.scan(MissesOnce("kntr.base.moss.ignet.impl.grpc.GrpcEngine"), engineLocations(shape("b")))
+        assertEquals(
+            PointStatus.NotFound("kntr.base.moss.ignet.impl.grpc.GrpcEngine.b(io.github.bilipure.fakehost.Ctx,io.github.bilipure.fakehost.Descriptor,[B,io.github.bilipure.fakehost.MossCallback,io.github.bilipure.fakehost.RestSpec) is not a public non-static method with 5 parameters and byte[] third"),
+            adapter.status,
+        )
+        assertTrue(rig.xposed.hooks.isEmpty())
+    }
+
+    @Test
+    fun theDebugRenameCatchesAScanThatFoundAnotherEngineMethodThanTheName() {
+        adapter.scan(testLoader, engineLocations(shape("b")), simulateRename = true)
+        val status = adapter.status
+        assertTrue(status.toString(), status is PointStatus.NotFound && "fingerprint finds " in status.reason && ".b(" in status.reason && "the name finds " in status.reason && ".a(" in status.reason)
+    }
+
+    private fun shape(name: String) =
+        "$name(Lio/github/bilipure/fakehost/Ctx;Lio/github/bilipure/fakehost/Descriptor;[BLio/github/bilipure/fakehost/MossCallback;Lio/github/bilipure/fakehost/RestSpec;)V"
 }

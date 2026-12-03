@@ -2,6 +2,7 @@ package io.github.bilipure.hook
 
 import io.github.bilipure.core.AdapterKind
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import io.github.bilipure.core.Rule
 import org.junit.Assert.assertEquals
@@ -27,7 +28,7 @@ class RestAdapterTest {
     @Test
     fun hooksTheTwoParameterSuccessOnly() {
         adapter.scan(testLoader)
-        assertEquals(PointStatus.Installed, adapter.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), adapter.status)
         assertEquals(success, rig.xposed.hooks.single().target)
     }
 

@@ -91,7 +91,7 @@ sealed interface Link {
         override fun isOn(feature: Feature) = feature.defaultOn
     }
 
-    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>, val simulatedNotFound: Set<String> = emptySet()) : Link {
+    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>, val simulatedRename: Set<String> = emptySet()) : Link {
         override fun isOn(feature: Feature) = on[feature.key] ?: feature.defaultOn
     }
 }
@@ -104,7 +104,7 @@ fun SettingsScreen(
     statusStyle: StatusStyle,
     onToggle: (Feature, Boolean) -> Unit,
     onRescan: () -> Unit,
-    onSimulateNotFound: (pointId: String, on: Boolean) -> Unit,
+    onSimulateRename: (pointId: String, on: Boolean) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
 ) {
     var statusOpen by rememberSaveable { mutableStateOf(false) }
@@ -125,7 +125,7 @@ fun SettingsScreen(
             label = "page",
         ) { status ->
             if (status) {
-                report?.let { StatusPage(link, it, rescan, onBack = { statusOpen = false }, onRescan, onSimulateNotFound) }
+                report?.let { StatusPage(link, it, rescan, onBack = { statusOpen = false }, onRescan, onSimulateRename) }
             } else {
                 MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onStatusStyle, onOpenStatus = { statusOpen = true })
             }
@@ -225,7 +225,7 @@ private fun Tone.secondColor(): Color {
 }
 
 internal fun PointStatus.tone() = when (this) {
-    PointStatus.Installed -> Tone.Good
+    is PointStatus.Installed -> Tone.Good
     is PointStatus.NotFound -> Tone.Warn
     is PointStatus.InstallFailed -> Tone.Bad
     PointStatus.Pending -> Tone.Info

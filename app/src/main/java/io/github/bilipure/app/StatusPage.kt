@@ -49,6 +49,7 @@ import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.PointReport
 import io.github.bilipure.core.PointStatus
+import io.github.bilipure.core.isInstalled
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -72,14 +73,14 @@ internal fun StatusPage(
     rescan: Rescan,
     onBack: () -> Unit,
     onRescan: () -> Unit,
-    onSimulateNotFound: (pointId: String, on: Boolean) -> Unit,
+    onSimulateRename: (pointId: String, on: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val d = report.diagnostics
     val broken = remember(report) { ModuleState.broken(d) }
     val statuses = remember(report) { d.features.associate { it.key to it.status } }
     val points = remember(report) {
-        val (installed, notInstalled) = d.points.partition { it.status == PointStatus.Installed }
+        val (installed, notInstalled) = d.points.partition { it.status.isInstalled }
         notInstalled + installed
     }
     Scaffold(topBar = { PageBar(stringResource(R.string.status_page_title), onBack) }) { padding ->
@@ -139,11 +140,11 @@ internal fun StatusPage(
                 item("debug-title") { SmallTitle(stringResource(R.string.debug_title)) }
                 item("debug") {
                     Card(Modifier.padding(horizontal = 12.dp)) {
-                        val simulatedNotFound = (link as? Link.Connected)?.simulatedNotFound.orEmpty()
+                        val simulatedRename = (link as? Link.Connected)?.simulatedRename.orEmpty()
                         for (point in points) {
                             SwitchPreference(
-                                checked = point.id in simulatedNotFound,
-                                onCheckedChange = { onSimulateNotFound(point.id, it) },
+                                checked = point.id in simulatedRename,
+                                onCheckedChange = { onSimulateRename(point.id, it) },
                                 title = stringResource(R.string.debug_simulate, DiagnosticsText.pointName(context, point.id)),
                                 enabled = link is Link.Connected,
                             )

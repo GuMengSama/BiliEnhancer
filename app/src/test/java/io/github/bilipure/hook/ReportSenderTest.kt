@@ -10,7 +10,7 @@ import org.junit.Test
 
 class ReportSenderTest {
     private val log = RecordingLogger()
-    private val report = Diagnostics("tv.danmaku.bili", null, "defaults", null, emptyList(), emptyList())
+    private val report = Diagnostics("tv.danmaku.bili", null, null, "defaults", null, emptyList(), emptyList())
 
     @Test
     fun aHostWithoutAnApplicationYetIsAWarningNotACrash() {

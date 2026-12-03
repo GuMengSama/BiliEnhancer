@@ -9,6 +9,7 @@ import io.github.bilipure.core.Injection
 import io.github.bilipure.core.Logger
 import io.github.bilipure.core.MethodRef
 import io.github.bilipure.core.PreferenceInjector
+import io.github.bilipure.core.SettingsPoints
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 
@@ -18,20 +19,18 @@ import java.lang.reflect.Executable
 class SettingsEntry(private val xposed: XposedInterface, private val log: Logger) {
     @Volatile private var host: HostPreferences? = null
 
-    val points: List<HookPoint> = FRAGMENTS.flatMap { fragment ->
-        listOf(
-            CreatePoint(MethodRef(fragment, "onCreatePreferences", listOf("android.os.Bundle", "java.lang.String"))),
-            ClickPoint(MethodRef(fragment, "onPreferenceTreeClick", listOf("androidx.preference.Preference"))),
-        )
+    val points: List<HookPoint> = SettingsPoints.FRAGMENTS.flatMap { fragment ->
+        listOf(CreatePoint(SettingsPoints.create(fragment)), ClickPoint(SettingsPoints.click(fragment)))
     }
 
     @Synchronized
     private fun preferences(classLoader: ClassLoader): HostPreferences = host ?: HostPreferences(classLoader).also { host = it }
 
     private abstract inner class FragmentPoint(private val target: MethodRef) : HookPoint(target.id, xposed, log) {
-        final override fun locate(classLoader: ClassLoader): Executable {
+        final override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
+
+        final override fun bind(target: Executable, classLoader: ClassLoader) {
             preferences(classLoader)
-            return classLoader.resolve(target)
         }
     }
 
@@ -96,11 +95,6 @@ class SettingsEntry(private val xposed: XposedInterface, private val log: Logger
         const val KEY = "bilipure"
         const val TITLE = "BiliPure"
         const val FALLBACK_TOAST = "无法打开 BiliPure 设置，请从桌面打开 BiliPure"
-
-        val FRAGMENTS = listOf(
-            "com.bilibili.app.preferences.BiliPreferencesActivity\$BiliPreferencesFragment",
-            "com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment",
-        )
 
         // The tablet layout's About row opens WideHelpFragment (res/2zQ.xml), the phone layout's opens HelpFragment.
         val ABOUT_FRAGMENTS = setOf(

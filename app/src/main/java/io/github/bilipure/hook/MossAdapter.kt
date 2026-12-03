@@ -7,6 +7,7 @@ import io.github.bilipure.core.Router
 import io.github.bilipure.core.RpcNameReader
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
+import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 /**
@@ -19,17 +20,22 @@ class MossAdapter(xposed: XposedInterface, private val router: Router, log: Logg
     private lateinit var callbackType: Class<*>
     private lateinit var names: RpcNameReader
 
-    override fun locate(classLoader: ClassLoader): Executable {
-        val engine = classLoader.load(ENGINE)
-        val target = engine.declaredMethods.singleOrNull {
-            Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) && !it.isBridge && !it.isSynthetic &&
-                it.parameterCount == 5 && it.parameterTypes[2] == ByteArray::class.java
-        } ?: throw HookMissing("one public non-static method of $ENGINE with 5 parameters and byte[] third")
+    override fun find(classLoader: ClassLoader): Executable =
+        classLoader.load(ENGINE).declaredMethods.singleOrNull(::isUnaryCall)
+            ?: throw HookMissing("one public non-static method of $ENGINE with 5 parameters and byte[] third")
+
+    override fun bind(target: Executable, classLoader: ClassLoader) {
+        if (target !is Method || !isUnaryCall(target)) {
+            throw HookMissing("${target.show()} is not a public non-static method with 5 parameters and byte[] third")
+        }
         callbackType = target.parameterTypes[3]
         if (!callbackType.isInterface) throw HookMissing("callback parameter of ${target.name} is not an interface: $callbackType")
         names = calibrate(classLoader, target.parameterTypes[1])
-        return target
     }
+
+    private fun isUnaryCall(method: Method) =
+        Modifier.isPublic(method.modifiers) && !Modifier.isStatic(method.modifiers) && !method.isBridge && !method.isSynthetic &&
+            method.parameterCount == 5 && method.parameterTypes[2] == ByteArray::class.java
 
     override fun intercept(chain: XposedInterface.Chain): Any? {
         if (!router.isActive(AdapterKind.MOSS)) return chain.proceed()

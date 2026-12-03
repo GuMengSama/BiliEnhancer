@@ -82,6 +82,6 @@ class FeaturesTest {
     fun theRemoteKeysTheModuleAppWritesAreNotFeatureKeys() {
         val keys = Features.all.map { it.key }
         assertFalse(Contract.KEY_REPORT_REQUEST in keys)
-        assertFalse(Contract.KEY_SIMULATE_NOT_FOUND in keys)
+        assertFalse(Contract.KEY_SIMULATE_RENAME in keys)
     }
 }

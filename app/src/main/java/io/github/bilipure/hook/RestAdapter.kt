@@ -17,7 +17,7 @@ class RestAdapter(xposed: XposedInterface, private val router: Router, log: Logg
     private lateinit var url: Method
     private lateinit var encodedPath: Method
 
-    override fun locate(classLoader: ClassLoader): Executable {
+    override fun find(classLoader: ClassLoader): Executable {
         val rawType = classLoader.load("okhttp3.Response")
         val target = classLoader.load("retrofit2.Response").publicMethod("success", Any::class.java, rawType)
         if (!Modifier.isStatic(target.modifiers)) throw HookMissing("retrofit2.Response.success is not static")

@@ -5,6 +5,7 @@ import io.github.bilipure.core.DiagnosticsCodec
 import io.github.bilipure.core.FeatureReport
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.PointReport
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,10 +15,11 @@ class StoredReportTest {
     private val diagnostics = Diagnostics(
         process = "tv.danmaku.bili",
         host = "9.21.0 (9210300)",
+        apk = "/data/app/~~x/tv.danmaku.bili-y/base.apk",
         config = "remote",
         answers = "nonce-1",
         points = listOf(
-            PointReport("moss", PointStatus.Installed, 12),
+            PointReport("moss", PointStatus.Installed(Locator.NAME), 12),
             PointReport("a.B.m(int)", PointStatus.NotFound("class a.B\twith a tab\nand a newline"), 0),
         ),
         features = listOf(FeatureReport("splash_ad", HookStatus.Unhooked(listOf("a.B.m(int)")))),
@@ -38,7 +40,7 @@ class StoredReportTest {
 
     @Test
     fun anEmptyReportRoundTrips() {
-        val empty = StoredReport(Diagnostics("", null, "", null, emptyList(), emptyList()), 0)
+        val empty = StoredReport(Diagnostics("", null, null, "", null, emptyList(), emptyList()), 0)
         assertEquals(empty, StoredReport.decode(empty.encode()))
     }
 

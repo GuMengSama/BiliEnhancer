@@ -6,10 +6,13 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.WorkerThread
 import io.github.bilipure.core.Contract
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import top.nkbe.npatch.remote.NPatchRemoteClient
 
@@ -55,6 +58,20 @@ object ConfigChannel : XposedServiceHelper.OnServiceListener {
             Log.w(TAG, "framework info unavailable", t)
             null
         }
+    }
+
+    @WorkerThread
+    fun awaitPrefs(context: Context, timeoutMs: Long): SharedPreferences? {
+        start(context)
+        val up = CountDownLatch(1)
+        val onChange = { if (connected) up.countDown() }
+        addListener(onChange)
+        try {
+            if (!connected) up.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } finally {
+            removeListener(onChange)
+        }
+        return prefs()
     }
 
     /** The shared settings, or null when there is no framework or it refuses. */

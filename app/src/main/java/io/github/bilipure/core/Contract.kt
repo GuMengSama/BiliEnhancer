@@ -22,5 +22,7 @@ object Contract {
 
     const val KEY_REPORT_REQUEST = "report_request"
 
-    const val KEY_SIMULATE_NOT_FOUND = "simulate_not_found"
+    const val KEY_SIMULATE_RENAME = "simulate_rename"
+
+    const val KEY_LOCATIONS = "locations"
 }

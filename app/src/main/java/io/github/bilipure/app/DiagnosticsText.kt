@@ -5,9 +5,11 @@ import io.github.bilipure.BuildConfig
 import io.github.bilipure.R
 import io.github.bilipure.core.AdapterKind
 import io.github.bilipure.core.DiagnosticsCodec
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointNames
 import io.github.bilipure.core.PointReport
 import io.github.bilipure.core.PointStatus
+import io.github.bilipure.core.isInstalled
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,16 +23,20 @@ object DiagnosticsText {
     }
 
     fun point(context: Context, report: PointReport): String = when (val s = report.status) {
-        PointStatus.Installed -> context.getString(R.string.point_installed, report.calls)
+        is PointStatus.Installed ->
+            context.getString(if (s.by == Locator.NAME) R.string.point_installed else R.string.point_installed_fingerprint, report.calls)
         is PointStatus.NotFound -> context.getString(R.string.point_not_found, s.reason)
-        is PointStatus.InstallFailed -> context.getString(R.string.point_install_failed, s.reason)
+        is PointStatus.InstallFailed ->
+            context.getString(if (s.by == Locator.NAME) R.string.point_install_failed else R.string.point_install_failed_fingerprint, s.reason)
         PointStatus.Pending -> context.getString(R.string.point_pending)
     }
 
     fun points(context: Context, points: List<PointReport>): String {
-        val missing = points.count { it.status != PointStatus.Installed }
-        return if (missing == 0) context.getString(R.string.hooks_all_installed, points.size)
+        val missing = points.count { !it.status.isInstalled }
+        val byFingerprint = points.count { (it.status as? PointStatus.Installed)?.by == Locator.FINGERPRINT }
+        val counts = if (missing == 0) context.getString(R.string.hooks_all_installed, points.size)
         else context.getString(R.string.hooks_some_missing, missing, points.size)
+        return if (byFingerprint == 0) counts else counts + context.getString(R.string.hooks_by_fingerprint, byFingerprint)
     }
 
     fun cause(context: Context, cause: Cause): String = when (cause) {

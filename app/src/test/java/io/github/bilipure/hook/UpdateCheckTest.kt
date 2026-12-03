@@ -5,6 +5,7 @@ import android.content.Context
 import bolts.Task
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
+import io.github.bilipure.core.Locator
 import io.github.bilipure.core.PointStatus
 import java.io.FileNotFoundException
 import org.junit.Assert.assertEquals
@@ -45,7 +46,7 @@ class UpdateCheckTest {
     @Test
     fun theManualCheckIsNotHookedAndStillRuns() {
         assertTrue(rig.xposed.hooks.none { it.target.name == "checkUpdateAndShowDialog" })
-        assertTrue(methods.all { it.status == PointStatus.Installed })
+        assertTrue(methods.all { it.status == PointStatus.Installed(Locator.NAME) })
         UpdateHelper.checkUpdateAndShowDialog(null, null)
         assertEquals(1, UpdateHelper.manualChecks)
     }

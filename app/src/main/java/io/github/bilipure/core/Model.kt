@@ -74,15 +74,19 @@ class Feature(
     val rules: List<Rule> = emptyList(),
 )
 
+enum class Locator { NAME, FINGERPRINT }
+
 sealed interface PointStatus {
     data object Pending : PointStatus
 
     data class NotFound(val reason: String) : PointStatus
 
-    data class InstallFailed(val reason: String) : PointStatus
+    data class InstallFailed(val reason: String, val by: Locator) : PointStatus
 
-    data object Installed : PointStatus
+    data class Installed(val by: Locator) : PointStatus
 }
+
+val PointStatus.isInstalled: Boolean get() = this is PointStatus.Installed
 
 sealed interface HookStatus {
     data object Off : HookStatus

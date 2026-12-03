@@ -9,12 +9,14 @@ class DiagnosticsCodecTest {
     private val sample = Diagnostics(
         process = "tv.danmaku.bili",
         host = "9.21.0 (9210300)",
+        apk = "/data/app/~~x/tv.danmaku.bili-y/base.apk",
         config = "defaults (UnsupportedOperationException: no remote)",
         answers = "0b7c6d6e-1111-4222-8333-944455556666",
         points = listOf(
-            PointReport("moss", PointStatus.Installed, 42),
+            PointReport("moss", PointStatus.Installed(Locator.NAME), 42),
+            PointReport("a.B.n()", PointStatus.Installed(Locator.FINGERPRINT), 3),
             PointReport("rest", PointStatus.NotFound("method success(Object, Response)"), 0),
-            PointReport("kotlinx", PointStatus.InstallFailed("IllegalStateException: a\tb\nc %41"), Long.MAX_VALUE),
+            PointReport("kotlinx", PointStatus.InstallFailed("IllegalStateException: a\tb\nc %41", Locator.FINGERPRINT), Long.MAX_VALUE),
             PointReport("a.B\$C.m(int,java.lang.String)", PointStatus.Pending, 0),
         ),
         features = listOf(
@@ -33,7 +35,7 @@ class DiagnosticsCodecTest {
 
     @Test
     fun roundTripsEmpty() {
-        val empty = Diagnostics("", null, "", null, emptyList(), emptyList())
+        val empty = Diagnostics("", null, null, "", null, emptyList(), emptyList())
         assertEquals(empty, DiagnosticsCodec.decode(DiagnosticsCodec.encode(empty)))
     }
 
@@ -41,9 +43,29 @@ class DiagnosticsCodecTest {
     fun everyKindOfPointStatusHasItsOwnLine() {
         val lines = DiagnosticsCodec.encode(sample).filter { it.startsWith("point\t") }
         assertEquals(
-            listOf("installed", "notfound", "installfailed", "pending"),
+            listOf("installed", "installed", "notfound", "installfailed", "pending"),
             lines.map { it.split('\t')[2] },
         )
+    }
+
+    @Test
+    fun anInstalledOrFailedPointCarriesHowItWasLocated() {
+        val lines = DiagnosticsCodec.encode(sample).filter { it.startsWith("point\t") }.map { it.split('\t') }
+        assertEquals(listOf("NAME", "FINGERPRINT", "", "FINGERPRINT", ""), lines.map { it[5] })
+    }
+
+    @Test
+    fun aLocatedPointWithoutAKnownLocatorIsDropped() {
+        val decoded = DiagnosticsCodec.decode(
+            listOf(
+                DiagnosticsCodec.HEADER,
+                "point\ta\tinstalled\t\t1\t",
+                "point\tb\tinstalled\t\t1\tMAGIC",
+                "point\tc\tinstallfailed\twhy\t1\t",
+                "point\td\tinstalled\t\t1\tNAME",
+            ),
+        )!!
+        assertEquals(listOf(PointReport("d", PointStatus.Installed(Locator.NAME), 1)), decoded.points)
     }
 
     @Test
@@ -60,6 +82,7 @@ class DiagnosticsCodecTest {
         assertNull(DiagnosticsCodec.decode(listOf("point\tmoss\tinstalled\t\t1")))
         assertNull(DiagnosticsCodec.decode(listOf("other/9")))
         assertNull(DiagnosticsCodec.decode(listOf("bilipure-diag/1")))
+        assertNull(DiagnosticsCodec.decode(listOf("bilipure-diag/2")))
     }
 
     @Test
@@ -72,9 +95,9 @@ class DiagnosticsCodecTest {
                 "garbage",
                 "point\tmoss\tinstalled",
                 "point\tmoss\tunknown-state\t\t1",
-                "point\tmoss\tinstalled\t\tNaN",
-                "point\tmoss\tinstalled\t\t1\textra",
-                "point\tgood\tnotfound\tno such class\t3",
+                "point\tmoss\tinstalled\t\tNaN\tNAME",
+                "point\tmoss\tinstalled\t\t1\tNAME\textra",
+                "point\tgood\tnotfound\tno such class\t3\t",
                 "feature\tx\tactive\tNaN",
                 "feature\tx\tweird\t",
                 "feature\tx\tmissing\tmoss: gone",
@@ -91,8 +114,9 @@ class DiagnosticsCodecTest {
 
     @Test
     fun theLastValueOfAnInfoKeyWins() {
-        val decoded = DiagnosticsCodec.decode(listOf(DiagnosticsCodec.HEADER, "info\thost\t1", "info\thost\t2", "info\tanswers\tn"))!!
+        val decoded = DiagnosticsCodec.decode(listOf(DiagnosticsCodec.HEADER, "info\thost\t1", "info\thost\t2", "info\tanswers\tn", "info\tapk\t/a", "info\tapk\t/b"))!!
         assertEquals("2", decoded.host)
+        assertEquals("/b", decoded.apk)
         assertEquals("n", decoded.answers)
     }
 
@@ -104,8 +128,8 @@ class DiagnosticsCodecTest {
         lines.add(DiagnosticsCodec.HEADER)
         lines.add("feature\tlong\tfailed\t$long")
         lines.add("feature\tmedium\tfailed\t$medium")
-        lines.add("point\tlong\tnotfound\t$long\t0")
-        lines.add("point\tmedium\tnotfound\t$medium\t0")
+        lines.add("point\tlong\tnotfound\t$long\t0\t")
+        lines.add("point\tmedium\tnotfound\t$medium\t0\t")
         repeat(DiagnosticsCodec.MAX_LINES * 2) { lines.add("feature\tf$it\toff\t") }
         val decoded = DiagnosticsCodec.decode(lines)!!
         assertEquals(DiagnosticsCodec.MAX_LINES - 3, decoded.features.size)
@@ -122,7 +146,7 @@ class DiagnosticsCodecTest {
 
     @Test
     fun trailingPercentIsKeptLiterally() {
-        val d = Diagnostics("p%", "h%", "c%2", "a%", emptyList(), emptyList())
+        val d = Diagnostics("p%", "h%", "/a%", "c%2", "a%", emptyList(), emptyList())
         assertEquals(d, DiagnosticsCodec.decode(DiagnosticsCodec.encode(d)))
     }
 

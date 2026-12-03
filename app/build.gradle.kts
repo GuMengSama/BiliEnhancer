@@ -17,6 +17,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("boolean", "EMPTY", "false")
+        // Bilibili ships arm64-v8a only, and the module runs in its process.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures {
@@ -79,6 +81,8 @@ dependencies {
     compileOnly(libs.libxposed.aidl)
     implementation(libs.libxposed.service)
     implementation(libs.npatch.remote.api)
+    // UI program only: the module app scans the host APK. HostDexTask fails the build if hook code reaches it.
+    implementation(libs.dexkit)
 
     testImplementation(libs.junit)
     // The android.jar stub of org.json returns defaults, which would hide every Kx edit.
