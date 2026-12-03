@@ -28,6 +28,7 @@ private object ReplyInfo {
     const val CONTENT = 12
     const val REPLY_CONTROL = 14
     const val TRANSLATED_CONTENT = 17
+    val CONTENTS = intArrayOf(CONTENT, TRANSLATED_CONTENT)
 }
 
 private object ReplyControl {
@@ -58,21 +59,21 @@ private fun isAdTopCard(card: ProtoMessage): Boolean {
 private fun isAdLink(url: ProtoMessage): Boolean =
     (url.message(ReplyUrl.EXTRA)?.varint(ReplyUrlExtra.GOODS_CM_CONTROL) ?: 0L) != 0L
 
-private fun clearAdLinks(content: ProtoMessage) {
-    for (entry in content.messages(ReplyContent.URLS)) {
-        entry.message(ReplyUrlsEntry.VALUE)?.takeIf(::isAdLink)?.remove(ReplyUrl.EXTRA)
+private fun carriesAdLink(comment: ProtoMessage): Boolean =
+    ReplyInfo.CONTENTS.any { field ->
+        comment.messages(field).any { content ->
+            content.messages(ReplyContent.URLS).any { entry -> entry.message(ReplyUrlsEntry.VALUE)?.let(::isAdLink) == true }
+        }
     }
-}
 
-private fun clearAds(comment: ProtoMessage) {
+private fun clearRecommendComponent(comment: ProtoMessage) {
     comment.message(ReplyInfo.REPLY_CONTROL)?.remove(ReplyControl.CM_RECOMMEND_COMPONENT)
-    for (field in intArrayOf(ReplyInfo.CONTENT, ReplyInfo.TRANSLATED_CONTENT)) comment.messages(field).forEach(::clearAdLinks)
 }
 
 internal val replyAd = Feature(
     key = Features.REPLY_AD,
     title = "屏蔽评论区广告",
-    summary = "清除评论区顶部的广告、公告和运营条，移除置顶的广告与运营卡片，去掉评论挂的商品推荐和广告链接标记（链接本身保留），所有评论照常显示，UP 主精选、投票、评分卡片保留。",
+    summary = "清除评论区顶部的广告、公告和运营条，移除置顶的广告与运营卡片，去掉评论挂的商品推荐，整条移除带商业链接的评论（多为 UP 主置顶的推广评论）；搜索关键词链接和其他评论照常显示，UP 主精选、投票、评分卡片保留。",
     category = Category.AD,
     defaultOn = true,
     rules = listOf(
@@ -80,7 +81,10 @@ internal val replyAd = Feature(
             ProtoMessage.edit(bytes) { reply ->
                 MainListReply.CLEARED.forEach(reply::remove)
                 reply.removeIf(MainListReply.SUBJECT_TOP_CARDS, ::isAdTopCard)
-                MainListReply.COMMENTS.forEach { field -> reply.messages(field).forEach(::clearAds) }
+                for (field in MainListReply.COMMENTS) {
+                    reply.removeIf(field, ::carriesAdLink)
+                    reply.messages(field).forEach(::clearRecommendComponent)
+                }
             }
         },
     ),

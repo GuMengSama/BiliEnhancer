@@ -38,6 +38,9 @@ private const val GOODS_CM_CONTROL = 5
 private const val SUPPORT_SHARE = 12
 private const val CM_RECOMMEND_COMPONENT = 29
 
+private const val PINNED_AD = 321977157985L
+private val LISTS = intArrayOf(REPLIES, UP_TOP, ADMIN_TOP, VOTE_TOP, TOP_REPLIES)
+
 private val CARD_TYPES = mapOf(
     "unknown" to 0L, "ogv_grade" to 1L, "up_protection" to 2L, "cm" to 3L, "up_selection" to 4L,
     "operation" to 5L, "vote" to 6L, "esports_grade" to 7L, "quiz" to 8L,
@@ -50,8 +53,9 @@ class ReplyAdTest {
 
     private fun edit(bytes: ByteArray) = replyAd.mossEdit(RPC, bytes)
 
-    private fun comments(reply: ProtoMessage): List<ProtoMessage> =
-        intArrayOf(REPLIES, TOP_REPLIES, UP_TOP, ADMIN_TOP, VOTE_TOP).flatMap(reply::messages)
+    private fun comments(reply: ProtoMessage): List<ProtoMessage> = LISTS.flatMap(reply::messages)
+
+    private fun ids(reply: ProtoMessage, field: Int): List<Long?> = reply.messages(field).map { it.varint(ID) }
 
     private fun urlEntries(comment: ProtoMessage): List<ProtoMessage> =
         intArrayOf(CONTENT, TRANSLATED_CONTENT).flatMap(comment::messages).flatMap { it.messages(URLS) }
@@ -62,8 +66,10 @@ class ReplyAdTest {
         (url.message(URL_EXTRA)?.varint(GOODS_CM_CONTROL) ?: 0L) != 0L
     }
 
-    private fun extras(reply: ProtoMessage, field: Int) =
-        reply.messages(field).flatMap(::urlEntries).map(::urlOf).count { it.has(URL_EXTRA) }
+    private fun wordSearchLinks(reply: ProtoMessage, field: Int) =
+        reply.messages(field).flatMap(::urlEntries).map(::urlOf).count { it.message(URL_EXTRA)?.varint(IS_WORD_SEARCH) == 1L }
+
+    private fun wireSize(field: Int, body: ByteArray) = proto { message(field, body) }.size
 
     private fun link(title: String, extra: (ProtoWriter.() -> Unit)?): ProtoWriter.() -> Unit = {
         message(URLS) {
@@ -76,18 +82,26 @@ class ReplyAdTest {
         }
     }
 
-    private fun comment(id: Long, vararg links: ProtoWriter.() -> Unit, control: (ProtoWriter.() -> Unit)? = null) = proto {
+    private fun comment(
+        id: Long,
+        content: List<ProtoWriter.() -> Unit>,
+        translated: List<ProtoWriter.() -> Unit>,
+        control: (ProtoWriter.() -> Unit)? = null,
+    ) = proto {
         varint(ID, id)
         message(CONTENT) {
             string(MESSAGE, "text $id")
-            links.forEach { it() }
+            content.forEach { it() }
         }
         message(TRANSLATED_CONTENT) {
             string(MESSAGE, "translated $id")
-            links.forEach { it() }
+            translated.forEach { it() }
         }
         if (control != null) message(REPLY_CONTROL, control)
     }
+
+    private fun comment(id: Long, vararg links: ProtoWriter.() -> Unit, control: (ProtoWriter.() -> Unit)? = null) =
+        comment(id, links.toList(), links.toList(), control)
 
     private val cmControl: ProtoWriter.() -> Unit = {
         string(GOODS_PREFETCHED_CACHE, """{"ad_content":{"is_ad":1}}""")
@@ -100,41 +114,96 @@ class ReplyAdTest {
     }
 
     @Test
-    fun theRealPageOfTheAdVideoLosesTheAdPayloadOfTheUpsPinnedCommentAndNothingElse() {
+    fun theRealPageOfTheAdVideoLosesTheUpsPinnedPaidCommentFromBothListsAndNothingElse() {
         val before = ProtoMessage.parse(adVideo)
+        assertEquals(listOf<Long?>(PINNED_AD), ids(before, UP_TOP))
+        assertEquals(listOf<Long?>(PINNED_AD), ids(before, TOP_REPLIES))
         assertEquals(4, adLinks(before).size)
+        assertEquals(20, before.messages(REPLIES).size)
+        assertEquals(10, wordSearchLinks(before, REPLIES))
+        for (field in intArrayOf(CM, NOTICE, OPERATION, OPERATION_V2, SUBJECT_TOP_CARDS)) assertFalse(field.toString(), before.has(field))
+
         val out = edit(adVideo)
         assertNotSame(adVideo, out)
         val after = ProtoMessage.parse(out)
+        assertFalse(after.has(UP_TOP))
+        assertFalse(after.has(TOP_REPLIES))
         assertEquals(0, adLinks(after).size)
-
-        for (field in intArrayOf(CM, NOTICE, OPERATION, OPERATION_V2, SUBJECT_TOP_CARDS)) assertFalse(field.toString(), before.has(field))
-        assertEquals(20, before.messages(REPLIES).size)
-        assertEquals(20, after.messages(REPLIES).size)
-        assertEquals(1, after.messages(TOP_REPLIES).size)
-        assertEquals(1, after.messages(UP_TOP).size)
+        assertEquals(before.messages(REPLIES).map { it.varint(ID) }, ids(after, REPLIES))
+        assertFalse(PINNED_AD in ids(after, REPLIES))
         assertSameBytes(before.messages(REPLIES).map { it.toByteArray() }, after.messages(REPLIES).map { it.toByteArray() })
-        assertEquals(extras(before, REPLIES), extras(after, REPLIES))
-        assertTrue(extras(after, REPLIES) > 0)
+        assertEquals(10, wordSearchLinks(after, REPLIES))
         assertEquals(before.message(CURSOR)!!.toByteArray().toList(), after.message(CURSOR)!!.toByteArray().toList())
+        val removed = wireSize(UP_TOP, before.messages(UP_TOP).single().toByteArray()) +
+            wireSize(TOP_REPLIES, before.messages(TOP_REPLIES).single().toByteArray())
+        assertEquals(adVideo.size - removed, out.size)
+    }
 
-        for (field in intArrayOf(UP_TOP, TOP_REPLIES)) {
-            val pinnedBefore = before.messages(field).single()
-            val pinned = after.messages(field).single()
-            assertEquals(pinnedBefore.varint(ID), pinned.varint(ID))
-            val entries = urlEntries(pinned)
-            assertEquals(2, entries.size)
-            for ((entry, original) in entries.zip(urlEntries(pinnedBefore))) {
-                assertEquals(original.string(1), entry.string(1))
-                assertEquals("疯狂水世界！启动！", urlOf(entry).string(URL_TITLE))
-                assertEquals(urlOf(original).string(URL_PREFIX_ICON), urlOf(entry).string(URL_PREFIX_ICON))
-                assertFalse(urlOf(entry).has(URL_EXTRA))
-                assertTrue(urlOf(original).has(URL_EXTRA))
+    @Test
+    fun aCommentWithACommercialLinkIsRemovedFromEveryKindOfListAndTheOthersStayInOrder() {
+        val reply = proto {
+            for (field in LISTS) {
+                message(field, comment(field * 10L + 1, link("search") { varint(IS_WORD_SEARCH, 1) }))
+                message(field, comment(field * 10L + 2, link("game", cmControl)))
+                message(field, comment(field * 10L + 3, link("plain", null)))
             }
-            assertEquals(pinnedBefore.message(CONTENT)!!.string(MESSAGE), pinned.message(CONTENT)!!.string(MESSAGE))
-            assertEquals(pinnedBefore.message(TRANSLATED_CONTENT)!!.string(MESSAGE), pinned.message(TRANSLATED_CONTENT)!!.string(MESSAGE))
-            assertFalse(pinned.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
         }
+        val out = ProtoMessage.parse(edit(reply))
+        for (field in LISTS) assertEquals("list $field", listOf(field * 10L + 1, field * 10L + 3), ids(out, field))
+        assertEquals(0, adLinks(out).size)
+    }
+
+    @Test
+    fun aCommercialLinkInEitherContentOrTranslatedContentRemovesTheComment() {
+        val ad = listOf(link("game", cmControl))
+        val plain = listOf(link("plain", null))
+        val reply = proto {
+            message(REPLIES, comment(1, plain, plain))
+            message(REPLIES, comment(2, ad, plain))
+            message(REPLIES, comment(3, plain, ad))
+            message(REPLIES, comment(4, ad, ad))
+            message(REPLIES, comment(5, emptyList(), plain))
+        }
+        assertEquals(listOf<Long?>(1, 5), ids(ProtoMessage.parse(edit(reply)), REPLIES))
+    }
+
+    @Test
+    fun oneCommercialLinkAmongSearchAndPlainLinksRemovesTheWholeComment() {
+        val reply = proto {
+            message(UP_TOP, comment(1, link("search") { varint(IS_WORD_SEARCH, 1) }, link("game", cmControl), link("plain", null)))
+            message(REPLIES, comment(2, link("search") { varint(IS_WORD_SEARCH, 1) }, link("plain", null)))
+        }
+        val out = ProtoMessage.parse(edit(reply))
+        assertFalse(out.has(UP_TOP))
+        assertEquals(listOf<Long?>(2), ids(out, REPLIES))
+        assertEquals(2, wordSearchLinks(out, REPLIES))
+    }
+
+    @Test
+    fun anyNonZeroCommercialControlCountsAsAnAd() {
+        val reply = proto {
+            message(REPLIES, comment(1, link("two") { varint(GOODS_CM_CONTROL, 2) }))
+            message(REPLIES, comment(2, link("big") { varint(GOODS_CM_CONTROL, 300) }))
+        }
+        assertEquals(emptyList<Long?>(), ids(ProtoMessage.parse(edit(reply)), REPLIES))
+    }
+
+    @Test
+    fun theRecommendComponentOfAKeptCommentGoesWhileTheCommentBesideItAdIsGone() {
+        val control: ProtoWriter.() -> Unit = {
+            varint(SUPPORT_SHARE, 1)
+            string(CM_RECOMMEND_COMPONENT, """{"goods":1}""")
+        }
+        val reply = proto {
+            message(UP_TOP, comment(1, link("game", cmControl), control = control))
+            message(UP_TOP, comment(2, link("search") { varint(IS_WORD_SEARCH, 1) }, control = control))
+        }
+        val kept = ProtoMessage.parse(edit(reply)).messages(UP_TOP).single()
+        assertEquals(2L, kept.varint(ID))
+        assertFalse(kept.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertEquals(1L, kept.message(REPLY_CONTROL)!!.varint(SUPPORT_SHARE))
+        assertEquals(2, urlEntries(kept).size)
+        assertTrue(urlOf(urlEntries(kept).first()).has(URL_EXTRA))
     }
 
     @Test
@@ -149,7 +218,6 @@ class ReplyAdTest {
         for (field in intArrayOf(NOTICE, CM, OPERATION, OPERATION_V2)) assertFalse(field.toString(), out.has(field))
         assertEquals(20, out.messages(REPLIES).size)
         assertTrue(out.has(CURSOR))
-        assertTrue(out.has(UP_TOP))
     }
 
     @Test
@@ -202,44 +270,21 @@ class ReplyAdTest {
         val reply = proto {
             message(REPLIES, comment(1))
             message(UP_TOP, comment(2, control = { varint(SUPPORT_SHARE, 1) }))
+            message(VOTE_TOP, proto { varint(ID, 3) })
         }
         assertSame(reply, edit(reply))
     }
 
     @Test
-    fun aLinkUnderCommercialControlLosesItsExtraAndStaysALink() {
-        val reply = proto { message(UP_TOP, comment(9, link("game", cmControl))) }
-        val out = ProtoMessage.parse(edit(reply))
-        val entry = urlEntries(out.messages(UP_TOP).single())
-        assertEquals(2, entry.size)
-        for (e in entry) {
-            assertEquals("https://b23.tv/game", e.string(1))
-            assertEquals("game", urlOf(e).string(URL_TITLE))
-            assertEquals("https://example.com/game.png", urlOf(e).string(URL_PREFIX_ICON))
-            assertFalse(urlOf(e).has(URL_EXTRA))
-        }
-    }
-
-    @Test
-    fun linksWithoutCommercialControlKeepTheirExtra() {
+    fun commentsWhoseLinksCarryNoCommercialControlStayAndComeBackAsTheSameArray() {
         val wordSearch: ProtoWriter.() -> Unit = { varint(IS_WORD_SEARCH, 1) }
         val goods: ProtoWriter.() -> Unit = { varint(GOODS_ITEM_ID, 42) }
         val explicitOff: ProtoWriter.() -> Unit = { varint(GOODS_CM_CONTROL, 0) }
         val reply = proto {
             message(REPLIES, comment(1, link("search", wordSearch), link("goods", goods), link("off", explicitOff), link("plain", null)))
+            message(UP_TOP, comment(2, link("search", wordSearch)))
         }
         assertSame(reply, edit(reply))
-    }
-
-    @Test
-    fun onlyTheCommercialLinkOfACommentWithSeveralLinksLosesItsExtra() {
-        val reply = proto {
-            message(REPLIES, comment(1, link("search") { varint(IS_WORD_SEARCH, 1) }, link("game", cmControl), link("plain", null)))
-        }
-        val out = ProtoMessage.parse(edit(reply))
-        val urls = urlEntries(out.messages(REPLIES).single()).map(::urlOf)
-        assertEquals(listOf("search", "game", "plain", "search", "game", "plain"), urls.map { it.string(URL_TITLE) })
-        assertEquals(listOf(true, false, false, true, false, false), urls.map { it.has(URL_EXTRA) })
     }
 
     @Test
@@ -247,7 +292,10 @@ class ReplyAdTest {
         val on = routerFor(replyAd, enabled = true)
         val out = on.applyMoss(RPC, adVideo)
         assertNotSame(adVideo, out)
-        assertEquals(0, adLinks(ProtoMessage.parse(out)).size)
+        val after = ProtoMessage.parse(out)
+        assertEquals(0, adLinks(after).size)
+        assertFalse(after.has(UP_TOP))
+        assertEquals(20, after.messages(REPLIES).size)
         assertEquals(HookStatus.Active(1), on.statusOf(replyAd))
         val off = routerFor(replyAd, enabled = false)
         assertSame(adVideo, off.applyMoss(RPC, adVideo))
