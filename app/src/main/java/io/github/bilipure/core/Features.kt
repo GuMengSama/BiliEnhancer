@@ -13,6 +13,7 @@ object Features {
     const val RELATE_AD = "relate_ad"
     const val REPLY_AD = "reply_ad"
     const val DYNAMIC_AD = "dynamic_ad"
+    const val PLAYER_CARD = "player_card"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -32,6 +33,7 @@ object Features {
         relateAd,
         replyAd,
         dynamicAd,
+        playerCard,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
