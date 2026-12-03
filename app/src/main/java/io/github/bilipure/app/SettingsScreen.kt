@@ -1,16 +1,20 @@
 package io.github.bilipure.app
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,16 +25,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -43,11 +52,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilipure.BuildConfig
@@ -57,14 +65,15 @@ import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.Feature
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
-import io.github.bilipure.core.PointReport
 import io.github.bilipure.core.PointStatus
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -72,6 +81,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 sealed interface Link {
@@ -97,112 +107,103 @@ fun SettingsScreen(
     onSimulateNotFound: (pointId: String, on: Boolean) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
 ) {
-    val context = LocalContext.current
-    val diagnostics = report?.diagnostics
-    val featureStatuses = remember(report) { diagnostics?.features.orEmpty().associate { it.key to it.status } }
-    val points = remember(report) {
-        val (installed, notInstalled) = diagnostics?.points.orEmpty().partition { it.status == PointStatus.Installed }
-        notInstalled + installed
-    }
-    val name = stringResource(R.string.app_name)
+    var statusOpen by rememberSaveable { mutableStateOf(false) }
+    val mainList = rememberLazyListState()
     MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
-        val scroll = MiuixScrollBehavior()
-        Scaffold(topBar = { TopAppBar(title = name, largeTitle = name, scrollBehavior = scroll) }) { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().overScrollVertical().nestedScroll(scroll.nestedScrollConnection),
-                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
-            ) {
-                item {
-                    val state = ModuleState.of(link, diagnostics)
-                    when (statusStyle) {
-                        StatusStyle.GLOW -> GlowStatus(state, link, diagnostics)
-                        StatusStyle.BENTO -> BentoStatus(state, link, diagnostics)
-                    }
+        val mainScroll = MiuixScrollBehavior()
+        val showStatus = statusOpen && report != null
+        BackHandler(enabled = showStatus) { statusOpen = false }
+        AnimatedContent(
+            targetState = showStatus,
+            transitionSpec = {
+                if (targetState) {
+                    slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
+                } else {
+                    slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
                 }
-                item { SmallTitle(stringResource(R.string.hooks_title)) }
-                item {
+            },
+            label = "page",
+        ) { status ->
+            if (status) {
+                report?.let { StatusPage(link, it, rescan, onBack = { statusOpen = false }, onRescan, onSimulateNotFound) }
+            } else {
+                MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onStatusStyle, onOpenStatus = { statusOpen = true })
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainPage(
+    link: Link,
+    report: StoredReport?,
+    statusStyle: StatusStyle,
+    list: LazyListState,
+    scroll: ScrollBehavior,
+    onToggle: (Feature, Boolean) -> Unit,
+    onStatusStyle: (StatusStyle) -> Unit,
+    onOpenStatus: () -> Unit,
+) {
+    val diagnostics = report?.diagnostics
+    val state = ModuleState.of(link, diagnostics)
+    val broken = (state as? ModuleState.Degraded)?.broken.orEmpty().map { it.feature.key }.toSet()
+    val onOpen = onOpenStatus.takeIf { state is ModuleState.Working || state is ModuleState.Degraded }
+    val name = stringResource(R.string.app_name)
+    Scaffold(topBar = { TopAppBar(title = name, largeTitle = name, scrollBehavior = scroll) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().overScrollVertical().nestedScroll(scroll.nestedScrollConnection),
+            state = list,
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+        ) {
+            item("status") {
+                when (statusStyle) {
+                    StatusStyle.GLOW -> GlowStatus(state, onOpen)
+                    StatusStyle.BENTO -> BentoStatus(state, diagnostics, onOpen)
+                }
+            }
+            item("info") { InfoCard(link, diagnostics) }
+            for (category in Category.entries) {
+                val features = Features.all.filter { it.category == category }
+                if (features.isEmpty()) continue
+                item("title-$category") { SmallTitle(stringResource(categoryTitle(category))) }
+                item("features-$category") {
                     Card(Modifier.padding(horizontal = 12.dp)) {
-                        BasicComponent(
-                            title = stringResource(R.string.rescan_action),
-                            summary = listOfNotNull(report?.let { DiagnosticsText.updated(context, it.receivedAt) }, DiagnosticsText.rescan(context, rescan))
-                                .joinToString("\n").ifEmpty { null },
-                            onClick = onRescan,
-                            enabled = link is Link.Connected,
-                        )
-                    }
-                }
-                if (points.isNotEmpty()) {
-                    item {
-                        Card(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-                            for (point in points) {
-                                BasicComponent(
-                                    title = DiagnosticsText.pointName(context, point.id),
-                                    summary = DiagnosticsText.pointRow(context, point),
-                                    startAction = { StatusDot(point.status.tone().color()) },
-                                )
-                            }
+                        for (feature in features) {
+                            SwitchPreference(
+                                checked = link.isOn(feature),
+                                onCheckedChange = { onToggle(feature, it) },
+                                title = feature.title,
+                                summary = feature.summary,
+                                bottomAction = if (feature.key in broken) {
+                                    { BrokenLine() }
+                                } else {
+                                    null
+                                },
+                                enabled = link is Link.Connected,
+                            )
                         }
                     }
                 }
-                for (category in Category.entries) {
-                    val features = Features.all.filter { it.category == category }
-                    if (features.isEmpty()) continue
-                    item { SmallTitle(stringResource(categoryTitle(category))) }
-                    item {
-                        Card(Modifier.padding(horizontal = 12.dp)) {
-                            for (feature in features) {
-                                val status = featureStatuses[feature.key]?.let { DiagnosticsText.feature(context, it) }
-                                SwitchPreference(
-                                    checked = link.isOn(feature),
-                                    onCheckedChange = { onToggle(feature, it) },
-                                    title = feature.title,
-                                    summary = if (status == null) feature.summary else "${feature.summary}\n$status",
-                                    enabled = link is Link.Connected,
-                                )
-                            }
-                        }
-                    }
-                }
-                item { SmallTitle(stringResource(R.string.appearance_title)) }
-                item {
-                    Card(Modifier.padding(horizontal = 12.dp)) {
-                        SwitchPreference(
-                            checked = statusStyle == StatusStyle.BENTO,
-                            onCheckedChange = { onStatusStyle(if (it) StatusStyle.BENTO else StatusStyle.GLOW) },
-                            title = stringResource(R.string.status_layout_title),
-                            summary = stringResource(R.string.status_layout_summary),
-                        )
-                    }
-                }
-                if (diagnostics != null) {
-                    item { SmallTitle(stringResource(R.string.diag_title)) }
-                    item { DiagnosticsCard(diagnostics) }
-                }
-                if (BuildConfig.DEBUG && points.isNotEmpty()) {
-                    item { SmallTitle(stringResource(R.string.debug_title)) }
-                    item {
-                        Card(Modifier.padding(horizontal = 12.dp)) {
-                            val simulatedNotFound = (link as? Link.Connected)?.simulatedNotFound.orEmpty()
-                            for (point in points) {
-                                SwitchPreference(
-                                    checked = point.id in simulatedNotFound,
-                                    onCheckedChange = { onSimulateNotFound(point.id, it) },
-                                    title = stringResource(R.string.debug_simulate, DiagnosticsText.pointName(context, point.id)),
-                                    enabled = link is Link.Connected,
-                                )
-                            }
-                        }
-                    }
+            }
+            item("appearance-title") { SmallTitle(stringResource(R.string.appearance_title)) }
+            item("appearance") {
+                Card(Modifier.padding(horizontal = 12.dp)) {
+                    SwitchPreference(
+                        checked = statusStyle == StatusStyle.BENTO,
+                        onCheckedChange = { onStatusStyle(if (it) StatusStyle.BENTO else StatusStyle.GLOW) },
+                        title = stringResource(R.string.status_layout_title),
+                        summary = stringResource(R.string.status_layout_summary),
+                    )
                 }
             }
         }
     }
 }
 
-private enum class Tone { Info, Good, Warn, Bad }
+internal enum class Tone { Info, Good, Warn, Bad }
 
 @Composable
-private fun Tone.color(): Color {
+internal fun Tone.color(): Color {
     val dark = isSystemInDarkTheme()
     return when (this) {
         Tone.Info -> MiuixTheme.colorScheme.primary
@@ -223,17 +224,17 @@ private fun Tone.secondColor(): Color {
     }
 }
 
-private fun PointStatus.tone() = when (this) {
+internal fun PointStatus.tone() = when (this) {
     PointStatus.Installed -> Tone.Good
     is PointStatus.NotFound -> Tone.Warn
     is PointStatus.InstallFailed -> Tone.Bad
     PointStatus.Pending -> Tone.Info
 }
 
-private class StatusLook(val tone: Tone, val title: String, val summary: String, val icon: ImageVector, val brief: String = summary)
+internal class StatusLook(val tone: Tone, val title: String, val summary: String, val icon: ImageVector, val brief: String = summary)
 
 @Composable
-private fun ModuleState.look(): StatusLook = when (this) {
+internal fun ModuleState.look(): StatusLook = when (this) {
     ModuleState.Inactive -> StatusLook(
         Tone.Bad,
         stringResource(R.string.state_inactive),
@@ -248,77 +249,59 @@ private fun ModuleState.look(): StatusLook = when (this) {
         Icons.Rounded.Refresh,
         stringResource(R.string.bento_waiting),
     )
-    is ModuleState.Working -> StatusLook(
-        Tone.Good, stringResource(R.string.state_working), stringResource(R.string.hooks_all_installed, points), Icons.Rounded.Check,
-    )
-    is ModuleState.Degraded -> StatusLook(
-        Tone.Warn,
-        stringResource(R.string.state_degraded),
-        stringResource(R.string.hooks_some_missing, missing, points),
-        Icons.Rounded.Warning,
-        stringResource(R.string.hooks_missing_count, missing),
+    ModuleState.Working -> StatusLook(Tone.Good, stringResource(R.string.state_working), stringResource(R.string.state_working_hint), Icons.Rounded.Check)
+    is ModuleState.Degraded ->
+        StatusLook(Tone.Warn, stringResource(R.string.state_degraded), stringResource(R.string.state_degraded_summary, broken.size), Icons.Rounded.Warning)
+}
+
+/** The label of the way into the status page: a call to action when something is wrong. */
+@Composable
+private fun ModuleState.openLabel() =
+    stringResource(if (this is ModuleState.Degraded) R.string.status_open_details else R.string.status_page_title)
+
+@Composable
+private fun StatusCard(modifier: Modifier, onOpen: (() -> Unit)?, colors: CardColors = CardDefaults.defaultColors(), content: @Composable ColumnScope.() -> Unit) {
+    if (onOpen == null) {
+        Card(modifier, colors = colors, content = content)
+    } else {
+        Card(modifier, colors = colors, pressFeedbackType = PressFeedbackType.Sink, onClick = onOpen, content = content)
+    }
+}
+
+@Composable
+private fun BrokenLine() {
+    Text(
+        stringResource(R.string.status_broken),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Tone.Warn.color(),
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GlowStatus(state: ModuleState, link: Link, diagnostics: Diagnostics?) {
+private fun GlowStatus(state: ModuleState, onOpen: (() -> Unit)?) {
     val look = state.look()
     val accent by animateColorAsState(look.tone.color(), tween(400))
-    val groups = diagnostics?.let { groupPoints(it.points) }.orEmpty()
-    val missing = diagnostics?.points?.firstOrNull { it.status != PointStatus.Installed }
-    Card(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Column(Modifier.fillMaxWidth().glow(accent).padding(start = 18.dp, top = 20.dp, end = 18.dp, bottom = 18.dp)) {
-            Row {
-                Column(Modifier.weight(1f)) {
-                    Text(look.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
-                    Text(look.summary, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    StatusCard(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), onOpen) {
+        Row(Modifier.fillMaxWidth().glow(accent).padding(start = 18.dp, top = 20.dp, end = 18.dp, bottom = 20.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(look.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
+                Text(look.summary, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                if (onOpen != null) {
+                    val label = if (state is ModuleState.Degraded) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Row(
+                        Modifier.padding(top = 12.dp).background(label.copy(alpha = 0.13f), CircleShape).padding(start = 12.dp, top = 5.dp, end = 6.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(state.openLabel(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = label)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(16.dp), tint = label)
+                    }
                 }
-                StatusOrb(accent, look.icon, Modifier.padding(start = 12.dp))
             }
-            if (groups.isNotEmpty()) PointSegments(groups, Modifier.padding(top = 18.dp))
-            if (missing != null) FirstMissing(missing, Modifier.padding(top = 12.dp))
-            FlowRow(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (chip in statusChips(link, diagnostics)) Chip(chip)
-            }
+            StatusOrb(accent, look.icon, Modifier.padding(start = 12.dp))
         }
     }
 }
-
-@Composable
-private fun statusChips(link: Link, diagnostics: Diagnostics?): List<String> = buildList {
-    when (link) {
-        is Link.Connected -> {
-            add(stringResource(R.string.chip_framework, link.info.name, link.info.version))
-            add(stringResource(R.string.chip_api, link.info.api))
-        }
-        Link.Disconnected -> add(stringResource(R.string.framework_disconnected))
-    }
-    add(if (diagnostics == null) stringResource(R.string.chip_host_none) else stringResource(R.string.chip_host, diagnostics.hostVersion()))
-    add(stringResource(R.string.chip_module, BuildConfig.VERSION_NAME))
-}
-
-@Composable
-private fun FirstMissing(point: PointReport, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val tone = point.status.tone().color()
-    val state = when (point.status) {
-        is PointStatus.NotFound -> R.string.point_status_not_found
-        is PointStatus.InstallFailed -> R.string.point_status_install_failed
-        else -> R.string.point_pending
-    }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(tone)
-        Caption(
-            stringResource(R.string.hooks_first_missing, DiagnosticsText.pointName(context, point.id), stringResource(state)),
-            Modifier.padding(start = 4.dp),
-            tone,
-        )
-    }
-}
-
-@Composable
-private fun Diagnostics.hostVersion() = host?.substringBefore(" (") ?: stringResource(R.string.info_host_unknown)
 
 private fun Modifier.glow(color: Color) = drawBehind {
     ellipse(color.copy(alpha = 0.36f), Offset(size.width, 0f), 0.95f * size.width, 1.2f * size.height, 0.62f)
@@ -347,102 +330,61 @@ private fun StatusOrb(color: Color, icon: ImageVector, modifier: Modifier = Modi
 }
 
 @Composable
-private fun PointSegments(groups: List<PointGroup>, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        for (group in groups) {
-            Column(Modifier.weight(group.points.size.toFloat()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (point in group.points) {
-                        Box(Modifier.weight(1f).height(28.dp).background(point.status.tone().color(), RoundedCornerShape(6.dp)))
-                    }
-                }
-                Caption(stringResource(group.category?.let(::categoryTitle) ?: R.string.category_base), maxLines = 1)
-            }
-        }
-    }
-}
-
-private val FixedLine = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
-
-@Composable
-private fun Chip(text: String) {
-    val shape = RoundedCornerShape(50)
-    Text(
-        text,
-        Modifier.background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f), shape)
-            .border(1.dp, MiuixTheme.colorScheme.dividerLine, shape)
-            .padding(horizontal = 11.dp, vertical = 4.dp),
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        maxLines = 1,
-        color = MiuixTheme.colorScheme.onSurface,
-        style = FixedLine,
-    )
-}
-
-@Composable
-private fun BentoStatus(state: ModuleState, link: Link, diagnostics: Diagnostics?) {
+private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (() -> Unit)?) {
     val look = state.look()
     val accent by animateColorAsState(look.tone.color(), tween(400))
     val second by animateColorAsState(look.tone.secondColor(), tween(400))
-    val none = stringResource(R.string.value_none)
-    val active = diagnostics?.features.orEmpty().map { it.status }.filterIsInstance<HookStatus.Active>()
-    val points = diagnostics?.points.orEmpty()
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.defaultColors(color = Color.Transparent)) {
-                Column(Modifier.fillMaxSize().gradient(accent, second).padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(look.icon, contentDescription = null, Modifier.size(24.dp), tint = Color.White)
-                    }
-                    Column {
-                        Text(look.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text(look.brief, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
-                    }
+    val hits = diagnostics?.let { hitsByCategory(it) }
+    Row(Modifier.padding(12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatusCard(Modifier.weight(1f).fillMaxHeight(), onOpen, CardDefaults.defaultColors(color = Color.Transparent)) {
+            Column(Modifier.fillMaxSize().gradient(accent, second).padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(look.icon, contentDescription = null, Modifier.size(24.dp), tint = Color.White)
                 }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile(
-                    stringResource(R.string.bento_hooks),
-                    if (diagnostics == null) none else "${points.count { it.status == PointStatus.Installed }}/${points.size}",
-                    Modifier.weight(1f),
-                ) {
-                    if (points.isNotEmpty()) {
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            for (point in points) {
-                                Box(Modifier.weight(1f).height(6.dp).background(point.status.tone().color(), RoundedCornerShape(3.dp)))
-                            }
+                Column(Modifier.padding(top = 24.dp)) {
+                    Text(look.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(look.brief, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
+                    if (onOpen != null) {
+                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(state.openLabel(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(14.dp), tint = Color.White)
                         }
                     }
                 }
-                StatTile(
-                    stringResource(R.string.bento_hits),
-                    if (diagnostics == null) none else active.sumOf { it.hits }.toString(),
-                    Modifier.weight(1f),
-                ) {
-                    Caption(if (diagnostics == null) stringResource(R.string.bento_no_data) else stringResource(R.string.bento_features_working, active.size))
-                }
             }
         }
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Caption(stringResource(R.string.info_framework))
-                    TileValue(
-                        when (link) {
-                            is Link.Connected -> stringResource(R.string.framework_version, link.info.name, link.info.version, link.info.api)
-                            Link.Disconnected -> stringResource(R.string.info_not_connected)
-                        },
+        Card(Modifier.weight(1f).fillMaxHeight()) {
+            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Caption(stringResource(R.string.bento_hits))
+                    Text(
+                        hits?.sumOf { it.second }?.toString() ?: stringResource(R.string.value_none),
+                        Modifier.padding(top = 4.dp),
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Caption(stringResource(R.string.bilibili))
-                    TileValue(if (diagnostics == null) none else diagnostics.hostVersion())
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (hits == null) Caption(stringResource(R.string.bento_no_data))
+                    for ((category, count) in hits.orEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Caption(stringResource(categoryTitle(category)))
+                            Text(count.toString(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface)
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+private fun hitsByCategory(diagnostics: Diagnostics): List<Pair<Category, Int>> =
+    diagnostics.features.mapNotNull { report ->
+        val hits = (report.status as? HookStatus.Active)?.hits ?: return@mapNotNull null
+        val category = Features.byKey(report.key)?.category ?: return@mapNotNull null
+        category to hits
+    }.groupBy({ it.first }, { it.second }).map { (category, counts) -> category to counts.sum() }.sortedByDescending { it.second }
 
 private fun Modifier.gradient(from: Color, to: Color) = drawBehind {
     val direction = Offset(0.342f, 0.940f)
@@ -451,43 +393,50 @@ private fun Modifier.gradient(from: Color, to: Color) = drawBehind {
 }
 
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier, footer: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-        Caption(label)
-        Text(value, Modifier.padding(top = 6.dp), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-        footer()
-    }
+private fun Caption(text: String) {
+    Text(text, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
 }
 
 @Composable
-private fun TileValue(text: String) {
-    Text(text, fontSize = 15.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurface, style = FixedLine)
-}
-
-@Composable
-private fun Caption(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-    maxLines: Int = Int.MAX_VALUE,
-) {
-    Text(text, modifier, color = color, fontSize = 13.sp, maxLines = maxLines)
-}
-
-@Composable
-private fun StatusDot(color: Color) {
+internal fun StatusDot(color: Color) {
     Box(Modifier.padding(end = 4.dp).size(10.dp).background(color, CircleShape))
 }
 
 @Composable
-private fun DiagnosticsCard(d: Diagnostics) {
-    Card(Modifier.padding(horizontal = 12.dp)) {
-        BasicComponent(title = stringResource(R.string.diag_process, d.process))
-        BasicComponent(title = stringResource(R.string.diag_config, d.config))
+private fun InfoCard(link: Link, diagnostics: Diagnostics?) {
+    SpecCard(
+        Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        stringResource(R.string.info_module) to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        stringResource(R.string.info_framework) to when (link) {
+            is Link.Connected -> stringResource(R.string.framework_version, link.info.name, link.info.version, link.info.api)
+            Link.Disconnected -> stringResource(R.string.info_not_connected)
+        },
+        stringResource(R.string.bilibili) to
+            if (diagnostics == null) stringResource(R.string.info_no_report) else diagnostics.host ?: stringResource(R.string.info_host_unknown),
+    )
+}
+
+@Composable
+internal fun SpecCard(modifier: Modifier, vararg rows: Pair<String, String>) {
+    Card(modifier) {
+        rows.forEachIndexed { i, (label, value) ->
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                Text(
+                    value,
+                    Modifier.weight(1f).padding(start = 24.dp),
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.End,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
     }
 }
 
-private fun categoryTitle(category: Category) = when (category) {
+internal fun categoryTitle(category: Category) = when (category) {
     Category.AD -> R.string.category_ad
     Category.BLOAT -> R.string.category_bloat
     Category.POPUP -> R.string.category_popup

@@ -1,10 +1,10 @@
 package io.github.bilipure.app
 
 import android.content.Context
+import io.github.bilipure.BuildConfig
 import io.github.bilipure.R
 import io.github.bilipure.core.AdapterKind
-import io.github.bilipure.core.Features
-import io.github.bilipure.core.HookStatus
+import io.github.bilipure.core.DiagnosticsCodec
 import io.github.bilipure.core.PointNames
 import io.github.bilipure.core.PointReport
 import io.github.bilipure.core.PointStatus
@@ -27,18 +27,29 @@ object DiagnosticsText {
         PointStatus.Pending -> context.getString(R.string.point_pending)
     }
 
-    fun pointRow(context: Context, report: PointReport): String {
-        val users = Features.using(report.id)
-        val status = point(context, report)
-        return if (users.isEmpty()) status else "$status\n" + context.getString(R.string.point_used_by, users.joinToString("、") { it.title })
+    fun points(context: Context, points: List<PointReport>): String {
+        val missing = points.count { it.status != PointStatus.Installed }
+        return if (missing == 0) context.getString(R.string.hooks_all_installed, points.size)
+        else context.getString(R.string.hooks_some_missing, missing, points.size)
     }
 
-    fun feature(context: Context, status: HookStatus): String = when (status) {
-        HookStatus.Off -> context.getString(R.string.status_off)
-        is HookStatus.Active -> context.getString(R.string.status_active, status.hits)
-        is HookStatus.Unhooked -> context.getString(R.string.status_unhooked, status.points.joinToString("、") { PointNames.short(it) })
-        is HookStatus.Failed -> context.getString(R.string.status_failed, status.error)
+    fun cause(context: Context, cause: Cause): String = when (cause) {
+        is Cause.Unhooked -> cause.points.joinToString("\n\n") { "${pointName(context, it.id)}\n${point(context, it)}" }
+        is Cause.Error -> context.getString(R.string.status_failed, cause.message)
     }
+
+    /** The text 复制报告 puts on the clipboard: versions, then the report as Bilibili sent it. */
+    fun report(context: Context, link: Link, report: StoredReport): String = buildList {
+        add("BiliPure ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        add(
+            when (link) {
+                is Link.Connected -> context.getString(R.string.framework_version, link.info.name, link.info.version, link.info.api)
+                Link.Disconnected -> context.getString(R.string.framework_disconnected)
+            },
+        )
+        add(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(report.receivedAt)))
+        addAll(DiagnosticsCodec.encode(report.diagnostics))
+    }.joinToString("\n")
 
     fun updated(context: Context, receivedAt: Long): String =
         context.getString(R.string.hooks_updated, SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(receivedAt)))

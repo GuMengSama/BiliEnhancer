@@ -7,27 +7,23 @@
     <string name="state_waiting">已激活</string>
     <string name="state_waiting_hint">还没有收到哔哩哔哩的报告，打开哔哩哔哩后会自动上报。</string>
     <string name="state_working">工作中</string>
+    <string name="state_working_hint">所有功能正常</string>
     <string name="state_degraded">工作异常</string>
+    <string name="state_degraded_summary">%d 项功能未生效</string>
 
+    <string name="info_module">模块版本</string>
     <string name="info_framework">框架</string>
     <string name="info_not_connected">未连接</string>
+    <string name="info_no_report">未收到报告</string>
     <string name="info_host_unknown">版本未知</string>
     <string name="value_none">—</string>
 
-    <string name="chip_framework">%1$s %2$s</string>
-    <string name="chip_api">API %d</string>
-    <string name="chip_host">哔哩哔哩 %s</string>
-    <string name="chip_host_none">哔哩哔哩未报告</string>
-    <string name="chip_module">模块 %s</string>
-
     <string name="bento_waiting">等待报告</string>
     <string name="bento_inactive">未启用</string>
-    <string name="bento_hooks">Hook 点</string>
     <string name="bento_hits">功能命中</string>
-    <string name="bento_features_working">%d 项功能在工作</string>
     <string name="bento_no_data">暂无数据</string>
 
-    <string name="framework_version">%1$s %2$s（API %3$d）</string>
+    <string name="framework_version">%1$s %2$s (API %3$d)</string>
     <string name="framework_disconnected">框架未连接</string>
     <string name="framework_disconnected_hint">请在 LSPosed、Vector 或 NPatch（本地模式）里启用本模块，作用域选择哔哩哔哩，再回到这里。</string>
 
@@ -35,16 +31,13 @@
     <string name="category_bloat">臃肿组件</string>
     <string name="category_popup">弹窗</string>
     <string name="category_misc">杂项</string>
-    <string name="category_base">基础</string>
 
     <string name="save_failed">保存失败：%s</string>
 
-    <string name="hooks_title">Hook 状态</string>
+    <string name="hooks_title">Hook 点</string>
     <string name="bilibili">哔哩哔哩</string>
     <string name="hooks_all_installed">%d 个 hook 点全部装上</string>
     <string name="hooks_some_missing">%1$d 个 hook 点未装上（共 %2$d 个）</string>
-    <string name="hooks_missing_count">%d 个 hook 点未装上</string>
-    <string name="hooks_first_missing">%1$s · %2$s</string>
     <string name="hooks_updated">更新于 %s</string>
     <string name="rescan_action">重新扫描</string>
     <string name="rescan_waiting">正在等待哔哩哔哩回应…</string>
@@ -54,22 +47,33 @@
     <string name="point_not_found">定位失败：%s</string>
     <string name="point_install_failed">已定位，安装失败：%s</string>
     <string name="point_pending">尚未扫描</string>
-    <string name="point_status_not_found">定位失败</string>
-    <string name="point_status_install_failed">安装失败</string>
-    <string name="point_used_by">用于：%s</string>
 
     <string name="diag_title">诊断（来自哔哩哔哩）</string>
-    <string name="diag_process">进程：%s</string>
-    <string name="diag_config">配置来源：%s</string>
+    <string name="diag_process">进程</string>
+    <string name="diag_config">配置来源</string>
 
     <string name="adapter_moss">Moss（gRPC）</string>
     <string name="adapter_rest">REST（retrofit）</string>
     <string name="adapter_kotlinx">kotlinx 解码器</string>
 
     <string name="status_off">已关闭</string>
-    <string name="status_active">已启用，命中 %d 次</string>
-    <string name="status_unhooked">未装上的 hook 点：%s</string>
     <string name="status_failed">失败：%s</string>
+    <string name="status_broken">未生效</string>
+
+    <string name="status_page_title">运行状态</string>
+    <string name="status_open_details">查看详情</string>
+    <string name="back">返回</string>
+    <string name="host_version">哔哩哔哩 %s</string>
+    <string name="copy_report">复制报告</string>
+    <string name="report_copied">已复制报告</string>
+    <string name="broken_title">未生效</string>
+    <string name="features_title">功能</string>
+    <string name="feature_hits">命中 %d 次</string>
+    <string name="tech_details">技术细节</string>
+    <string name="cause_not_found">这版哔哩哔哩改了相关代码，BiliPure 找不到要改的地方。等 BiliPure 更新适配，其他功能不受影响。</string>
+    <string name="cause_install_failed">找到了要改的地方，但框架没能装上。试试重新扫描，或重启哔哩哔哩。</string>
+    <string name="cause_not_scanned">哔哩哔哩还没扫描完，稍后重新扫描看看。</string>
+    <string name="cause_error">运行时出错，这一项已停用，重启哔哩哔哩后再试。其他功能不受影响。</string>
 
     <string name="appearance_title">外观</string>
     <string name="status_layout_title">磁贴布局</string>
