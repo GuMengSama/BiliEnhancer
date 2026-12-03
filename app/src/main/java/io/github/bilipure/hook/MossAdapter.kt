@@ -15,8 +15,14 @@ import java.lang.reflect.Modifier
  * Moss stacks reach. The callback `bnt0` is wrapped so `onNext(byte[])` sees the reply bytes. `qhz0 != null`
  * means the call is gRPC-over-REST and the bytes are JSON, so those calls are only traced. The engine retries by
  * calling the same method again with the same callback, which by then is already wrapped.
+ * While trace is on, [dump] gets each gRPC reply's raw bytes before any rule edits them.
  */
-class MossAdapter(xposed: XposedInterface, private val router: Router, log: Logger) : HookPoint(AdapterKind.MOSS.id, xposed, log) {
+class MossAdapter(
+    xposed: XposedInterface,
+    private val router: Router,
+    log: Logger,
+    private val dump: ((rpc: String, reply: ByteArray) -> Unit)? = null,
+) : HookPoint(AdapterKind.MOSS.id, xposed, log) {
     private lateinit var callbackType: Class<*>
     private lateinit var names: RpcNameReader
 
@@ -62,9 +68,20 @@ class MossAdapter(xposed: XposedInterface, private val router: Router, log: Logg
         @Suppress("UNCHECKED_CAST")
         val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback) { reply ->
             router.trace(AdapterKind.MOSS, rpc, "gRPC", reply.size, "resp")
+            dumpReply(rpc, reply)
             router.applyMoss(rpc, reply)
         }
         return args.toTypedArray().also { it[3] = wrapped }
+    }
+
+    // A throw here would make the callback proxy forward the reply with no rule applied.
+    private fun dumpReply(rpc: String, reply: ByteArray) {
+        if (dump == null || !router.tracing) return
+        try {
+            dump(rpc, reply)
+        } catch (t: Throwable) {
+            warnOnce("could not dump a reply", t)
+        }
     }
 
     /** `KDynamicMoss.Companion.getDynAllMethod()` is a descriptor whose RPC name we know. */

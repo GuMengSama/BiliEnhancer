@@ -225,4 +225,64 @@ class MossAdapterTest {
 
     private fun shape(name: String) =
         "$name(Lio/github/bilipure/fakehost/Ctx;Lio/github/bilipure/fakehost/Descriptor;[BLio/github/bilipure/fakehost/MossCallback;Lio/github/bilipure/fakehost/RestSpec;)V"
+
+    private fun dumping(rig: AdapterRig, dump: (String, ByteArray) -> Unit) =
+        MossAdapter(rig.xposed, rig.router, rig.log, dump).also { it.scan(testLoader) }
+
+    @Test
+    fun traceHandsEachRawReplyToTheDumpBeforeAnyRuleRuns() {
+        val events = ArrayList<String>()
+        val ordered = AdapterRig(listOf(AdapterRig.feature("dyn", Rule.Moss(dynAll) { events.add("rule"); it + 1 })))
+        dumping(ordered) { rpc, reply -> events.add("dump $rpc ${reply.toList()}") }
+        ordered.enable(Features.TRACE, "dyn")
+        val callback = RecordingCallback()
+        ordered.xposed.call(publicA, engine, Ctx(), Descriptor("bilibili.app.dynamic.v2", "Dynamic", "DynAll"), byteArrayOf(), callback, null)
+        engine.seenCallback!!.onNext(byteArrayOf(5))
+        assertEquals(listOf("dump $dynAll [5]", "rule"), events)
+        assertArrayEquals(byteArrayOf(5, 1), callback.replies.single())
+    }
+
+    @Test
+    fun traceDumpsTheRepliesOfRpcsNoRuleWants() {
+        val dumped = ArrayList<String>()
+        dumping(rig) { rpc, reply -> dumped.add("$rpc ${reply.toList()}") }
+        rig.enable(Features.TRACE)
+        val callback = RecordingCallback()
+        call(callback, service = "Popular", method = "Index", pkg = "bilibili.app.show.v1")
+        engine.seenCallback!!.onNext(byteArrayOf(7))
+        assertEquals(listOf("bilibili.app.show.v1.Popular/Index [7]"), dumped)
+        assertArrayEquals(byteArrayOf(7), callback.replies.single())
+    }
+
+    @Test
+    fun theDumpIsLeftAloneWhileTraceIsOffAndFollowsTheSwitchWhileACallIsOpen() {
+        val dumped = ArrayList<List<Byte>>()
+        dumping(rig) { _, reply -> dumped.add(reply.toList()) }
+        rig.enable("dyn")
+        val callback = RecordingCallback()
+        call(callback)
+        val wrapped = engine.seenCallback!!
+        wrapped.onNext(byteArrayOf(1))
+        assertTrue(dumped.isEmpty())
+        rig.enable(Features.TRACE)
+        wrapped.onNext(byteArrayOf(2))
+        rig.disable(Features.TRACE)
+        wrapped.onNext(byteArrayOf(3))
+        assertEquals(listOf(listOf<Byte>(2)), dumped)
+        assertEquals(listOf(listOf<Byte>(1, 1), listOf<Byte>(2, 1), listOf<Byte>(3, 1)), callback.replies.map { it.toList() })
+    }
+
+    @Test
+    fun aDumpThatThrowsStillLetsTheRulesEditTheReply() {
+        dumping(rig) { _, _ -> error("disk full") }
+        rig.enable(Features.TRACE, "dyn")
+        val callback = RecordingCallback()
+        call(callback)
+        engine.seenCallback!!.onNext(byteArrayOf(5))
+        engine.seenCallback!!.onNext(byteArrayOf(6))
+        assertEquals(listOf(listOf<Byte>(5, 1), listOf<Byte>(6, 1)), callback.replies.map { it.toList() })
+        assertEquals(1, rig.log.warns.size)
+        assertTrue(rig.log.warns.single(), "could not dump a reply" in rig.log.warns.single())
+        assertTrue(rig.log.errors.isEmpty())
+    }
 }

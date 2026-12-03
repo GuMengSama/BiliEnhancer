@@ -24,8 +24,9 @@ class HostRuntime(
     private val router = Router(Features.all, config, log, hostVersionCode)
     private val remoteConfig = RemoteConfig(module, config, log, ::onRemoteChange)
     private val sender = ReportSender(log, ReportSender.Companion::currentApplication)
+    private val dump = if (BuildConfig.DEBUG) ReplyDump { ReportSender.currentApplication()?.cacheDir } else null
     private val points: List<HookPoint> =
-        listOf(MossAdapter(module, router, log), RestAdapter(module, router, log), KxAdapter(module, router, log)) +
+        listOf(MossAdapter(module, router, log, dump), RestAdapter(module, router, log), KxAdapter(module, router, log)) +
             router.methodTargets.map { MethodPoint(it, module, router, log) } +
             SettingsEntry(module, log).points
     private val worker: ScheduledExecutorService by lazy {

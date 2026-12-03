@@ -17,6 +17,8 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private val kx: Map<String, List<Entry<Rule.Kx>>> = index(features, applicable) { it.serialName }
     private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(features, applicable) { it.target }
 
+    val tracing: Boolean get() = traceOn
+
     /** Every host method some feature that applies to this Bilibili wants to hook, enabled or not. */
     val methodTargets: Set<MethodRef> get() = method.keys
 
