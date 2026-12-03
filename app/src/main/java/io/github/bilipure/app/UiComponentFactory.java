@@ -35,7 +35,8 @@ public final class UiComponentFactory extends AppComponentFactory {
         dir.mkdirs();
         File tmp = File.createTempFile("ui-", ".tmp", dir);
         try (InputStream in = apk.getInputStream(entry); FileOutputStream out = new FileOutputStream(tmp)) {
-            in.transferTo(out);
+            byte[] buffer = new byte[64 * 1024];
+            for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
         }
         if (!tmp.setReadOnly() || !tmp.renameTo(jar)) throw new IOException("cannot install " + jar);
         return jar;

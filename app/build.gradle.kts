@@ -46,6 +46,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    lint {
+        // An API above minSdk is a crash on older Android, so the release build's lint pass fails on it.
+        fatal += "NewApi"
+    }
+
     testOptions {
         // Hook code touches Intent and Toast; CorePurityTest keeps the pure packages off the Android API.
         unitTests.isReturnDefaultValues = true
