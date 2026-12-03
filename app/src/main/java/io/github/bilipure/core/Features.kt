@@ -10,6 +10,7 @@ object Features {
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
     const val VIEW_AD = "view_ad"
+    const val RELATE_AD = "relate_ad"
     const val REPLY_AD = "reply_ad"
     const val DYNAMIC_AD = "dynamic_ad"
 
@@ -28,6 +29,7 @@ object Features {
         popularAd,
         searchAd,
         viewAd,
+        relateAd,
         replyAd,
         dynamicAd,
     )
