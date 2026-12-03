@@ -25,6 +25,7 @@ class DiagnosticsCodecTest {
             FeatureReport("hooks", HookStatus.Unhooked(listOf("moss", "a.B\$C.m(int,java.lang.String)"))),
             FeatureReport("nothing", HookStatus.Unhooked(emptyList())),
             FeatureReport("pop", HookStatus.Failed("IllegalStateException: boom\r\n%25 \t end")),
+            FeatureReport("later", HookStatus.NotApplicable),
         ),
     )
 

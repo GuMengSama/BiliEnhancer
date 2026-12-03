@@ -39,6 +39,13 @@ class ModuleStateTest {
     }
 
     @Test
+    fun aFeatureNotApplicableToThisBilibiliLeavesTheModuleWorking() {
+        val diagnostics = report(Features.SPLASH_AD to HookStatus.NotApplicable, Features.TRACE to HookStatus.Active(0))
+        assertEquals(ModuleState.Working, ModuleState.of(connected, diagnostics))
+        assertEquals(emptyList<Broken>(), ModuleState.broken(diagnostics))
+    }
+
+    @Test
     fun aMissingHookPointThatNoEnabledFeatureNeedsLeavesTheModuleWorking() {
         val state = ModuleState.of(
             connected,

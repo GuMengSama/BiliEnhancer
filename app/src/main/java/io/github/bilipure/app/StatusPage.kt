@@ -111,6 +111,7 @@ internal fun StatusPage(
                         val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
                         val value = when (status) {
                             HookStatus.Off -> stringResource(R.string.status_off)
+                            HookStatus.NotApplicable -> stringResource(R.string.status_not_applicable)
                             is HookStatus.Active -> stringResource(R.string.feature_hits, status.hits)
                             is HookStatus.Unhooked, is HookStatus.Failed -> stringResource(R.string.status_broken)
                             null -> stringResource(R.string.value_none)

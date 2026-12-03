@@ -45,6 +45,7 @@ object DiagnosticsCodec {
                 is HookStatus.Active -> "active" to s.hits.toString()
                 is HookStatus.Unhooked -> "unhooked" to s.points.joinToString(" ")
                 is HookStatus.Failed -> "failed" to s.error
+                HookStatus.NotApplicable -> "notapplicable" to ""
             }
             add(Fields.line("feature", f.key, state, detail))
         }
@@ -88,6 +89,7 @@ object DiagnosticsCodec {
                         "active" -> HookStatus.Active(p[3].toIntOrNull() ?: continue)
                         "unhooked" -> HookStatus.Unhooked(p[3].split(' ').filter { it.isNotEmpty() })
                         "failed" -> HookStatus.Failed(p[3])
+                        "notapplicable" -> HookStatus.NotApplicable
                         else -> continue
                     }
                     features.add(FeatureReport(p[1], status))

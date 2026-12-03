@@ -34,7 +34,7 @@ sealed interface ModuleState {
                     is HookStatus.Unhooked ->
                         Broken(feature, Cause.Unhooked(status.points.map { points[it] ?: PointReport(it, PointStatus.Pending, 0) }))
                     is HookStatus.Failed -> Broken(feature, Cause.Error(status.error))
-                    HookStatus.Off, is HookStatus.Active, null -> null
+                    HookStatus.Off, HookStatus.NotApplicable, is HookStatus.Active, null -> null
                 }
             }
         }

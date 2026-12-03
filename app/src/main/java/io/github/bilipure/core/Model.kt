@@ -98,6 +98,9 @@ sealed interface HookStatus {
     data class Unhooked(val points: List<String>) : HookStatus
 
     data class Failed(val error: String) : HookStatus
+
+    /** Switched on, but none of its rules applies to this Bilibili version. */
+    data object NotApplicable : HookStatus
 }
 
 /** Pure code logs through this so JVM tests stay free of Android. */
