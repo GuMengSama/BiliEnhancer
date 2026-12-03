@@ -1,6 +1,7 @@
 package io.github.bilipure.core
 
 import java.lang.reflect.Field
+import java.util.concurrent.ConcurrentHashMap
 
 private const val RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
 
@@ -23,17 +24,19 @@ private object SerialName {
     const val TYPE = "type"
 }
 
-private val serializedFields = object : ClassValue<Map<String, Field>>() {
-    override fun computeValue(type: Class<*>): Map<String, Field> =
-        type.declaredFields.mapNotNull { field ->
-            val note = field.annotations.firstOrNull { it.annotationClass.java.name == SERIALIZED_NAME } ?: return@mapNotNull null
-            field.isAccessible = true
-            note.annotationClass.java.getMethod("value").invoke(note) as String to field
-        }.toMap()
-}
+private fun fieldsBySerialName(type: Class<*>): Map<String, Field> =
+    type.declaredFields.mapNotNull { field ->
+        val note = field.annotations.firstOrNull { it.annotationClass.java.name == SERIALIZED_NAME } ?: return@mapNotNull null
+        field.isAccessible = true
+        note.annotationClass.java.getMethod("value").invoke(note) as String to field
+    }.toMap()
+
+// Not ClassValue: Android has it only from API 34, and minSdk is 28.
+private val serializedFields = ConcurrentHashMap<Class<*>, Map<String, Field>>()
 
 private fun serialized(owner: Any, name: String): Field =
-    serializedFields.get(owner.javaClass)[name] ?: error("${owner.javaClass.name} has no field serialized as $name")
+    serializedFields.computeIfAbsent(owner.javaClass, ::fieldsBySerialName)[name]
+        ?: error("${owner.javaClass.name} has no field serialized as $name")
 
 private enum class Banners { UNTOUCHED, STRIPPED, EMPTIED }
 
