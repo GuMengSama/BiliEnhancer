@@ -52,6 +52,30 @@ object Fingerprints {
                 paramTypes("boolean", null)
             }
         }
+        // R8 names the config class `n120` in the root package. Its name is no anchor, so the query leaves it open. `copy` has
+        // the same parameters and returns the response; the constructor is the one with `void`.
+        put(point(PEGASUS_RESPONSE, "<init>", "java.util.List", "n120", "com.bilibili.pegasus.data.interestchoose.InterestChoose")) {
+            matcher {
+                declaredClass { usingStrings("PegasusResponse(items=") }
+                paramTypes("java.util.List", null, null)
+                returnType("void")
+            }
+        }
+        // The interface declares the same method without a body, so the string every Kotlin state machine carries tells them apart.
+        val requestParams = arrayOf(
+            "long", "long", "com.bapis.bilibili.app.viewunite.v1.KTabType", "java.lang.String", "int", "long", "long", "int", "int",
+            "java.util.List", "int", "java.lang.String", "java.lang.String", "kotlin.jvm.functions.Function2", "kotlin.coroutines.Continuation",
+        )
+        put(point(PAUSED_PAGE, "requestPausedPage", *requestParams)) {
+            matcher {
+                usingStrings("call to 'resume' before 'invoke' with coroutine")
+                paramTypes(
+                    "long", "long", null, "java.lang.String", "int", "long", "long", "int", "int",
+                    "java.util.List", "int", "java.lang.String", "java.lang.String", "kotlin.jvm.functions.Function2", "kotlin.coroutines.Continuation",
+                )
+                returnType("java.lang.Object")
+            }
+        }
         put(point("$SPLASH_MODEL.SplashListResponse", "getSplashList")) { splashGetter("SplashListResponse(maxCount=", "list") }
         put(point("$SPLASH_MODEL.SplashListResponse", "getStrategyList")) { splashGetter("SplashListResponse(maxCount=", "show") }
         put(point("$SPLASH_MODEL.SplashShowResponse", "getStrategyList")) { splashGetter("SplashShowResponse(strategyList=", "show") }
@@ -71,6 +95,8 @@ object Fingerprints {
     private const val MAIN_DIALOG_MANAGER = "com.bilibili.app.dialogmanager.MainDialogManager"
     private const val SPLASH_SELECT = "tv.danmaku.bili.splash.ad.core.SplashOrderSelectComponentKt"
     private const val SPLASH_MODEL = "tv.danmaku.bili.splash.ad.model"
+    private const val PEGASUS_RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
+    private const val PAUSED_PAGE = "com.bilibili.ad.adview.videodetail.pausedpage.VDPausedPage"
 
     private fun point(className: String, name: String, vararg params: String) = MethodRef(className, name, params.toList()).id
 
