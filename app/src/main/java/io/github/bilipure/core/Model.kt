@@ -21,13 +21,15 @@ data class MethodRef(val className: String, val name: String, val params: List<S
 
 /**
  * One call to a hooked method. [params] are its parameter types, which a [Outcome.Rewrite] has to fit. [loader] is the
- * class loader that found the method, for a rule that builds host objects. A constructor's [returnType] is `void`.
+ * class loader that found the method, for a rule that builds host objects. [owner] declares the method, for a rule
+ * that finds a host class next to it without its R8 name. A constructor's [returnType] is `void`.
  */
 class Call(
     val args: List<Any?>,
     val returnType: Class<*>,
     val params: List<Class<*>> = emptyList(),
     val loader: ClassLoader = Call::class.java.classLoader!!,
+    val owner: Class<*> = Any::class.java,
 )
 
 sealed interface Outcome {

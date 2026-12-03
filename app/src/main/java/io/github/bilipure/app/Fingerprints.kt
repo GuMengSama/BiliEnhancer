@@ -59,18 +59,18 @@ object Fingerprints {
                 paramTypes("java.util.List", null, null)
             }
         }
-        // The interface declares the same method without a body, so the string every Kotlin state machine carries tells them apart.
-        val requestParams = arrayOf(
-            "long", "long", "com.bapis.bilibili.app.viewunite.v1.KTabType", "java.lang.String", "int", "long", "long", "int", "int",
-            "java.util.List", "int", "java.lang.String", "java.lang.String", "kotlin.jvm.functions.Function2", "kotlin.coroutines.Continuation",
-        )
-        put(point(PAUSED_PAGE, "requestPausedPage", *requestParams)) {
+        // No other method in the app holds all three keys of the pause-ad request's report map.
+        put(
+            point(
+                PAUSED_PAGE_API, "c",
+                "long", "long", "com.bapis.bilibili.app.viewunite.v1.KTabType", "java.lang.String", "int", "long", "long", "int", "int",
+                "boolean", "java.util.List", "int", "java.lang.String", "java.lang.String", "kotlin.jvm.functions.Function2",
+                "kotlin.coroutines.jvm.internal.ContinuationImpl",
+            ),
+        ) {
             matcher {
-                usingStrings("call to 'resume' before 'invoke' with coroutine")
-                paramTypes(
-                    "long", "long", null, "java.lang.String", "int", "long", "long", "int", "int",
-                    "java.util.List", "int", "java.lang.String", "java.lang.String", "kotlin.jvm.functions.Function2", "kotlin.coroutines.Continuation",
-                )
+                usingStrings("player_is_vertical", "has_popover", "play_pause")
+                paramCount(16)
                 returnType("java.lang.Object")
             }
         }
@@ -94,7 +94,7 @@ object Fingerprints {
     private const val SPLASH_SELECT = "tv.danmaku.bili.splash.ad.core.SplashOrderSelectComponentKt"
     private const val SPLASH_MODEL = "tv.danmaku.bili.splash.ad.model"
     private const val PEGASUS_RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
-    private const val PAUSED_PAGE = "com.bilibili.ad.adview.videodetail.pausedpage.VDPausedPage"
+    private const val PAUSED_PAGE_API = "kntr.app.ad.biz.videodetail.pausedpage.b"
 
     private fun point(className: String, name: String, vararg params: String) = MethodRef(className, name, params.toList()).id
 

@@ -19,6 +19,7 @@ class MethodPoint(
     private lateinit var returnType: Class<*>
     private lateinit var params: List<Class<*>>
     private lateinit var loader: ClassLoader
+    private lateinit var owner: Class<*>
 
     override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
 
@@ -30,10 +31,11 @@ class MethodPoint(
         }
         params = target.parameterTypes.asList()
         loader = classLoader
+        owner = target.declaringClass
     }
 
     override fun intercept(chain: XposedInterface.Chain): Any? =
-        when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader))) {
+        when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader, owner))) {
             is Outcome.Return -> outcome.value
             is Outcome.Rewrite -> chain.proceed(outcome.args.toTypedArray())
             Outcome.Proceed -> chain.proceed()
