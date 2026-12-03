@@ -23,6 +23,8 @@ class SettingsActivity : ComponentActivity() {
     private var link by mutableStateOf(readLink())
     private var report by mutableStateOf<StoredReport?>(null)
     private var rescan by mutableStateOf<Rescan>(Rescan.Idle)
+    private val uiPrefs by lazy { getSharedPreferences(StatusStyle.PREFS, MODE_PRIVATE) }
+    private var statusStyle by mutableStateOf(StatusStyle.GLOW)
     private var started = false
     private var requested = false
 
@@ -40,14 +42,17 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         ConfigChannel.addListener(onChannelChanged)
+        statusStyle = StatusStyle.read(uiPrefs)
         setContent {
             SettingsScreen(
                 link = link,
                 report = report,
                 rescan = rescan,
+                statusStyle = statusStyle,
                 onToggle = ::saveAndRequestReport,
                 onRescan = ::requestReport,
                 onSimulateNotFound = ::setSimulatedNotFound,
+                onStatusStyle = ::saveStatusStyle,
             )
         }
     }
@@ -102,6 +107,11 @@ class SettingsActivity : ComponentActivity() {
         val current = (link as? Link.Connected)?.simulatedNotFound.orEmpty()
         edit { it.putStringSet(Contract.KEY_SIMULATE_NOT_FOUND, if (on) current + pointId else current - pointId) }
         link = readLink()
+    }
+
+    private fun saveStatusStyle(style: StatusStyle) {
+        StatusStyle.write(uiPrefs, style)
+        statusStyle = style
     }
 
     private fun edit(change: (SharedPreferences.Editor) -> Unit): Boolean {
