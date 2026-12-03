@@ -9,6 +9,7 @@ object Features {
     const val HOME_POPUP = "home_popup"
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
+    const val VIEW_AD = "view_ad"
     const val REPLY_AD = "reply_ad"
     const val DYNAMIC_AD = "dynamic_ad"
 
@@ -26,6 +27,7 @@ object Features {
         homePopup,
         popularAd,
         searchAd,
+        viewAd,
         replyAd,
         dynamicAd,
     )
