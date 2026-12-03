@@ -169,8 +169,13 @@ class ProtoMessageTest {
     private fun sizeWith(headPad: Int, items: List<ByteArray>): Int =
         proto { string(1, "h".repeat(headPad)); items.forEach { message(3, it) }; fixed32(9, 1) }.size
 
-    private fun adOfSize(size: Int): ByteArray =
-        (sequenceOf(ByteArray(0)) + (0..size).asSequence().map { item(2, it) }).first { proto { message(3, it) }.size == size }
+    private fun adOfSize(size: Int): ByteArray {
+        val emptyAd = ByteArray(0)
+        val paddedAds = (0..size).asSequence().map { pad -> item(2, pad) }
+        val smallestFirst = sequenceOf(emptyAd) + paddedAds
+        fun fieldSize(ad: ByteArray) = proto { message(3, ad) }.size
+        return smallestFirst.first { fieldSize(it) == size }
+    }
 
     private fun lengthCase(before: Int, after: Int): Pair<ByteArray, ByteArray> {
         val ad = adOfSize(before - after)
@@ -225,7 +230,8 @@ class ProtoMessageTest {
 
     @Test
     fun aChangedMessageGetsAMinimalLengthWhereItWasWrittenNonMinimally() {
-        val input = bytes(0x12, 0x84, 0x80, 0x00, 0x08, 0x01, 0x18, 0x01)
+        val paddedLengthHeader = bytes(0x12, 0x84, 0x80, 0x00)
+        val input = paddedLengthHeader + proto { varint(1, 1); varint(3, 1) }
         val edited = ProtoMessage.edit(input) { it.message(2)!!.remove(3) }
         assertArrayEquals(bytes(0x12, 0x02, 0x08, 0x01), edited)
     }

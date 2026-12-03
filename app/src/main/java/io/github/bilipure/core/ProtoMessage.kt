@@ -7,7 +7,7 @@ import java.io.ByteArrayOutputStream
  * A nested message is decoded when a rule asks for it, and only a message with a change below it is encoded again.
  */
 class ProtoMessage private constructor(private val source: ByteArray, private val start: Int, private val end: Int) {
-    private class Field(val number: Int, val wire: Int, val from: Int, val tagEnd: Int, val valueFrom: Int, val to: Int) {
+    private class Field(val number: Int, val wire: Int, val tagStart: Int, val tagEnd: Int, val payloadStart: Int, val end: Int) {
         var child: ProtoMessage? = null
     }
 
@@ -15,9 +15,9 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
     private var removedAny = false
 
     /** The last varint occurrence of [number], as protobuf reads a singular field. Enums and bools are varints. */
-    fun varint(number: Int): Long? = lastOf(number, VARINT)?.let { Cursor(source, it.valueFrom, it.to).varint() }
+    fun varint(number: Int): Long? = lastOf(number, VARINT)?.let { Cursor(source, it.payloadStart, it.end).varint() }
 
-    fun string(number: Int): String? = lastOf(number, LEN)?.let { String(source, it.valueFrom, it.to - it.valueFrom, Charsets.UTF_8) }
+    fun string(number: Int): String? = lastOf(number, LEN)?.let { String(source, it.payloadStart, it.end - it.payloadStart, Charsets.UTF_8) }
 
     /** True when [number] occurs with any wire type. */
     fun has(number: Int): Boolean = fields.any { it.number == number }
@@ -46,11 +46,11 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
             val child = field.child
             if (child != null && child.changed()) {
                 val body = child.toByteArray()
-                out.write(source, field.from, field.tagEnd - field.from)
+                out.write(source, field.tagStart, field.tagEnd - field.tagStart)
                 writeVarint(out, body.size.toLong())
                 out.write(body)
             } else {
-                out.write(source, field.from, field.to - field.from)
+                out.write(source, field.tagStart, field.end - field.tagStart)
             }
         }
         return out.toByteArray()
@@ -61,32 +61,32 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
     private fun lastOf(number: Int, wire: Int): Field? = fields.lastOrNull { it.number == number && it.wire == wire }
 
     private fun decode(field: Field): ProtoMessage =
-        field.child ?: ProtoMessage(source, field.valueFrom, field.to).also { field.child = it }
+        field.child ?: ProtoMessage(source, field.payloadStart, field.end).also { field.child = it }
 
     private fun scan(): MutableList<Field> {
         val found = ArrayList<Field>()
         val cursor = Cursor(source, start, end)
         while (cursor.pos < end) {
-            val from = cursor.pos
+            val tagStart = cursor.pos
             val tag = cursor.varint()
             val number = tag ushr 3
-            require(number in 1..MAX_FIELD_NUMBER) { "field number $number at offset $from" }
+            require(number in 1..MAX_FIELD_NUMBER) { "field number $number at offset $tagStart" }
             val wire = (tag and 7).toInt()
             val tagEnd = cursor.pos
-            var valueFrom = tagEnd
+            var payloadStart = tagEnd
             when (wire) {
                 VARINT -> cursor.varint()
                 FIXED64 -> cursor.skip(8)
                 LEN -> {
                     val length = cursor.varint()
-                    valueFrom = cursor.pos
+                    payloadStart = cursor.pos
                     cursor.skip(length)
                 }
                 FIXED32 -> cursor.skip(4)
-                START_GROUP, END_GROUP -> throw IllegalArgumentException("group wire type $wire at offset $from")
-                else -> throw IllegalArgumentException("wire type $wire at offset $from")
+                START_GROUP, END_GROUP -> throw IllegalArgumentException("group wire type $wire at offset $tagStart")
+                else -> throw IllegalArgumentException("wire type $wire at offset $tagStart")
             }
-            found.add(Field(number.toInt(), wire, from, tagEnd, valueFrom, cursor.pos))
+            found.add(Field(number.toInt(), wire, tagStart, tagEnd, payloadStart, cursor.pos))
         }
         return found
     }

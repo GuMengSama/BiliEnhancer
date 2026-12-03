@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
 
-private const val CONFIG = "n120"
+private const val R8_FEED_CONFIG = "n120"
 private const val INTEREST_CHOOSE = "com.bilibili.pegasus.data.interestchoose.InterestChoose"
 private const val BASE_DATA = "com.bilibili.pegasus.data.base.BasePegasusData"
 private const val AD_INFO_API = "com.bilibili.adcommon.data.IAdInfo"
@@ -101,6 +101,6 @@ internal val feedAd = Feature(
     category = Category.AD,
     defaultOn = true,
     rules = listOf(
-        Rule.Method(MethodRef(RESPONSE, "<init>", listOf("java.util.List", CONFIG, INTEREST_CHOOSE)), decide = ::dropAds),
+        Rule.Method(MethodRef(RESPONSE, "<init>", listOf("java.util.List", R8_FEED_CONFIG, INTEREST_CHOOSE)), decide = ::dropAds),
     ),
 )

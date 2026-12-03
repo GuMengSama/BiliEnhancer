@@ -3,6 +3,11 @@ package io.github.bilipure.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
+private const val RELATES_CONFIG = 2
+private const val RELATES_TAB = 3
+private const val CARD_BASIC_INFO_ID = 12
+private const val CARD_BASIC_INFO_TRACK_ID = 5
+
 abstract class ViewuniteTest {
     protected val viewFixtures = "bilibili.app.viewunite.v1.View_View"
     protected val feedFixtures = "bilibili.app.viewunite.v1.View_RelatesFeed"
@@ -40,7 +45,7 @@ abstract class ViewuniteTest {
     protected fun relateCard(type: Long, id: Long, from: String? = null, cmStock: Boolean = false): ByteArray = proto {
         varint(Viewunite.RelateCard.RELATE_CARD_TYPE, type)
         message(Viewunite.RelateCard.BASIC_INFO) {
-            varint(12, id)
+            varint(CARD_BASIC_INFO_ID, id)
             from?.let { string(Viewunite.CardBasicInfo.FROM, it) }
         }
         if (cmStock) message(Viewunite.RelateCard.CM_STOCK) { string(1, "type.googleapis.com/bilibili.ad.v1.SourceContentDto") }
@@ -49,8 +54,8 @@ abstract class ViewuniteTest {
     protected fun relatesModule(vararg cards: ByteArray): ByteArray = module(relatedRecommend) {
         message(Viewunite.Module.RELATES) {
             cards.forEach { message(Viewunite.Relates.CARDS, it) }
-            message(2) { varint(1, 7) }
-            message(3) { string(2, "tab") }
+            message(RELATES_CONFIG) { varint(1, 7) }
+            message(RELATES_TAB) { string(2, "tab") }
         }
     }
 
@@ -67,7 +72,8 @@ abstract class ViewuniteTest {
 
     protected fun label(card: ProtoMessage): String {
         val info = card.message(Viewunite.RelateCard.BASIC_INFO)
-        return "${card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)}:${info?.varint(12) ?: info?.string(5)}"
+        val id = info?.varint(CARD_BASIC_INFO_ID) ?: info?.string(CARD_BASIC_INFO_TRACK_ID)
+        return "${card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)}:$id"
     }
 
     protected fun labels(cards: List<ProtoMessage>): List<String> = cards.map(::label)
