@@ -74,18 +74,10 @@ class DynamicAdTest {
     }
 
     @Test
-    fun theRealFeedLosesItsBannerCardAndKeepsThePostAndTheListFields() {
-        val before = items(fixture)
-        assertEquals(listOf(TYPE_BANNER, TYPE_WORD), before.map { it.varint(CARD_TYPE) })
-        assertEquals(listOf(MODULE_BANNER.toLong()), moduleTypes(before[0]))
-        val out = edit(fixture)
-        val after = items(out)
-        assertEquals(listOf(TYPE_WORD), after.map { it.varint(CARD_TYPE) })
-        assertArrayEquals(before[1].toByteArray(), after.single().toByteArray())
-        val listBefore = lists(fixture).single()
-        val listAfter = lists(out).single()
-        for (field in intArrayOf(HISTORY_OFFSET, UPDATE_BASELINE)) assertEquals(listBefore.string(field), listAfter.string(field))
-        assertEquals(listBefore.varint(HAS_MORE), listAfter.varint(HAS_MORE))
+    fun theRealFeedKeepsItsCreatorRecommendationBannerAndComesBackAsTheSameArray() {
+        assertEquals(listOf(TYPE_BANNER, TYPE_WORD), items(fixture).map { it.varint(CARD_TYPE) })
+        assertEquals(listOf(MODULE_BANNER.toLong()), moduleTypes(items(fixture)[0]))
+        assertSame(fixture, edit(fixture))
     }
 
     @Test
@@ -103,15 +95,15 @@ class DynamicAdTest {
     }
 
     @Test
-    fun adBannerAndTopicRecommendationCardsGoWhateverTheirModules() {
-        for (type in listOf(TYPE_AD, TYPE_BANNER, TYPE_TOPIC_RCMD)) {
+    fun adAndTopicRecommendationCardsGoWhateverTheirModules() {
+        for (type in listOf(TYPE_AD, TYPE_TOPIC_RCMD)) {
             assertEquals(type.toString(), listOf(TYPE_WORD), types(edit(reply(item(type), item(TYPE_WORD, module(MODULE_AUTHOR))))))
         }
     }
 
     @Test
     fun otherCardTypesStayInOrder() {
-        val kept = listOf(TYPE_FORWARD, TYPE_AV, TYPE_WORD, TYPE_LIVE_RCMD, TYPE_NOTICE, TYPE_ONETIME_NOTICE)
+        val kept = listOf(TYPE_FORWARD, TYPE_AV, TYPE_WORD, TYPE_BANNER, TYPE_LIVE_RCMD, TYPE_NOTICE, TYPE_ONETIME_NOTICE)
         val mixed = kept.flatMap { listOf(item(TYPE_AD), item(it)) }.toTypedArray()
         assertEquals(kept, types(edit(reply(*mixed))))
     }
@@ -141,7 +133,7 @@ class DynamicAdTest {
 
     @Test
     fun aGoodsModuleOfACardThatGoesAnywayDoesNotKeepItAlive() {
-        assertEquals(emptyList<Long?>(), types(edit(reply(item(TYPE_BANNER, additional(ADDITIONAL_GOODS))))))
+        assertEquals(emptyList<Long?>(), types(edit(reply(item(TYPE_AD, additional(ADDITIONAL_GOODS))))))
     }
 
     @Test
@@ -162,9 +154,10 @@ class DynamicAdTest {
     }
 
     @Test
-    fun theEnabledFeatureEditsTheRealFeedAndCountsAHitTheDisabledOneLeavesItAlone() {
+    fun theEnabledFeatureEditsAFeedWithAnAdAndCountsAHitTheDisabledOneLeavesItAlone() {
+        val withAd = fixture + proto { message(DYNAMIC_LIST) { message(LIST, item(TYPE_AD, module(MODULE_AD))) } }
         val on = routerFor(dynamicAd, enabled = true)
-        assertEquals(listOf(TYPE_WORD), types(on.applyMoss(RPC, fixture)))
+        assertEquals(listOf(TYPE_BANNER, TYPE_WORD), types(on.applyMoss(RPC, withAd)))
         assertEquals(HookStatus.Active(1), on.statusOf(dynamicAd))
         val off = routerFor(dynamicAd, enabled = false)
         assertSame(fixture, off.applyMoss(RPC, fixture))

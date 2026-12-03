@@ -15,7 +15,6 @@ private object DynamicItem {
 
 private object DynamicType {
     const val AD = 15L
-    const val BANNER = 19L
     const val TOPIC_RCMD = 23L
 }
 
@@ -36,7 +35,7 @@ private object AdditionalType {
 
 private fun isAdItem(item: ProtoMessage): Boolean {
     val type = item.varint(DynamicItem.CARD_TYPE)
-    return type == DynamicType.AD || type == DynamicType.BANNER || type == DynamicType.TOPIC_RCMD ||
+    return type == DynamicType.AD || type == DynamicType.TOPIC_RCMD ||
         item.messages(DynamicItem.MODULES).any { it.has(DynamicModule.MODULE_AD) || it.has(DynamicModule.MODULE_SNEAKING_AD) }
 }
 
@@ -46,7 +45,7 @@ private fun isGoodsCard(module: ProtoMessage): Boolean =
 internal val dynamicAd = Feature(
     key = Features.DYNAMIC_AD,
     title = "屏蔽动态广告",
-    summary = "移除动态页里的广告、横幅（含「你可能感兴趣的UP主」推荐条）和话题推荐卡片，去掉动态下挂的商品卡片，关注的人发的动态照常显示。",
+    summary = "移除动态页里的广告和话题推荐卡片，去掉动态下挂的商品卡片，关注的人发的动态和「你可能感兴趣的UP主」推荐条照常显示。",
     category = Category.AD,
     defaultOn = true,
     rules = listOf(
