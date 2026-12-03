@@ -55,8 +55,8 @@ object Fingerprints {
         put(point(PEGASUS_RESPONSE, "<init>", "java.util.List", "n120", "com.bilibili.pegasus.data.interestchoose.InterestChoose")) {
             matcher {
                 declaredClass { usingStrings("PegasusResponse(items=") }
+                name("<init>")
                 paramTypes("java.util.List", null, null)
-                returnType("void")
             }
         }
         // The interface declares the same method without a body, so the string every Kotlin state machine carries tells them apart.
