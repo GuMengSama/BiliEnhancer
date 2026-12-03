@@ -109,11 +109,17 @@ class DynamicAdTest {
     }
 
     @Test
-    fun aCardHoldingAnAdOrSneakingAdModuleGoesWhateverItsType() {
-        for (adModule in listOf(MODULE_AD, MODULE_SNEAKING_AD)) {
-            val out = edit(reply(item(TYPE_AV, module(MODULE_AUTHOR), module(adModule)), item(TYPE_WORD, module(MODULE_AUTHOR))))
-            assertEquals(adModule.toString(), listOf(TYPE_WORD), types(out))
-        }
+    fun aCardHoldingAnAdModuleGoesWhateverItsType() {
+        val out = edit(reply(item(TYPE_AV, module(MODULE_AUTHOR), module(MODULE_AD)), item(TYPE_WORD, module(MODULE_AUTHOR))))
+        assertEquals(listOf(TYPE_WORD), types(out))
+    }
+
+    @Test
+    fun aSneakingAdModuleGoesAndThePostItHangsOnStays() {
+        val out = edit(reply(item(TYPE_AV, module(MODULE_AUTHOR), module(MODULE_SNEAKING_AD), module(MODULE_STAT))))
+        val kept = items(out).single()
+        assertEquals(TYPE_AV, kept.varint(CARD_TYPE))
+        assertEquals(listOf(MODULE_AUTHOR.toLong(), MODULE_STAT.toLong()), moduleTypes(kept))
     }
 
     @Test
