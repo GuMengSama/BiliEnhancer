@@ -52,8 +52,6 @@ object Fingerprints {
                 paramTypes("boolean", null)
             }
         }
-        // R8 names the config class `n120` in the root package. Its name is no anchor, so the query leaves it open. `copy` has
-        // the same parameters and returns the response; the constructor is the one with `void`.
         put(point(PEGASUS_RESPONSE, "<init>", "java.util.List", "n120", "com.bilibili.pegasus.data.interestchoose.InterestChoose")) {
             matcher {
                 declaredClass { usingStrings("PegasusResponse(items=") }

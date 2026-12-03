@@ -1,9 +1,5 @@
 package io.github.bilipure.core
 
-/**
- * Wire numbers of the `bilibili.app.viewunite` messages that view_ad, relate_ad and player_card edit, one object per
- * message. Enum values are Long because [ProtoMessage.varint] reads them that way.
- */
 internal object Viewunite {
     const val SERVICE = "bilibili.app.viewunite.v1.View"
 
@@ -105,7 +101,6 @@ internal object Viewunite {
     }
 }
 
-/** The introduction tab of each `TabModule` of type `TAB_INTRODUCTION` in a `ViewReply`. Edits on them stick. */
 internal fun introductionTabs(reply: ProtoMessage): List<ProtoMessage> =
     reply.message(Viewunite.ViewReply.TAB)?.messages(Viewunite.Tab.TAB_MODULE).orEmpty()
         .filter { it.varint(Viewunite.TabModule.TAB_TYPE) == Viewunite.TabType.TAB_INTRODUCTION }

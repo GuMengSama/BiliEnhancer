@@ -8,7 +8,6 @@ private object SearchByTypeResponse {
     const val ITEMS = 6
 }
 
-/** The `cardItem` oneof members that are ads, shops, games or paid courses. */
 private object SearchItem {
     const val GAME = 11
     const val PURCHASE = 12

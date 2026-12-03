@@ -90,7 +90,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
      * Asks the enabled features whether the call to [ref] runs, runs with other arguments or is answered. The first
      * [Outcome.Return] or [Outcome.Rewrite] wins. A rule that throws, answers a constructor with [Outcome.Return],
      * answers with a value the method cannot return, or rewrites to arguments it cannot take fails its feature, and
-     * the call proceeds. Only a rule that answers counts as a hit.
+     * the call proceeds. Only the rule that wins counts as a hit.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed

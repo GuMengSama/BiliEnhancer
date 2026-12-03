@@ -7,7 +7,6 @@ import java.io.ByteArrayOutputStream
  * A nested message is decoded when a rule asks for it, and only a message with a change below it is encoded again.
  */
 class ProtoMessage private constructor(private val source: ByteArray, private val start: Int, private val end: Int) {
-    /** [from] to [tagEnd] is the tag, [valueFrom] to [to] the payload. A length-delimited field has its length between them. */
     private class Field(val number: Int, val wire: Int, val from: Int, val tagEnd: Int, val valueFrom: Int, val to: Int) {
         var child: ProtoMessage? = null
     }

@@ -2,7 +2,6 @@ package io.github.bilipure.core
 
 import java.io.ByteArrayOutputStream
 
-/** Test-only protobuf writer, so a fixture never goes through the encoder under test. */
 class ProtoWriter {
     private val out = ByteArrayOutputStream()
 
@@ -31,7 +30,6 @@ class ProtoWriter {
         repeat(8) { out.write((value ushr (8 * it)).toInt()) }
     }
 
-    /** Bytes as they are, for malformed and non-minimal input. */
     fun raw(vararg bytes: Int) = apply { bytes.forEach(out::write) }
 
     fun toByteArray(): ByteArray = out.toByteArray()

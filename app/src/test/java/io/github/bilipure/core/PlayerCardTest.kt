@@ -28,7 +28,6 @@ class PlayerCardTest : ViewuniteTest() {
     private val card = proto { varint(1, 77); varint(5, 1) }
     private val attention = proto { varint(1, 12) }
 
-    /** Everything a ViewProgress reply carries, the real chronos and video shot of the ad video included. */
     private fun fullReply(): ByteArray {
         val real = real("ad-video.bin")
         return proto {

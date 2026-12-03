@@ -5,7 +5,6 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
 
-// R8 left this class in the root package, so the binary name has no dot. A new build renames it and the fingerprint finds the constructor.
 private const val CONFIG = "n120"
 private const val INTEREST_CHOOSE = "com.bilibili.pegasus.data.interestchoose.InterestChoose"
 private const val BASE_DATA = "com.bilibili.pegasus.data.base.BasePegasusData"
@@ -17,7 +16,6 @@ private val BANNER_CARDS = setOf("banner_v8", "banner_single_v8")
 private const val AD_PREFIX = "ad"
 private const val AD_AV = "av_ad"
 
-/** Gson names, the server's own words, of the host's obfuscated fields. */
 private object SerialName {
     const val IS_AD = "is_ad"
     const val BANNER_ITEM = "banner_item"
@@ -31,7 +29,6 @@ private fun fieldsBySerialName(type: Class<*>): Map<String, Field> =
         note.annotationClass.java.getMethod("value").invoke(note) as String to field
     }.toMap()
 
-// Not ClassValue: Android has it only from API 34, and minSdk is 28.
 private val serializedFields = ConcurrentHashMap<Class<*>, Map<String, Field>>()
 
 private fun serialized(owner: Any, name: String): Field =
@@ -56,7 +53,6 @@ private class FeedHost(loader: ClassLoader) {
 
     fun isBanner(item: Any): Boolean = data.isInstance(item) && cardType.invoke(item) in BANNER_CARDS
 
-    /** Takes the ad banners out of the card in place. A card left with none is for the caller to drop. */
     fun stripAdBanners(card: Any): Banners {
         val field = serialized(card, SerialName.BANNER_ITEM)
         val banners = field.get(card) as? List<*> ?: return Banners.UNTOUCHED
@@ -70,7 +66,6 @@ private class FeedHost(loader: ClassLoader) {
 
     private fun isAdGoto(value: Any?): Boolean = value is String && (value.startsWith(AD_PREFIX) || value == AD_AV)
 
-    // `is_ad_loc` is an ad slot filled with organic content and stays.
     private fun flaggedAd(info: Any?): Boolean = info != null && serialized(info, SerialName.IS_AD).getBoolean(info)
 
     private fun isAdBanner(banner: Any): Boolean = (serialized(banner, SerialName.TYPE).get(banner) as? String)?.startsWith(AD_PREFIX) == true

@@ -36,7 +36,7 @@ sealed interface Outcome {
     /** Answer the call with [value] and skip the host method. A constructor cannot be answered. */
     data class Return(val value: Any?) : Outcome
 
-    /** Run the host method with [args] instead: one per parameter, each of its type. The only answer besides Proceed a constructor can give. */
+    /** Run the host method with [args] instead: one per parameter, each of its type. */
     data class Rewrite(val args: List<Any?>) : Outcome
 }
 

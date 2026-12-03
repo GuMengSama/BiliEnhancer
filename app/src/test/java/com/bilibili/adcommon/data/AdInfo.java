@@ -2,7 +2,6 @@ package com.bilibili.adcommon.data;
 
 import com.google.gson.annotations.SerializedName;
 
-/** Field names are R8's; only the Gson names and the public getters are the host's own. */
 public final class AdInfo implements IAdInfo {
     @SerializedName("is_ad_loc")
     private boolean a;

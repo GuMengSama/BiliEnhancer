@@ -4,13 +4,11 @@ private object PopularReply {
     const val ITEMS = 1
 }
 
-/** The `item` oneof runs from SMALL_COVER_V5 at 1 to TOPIC_LIST at 12. */
 private object PopularCard {
     const val SMALL_COVER_V5_AD = 11
     val ITEMS = 1..12
 }
 
-/** A field of every message the `item` oneof can hold. */
 private object PopularCardItem {
     const val BASE = 1
 }

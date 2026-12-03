@@ -4,12 +4,6 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Debug builds only. Keeps the first [MAX_PER_RPC] raw replies of each RPC in this process as
- * `<cacheDir>/bilipure-dump/<rpc, '/' as '_'>/<run>-<n>.bin`, as fixtures for rule tests and a before for device checks.
- * [run] tells the processes apart, so a restarted host does not write over the last one's replies.
- * [cacheDir] is null while the host has no application yet, and a reply then is not counted.
- */
 class ReplyDump(private val run: String = System.currentTimeMillis().toString(), private val cacheDir: () -> File?) : (String, ByteArray) -> Unit {
     private val counts = ConcurrentHashMap<String, AtomicInteger>()
 

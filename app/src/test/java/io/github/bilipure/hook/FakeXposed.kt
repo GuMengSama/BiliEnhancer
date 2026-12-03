@@ -23,7 +23,6 @@ class FakeXposed : XposedInterface {
     val hooks = ArrayList<Hooked>()
     var refuseHooks = false
 
-    /** Invokes [target] through its hooker; proceed runs the real method, or builds the object, on the fake host class. */
     fun call(target: Executable, receiver: Any?, vararg args: Any?): Any? {
         val hooked = hooks.single { it.target == target }
         return hooked.hooker.intercept(object : Chain {

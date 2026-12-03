@@ -30,7 +30,6 @@ class PopularAdTest {
         (1..12).firstNotNullOf { card.message(it) }.message(BASE)!!.string(PARAM).orEmpty()
     }
 
-    /** A card holding oneof [item], whose base has [param] and, when given, an ad_info built by [adInfo]. */
     private fun card(item: Int, param: String, adInfo: (ProtoWriter.() -> Unit)? = null) = proto {
         message(item) {
             message(BASE) {

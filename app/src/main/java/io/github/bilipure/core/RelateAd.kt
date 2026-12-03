@@ -8,12 +8,10 @@ private fun isAd(card: ProtoMessage): Boolean = when (card.varint(Viewunite.Rela
     Viewunite.RelateCardType.LIVE,
     Viewunite.RelateCardType.MINI_PROGRAM,
     -> true
-    // The host itself does not count an AV card placed by operation as an organic recommendation.
     Viewunite.RelateCardType.AV -> card.message(Viewunite.RelateCard.BASIC_INFO)?.string(Viewunite.CardBasicInfo.FROM) == OPERATION
     else -> false
 }
 
-/** Drops the entries of [owner]'s repeated [field] whose relate card ([relateOf] of the entry) is an ad, and clears `cm_stock` on the rest. */
 private fun filterCards(owner: ProtoMessage, field: Int, relateOf: (ProtoMessage) -> ProtoMessage? = { it }) {
     owner.removeIf(field) { entry -> relateOf(entry)?.let(::isAd) == true }
     owner.messages(field).forEach { entry -> relateOf(entry)?.remove(Viewunite.RelateCard.CM_STOCK) }
@@ -29,7 +27,6 @@ private fun editView(reply: ProtoMessage) {
 
 private fun editFeed(reply: ProtoMessage) = filterCards(reply, Viewunite.RelatesFeedReply.RELATES)
 
-// The entries are cards the server inserts into the end page's own list, each at its card_index.
 private fun editEndPage(reply: ProtoMessage) {
     filterCards(reply, Viewunite.ViewEndPageReply.RELATES) { it.message(Viewunite.ViewEndPageCard.RELATE) }
     reply.remove(Viewunite.ViewEndPageReply.HALF)

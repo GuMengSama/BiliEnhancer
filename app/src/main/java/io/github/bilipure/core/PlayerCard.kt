@@ -1,6 +1,5 @@
 package io.github.bilipure.core
 
-// Kept: chronos (the script of every interactive overlay), video_guide.video_point (chapters) and dm.command_dms.
 private fun editProgress(reply: ProtoMessage) {
     reply.message(Viewunite.ViewProgressReply.VIDEO_GUIDE)?.let {
         it.remove(Viewunite.VideoGuide.MATERIAL)

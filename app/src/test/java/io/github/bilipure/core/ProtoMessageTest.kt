@@ -18,7 +18,6 @@ class ProtoMessageTest {
         string(2, "x".repeat(pad))
     }
 
-    /** `1: 7`, `2: { 1: "head...", 3: items, 9: fixed32 }`, `5: fixed64`, `100000: 1`. The items are the repeated message two levels down. */
     private fun tree(headPad: Int, items: List<ByteArray>) = proto {
         varint(1, 7)
         message(2) {
@@ -170,11 +169,9 @@ class ProtoMessageTest {
     private fun sizeWith(headPad: Int, items: List<ByteArray>): Int =
         proto { string(1, "h".repeat(headPad)); items.forEach { message(3, it) }; fixed32(9, 1) }.size
 
-    /** A message occurrence that takes [size] bytes on the wire and is not a kind 1 item. */
     private fun adOfSize(size: Int): ByteArray =
         (sequenceOf(ByteArray(0)) + (0..size).asSequence().map { item(2, it) }).first { proto { message(3, it) }.size == size }
 
-    /** The root of [tree]'s shape whose middle message is [before] bytes long with the ad and [after] without it. */
     private fun lengthCase(before: Int, after: Int): Pair<ByteArray, ByteArray> {
         val ad = adOfSize(before - after)
         val keep = item(1, 0)
@@ -228,7 +225,6 @@ class ProtoMessageTest {
 
     @Test
     fun aChangedMessageGetsAMinimalLengthWhereItWasWrittenNonMinimally() {
-        // Field 2 with its length 4 written in three bytes. The payload is `1: 1` and `3: 1`.
         val input = bytes(0x12, 0x84, 0x80, 0x00, 0x08, 0x01, 0x18, 0x01)
         val edited = ProtoMessage.edit(input) { it.message(2)!!.remove(3) }
         assertArrayEquals(bytes(0x12, 0x02, 0x08, 0x01), edited)

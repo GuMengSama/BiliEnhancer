@@ -3,7 +3,6 @@ package io.github.bilipure.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
-/** Fixtures, message builders and decoders for the viewunite rule tests. Decoding goes through [ProtoMessage], building through [proto]. */
 abstract class ViewuniteTest {
     protected val viewFixtures = "bilibili.app.viewunite.v1.View_View"
     protected val feedFixtures = "bilibili.app.viewunite.v1.View_RelatesFeed"
@@ -47,7 +46,6 @@ abstract class ViewuniteTest {
         if (cmStock) message(Viewunite.RelateCard.CM_STOCK) { string(1, "type.googleapis.com/bilibili.ad.v1.SourceContentDto") }
     }
 
-    /** A RELATED_RECOMMEND module whose `relates` also carries a config and a tab, which no rule may touch. */
     protected fun relatesModule(vararg cards: ByteArray): ByteArray = module(relatedRecommend) {
         message(Viewunite.Module.RELATES) {
             cards.forEach { message(Viewunite.Relates.CARDS, it) }
@@ -67,7 +65,6 @@ abstract class ViewuniteTest {
     protected fun relatesIn(module: ProtoMessage): List<ProtoMessage> =
         module.message(Viewunite.Module.RELATES)!!.messages(Viewunite.Relates.CARDS)
 
-    /** `type:id`, the id being `basic_info.id` and, for an ad card that has none, its `track_id`. */
     protected fun label(card: ProtoMessage): String {
         val info = card.message(Viewunite.RelateCard.BASIC_INFO)
         return "${card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)}:${info?.varint(12) ?: info?.string(5)}"

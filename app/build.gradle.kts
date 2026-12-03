@@ -47,7 +47,6 @@ android {
     }
 
     lint {
-        // An API above minSdk is a crash on older Android, so the release build's lint pass fails on it.
         fatal += "NewApi"
     }
 

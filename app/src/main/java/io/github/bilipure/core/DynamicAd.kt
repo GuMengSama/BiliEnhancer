@@ -18,7 +18,6 @@ private object DynamicType {
     const val TOPIC_RCMD = 23L
 }
 
-/** The `module_item` oneof member carries the payload, at the number its [DynModuleType] value has. */
 private object DynamicModule {
     const val MODULE_ADDITIONAL = 8
     const val MODULE_AD = 14

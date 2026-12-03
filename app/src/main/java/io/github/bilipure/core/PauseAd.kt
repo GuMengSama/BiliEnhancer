@@ -18,7 +18,6 @@ private val REQUEST_PAUSED_PAGE = MethodRef(
     ),
 )
 
-/** A result the host reads as "the server has no pause ad": no panel, no countdown, nothing to report but that. */
 private class NoAd(private val resultType: Any) : InvocationHandler {
     override fun invoke(proxy: Any, method: Method, args: Array<out Any?>?): Any? =
         when {

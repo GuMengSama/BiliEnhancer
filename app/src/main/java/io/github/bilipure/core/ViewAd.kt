@@ -1,7 +1,5 @@
 package io.github.bilipure.core
 
-// Left alone on purpose: SPECIALTAG (topic and series chips), SEARCH_QUERY (an entrance to search), QUESTIONAIRE,
-// ACTIVITY_RESERVE (the video's own reservation), and the AI_TIP and ATTENTION_RECOMMEND placeholders, which carry no data.
 private val PROMOTION = setOf(
     Viewunite.ModuleType.ACTIVITY,
     Viewunite.ModuleType.ACTIVITY_ENTRANCE,
