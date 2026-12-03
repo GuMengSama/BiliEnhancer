@@ -13,6 +13,10 @@ private val keyRef = MethodRef("com.example.Dialogs", "add", listOf("com.example
 private val plainRef = MethodRef("c.D", "m")
 private val stringRef = MethodRef("c.D", "m", listOf("java.lang.String"))
 private val installed = installedPoints(teenRef, keyRef, plainRef, stringRef)
+private val needRef = MethodRef("c.D", "need")
+private val alsoNeedRef = MethodRef("c.D", "alsoNeed")
+private val extraRef = MethodRef("c.D", "extra")
+private val spareRef = MethodRef("c.D", "spare")
 
 class RouterTest {
     private val log = RecordingLogger()
@@ -158,6 +162,52 @@ class RouterTest {
         assertEquals(listOf("good"), parse(r.applyKx("t.Root", "{}", null)).keys().asSequence().toList())
         val status = r.featureStatuses(installed).first { it.key == "bad" }.status
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
+    }
+
+    private fun method(ref: MethodRef, optional: Boolean = false) = Rule.Method(ref, optional) { Outcome.Proceed }
+
+    private fun statusOf(rules: List<Rule>, points: Map<String, PointStatus>, enabled: Boolean = true): HookStatus {
+        val feature = Feature("f", "t", "s", Category.AD, true, rules)
+        val own = Config(listOf(feature)).also { it.reload(flags("f" to enabled)) }
+        return Router(listOf(feature), own, log).featureStatuses(points).single().status
+    }
+
+    private val withOptional = listOf(method(needRef), method(alsoNeedRef), method(extraRef, optional = true))
+
+    @Test
+    fun aFeatureIsActiveWhenOnlyOptionalPointsAreMissing() {
+        assertEquals(HookStatus.Active(0), statusOf(withOptional, installedPoints(needRef, alsoNeedRef)))
+    }
+
+    @Test
+    fun aMissingRequiredPointUnhooksTheFeatureAndOptionalOnesAreNotNamed() {
+        assertEquals(HookStatus.Unhooked(listOf(alsoNeedRef.id)), statusOf(withOptional, installedPoints(needRef)))
+    }
+
+    @Test
+    fun aFeatureWithNoPointInstalledIsUnhookedAndNamesEveryPointOptionalOnesToo() {
+        assertEquals(
+            HookStatus.Unhooked(listOf(needRef.id, alsoNeedRef.id, extraRef.id)),
+            statusOf(withOptional, installedPoints()),
+        )
+    }
+
+    @Test
+    fun aSwitchedOffFeatureIsOffWhateverPointsAreMissing() {
+        assertEquals(HookStatus.Off, statusOf(withOptional, installedPoints(), enabled = false))
+    }
+
+    @Test
+    fun aFeatureOfOptionalRulesOnlyNeedsOnePointInstalled() {
+        val optionalOnly = listOf(method(extraRef, optional = true), method(spareRef, optional = true))
+        assertEquals(HookStatus.Active(0), statusOf(optionalOnly, installedPoints(spareRef)))
+        assertEquals(HookStatus.Unhooked(listOf(extraRef.id, spareRef.id)), statusOf(optionalOnly, installedPoints()))
+    }
+
+    @Test
+    fun aPointOneRuleNeedsStaysRequiredWhenAnotherRuleOfTheFeatureMarksItOptional() {
+        val shared = listOf(method(needRef), method(needRef, optional = true), method(alsoNeedRef))
+        assertEquals(HookStatus.Unhooked(listOf(needRef.id)), statusOf(shared, installedPoints(alsoNeedRef)))
     }
 
     @Test

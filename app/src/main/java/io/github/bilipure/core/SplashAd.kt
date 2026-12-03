@@ -25,8 +25,12 @@ internal val splashAd = Feature(
         Rule.Method(MethodRef("$LEGACY.SplashShowResponse", "getStrategyList")) { noItems() },
         // The only place a legacy order is picked, for the background preload and for the cold start itself. With the
         // lists above empty nothing gets preloaded, and the cold start then calls it on the main thread, where it reads
-        // and parses the disk cache before the first frame. Skipping it selects nothing and reads nothing.
-        Rule.Method(MethodRef("$LEGACY_CORE.SplashOrderSelectComponentKt", "loadSplashForShowInner", listOf("boolean", "$LEGACY.SplashSource"))) {
+        // and parses the disk cache before the first frame. Skipping it selects nothing and reads nothing. The getters
+        // above still block the ads without it.
+        Rule.Method(
+            MethodRef("$LEGACY_CORE.SplashOrderSelectComponentKt", "loadSplashForShowInner", listOf("boolean", "$LEGACY.SplashSource")),
+            optional = true,
+        ) {
             Outcome.Return(null)
         },
     ),

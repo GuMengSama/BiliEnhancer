@@ -33,15 +33,18 @@ sealed interface Rule {
 
     val point: String
 
+    /** The feature keeps its promise without this rule, so a missing point of it does not make the feature Unhooked. */
+    val optional: Boolean
+
     /** [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. */
-    data class Moss(val rpc: String, val edit: (ByteArray) -> ByteArray) : Rule {
+    data class Moss(val rpc: String, override val optional: Boolean = false, val edit: (ByteArray) -> ByteArray) : Rule {
         override val kind get() = AdapterKind.MOSS
         override val route get() = rpc
         override val point get() = kind.id
     }
 
     /** [path] is the URL's encoded path, such as `"/x/v2/splash/list"`. [edit] maps the parsed body. */
-    data class Rest(val path: String, val edit: (Any) -> Any) : Rule {
+    data class Rest(val path: String, override val optional: Boolean = false, val edit: (Any) -> Any) : Rule {
         override val kind get() = AdapterKind.REST
         override val route get() = path
         override val point get() = kind.id
@@ -52,13 +55,13 @@ sealed interface Rule {
      * decoded type itself or one field of it, an envelope's `data`. [edit] changes that object in place, on the JSON
      * text before kotlinx decodes it.
      */
-    data class Kx(val serialName: String, val edit: (JSONObject) -> Unit) : Rule {
+    data class Kx(val serialName: String, override val optional: Boolean = false, val edit: (JSONObject) -> Unit) : Rule {
         override val kind get() = AdapterKind.KX
         override val route get() = serialName
         override val point get() = kind.id
     }
 
-    data class Method(val target: MethodRef, val decide: (Call) -> Outcome) : Rule {
+    data class Method(val target: MethodRef, override val optional: Boolean = false, val decide: (Call) -> Outcome) : Rule {
         override val kind get() = AdapterKind.METHOD
         override val route get() = "${target.className}.${target.name}"
         override val point get() = target.id
