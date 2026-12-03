@@ -8,6 +8,7 @@ object Features {
     const val UPDATE_CHECK = "update_check"
     const val HOME_POPUP = "home_popup"
     const val POPULAR_AD = "popular_ad"
+    const val SEARCH_AD = "search_ad"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -22,6 +23,7 @@ object Features {
         updateCheck,
         homePopup,
         popularAd,
+        searchAd,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
