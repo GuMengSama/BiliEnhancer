@@ -14,6 +14,7 @@ object Features {
     const val RELATE_AD = "relate_ad"
     const val REPLY_AD = "reply_ad"
     const val DYNAMIC_AD = "dynamic_ad"
+    const val PAUSE_AD = "pause_ad"
     const val PLAYER_CARD = "player_card"
 
     val all: List<Feature> = listOf(
@@ -35,6 +36,7 @@ object Features {
         relateAd,
         replyAd,
         dynamicAd,
+        pauseAd,
         playerCard,
     )
 
