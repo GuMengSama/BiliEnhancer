@@ -22,7 +22,8 @@ class BiliPureModule : XposedModule() {
         if (param.packageName != Contract.HOST_PACKAGE || processName != Contract.HOST_PACKAGE) return
         if (!started.compareAndSet(false, true)) return
         try {
-            runtime = HostRuntime(this, processName, param.applicationInfo.sourceDir, param.classLoader).also { it.start() }
+            val app = param.applicationInfo
+            runtime = HostRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader).also { it.start() }
         } catch (t: Throwable) {
             Log.e(AndroidLogger.TAG, "startup failed", t)
         }

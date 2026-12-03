@@ -17,6 +17,14 @@ private val needRef = MethodRef("c.D", "need")
 private val alsoNeedRef = MethodRef("c.D", "alsoNeed")
 private val extraRef = MethodRef("c.D", "extra")
 private val spareRef = MethodRef("c.D", "spare")
+private val oldRef = MethodRef("c.D", "old")
+private val movedRef = MethodRef("c.D", "moved")
+private val baseRef = MethodRef("c.D", "base")
+private val addedRef = MethodRef("c.D", "added")
+
+// Adjacent, so the since and until edges are all that tell the two versions apart.
+private const val V2 = 200L
+private const val V1 = V2 - 1
 
 class RouterTest {
     private val log = RecordingLogger()
@@ -94,9 +102,9 @@ class RouterTest {
 
     private fun call(vararg args: Any?) = Call(args.toList(), Any::class.java)
 
-    private fun kxRouter(vararg rules: Rule.Kx, enabled: Boolean = true): Router {
+    private fun kxRouter(vararg rules: Rule.Kx, enabled: Boolean = true, host: Long? = null): Router {
         val feature = Feature("kx", "t", "s", Category.AD, enabled, rules.toList())
-        return Router(listOf(feature), Config(listOf(feature)), log)
+        return Router(listOf(feature), Config(listOf(feature)), log, host)
     }
 
     private fun parse(text: String) = JSONObject(text)
@@ -164,13 +172,17 @@ class RouterTest {
         assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
     }
 
-    private fun method(ref: MethodRef, optional: Boolean = false) = Rule.Method(ref, optional) { Outcome.Proceed }
+    private fun method(ref: MethodRef, optional: Boolean = false, versions: Versions = Versions.ALL) =
+        Rule.Method(ref, optional, versions) { Outcome.Proceed }
 
-    private fun statusOf(rules: List<Rule>, points: Map<String, PointStatus>, enabled: Boolean = true): HookStatus {
+    private fun routerOf(rules: List<Rule>, host: Long? = null, enabled: Boolean = true): Router {
         val feature = Feature("f", "t", "s", Category.AD, true, rules)
         val own = Config(listOf(feature)).also { it.reload(flags("f" to enabled)) }
-        return Router(listOf(feature), own, log).featureStatuses(points).single().status
+        return Router(listOf(feature), own, log, host)
     }
+
+    private fun statusOf(rules: List<Rule>, points: Map<String, PointStatus>, enabled: Boolean = true, host: Long? = null): HookStatus =
+        routerOf(rules, host, enabled).featureStatuses(points).single().status
 
     private val withOptional = listOf(method(needRef), method(alsoNeedRef), method(extraRef, optional = true))
 
@@ -208,6 +220,107 @@ class RouterTest {
     fun aPointOneRuleNeedsStaysRequiredWhenAnotherRuleOfTheFeatureMarksItOptional() {
         val shared = listOf(method(needRef), method(needRef, optional = true), method(alsoNeedRef))
         assertEquals(HookStatus.Unhooked(listOf(needRef.id)), statusOf(shared, installedPoints(alsoNeedRef)))
+    }
+
+    private val migration = listOf(
+        method(oldRef, versions = Versions(until = V2)),
+        method(movedRef, versions = Versions(since = V2)),
+    )
+
+    private val addition = listOf(method(baseRef), method(addedRef, versions = Versions(since = V2)))
+
+    @Test
+    fun aMovedTargetIsActiveOnEachVersionWithOnlyThePointThatVersionNeeds() {
+        assertEquals(HookStatus.Active(0), statusOf(migration, installedPoints(oldRef), host = V1))
+        assertEquals(HookStatus.Active(0), statusOf(migration, installedPoints(movedRef), host = V2))
+    }
+
+    @Test
+    fun aMovedTargetMissingOnTheRunningVersionNamesOnlyThePointThatVersionNeeds() {
+        assertEquals(HookStatus.Unhooked(listOf(movedRef.id)), statusOf(migration, installedPoints(), host = V2))
+        assertEquals(HookStatus.Unhooked(listOf(oldRef.id)), statusOf(migration, installedPoints(), host = V1))
+    }
+
+    @Test
+    fun anAddedTargetIsNotMissingOnTheVersionBeforeItArrived() {
+        assertEquals(HookStatus.Active(0), statusOf(addition, installedPoints(baseRef), host = V1))
+    }
+
+    @Test
+    fun anAddedTargetMissingOnTheVersionThatHasItIsUnhooked() {
+        assertEquals(HookStatus.Unhooked(listOf(addedRef.id)), statusOf(addition, installedPoints(baseRef), host = V2))
+    }
+
+    @Test
+    fun methodTargetsLeaveOutATargetOnlyInapplicableRulesUse() {
+        val shared = method(baseRef)
+        assertEquals(setOf(oldRef, baseRef), routerOf(migration + shared, host = V1).methodTargets)
+        assertEquals(setOf(movedRef, baseRef), routerOf(migration + shared, host = V2).methodTargets)
+    }
+
+    @Test
+    fun methodTargetsKeepATargetAnApplicableRuleOfAnotherFeatureStillUses() {
+        val limited = Feature("limited", "t", "s", Category.AD, true, listOf(method(oldRef, versions = Versions(until = V2))))
+        val always = Feature("always", "t", "s", Category.AD, true, listOf(method(oldRef)))
+        val r = Router(listOf(limited, always), Config(listOf(limited, always)), log, V2)
+        assertEquals(setOf(oldRef), r.methodTargets)
+    }
+
+    @Test
+    fun aFeatureWhoseRulesAllLieOutsideTheHostIsNotApplicableWhenOnAndOffWhenOff() {
+        val oldOnly = listOf(method(oldRef, versions = Versions(until = V2)))
+        assertEquals(HookStatus.NotApplicable, statusOf(oldOnly, installedPoints(), host = V2))
+        assertEquals(HookStatus.NotApplicable, statusOf(oldOnly, installedPoints(oldRef), host = V2))
+        assertEquals(HookStatus.Off, statusOf(oldOnly, installedPoints(), enabled = false, host = V2))
+    }
+
+    @Test
+    fun aFeatureWithNoRulesStaysActiveOnAnyHost() {
+        val trace = checkNotNull(Features.byKey(Features.TRACE))
+        val own = Config(listOf(trace)).also { it.reload(flags(Features.TRACE to true)) }
+        val r = Router(listOf(trace), own, log, V2)
+        assertEquals(HookStatus.Active(0), r.featureStatuses(installed).single().status)
+    }
+
+    @Test
+    fun anUnknownHostVersionLetsEveryRuleApply() {
+        assertEquals(HookStatus.Unhooked(listOf(addedRef.id)), statusOf(addition, installedPoints(baseRef), host = null))
+        assertEquals(HookStatus.Unhooked(listOf(movedRef.id)), statusOf(migration, installedPoints(oldRef), host = null))
+        assertEquals(setOf(oldRef, movedRef), routerOf(migration, host = null).methodTargets)
+    }
+
+    @Test
+    fun aMethodRuleOutsideTheHostRangeDoesNotRun() {
+        val rules = listOf(Rule.Method(teenRef, versions = Versions(since = V2)) { Outcome.Return("teen") })
+        assertEquals(Outcome.Proceed, routerOf(rules, host = V1).decide(teenRef, call()))
+        assertEquals(Outcome.Return("teen"), routerOf(rules, host = V2).decide(teenRef, call()))
+    }
+
+    @Test
+    fun aKxRuleOutsideTheHostRangeLeavesTheTextAloneAndWantsNothing() {
+        val old = Rule.Kx("t.Root", versions = Versions(until = V2)) { it.put("x", 1) }
+        val outside = kxRouter(old, host = V2)
+        assertSame("{}", outside.applyKx("t.Root", "{}", null))
+        assertFalse(outside.kxWanted("t.Root"))
+        val inside = kxRouter(old, host = V1)
+        assertEquals("""{"x":1}""", inside.applyKx("t.Root", "{}", null))
+        assertTrue(inside.kxWanted("t.Root"))
+    }
+
+    @Test
+    fun aFeatureWhoseRulesAllLieOutsideTheHostActivatesNoAdapter() {
+        val rules = listOf(
+            Rule.Moss("pkg.Svc/Rpc", versions = Versions(since = V2)) { it + 1 },
+            Rule.Rest("/x/y", versions = Versions(since = V2)) { it },
+            Rule.Kx("t.Root", versions = Versions(since = V2)) { },
+            Rule.Method(teenRef, versions = Versions(since = V2)) { Outcome.Proceed },
+        )
+        val outside = routerOf(rules, host = V1)
+        AdapterKind.entries.forEach { assertFalse(it.id, outside.isActive(it)) }
+        assertFalse(outside.mossWanted("pkg.Svc/Rpc"))
+        val inside = routerOf(rules, host = V2)
+        AdapterKind.entries.forEach { assertTrue(it.id, inside.isActive(it)) }
+        assertTrue(inside.mossWanted("pkg.Svc/Rpc"))
     }
 
     @Test

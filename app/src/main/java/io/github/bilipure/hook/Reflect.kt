@@ -1,5 +1,6 @@
 package io.github.bilipure.hook
 
+import android.content.pm.ApplicationInfo
 import io.github.bilipure.core.DexMethod
 import io.github.bilipure.core.MethodRef
 import java.lang.reflect.Executable
@@ -55,4 +56,12 @@ internal fun Class<*>.declaredMethod(name: String, vararg params: Class<*>): Met
         getDeclaredMethod(name, *params)
     } catch (_: NoSuchMethodException) {
         throw HookMissing("method ${this.name}.$name(${params.joinToString { it.simpleName }})")
+    }
+
+/** `versionCode` is @hide on [ApplicationInfo]. Null when the framework blocks the field or the value is no version. */
+internal fun ApplicationInfo.hostVersionCode(): Long? =
+    try {
+        ApplicationInfo::class.java.getField("versionCode").getInt(this).toLong().takeIf { it > 0 }
+    } catch (_: Throwable) {
+        null
     }

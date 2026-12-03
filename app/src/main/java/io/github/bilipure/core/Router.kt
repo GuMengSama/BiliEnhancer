@@ -5,15 +5,19 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONException
 import org.json.JSONObject
 
-class Router(features: List<Feature>, private val config: Config, private val log: Logger) {
+/** [host] is the running Bilibili's versionCode, null when unknown, and then every rule applies. */
+class Router(features: List<Feature>, private val config: Config, private val log: Logger, host: Long? = null) {
     private class Entry<R : Rule>(val feature: Feature, val rule: R)
 
-    private val moss: Map<String, List<Entry<Rule.Moss>>> = index(features) { it.rpc }
-    private val rest: Map<String, List<Entry<Rule.Rest>>> = index(features) { it.path }
-    private val kx: Map<String, List<Entry<Rule.Kx>>> = index(features) { it.serialName }
-    private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(features) { it.target }
+    private val applicable: Map<String, List<Rule>> =
+        features.associate { feature -> feature.key to feature.rules.filter { host == null || host in it.versions } }
 
-    /** Every host method some feature wants to hook, enabled or not. */
+    private val moss: Map<String, List<Entry<Rule.Moss>>> = index(features, applicable) { it.rpc }
+    private val rest: Map<String, List<Entry<Rule.Rest>>> = index(features, applicable) { it.path }
+    private val kx: Map<String, List<Entry<Rule.Kx>>> = index(features, applicable) { it.serialName }
+    private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(features, applicable) { it.target }
+
+    /** Every host method some feature that applies to this Bilibili wants to hook, enabled or not. */
     val methodTargets: Set<MethodRef> get() = method.keys
 
     private val featureList = features
@@ -119,9 +123,11 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private fun statusOf(feature: Feature, points: Map<String, PointStatus>): HookStatus {
         if (!config.isEnabled(feature.key)) return HookStatus.Off
         failures[feature.key]?.let { return HookStatus.Failed(it) }
-        val all = feature.rules.map { it.point }.distinct()
+        val rules = applicable.getValue(feature.key)
+        if (rules.isEmpty() && feature.rules.isNotEmpty()) return HookStatus.NotApplicable
+        val all = rules.map { it.point }.distinct()
         val missing = all.filter { points[it]?.isInstalled != true }
-        val required = feature.rules.filterNot { it.optional }.mapTo(HashSet()) { it.point }
+        val required = rules.filterNot { it.optional }.mapTo(HashSet()) { it.point }
         val unhooked = if (missing.size == all.size) missing else missing.filter { it in required }
         if (unhooked.isNotEmpty()) return HookStatus.Unhooked(unhooked)
         return HookStatus.Active(hits.getValue(feature.key).get())
@@ -180,9 +186,13 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     }
 
     private companion object {
-        inline fun <reified R : Rule, K> index(features: List<Feature>, route: (R) -> K): Map<K, List<Entry<R>>> =
+        inline fun <reified R : Rule, K> index(
+            features: List<Feature>,
+            applicable: Map<String, List<Rule>>,
+            route: (R) -> K,
+        ): Map<K, List<Entry<R>>> =
             features
-                .flatMap { feature -> feature.rules.filterIsInstance<R>().map { Entry(feature, it) } }
+                .flatMap { feature -> applicable.getValue(feature.key).filterIsInstance<R>().map { Entry(feature, it) } }
                 .groupBy { route(it.rule) }
     }
 }

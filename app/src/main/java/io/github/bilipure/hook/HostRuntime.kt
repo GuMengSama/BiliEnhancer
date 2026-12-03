@@ -16,11 +16,12 @@ class HostRuntime(
     private val module: XposedModule,
     private val processName: String,
     private val hostApk: String,
+    private val hostVersionCode: Long?,
     classLoader: ClassLoader,
 ) {
     private val log = AndroidLogger(module)
     private val config = Config(Features.all)
-    private val router = Router(Features.all, config, log)
+    private val router = Router(Features.all, config, log, hostVersionCode)
     private val remoteConfig = RemoteConfig(module, config, log, ::onRemoteChange)
     private val sender = ReportSender(log, ReportSender.Companion::currentApplication)
     private val points: List<HookPoint> =
@@ -42,7 +43,11 @@ class HostRuntime(
 
     fun start() {
         step("banner") {
-            log.info("start process=$processName framework=${module.frameworkName} ${module.frameworkVersion} build=${BuildConfig.BUILD_TYPE}")
+            log.info(
+                "start process=$processName framework=${module.frameworkName} ${module.frameworkVersion} " +
+                    "build=${BuildConfig.BUILD_TYPE} host=${hostVersionCode ?: "unknown"}",
+            )
+            if (hostVersionCode == null) log.warn("host versionCode unknown, every rule applies")
         }
         if (BuildConfig.EMPTY) return
         step("config") {
