@@ -10,6 +10,7 @@ object Features {
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
     const val REPLY_AD = "reply_ad"
+    const val DYNAMIC_AD = "dynamic_ad"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -26,6 +27,7 @@ object Features {
         popularAd,
         searchAd,
         replyAd,
+        dynamicAd,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
