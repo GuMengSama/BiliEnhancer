@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
     implementation(libs.activity.compose)
+    implementation(libs.compose.material.icons.core)
     // Vector rejects modules that bundle the API, so it stays compile-only.
     compileOnly(libs.libxposed.api)
     compileOnly(libs.libxposed.aidl)

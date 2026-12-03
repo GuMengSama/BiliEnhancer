@@ -3,7 +3,6 @@ package io.github.bilipure.app
 import android.content.Context
 import io.github.bilipure.R
 import io.github.bilipure.core.AdapterKind
-import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.PointNames
@@ -39,16 +38,6 @@ object DiagnosticsText {
         is HookStatus.Active -> context.getString(R.string.status_active, status.hits)
         is HookStatus.Unhooked -> context.getString(R.string.status_unhooked, status.points.joinToString("、") { PointNames.short(it) })
         is HookStatus.Failed -> context.getString(R.string.status_failed, status.error)
-    }
-
-    fun summary(context: Context, report: Diagnostics): String {
-        val who = report.host?.let { context.getString(R.string.bilibili_version, it) } ?: context.getString(R.string.bilibili)
-        val missing = report.points.count { it.status != PointStatus.Installed }
-        return if (missing == 0) {
-            context.getString(R.string.hooks_all_installed, who, report.points.size)
-        } else {
-            context.getString(R.string.hooks_some_missing, who, missing, report.points.size)
-        }
     }
 
     fun updated(context: Context, receivedAt: Long): String =

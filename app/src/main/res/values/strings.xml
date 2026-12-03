@@ -3,10 +3,22 @@
     <string name="app_name">BiliPure</string>
     <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件。在框架里启用本模块，作用域选择哔哩哔哩。</string>
 
-    <string name="framework_connected">框架已连接：%1$s %2$s（API %3$d）</string>
+    <string name="state_inactive">未激活</string>
+    <string name="state_waiting">已激活</string>
+    <string name="state_waiting_hint">还没有收到哔哩哔哩的报告，打开哔哩哔哩后会自动上报。</string>
+    <string name="state_working">工作中</string>
+    <string name="state_degraded">工作异常</string>
+
+    <string name="info_module">模块版本</string>
+    <string name="info_framework">框架</string>
+    <string name="info_not_connected">未连接</string>
+    <string name="info_no_report">未收到报告</string>
+    <string name="info_host_unknown">版本未知</string>
+
+    <string name="framework_version">%1$s %2$s（API %3$d）</string>
     <string name="framework_disconnected">框架未连接</string>
     <string name="framework_disconnected_hint">请在 LSPosed、Vector 或 NPatch（本地模式）里启用本模块，作用域选择哔哩哔哩，再回到这里。</string>
-    <string name="framework_connected_hint">改动保存在框架里，哔哩哔哩不用重启就会读到新值。</string>
+    <string name="framework_connected_hint">改动保存在框架里，哔哩哔哩不用重启就生效。</string>
 
     <string name="category_ad">广告</string>
     <string name="category_bloat">臃肿组件</string>
@@ -16,11 +28,9 @@
     <string name="save_failed">保存失败：%s</string>
 
     <string name="hooks_title">Hook 状态</string>
-    <string name="hooks_none">还没有收到哔哩哔哩的报告</string>
     <string name="bilibili">哔哩哔哩</string>
-    <string name="bilibili_version">哔哩哔哩 %s</string>
-    <string name="hooks_all_installed">%1$s：%2$d 个 hook 点全部装上</string>
-    <string name="hooks_some_missing">%1$s：%2$d 个 hook 点未装上（共 %3$d 个）</string>
+    <string name="hooks_all_installed">%d 个 hook 点全部装上</string>
+    <string name="hooks_some_missing">%1$d 个 hook 点未装上（共 %2$d 个）</string>
     <string name="hooks_updated">更新于 %s</string>
     <string name="rescan_action">重新扫描</string>
     <string name="rescan_waiting">正在等待哔哩哔哩回应…</string>
