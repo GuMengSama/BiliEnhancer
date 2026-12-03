@@ -97,7 +97,7 @@ private fun dropAds(call: Call): Outcome {
 internal val feedAd = Feature(
     key = Features.FEED_AD,
     title = "屏蔽推荐流广告",
-    summary = "去掉首页推荐流里的广告卡片和轮播图里的广告项，下拉刷新、加载更多、补充请求和离线缓存的推荐都一样。其他卡片和轮播图的其余内容照常显示。",
+    summary = "去掉首页推荐流里的广告卡片和轮播图里的广告项，下拉刷新、加载更多、补充请求和离线缓存的推荐都一样。其他卡片和轮播图的其余内容照常显示。双列里去掉一张小广告卡后，同一行落单的那张推荐会被哔哩哔哩自己收起，不留空位。",
     category = Category.AD,
     defaultOn = true,
     rules = listOf(
