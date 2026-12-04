@@ -1,6 +1,8 @@
 package io.github.bilipure.hook
 
+import io.github.bilipure.core.Bvid
 import io.github.bilipure.core.VideoPage
+import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -28,7 +30,7 @@ internal class PlayerApi(private val loader: ClassLoader) {
     private val getAvid = display.publicMethod("getAvid")
     private val getCid = display.publicMethod("getCid")
 
-    private val containerFields = HashMap<Class<*>, java.lang.reflect.Field?>()
+    private val containerFields = HashMap<Class<*>, Field?>()
 
     fun core(container: Any): Any = call(getCore, container)!!
 
@@ -44,13 +46,13 @@ internal class PlayerApi(private val loader: ClassLoader) {
 
     fun view(widget: Any): Any = call(getView, widget)!!
 
-    /** The page the player has loaded, null while it has none or the video has no aid. */
+    /** The page the player has loaded, null while it has none or the video has no aid that maps to a BV id. */
     fun page(director: Any): VideoPage? {
         val params = call(getParams, director) ?: return null
         val shown = call(getDisplay, params) ?: return null
         val aid = call(getAvid, shown) as Long
         val cid = call(getCid, shown) as Long
-        return if (aid > 0 && cid > 0) VideoPage(aid, cid) else null
+        return if (aid in Bvid.AIDS && cid > 0) VideoPage(aid, cid) else null
     }
 
     /** The player container a function widget keeps. R8 names the field, so it is found by its type. */

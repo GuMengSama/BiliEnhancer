@@ -3,6 +3,7 @@ package io.github.bilipure.hook
 import io.github.bilipure.core.SponsorBlock
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -28,7 +29,7 @@ internal object SponsorFetch {
         }
     }
 
-    private fun read(input: java.io.InputStream): String {
+    private fun read(input: InputStream): String {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8 * 1024)
         while (true) {

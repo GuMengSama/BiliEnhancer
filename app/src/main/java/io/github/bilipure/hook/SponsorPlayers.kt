@@ -37,7 +37,7 @@ class SponsorPlayers(
     private val fetcher by lazy {
         Executors.newSingleThreadExecutor { task -> Thread(task, "BiliPure-sponsor").apply { isDaemon = true } }
     }
-    private var fetchErrorLogged = false
+    @Volatile private var fetchErrorLogged = false
 
     override fun seekBar(bar: Any, container: Any) {
         session(container).attach(bar as View, Track.SEEK_BAR)
