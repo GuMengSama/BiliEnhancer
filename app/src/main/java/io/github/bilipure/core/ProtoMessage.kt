@@ -5,19 +5,28 @@ import java.io.ByteArrayOutputStream
 /**
  * A protobuf message split into its fields as they sit on the wire. Fields nobody edits keep their bytes.
  * A nested message is decoded when a rule asks for it, and only a message with a change below it is encoded again.
+ * A field a rule writes carries its own bytes and reads back like a scanned one.
  */
 class ProtoMessage private constructor(private val source: ByteArray, private val start: Int, private val end: Int) {
-    private class Field(val number: Int, val wire: Int, val tagStart: Int, val tagEnd: Int, val payloadStart: Int, val end: Int) {
+    private class Field(
+        val number: Int,
+        val wire: Int,
+        val data: ByteArray,
+        val tagStart: Int,
+        val tagEnd: Int,
+        val payloadStart: Int,
+        val end: Int,
+    ) {
         var child: ProtoMessage? = null
     }
 
     private val fields: MutableList<Field> = scan()
-    private var removedAny = false
+    private var edited = false
 
     /** The last varint occurrence of [number], as protobuf reads a singular field. Enums and bools are varints. */
-    fun varint(number: Int): Long? = lastOf(number, VARINT)?.let { Cursor(source, it.payloadStart, it.end).varint() }
+    fun varint(number: Int): Long? = lastOf(number, VARINT)?.let { Cursor(it.data, it.payloadStart, it.end).varint() }
 
-    fun string(number: Int): String? = lastOf(number, LEN)?.let { String(source, it.payloadStart, it.end - it.payloadStart, Charsets.UTF_8) }
+    fun string(number: Int): String? = lastOf(number, LEN)?.let { String(it.data, it.payloadStart, it.end - it.payloadStart, Charsets.UTF_8) }
 
     /** True when [number] occurs with any wire type. */
     fun has(number: Int): Boolean = fields.any { it.number == number }
@@ -30,12 +39,27 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
 
     /** Drops every occurrence of [number]. */
     fun remove(number: Int) {
-        removedAny = fields.removeAll { it.number == number } || removedAny
+        edited = fields.removeAll { it.number == number } || edited
     }
 
     /** Drops each message occurrence of [number] that [drop] says yes to. */
     fun removeIf(number: Int, drop: (ProtoMessage) -> Boolean) {
-        removedAny = fields.removeAll { it.number == number && it.wire == LEN && drop(decode(it)) } || removedAny
+        edited = fields.removeAll { it.number == number && it.wire == LEN && drop(decode(it)) } || edited
+    }
+
+    /** Drops every occurrence of [number] and appends one varint holding [value]. Nothing changes when that already is the only occurrence. */
+    fun setVarint(number: Int, value: Long) {
+        val only = fields.singleOrNull { it.number == number }
+        if (only != null && only.wire == VARINT && Cursor(only.data, only.payloadStart, only.end).varint() == value) return
+        fields.removeAll { it.number == number }
+        fields.add(written(number, VARINT) { writeVarint(it, value) })
+        edited = true
+    }
+
+    /** Appends [number] as a length-delimited field whose bytes are [body]. */
+    fun addMessage(number: Int, body: ByteArray) {
+        fields.add(written(number, LEN) { writeVarint(it, body.size.toLong()); it.write(body) })
+        edited = true
     }
 
     /** The input array itself when nothing below this message changed. */
@@ -46,22 +70,22 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
             val child = field.child
             if (child != null && child.changed()) {
                 val body = child.toByteArray()
-                out.write(source, field.tagStart, field.tagEnd - field.tagStart)
+                out.write(field.data, field.tagStart, field.tagEnd - field.tagStart)
                 writeVarint(out, body.size.toLong())
                 out.write(body)
             } else {
-                out.write(source, field.tagStart, field.end - field.tagStart)
+                out.write(field.data, field.tagStart, field.end - field.tagStart)
             }
         }
         return out.toByteArray()
     }
 
-    private fun changed(): Boolean = removedAny || fields.any { it.child?.changed() == true }
+    private fun changed(): Boolean = edited || fields.any { it.child?.changed() == true }
 
     private fun lastOf(number: Int, wire: Int): Field? = fields.lastOrNull { it.number == number && it.wire == wire }
 
     private fun decode(field: Field): ProtoMessage =
-        field.child ?: ProtoMessage(source, field.payloadStart, field.end).also { field.child = it }
+        field.child ?: ProtoMessage(field.data, field.payloadStart, field.end).also { field.child = it }
 
     private fun scan(): MutableList<Field> {
         val found = ArrayList<Field>()
@@ -86,7 +110,7 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
                 START_GROUP, END_GROUP -> throw IllegalArgumentException("group wire type $wire at offset $tagStart")
                 else -> throw IllegalArgumentException("wire type $wire at offset $tagStart")
             }
-            found.add(Field(number.toInt(), wire, tagStart, tagEnd, payloadStart, cursor.pos))
+            found.add(Field(number.toInt(), wire, source, tagStart, tagEnd, payloadStart, cursor.pos))
         }
         return found
     }
@@ -123,6 +147,16 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
 
         /** Parses [bytes], runs [block] on the message and returns the result: [bytes] itself when [block] changed nothing. */
         fun edit(bytes: ByteArray, block: (ProtoMessage) -> Unit): ByteArray = parse(bytes).also(block).toByteArray()
+
+        /** A message made from nothing: what [block] writes on an empty one. */
+        fun build(block: (ProtoMessage) -> Unit): ByteArray = edit(ByteArray(0), block)
+
+        private fun written(number: Int, wire: Int, payload: (ByteArrayOutputStream) -> Unit): Field {
+            val out = ByteArrayOutputStream()
+            writeVarint(out, (number.toLong() shl 3) or wire.toLong())
+            payload(out)
+            return parse(out.toByteArray()).fields.single()
+        }
 
         private fun writeVarint(out: ByteArrayOutputStream, value: Long) {
             var rest = value
