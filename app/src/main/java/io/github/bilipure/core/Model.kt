@@ -104,6 +104,16 @@ sealed interface Rule {
     }
 }
 
+/** A whole number in [values] that tunes its feature, saved under [key]. The host's [Config] keeps [value] current. */
+class IntSetting(val key: String, val title: String, val values: IntRange, val default: Int, val label: (Int) -> String) {
+    init {
+        require(default in values) { "default $default outside $values" }
+    }
+
+    @Volatile var value: Int = default
+        internal set
+}
+
 class Feature(
     val key: String,
     val title: String,
@@ -111,6 +121,7 @@ class Feature(
     val category: Category,
     val defaultOn: Boolean,
     val rules: List<Rule> = emptyList(),
+    val setting: IntSetting? = null,
 )
 
 enum class Locator { NAME, FINGERPRINT }

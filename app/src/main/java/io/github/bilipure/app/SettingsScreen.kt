@@ -65,6 +65,7 @@ import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.Feature
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
+import io.github.bilipure.core.IntSetting
 import io.github.bilipure.core.PointStatus
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
@@ -77,6 +78,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -87,12 +89,23 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 sealed interface Link {
     fun isOn(feature: Feature): Boolean
 
+    fun value(setting: IntSetting): Int
+
     data object Disconnected : Link {
         override fun isOn(feature: Feature) = feature.defaultOn
+
+        override fun value(setting: IntSetting) = setting.default
     }
 
-    data class Connected(val info: FrameworkInfo, val on: Map<String, Boolean>, val simulatedRename: Set<String> = emptySet()) : Link {
+    data class Connected(
+        val info: FrameworkInfo,
+        val on: Map<String, Boolean>,
+        val simulatedRename: Set<String> = emptySet(),
+        val values: Map<String, Int> = emptyMap(),
+    ) : Link {
         override fun isOn(feature: Feature) = on[feature.key] ?: feature.defaultOn
+
+        override fun value(setting: IntSetting) = values[setting.key] ?: setting.default
     }
 }
 
@@ -103,6 +116,7 @@ fun SettingsScreen(
     rescan: Rescan,
     statusStyle: StatusStyle,
     onToggle: (Feature, Boolean) -> Unit,
+    onSetting: (IntSetting, Int) -> Unit,
     onRescan: () -> Unit,
     onSimulateRename: (pointId: String, on: Boolean) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
@@ -127,7 +141,7 @@ fun SettingsScreen(
             if (status) {
                 report?.let { StatusPage(link, it, rescan, onBack = { statusOpen = false }, onRescan, onSimulateRename) }
             } else {
-                MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onStatusStyle, onOpenStatus = { statusOpen = true })
+                MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onSetting, onStatusStyle, onOpenStatus = { statusOpen = true })
             }
         }
     }
@@ -141,6 +155,7 @@ private fun MainPage(
     list: LazyListState,
     scroll: ScrollBehavior,
     onToggle: (Feature, Boolean) -> Unit,
+    onSetting: (IntSetting, Int) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
     onOpenStatus: () -> Unit,
 ) {
@@ -181,6 +196,15 @@ private fun MainPage(
                                 },
                                 enabled = link is Link.Connected,
                             )
+                            feature.setting?.let { setting ->
+                                OverlayDropdownPreference(
+                                    items = setting.values.map(setting.label),
+                                    selectedIndex = link.value(setting) - setting.values.first,
+                                    title = setting.title,
+                                    enabled = link is Link.Connected && link.isOn(feature),
+                                    onSelectedIndexChange = { onSetting(setting, setting.values.first + it) },
+                                )
+                            }
                         }
                     }
                 }

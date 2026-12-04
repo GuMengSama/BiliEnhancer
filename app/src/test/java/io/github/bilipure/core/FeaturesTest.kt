@@ -84,4 +84,15 @@ class FeaturesTest {
         assertFalse(Contract.KEY_REPORT_REQUEST in keys)
         assertFalse(Contract.KEY_SIMULATE_RENAME in keys)
     }
+
+    @Test
+    fun aSettingKeyNeverCollidesWithAFeatureKeyOrAContractKey() {
+        val settings = Features.all.mapNotNull { it.setting }
+        assertTrue(settings.isNotEmpty())
+        val taken = Features.all.map { it.key } + listOf(
+            Contract.KEY_REPORT_REQUEST, Contract.KEY_SIMULATE_RENAME, Contract.KEY_LOCATIONS,
+        )
+        for (setting in settings) assertFalse(setting.key, setting.key in taken)
+        assertEquals(settings.size, settings.map { it.key }.toSet().size)
+    }
 }

@@ -58,12 +58,20 @@ class RemoteConfig(
     private fun reload() {
         val remote = prefs ?: return
         val changed = config.reload(
-            FlagSource { key, default ->
-                try {
-                    remote.getBoolean(key, default)
-                } catch (_: ClassCastException) {
-                    default
-                }
+            object : FlagSource {
+                override fun getBoolean(key: String, default: Boolean) =
+                    try {
+                        remote.getBoolean(key, default)
+                    } catch (_: ClassCastException) {
+                        default
+                    }
+
+                override fun getInt(key: String, default: Int) =
+                    try {
+                        remote.getInt(key, default)
+                    } catch (_: ClassCastException) {
+                        default
+                    }
             },
         )
         if (changed) log.info("config changed")

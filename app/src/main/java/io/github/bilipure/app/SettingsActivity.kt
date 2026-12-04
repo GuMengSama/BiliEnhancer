@@ -18,6 +18,7 @@ import io.github.bilipure.R
 import io.github.bilipure.core.Contract
 import io.github.bilipure.core.Feature
 import io.github.bilipure.core.Features
+import io.github.bilipure.core.IntSetting
 import java.util.UUID
 
 class SettingsActivity : ComponentActivity() {
@@ -55,6 +56,7 @@ class SettingsActivity : ComponentActivity() {
                 rescan = rescan,
                 statusStyle = statusStyle,
                 onToggle = ::saveAndRequestReport,
+                onSetting = ::saveSetting,
                 onRescan = ::requestReport,
                 onSimulateRename = ::setSimulatedRename,
                 onStatusStyle = ::saveStatusStyle,
@@ -103,8 +105,16 @@ class SettingsActivity : ComponentActivity() {
         } catch (_: ClassCastException) {
             emptySet()
         }
-        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename)
+        val values = Features.all.mapNotNull { it.setting }.associate { it.key to storedValue(prefs, it) }
+        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values)
     }
+
+    private fun storedValue(prefs: SharedPreferences, setting: IntSetting): Int =
+        try {
+            prefs.getInt(setting.key, setting.default).takeIf { it in setting.values } ?: setting.default
+        } catch (_: ClassCastException) {
+            setting.default
+        }
 
     private fun debugCommandsOf(intent: Intent): List<String> =
         if (BuildConfig.DEBUG) intent.getStringExtra(EXTRA_DEBUG)?.split(',').orEmpty() else emptyList()
@@ -132,6 +142,11 @@ class SettingsActivity : ComponentActivity() {
             it.putString(Contract.KEY_REPORT_REQUEST, nonce)
         }
         if (written) awaitReport(nonce)
+        link = readLink()
+    }
+
+    private fun saveSetting(setting: IntSetting, value: Int) {
+        edit { it.putInt(setting.key, value) }
         link = readLink()
     }
 
