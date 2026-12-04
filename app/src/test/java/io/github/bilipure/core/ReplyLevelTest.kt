@@ -44,6 +44,10 @@ class ReplyLevelTest {
         setting.value = setting.default
     }
 
+    private fun mainByLevel(bytes: ByteArray, min: Int) = filterMainList(bytes, levelFilter(min), pinnedRoots = false)
+
+    private fun detailByLevel(bytes: ByteArray, min: Int) = filterDetailList(bytes, levelFilter(min))
+
     private fun roots(reply: ProtoMessage) = reply.messages(REPLIES).map { it.varint(MID) }
 
     private fun subReplyMids(reply: ProtoMessage, field: Int = REPLIES) =
@@ -62,7 +66,7 @@ class ReplyLevelTest {
     @Test
     fun minThreeOnTheAdVideoDropsExactlyTheLevelTwoRoots() {
         val before = ProtoMessage.parse(adVideo)
-        val after = ProtoMessage.parse(filterMainListByLevel(adVideo, 3))
+        val after = ProtoMessage.parse(mainByLevel(adVideo, 3))
         val expected = roots(before).filterNot { it in AD_VIDEO_LOW_ROOTS }
         assertEquals(20 - AD_VIDEO_LV2, expected.size)
         assertEquals(expected, roots(after))
@@ -77,7 +81,7 @@ class ReplyLevelTest {
     @Test
     fun minThreeOnThePlainPageDropsExactlyTheLevelTwoRootsAndTheLevelZeroOne() {
         val before = ProtoMessage.parse(plain)
-        val after = ProtoMessage.parse(filterMainListByLevel(plain, 3))
+        val after = ProtoMessage.parse(mainByLevel(plain, 3))
         val dropped = PLAIN_LV2_ROOTS + PLAIN_LV0_ROOT
         assertEquals(5, roots(before).count { it in dropped })
         assertEquals(roots(before).filterNot { it in dropped }, roots(after))
@@ -88,20 +92,20 @@ class ReplyLevelTest {
     @Test
     fun minOneOnThePlainPageDropsOnlyTheRootWithAMemberButNoLevel() {
         val before = ProtoMessage.parse(plain)
-        val after = ProtoMessage.parse(filterMainListByLevel(plain, 1))
+        val after = ProtoMessage.parse(mainByLevel(plain, 1))
         assertEquals(roots(before).filterNot { it == PLAIN_LV0_ROOT }, roots(after))
         assertEquals(subReplyMids(before), subReplyMids(after))
     }
 
     @Test
     fun minOneOnTheAdVideoReturnsTheSameArray() {
-        assertSame(adVideo, filterMainListByLevel(adVideo, 1))
+        assertSame(adVideo, mainByLevel(adVideo, 1))
     }
 
     @Test
     fun minFiveOnThePlainPageKeepsTheUpsSubRepliesAndPinnedCommentButDropsTheOtherLevelFourSubReply() {
         val before = ProtoMessage.parse(plain)
-        val after = ProtoMessage.parse(filterMainListByLevel(plain, 5))
+        val after = ProtoMessage.parse(mainByLevel(plain, 5))
         assertTrue(PLAIN_LV4_STRANGER in subReplyMids(before))
         assertFalse(PLAIN_LV4_STRANGER in subReplyMids(after))
         assertEquals(subReplyMids(before).filter { it != PLAIN_LV4_STRANGER }, subReplyMids(after))
@@ -118,7 +122,7 @@ class ReplyLevelTest {
     fun minSixKeepsTheUpsPinnedCommentsOnBothPages() {
         for (bytes in listOf(adVideo, plain)) {
             val before = ProtoMessage.parse(bytes)
-            val after = ProtoMessage.parse(filterMainListByLevel(bytes, 6))
+            val after = ProtoMessage.parse(mainByLevel(bytes, 6))
             for (field in PINNED) assertEquals(before.messages(field).size, after.messages(field).size)
         }
     }
@@ -130,7 +134,7 @@ class ReplyLevelTest {
             message(REPLIES, comment(10, null, withMember = false))
             message(REPLIES, comment(11, 1, comment(12, null, withMember = false), sub(13, 1)))
         }
-        val out = ProtoMessage.parse(filterMainListByLevel(reply, 6))
+        val out = ProtoMessage.parse(mainByLevel(reply, 6))
         assertEquals(listOf<Long?>(10), roots(out))
         assertEquals(emptyList<Long?>(), subReplyMids(out))
     }
@@ -143,7 +147,7 @@ class ReplyLevelTest {
             message(REPLIES, comment(8, null))
             message(REPLIES, comment(9, 6, sub(7, 1), sub(8, 1), sub(9, 6)))
         }
-        val out = ProtoMessage.parse(filterMainListByLevel(reply, 2))
+        val out = ProtoMessage.parse(mainByLevel(reply, 2))
         assertEquals(listOf<Long?>(7, 9), roots(out))
         assertEquals(listOf<Long?>(7, 9), subReplyMids(out))
     }
@@ -151,7 +155,7 @@ class ReplyLevelTest {
     @Test
     fun withoutASubjectControlNobodyIsTheUp() {
         val reply = proto { message(REPLIES, comment(7, 1)) }
-        assertEquals(emptyList<Long?>(), roots(ProtoMessage.parse(filterMainListByLevel(reply, 2))))
+        assertEquals(emptyList<Long?>(), roots(ProtoMessage.parse(mainByLevel(reply, 2))))
     }
 
     @Test
@@ -161,7 +165,7 @@ class ReplyLevelTest {
             for (field in PINNED) message(field, comment(field * 10L, 1, sub(1, 1), sub(2, 1), sub(3, 5)))
             message(REPLIES, comment(99, 5, sub(1, 1), sub(2, 1), sub(3, 5)))
         }
-        val out = ProtoMessage.parse(filterMainListByLevel(reply, 3))
+        val out = ProtoMessage.parse(mainByLevel(reply, 3))
         for (field in PINNED) {
             assertEquals("list $field", listOf<Long?>(field * 10L), out.messages(field).map { it.varint(MID) })
             assertEquals("list $field", listOf<Long?>(1, 3), subReplyMids(out, field))
@@ -175,7 +179,7 @@ class ReplyLevelTest {
             message(2, subject(5))
             message(3, comment(1, 1, sub(2, 1), sub(5, 1), sub(3, 3), sub(4, 6)))
         }
-        val out = ProtoMessage.parse(filterDetailListByLevel(reply, 3))
+        val out = ProtoMessage.parse(detailByLevel(reply, 3))
         val root = out.message(3)!!
         assertEquals(1L, root.varint(MID))
         assertEquals(listOf<Long?>(5, 3, 4), root.messages(SUB_REPLIES).map { it.varint(MID) })
@@ -184,9 +188,9 @@ class ReplyLevelTest {
     @Test
     fun detailListWithNothingToDropOrWithoutARootReturnsTheSameArray() {
         val clean = proto { message(3, comment(1, 1, sub(2, 3))) }
-        assertSame(clean, filterDetailListByLevel(clean, 3))
+        assertSame(clean, detailByLevel(clean, 3))
         val noRoot = proto { message(2, subject(5)) }
-        assertSame(noRoot, filterDetailListByLevel(noRoot, 3))
+        assertSame(noRoot, detailByLevel(noRoot, 3))
     }
 
     @Test
