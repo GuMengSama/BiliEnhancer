@@ -9,3 +9,13 @@ IDs, names and addresses of accounts, devices and commenters are placeholders of
 - `*Popular_Index/*.bin`: two pages of 热门.
 - `*Search_SearchAll/*.bin`: the 综合 results for `iphone` and `taobao`.
 - `*Dynamic_DynAll/1.bin`: the test account's own feed, one post, no ads.
+
+Captured 2026-12-04 on the `Pixel_8` AVD, same test account:
+
+- `*Player_PlayViewUnite/copyright.bin`, `*Player_PlayHalfChannels/copyright.bin`: BV1fx411N7bU (【经典】周杰伦全MV，
+  av1415480). Its 更多 panel showed 后台听视频 as 版权受限, and the video paused when the app went to the background
+  with 后台听视频 on. `PlayArcConf` entry 9 (BACKGROUNDPLAY) was `disabled` with 应版权方要求，该视频暂不支持.
+- `*Player_PlayViewUnite/plain.bin`, `*Player_PlayHalfChannels/plain.bin`: BV1771CzSEso, whose 后台听视频 switch
+  worked and whose audio kept playing in the background.
+- The two `PlayViewUnite` files keep only field 2 (`play_arc_conf`). The rest of the reply held stream URLs that carry
+  the account's mid, the buvid and the emulator's IP address.
