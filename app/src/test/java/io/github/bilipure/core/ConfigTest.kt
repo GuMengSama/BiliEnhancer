@@ -62,6 +62,7 @@ class ConfigTest {
     @After
     fun resetSetting() {
         setting.value = setting.default
+        names.value = emptyList()
     }
 
     @Test
@@ -110,5 +111,50 @@ class ConfigTest {
     @Test
     fun theDefaultMustLieInTheRange() {
         assertThrows(IllegalArgumentException::class.java) { IntSetting("k", "t", 1..6, 7) { "$it" } }
+    }
+
+    private val names = LinesSetting("names", "t", "h")
+    private val listed = Feature("listed", "t", "s", Category.MISC, defaultOn = false, setting = names)
+
+    @Test
+    fun aLinesSettingReadsItsTextThroughGetStringAndLosesItWhenTheKeyGoes() {
+        val config = Config(listOf(listed))
+        assertEquals(emptyList<String>(), names.value)
+        assertTrue(config.reload(flags(strings = mapOf("names" to " a \n\nb\na\r\nc "))))
+        assertEquals(listOf("a", "b", "c"), names.value)
+        assertTrue(config.reload(flags()))
+        assertEquals(emptyList<String>(), names.value)
+    }
+
+    @Test
+    fun anOnlyTextChangeReturnsTrueAndRunsTheListenersButSameLinesDoNot() {
+        val config = Config(listOf(listed))
+        var calls = 0
+        config.subscribe { calls++ }
+        assertTrue(config.reload(flags(strings = mapOf("names" to "a\nb"))))
+        assertEquals(1, calls)
+        assertFalse(config.reload(flags(strings = mapOf("names" to "a\nb"))))
+        assertFalse("blank lines and spaces change no entry", config.reload(flags(strings = mapOf("names" to " a\n\nb \n"))))
+        assertEquals(1, calls)
+        assertTrue(config.reload(flags(strings = mapOf("names" to "b\na"))))
+        assertEquals(2, calls)
+        assertFalse(config.isEnabled("listed"))
+    }
+
+    @Test
+    fun aFlagSourceWithoutStringsLeavesALinesSettingEmpty() {
+        val config = Config(listOf(listed))
+        config.reload(flags(strings = mapOf("names" to "a")))
+        config.reload(FlagSource { _, default -> default })
+        assertEquals(emptyList<String>(), names.value)
+    }
+
+    @Test
+    fun parseTrimsDropsBlanksAndDuplicatesAndKeepsOrder() {
+        assertEquals(listOf("b", "a", "c d"), LinesSetting.parse("  b\r\n\n a \t\nb\n\u3000\nc d  \n"))
+        assertEquals(listOf("A", "a"), LinesSetting.parse("A\na"))
+        assertEquals(emptyList<String>(), LinesSetting.parse(null))
+        assertEquals(emptyList<String>(), LinesSetting.parse(""))
+        assertEquals(emptyList<String>(), LinesSetting.parse(" \n\t\n"))
     }
 }

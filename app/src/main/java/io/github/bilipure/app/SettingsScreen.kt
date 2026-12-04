@@ -66,6 +66,7 @@ import io.github.bilipure.core.Feature
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.HookStatus
 import io.github.bilipure.core.IntSetting
+import io.github.bilipure.core.LinesSetting
 import io.github.bilipure.core.PointStatus
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
@@ -196,14 +197,15 @@ private fun MainPage(
                                 },
                                 enabled = link is Link.Connected,
                             )
-                            feature.setting?.let { setting ->
-                                OverlayDropdownPreference(
+                            when (val setting = feature.setting) {
+                                is IntSetting -> OverlayDropdownPreference(
                                     items = setting.values.map(setting.label),
                                     selectedIndex = link.value(setting) - setting.values.first,
                                     title = setting.title,
                                     enabled = link is Link.Connected && link.isOn(feature),
                                     onSelectedIndexChange = { onSetting(setting, setting.values.first + it) },
                                 )
+                                is LinesSetting, null -> Unit
                             }
                         }
                     }

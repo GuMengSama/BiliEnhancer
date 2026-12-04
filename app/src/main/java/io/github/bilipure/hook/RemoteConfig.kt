@@ -72,6 +72,13 @@ class RemoteConfig(
                     } catch (_: ClassCastException) {
                         default
                     }
+
+                override fun getString(key: String, default: String?) =
+                    try {
+                        remote.getString(key, default)
+                    } catch (_: ClassCastException) {
+                        default
+                    }
             },
         )
         if (changed) log.info("config changed")

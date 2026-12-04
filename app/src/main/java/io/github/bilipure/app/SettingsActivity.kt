@@ -105,7 +105,7 @@ class SettingsActivity : ComponentActivity() {
         } catch (_: ClassCastException) {
             emptySet()
         }
-        val values = Features.all.mapNotNull { it.setting }.associate { it.key to storedValue(prefs, it) }
+        val values = Features.all.mapNotNull { it.setting }.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
         return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values)
     }
 

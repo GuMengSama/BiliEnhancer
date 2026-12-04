@@ -104,14 +104,30 @@ sealed interface Rule {
     }
 }
 
+/** A setting that tunes its feature, saved under [key]. The host's [Config] keeps its value current. */
+sealed interface Setting {
+    val key: String
+    val title: String
+}
+
 /** A whole number in [values] that tunes its feature, saved under [key]. The host's [Config] keeps [value] current. */
-class IntSetting(val key: String, val title: String, val values: IntRange, val default: Int, val label: (Int) -> String) {
+class IntSetting(override val key: String, override val title: String, val values: IntRange, val default: Int, val label: (Int) -> String) : Setting {
     init {
         require(default in values) { "default $default outside $values" }
     }
 
     @Volatile var value: Int = default
         internal set
+}
+
+/** Entries typed one per line. The prefs keep the text as typed; [value] holds its trimmed, non-blank, distinct lines in order. */
+class LinesSetting(override val key: String, override val title: String, val hint: String) : Setting {
+    @Volatile var value: List<String> = emptyList()
+        internal set
+
+    companion object {
+        fun parse(text: String?): List<String> = text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
 }
 
 class Feature(
@@ -121,7 +137,7 @@ class Feature(
     val category: Category,
     val defaultOn: Boolean,
     val rules: List<Rule> = emptyList(),
-    val setting: IntSetting? = null,
+    val setting: Setting? = null,
 )
 
 enum class Locator { NAME, FINGERPRINT }

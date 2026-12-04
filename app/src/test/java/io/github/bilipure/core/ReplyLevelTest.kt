@@ -37,7 +37,7 @@ private const val PLAIN_LV4_STRANGER = 1000000000000020L
 class ReplyLevelTest {
     private val adVideo = listFixture(MAIN_LIST, "ad-video")
     private val plain = listFixture(MAIN_LIST, "plain")
-    private val setting = replyLevel.setting!!
+    private val setting = replyLevel.setting as IntSetting
 
     @After
     fun resetSetting() {
