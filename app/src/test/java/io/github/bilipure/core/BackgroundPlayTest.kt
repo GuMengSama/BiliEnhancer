@@ -16,33 +16,9 @@ private const val BASE_TITLE = 2
 private const val BASE_OPTION = 5
 private const val NOT_BACKGROUND = 22L
 
-class BackgroundPlayTest {
-    private val playViewDir = "bilibili.app.playerunite.v1.Player_PlayViewUnite"
-    private val halfChannelsDir = "bilibili.app.playerunite.v1.Player_PlayHalfChannels"
-
-    private fun fixture(dir: String, name: String): ByteArray =
-        checkNotNull(RecordingLogger::class.java.classLoader?.getResourceAsStream("moss/$dir/$name")) { "no fixture $dir/$name" }
-            .use { it.readBytes() }
-
-    private fun route(method: String) = "${Playerunite.SERVICE}/$method"
-
-    private fun edit(method: String): (ByteArray) -> ByteArray =
-        backgroundPlay.rules.filterIsInstance<Rule.Moss>().single { it.rpc == route(method) }.edit
-
-    private val playView = edit("PlayViewUnite")
-    private val halfChannels = edit("PlayHalfChannels")
-
-    private fun arcConfs(reply: ByteArray): List<ProtoMessage> =
-        ProtoMessage.parse(reply).message(Playerunite.PlayViewUniteReply.PLAY_ARC_CONF)!!.messages(Playerunite.PlayArcConf.ARC_CONFS)
-
-    private fun key(entry: ProtoMessage) = entry.varint(Playerunite.ArcConfsEntry.KEY)
-
-    private fun supported() = proto { varint(Playerunite.ArcConf.IS_SUPPORT, 1) }
-
-    private fun entry(key: Long, conf: ByteArray) = proto {
-        varint(Playerunite.ArcConfsEntry.KEY, key)
-        message(Playerunite.ArcConfsEntry.VALUE, conf)
-    }
+class BackgroundPlayTest : PlayeruniteTest() {
+    private val playView = edit(backgroundPlay, "PlayViewUnite")
+    private val halfChannels = edit(backgroundPlay, "PlayHalfChannels")
 
     private fun assertBackgroundPlayIsPlainlySupported(reply: ByteArray) {
         val background = arcConfs(reply).filter { key(it) == Playerunite.ConfType.BACKGROUNDPLAY }
@@ -134,13 +110,7 @@ class BackgroundPlayTest {
         assertEquals(1, others(after).size)
     }
 
-    private fun rows(reply: ByteArray): List<ProtoMessage> =
-        ProtoMessage.parse(reply).messages(Playerunite.PlayHalfChannelsReply.GROUPS)
-            .flatMap { it.messages(Playerunite.SettingGroup.ITEMS) }
-
-    private fun type(row: ProtoMessage) = row.message(Playerunite.SettingItem.BASE)?.varint(Playerunite.SettingBase.TYPE)
-
-    private fun backgroundRow(reply: ByteArray) = rows(reply).single { type(it) == Playerunite.SettingType.BACKGROUND_PLAY }
+    private fun backgroundRow(reply: ByteArray) = row(reply, Playerunite.SettingType.BACKGROUND_PLAY)
 
     @Test
     fun theRestrictedBackgroundRowBecomesAPlainSwitchAndNothingElseChanges() {
