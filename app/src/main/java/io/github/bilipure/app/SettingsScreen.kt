@@ -168,9 +168,10 @@ private fun LinesPreference(setting: LinesSetting, text: String, enabled: Boolea
     var editing by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     val lines = LinesSetting.parse(text)
+    val invalid = invalidMessage(setting, text)
     ArrowPreference(
         title = setting.title,
-        summary = if (lines.isEmpty()) stringResource(R.string.lines_none) else stringResource(R.string.lines_count, lines.size) + entriesPreview(lines),
+        summary = if (lines.isEmpty()) stringResource(R.string.lines_none) else stringResource(R.string.lines_count, lines.size) + entriesPreview(lines) + invalid?.let { "，$it" }.orEmpty(),
         enabled = enabled,
         onClick = {
             draft = text
@@ -179,6 +180,7 @@ private fun LinesPreference(setting: LinesSetting, text: String, enabled: Boolea
     )
     OverlayDialog(show = editing, title = setting.title, summary = setting.hint, onDismissRequest = { editing = false }) {
         TextField(value = draft, onValueChange = { draft = it }, singleLine = false, maxLines = EDITOR_LINES)
+        invalidMessage(setting, draft)?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error) }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
             TextButton(
@@ -193,6 +195,11 @@ private fun LinesPreference(setting: LinesSetting, text: String, enabled: Boolea
         }
     }
 }
+
+/** "第 2、5 行正则无效" for the lines of [text] the setting rejects, null when there are none. */
+@Composable
+private fun invalidMessage(setting: LinesSetting, text: String): String? =
+    setting.invalidLines(text).takeIf { it.isNotEmpty() }?.let { stringResource(R.string.lines_invalid, it.joinToString("、")) }
 
 private const val PREVIEW_ENTRIES = 3
 private const val PREVIEW_CHARS = 24

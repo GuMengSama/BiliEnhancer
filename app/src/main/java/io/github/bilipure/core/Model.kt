@@ -120,10 +120,17 @@ class IntSetting(override val key: String, override val title: String, val value
         internal set
 }
 
-/** Entries typed one per line. The prefs keep the text as typed; [value] holds its trimmed, non-blank, distinct lines in order. */
-class LinesSetting(override val key: String, override val title: String, val hint: String) : Setting {
+/**
+ * Entries typed one per line. The prefs keep the text as typed; [value] holds its trimmed, non-blank, distinct lines
+ * in order. [invalid] says whether a trimmed, non-blank line is malformed, for the editor to point at.
+ */
+class LinesSetting(override val key: String, override val title: String, val hint: String, val invalid: (String) -> Boolean = { false }) : Setting {
     @Volatile var value: List<String> = emptyList()
         internal set
+
+    /** The 1-based numbers of the lines of [text], blank ones counted, that [invalid] rejects. */
+    fun invalidLines(text: String): List<Int> =
+        text.lines().mapIndexedNotNull { i, line -> (i + 1).takeIf { line.trim().let { it.isNotEmpty() && invalid(it) } } }
 
     companion object {
         fun parse(text: String?): List<String> = text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()

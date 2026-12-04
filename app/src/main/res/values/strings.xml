@@ -37,6 +37,7 @@
     <string name="cancel">取消</string>
     <string name="lines_none">未添加</string>
     <string name="lines_count">%d 个：</string>
+    <string name="lines_invalid">第 %s 行正则无效</string>
 
     <string name="hooks_title">Hook 点</string>
     <string name="bilibili">哔哩哔哩</string>

@@ -199,4 +199,66 @@ class ReplyBlockTest {
         val off = routerFor(replyBlock, enabled = false)
         assertSame(plain, off.applyMoss(MAIN_LIST, plain))
     }
+
+    @Test
+    fun aSlashedLineIsARegexSearchedCaseInsensitivelyAndAnchorsAreTheUsers() {
+        block("/^USER0008/")
+        assertEquals(19, roots(ProtoMessage.parse(edit(MAIN_LIST, plain))).size)
+        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
+        block("/^User0008xxxxxxxx$/")
+        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
+        block("/^0008/")
+        assertSame(plain, edit(MAIN_LIST, plain))
+        block("/er0.08/")
+        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
+    }
+
+    @Test
+    fun aRegexThatDoesNotCompileIsSkippedAndTheOtherLinesStillApply() {
+        block("/[/\nUser0008")
+        assertEquals(19, roots(ProtoMessage.parse(edit(MAIN_LIST, plain))).size)
+        block("/[/\n/^User0008/")
+        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
+    }
+
+    @Test
+    fun withOnlyBrokenRegexesTheArrayComesBackTheSame() {
+        block("/[/\n/(/")
+        assertEquals(2, setting.value.size)
+        assertSame(plain, edit(MAIN_LIST, plain))
+    }
+
+    @Test
+    fun aDoubleSlashAndASlashInsideAreKeywordsNotRegexes() {
+        val reply = proto {
+            message(REPLIES, comment(1, "a//b"))
+            message(REPLIES, comment(2, "a/b"))
+            message(REPLIES, comment(3, "ab"))
+            message(REPLIES, comment(4, "x"))
+        }
+        block("//")
+        assertEquals(listOf<Long?>(2, 3, 4), roots(ProtoMessage.parse(edit(MAIN_LIST, reply))))
+        block("a/b")
+        assertEquals(listOf<Long?>(1, 3, 4), roots(ProtoMessage.parse(edit(MAIN_LIST, reply))))
+    }
+
+    @Test
+    fun theCompiledLinesFollowTheListWhenConfigReplacesIt() {
+        block("/^User0008/")
+        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
+        block("/^zzz/")
+        assertSame(plain, edit(MAIN_LIST, plain))
+        block("/^User0008xxxxxxxx$/")
+        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
+        block("")
+        assertSame(plain, edit(MAIN_LIST, plain))
+    }
+
+    @Test
+    fun theSettingFlagsOnlyBrokenRegexLinesByTheirNumberInTheRawText() {
+        assertEquals(listOf(2, 5), setting.invalidLines("a\n/[/\n\n//\n  /(/  \n/ok/"))
+        assertEquals(emptyList<Int>(), setting.invalidLines("a\n/a/\n\na/b"))
+        assertEquals(emptyList<Int>(), setting.invalidLines(""))
+        assertEquals(emptyList<Int>(), LinesSetting("k", "t", "h").invalidLines("/[/\n(\n"))
+    }
 }
