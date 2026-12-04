@@ -35,9 +35,9 @@ class MethodPoint(
     }
 
     override fun intercept(chain: XposedInterface.Chain): Any? =
-        when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader, owner))) {
+        when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader, owner, chain.thisObject))) {
             is Outcome.Return -> outcome.value
             is Outcome.Rewrite -> chain.proceed(outcome.args.toTypedArray())
-            Outcome.Proceed -> chain.proceed()
+            Outcome.Proceed, Outcome.Watched -> chain.proceed()
         }
 }

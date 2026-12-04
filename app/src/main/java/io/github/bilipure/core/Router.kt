@@ -77,7 +77,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
             try {
                 entry.rule.edit(target)
             } catch (t: Throwable) {
-                fail(entry.feature, t)
+                fail(entry.feature.key, t)
                 broken = true
             }
         }
@@ -88,9 +88,10 @@ class Router(features: List<Feature>, private val config: Config, private val lo
 
     /**
      * Asks the enabled features whether the call to [ref] runs, runs with other arguments or is answered. The first
-     * [Outcome.Return] or [Outcome.Rewrite] wins. A rule that throws, answers a constructor with [Outcome.Return],
+     * [Outcome.Return] or [Outcome.Rewrite] wins, and a rule that answers [Outcome.Watched] counts a hit and leaves
+     * the decision to the rules after it. A rule that throws, answers a constructor with [Outcome.Return],
      * answers with a value the method cannot return, or rewrites to arguments it cannot take fails its feature, and
-     * the call proceeds. Only the rule that wins counts as a hit.
+     * the call proceeds. Besides the rules that watched, only the rule that wins counts as a hit.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
@@ -100,6 +101,10 @@ class Router(features: List<Feature>, private val config: Config, private val lo
                 val outcome = entry.rule.decide(call)
                 when (outcome) {
                     Outcome.Proceed -> continue
+                    Outcome.Watched -> {
+                        hit(entry)
+                        continue
+                    }
                     is Outcome.Return -> {
                         check(!ref.isConstructor) { "answered a constructor, which would leave the object unbuilt" }
                         check(fits(outcome.value, call.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${call.returnType.name}" }
@@ -109,7 +114,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
                 hit(entry)
                 return outcome
             } catch (t: Throwable) {
-                fail(entry.feature, t)
+                fail(entry.feature.key, t)
             }
         }
         return Outcome.Proceed
@@ -163,16 +168,24 @@ class Router(features: List<Feature>, private val config: Config, private val lo
                 current = edit(entry.rule, current)
                 hit(entry)
             } catch (t: Throwable) {
-                fail(entry.feature, t)
+                fail(entry.feature.key, t)
             }
         }
         return current
     }
 
-    private fun usable(entry: Entry<*>): Boolean {
-        val key = entry.feature.key
-        return config.isEnabled(key) && !failures.containsKey(key)
+    /** True while the feature is switched on and none of its rules or host-side work has failed. */
+    fun live(key: String): Boolean = config.isEnabled(key) && !failures.containsKey(key)
+
+    /** For host-side work outside a hook call, such as a tick or a draw: fails [key] once, logs it, and turns it off in place. */
+    fun fail(key: String, error: Throwable) {
+        val what = "${error.javaClass.simpleName}: ${error.message}"
+        if (failures.putIfAbsent(key, what) == null) {
+            log.error("feature $key failed, original value passed on: $what", error)
+        }
     }
+
+    private fun usable(entry: Entry<*>): Boolean = live(entry.feature.key)
 
     private fun hit(entry: Entry<*>) {
         val key = entry.feature.key
@@ -191,13 +204,6 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         type == Void.TYPE -> value == null
         value == null -> !type.isPrimitive
         else -> type.kotlin.javaObjectType.isInstance(value)
-    }
-
-    private fun fail(feature: Feature, error: Throwable) {
-        val what = "${error.javaClass.simpleName}: ${error.message}"
-        if (failures.putIfAbsent(feature.key, what) == null) {
-            log.error("feature ${feature.key} failed, original value passed on: $what", error)
-        }
     }
 
     private companion object {

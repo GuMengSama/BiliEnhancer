@@ -362,6 +362,75 @@ class RouterTest {
     }
 
     @Test
+    fun aWatchedCallProceedsAndCountsAHit() {
+        val ref = MethodRef("c.D", "m")
+        val r = methodRouter(ref) { Outcome.Watched }
+        assertEquals(Outcome.Proceed, r.decide(ref, call()))
+        assertEquals(Outcome.Proceed, r.decide(ref, call()))
+        assertEquals(HookStatus.Active(2), r.featureStatuses(installedPoints(ref)).single().status)
+        assertEquals(listOf("hit feature=f route=c.D.m"), log.infos)
+    }
+
+    @Test
+    fun aWatchingRuleDoesNotStopTheRulesAfterIt() {
+        val ref = MethodRef("c.D", "m")
+        val watch = Feature("watch", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Watched }))
+        val answer = Feature("answer", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
+        val r = Router(listOf(watch, answer), Config(listOf(watch, answer)), log)
+        assertEquals(Outcome.Return(3), r.decide(ref, call()))
+        val status = r.featureStatuses(installed).associate { it.key to it.status }
+        assertEquals(HookStatus.Active(1), status["watch"])
+        assertEquals(HookStatus.Active(1), status["answer"])
+    }
+
+    @Test
+    fun aRuleAfterTheAnswerIsNotAskedAndSoDoesNotWatch() {
+        val ref = MethodRef("c.D", "m")
+        val answer = Feature("answer", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
+        val watch = Feature("watch", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Watched }))
+        val r = Router(listOf(answer, watch), Config(listOf(answer, watch)), log)
+        assertEquals(Outcome.Return(3), r.decide(ref, call()))
+        assertEquals(HookStatus.Active(0), r.featureStatuses(installed).first { it.key == "watch" }.status)
+    }
+
+    @Test
+    fun aWatchedCallOfADisabledFeatureCountsNothing() {
+        val ref = MethodRef("c.D", "m")
+        val feature = Feature("f", "t", "s", Category.AD, false, listOf(Rule.Method(ref) { Outcome.Watched }))
+        val r = Router(listOf(feature), Config(listOf(feature)), log)
+        assertEquals(Outcome.Proceed, r.decide(ref, call()))
+        assertEquals(HookStatus.Off, r.featureStatuses(installed).single().status)
+    }
+
+    @Test
+    fun aRuleThatWatchesSeesTheReceiver() {
+        val ref = MethodRef("c.D", "m")
+        val seen = ArrayList<Any?>()
+        val r = methodRouter(ref) { seen.add(it.receiver); Outcome.Watched }
+        val self = Any()
+        r.decide(ref, Call(emptyList(), Void.TYPE, receiver = self))
+        r.decide(ref, call())
+        assertEquals(listOf(self, null), seen)
+    }
+
+    @Test
+    fun liveFollowsTheConfigAndFailureAndFailTurnsTheFeatureOffInPlace() {
+        enable("teen")
+        assertTrue(router.live("teen"))
+        assertFalse(router.live("upper"))
+        router.fail("teen", IllegalStateException("kaput"))
+        router.fail("teen", IllegalStateException("again"))
+        assertFalse(router.live("teen"))
+        assertEquals(1, log.errors.size)
+        assertEquals(Outcome.Proceed, router.decide(teenRef, call()))
+        val status = router.featureStatuses(installed).first { it.key == "teen" }.status
+        assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
+        enable()
+        enable("teen")
+        assertFalse(router.live("teen"))
+    }
+
+    @Test
     fun decideHandsTheRuleTheCallArguments() {
         val ref = MethodRef("c.D", "m", listOf("java.lang.String"))
         val echo = Feature("echo", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { c ->

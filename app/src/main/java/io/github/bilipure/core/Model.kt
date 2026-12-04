@@ -22,7 +22,8 @@ data class MethodRef(val className: String, val name: String, val params: List<S
 /**
  * One call to a hooked method. [params] are its parameter types, which a [Outcome.Rewrite] has to fit. [loader] is the
  * class loader that found the method, for a rule that builds host objects. [owner] declares the method, for a rule
- * that finds a host class next to it without its R8 name. A constructor's [returnType] is `void`.
+ * that finds a host class next to it without its R8 name. [receiver] is the object the method runs on, null for a
+ * static method. A constructor's [returnType] is `void`.
  */
 class Call(
     val args: List<Any?>,
@@ -30,6 +31,7 @@ class Call(
     val params: List<Class<*>> = emptyList(),
     val loader: ClassLoader = Call::class.java.classLoader!!,
     val owner: Class<*> = Any::class.java,
+    val receiver: Any? = null,
 )
 
 sealed interface Outcome {
@@ -40,6 +42,9 @@ sealed interface Outcome {
 
     /** Run the host method with [args] instead: one per parameter, each of its type. */
     data class Rewrite(val args: List<Any?>) : Outcome
+
+    /** The rule acted beside the call, which runs unchanged. It counts as a hit, and later rules still decide. */
+    data object Watched : Outcome
 }
 
 /** Host versionCodes a rule applies to, from [since] up to but not including [until]. Null leaves that end open. */

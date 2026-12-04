@@ -192,6 +192,18 @@ class MethodPointTest {
     }
 
     @Test
+    fun aWatchingRuleSeesTheObjectTheMethodRunsOnAndTheHostMethodStillRuns() {
+        val seen = ArrayList<Any?>()
+        val watch = AdapterRig(listOf(AdapterRig.feature("watch", Rule.Method(pingRef) { call -> seen.add(call.receiver); Outcome.Watched })))
+        val watchPoints = watch.methodPoints().also { it.scanAll() }
+        watch.enable("watch")
+        watch.xposed.call(ping, host)
+        assertEquals(1, host.ran)
+        assertEquals(listOf<Any?>(host), seen)
+        assertEquals(HookStatus.Active(1), watch.router.featureStatuses(watchPoints.statuses()).first { it.key == "watch" }.status)
+    }
+
+    @Test
     fun aRewriteOfAPlainMethodRunsTheHostMethodWithTheNewArguments() {
         val swap = AdapterRig(listOf(AdapterRig.feature("swap", Rule.Method(greetRef) { Outcome.Rewrite(listOf("x", 9)) })))
         swap.methodPoints().scanAll()
