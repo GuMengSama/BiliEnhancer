@@ -19,6 +19,7 @@ import io.github.bilipure.core.Contract
 import io.github.bilipure.core.Feature
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.IntSetting
+import io.github.bilipure.core.LinesSetting
 import java.util.UUID
 
 class SettingsActivity : ComponentActivity() {
@@ -56,7 +57,8 @@ class SettingsActivity : ComponentActivity() {
                 rescan = rescan,
                 statusStyle = statusStyle,
                 onToggle = ::saveAndRequestReport,
-                onSetting = ::saveSetting,
+                onIntSetting = ::saveIntSetting,
+                onLinesSetting = ::saveLinesSetting,
                 onRescan = ::requestReport,
                 onSimulateRename = ::setSimulatedRename,
                 onStatusStyle = ::saveStatusStyle,
@@ -105,8 +107,10 @@ class SettingsActivity : ComponentActivity() {
         } catch (_: ClassCastException) {
             emptySet()
         }
-        val values = Features.all.mapNotNull { it.setting }.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
-        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values)
+        val settings = Features.all.mapNotNull { it.setting }
+        val values = settings.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
+        val texts = settings.filterIsInstance<LinesSetting>().associate { it.key to storedText(prefs, it) }
+        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts)
     }
 
     private fun storedValue(prefs: SharedPreferences, setting: IntSetting): Int =
@@ -114,6 +118,13 @@ class SettingsActivity : ComponentActivity() {
             prefs.getInt(setting.key, setting.default).takeIf { it in setting.values } ?: setting.default
         } catch (_: ClassCastException) {
             setting.default
+        }
+
+    private fun storedText(prefs: SharedPreferences, setting: LinesSetting): String =
+        try {
+            prefs.getString(setting.key, "").orEmpty()
+        } catch (_: ClassCastException) {
+            ""
         }
 
     private fun debugCommandsOf(intent: Intent): List<String> =
@@ -145,8 +156,13 @@ class SettingsActivity : ComponentActivity() {
         link = readLink()
     }
 
-    private fun saveSetting(setting: IntSetting, value: Int) {
+    private fun saveIntSetting(setting: IntSetting, value: Int) {
         edit { it.putInt(setting.key, value) }
+        link = readLink()
+    }
+
+    private fun saveLinesSetting(setting: LinesSetting, text: String) {
+        edit { it.putString(setting.key, text) }
         link = readLink()
     }
 

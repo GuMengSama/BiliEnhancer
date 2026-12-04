@@ -88,7 +88,8 @@ class FeaturesTest {
     @Test
     fun aSettingKeyNeverCollidesWithAFeatureKeyOrAContractKey() {
         val settings = Features.all.mapNotNull { it.setting }
-        assertTrue(settings.isNotEmpty())
+        assertTrue(settings.any { it is IntSetting })
+        assertTrue(settings.any { it is LinesSetting })
         val taken = Features.all.map { it.key } + listOf(
             Contract.KEY_REPORT_REQUEST, Contract.KEY_SIMULATE_RENAME, Contract.KEY_LOCATIONS,
         )

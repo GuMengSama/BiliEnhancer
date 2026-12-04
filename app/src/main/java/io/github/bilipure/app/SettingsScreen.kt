@@ -70,6 +70,7 @@ import io.github.bilipure.core.LinesSetting
 import io.github.bilipure.core.PointStatus
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -78,7 +79,11 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -92,10 +97,15 @@ sealed interface Link {
 
     fun value(setting: IntSetting): Int
 
+    /** The text as typed, which [LinesSetting.parse] turns into entries. */
+    fun text(setting: LinesSetting): String
+
     data object Disconnected : Link {
         override fun isOn(feature: Feature) = feature.defaultOn
 
         override fun value(setting: IntSetting) = setting.default
+
+        override fun text(setting: LinesSetting) = ""
     }
 
     data class Connected(
@@ -103,10 +113,13 @@ sealed interface Link {
         val on: Map<String, Boolean>,
         val simulatedRename: Set<String> = emptySet(),
         val values: Map<String, Int> = emptyMap(),
+        val texts: Map<String, String> = emptyMap(),
     ) : Link {
         override fun isOn(feature: Feature) = on[feature.key] ?: feature.defaultOn
 
         override fun value(setting: IntSetting) = values[setting.key] ?: setting.default
+
+        override fun text(setting: LinesSetting) = texts[setting.key].orEmpty()
     }
 }
 
@@ -117,7 +130,8 @@ fun SettingsScreen(
     rescan: Rescan,
     statusStyle: StatusStyle,
     onToggle: (Feature, Boolean) -> Unit,
-    onSetting: (IntSetting, Int) -> Unit,
+    onIntSetting: (IntSetting, Int) -> Unit,
+    onLinesSetting: (LinesSetting, String) -> Unit,
     onRescan: () -> Unit,
     onSimulateRename: (pointId: String, on: Boolean) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
@@ -142,9 +156,55 @@ fun SettingsScreen(
             if (status) {
                 report?.let { StatusPage(link, it, rescan, onBack = { statusOpen = false }, onRescan, onSimulateRename) }
             } else {
-                MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onSetting, onStatusStyle, onOpenStatus = { statusOpen = true })
+                MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onIntSetting, onLinesSetting, onStatusStyle, onOpenStatus = { statusOpen = true })
             }
         }
+    }
+}
+
+/** Shows the entries of a [LinesSetting] and opens a dialog to type them, one per line. */
+@Composable
+private fun LinesPreference(setting: LinesSetting, text: String, enabled: Boolean, onSave: (String) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    val lines = LinesSetting.parse(text)
+    ArrowPreference(
+        title = setting.title,
+        summary = if (lines.isEmpty()) stringResource(R.string.lines_none) else stringResource(R.string.lines_count, lines.size) + entriesPreview(lines),
+        enabled = enabled,
+        onClick = {
+            draft = text
+            editing = true
+        },
+    )
+    OverlayDialog(show = editing, title = setting.title, summary = setting.hint, onDismissRequest = { editing = false }) {
+        TextField(value = draft, onValueChange = { draft = it }, singleLine = false, maxLines = EDITOR_LINES)
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
+            TextButton(
+                stringResource(R.string.save),
+                {
+                    editing = false
+                    onSave(draft)
+                },
+                Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    }
+}
+
+private const val PREVIEW_ENTRIES = 3
+private const val PREVIEW_CHARS = 24
+private const val EDITOR_LINES = 8
+
+/** The first few entries joined by 、, cut with … when there are more or the text runs long. */
+private fun entriesPreview(lines: List<String>): String {
+    val head = lines.take(PREVIEW_ENTRIES).joinToString("、")
+    return when {
+        head.length > PREVIEW_CHARS -> head.take(PREVIEW_CHARS) + "…"
+        lines.size > PREVIEW_ENTRIES -> "$head…"
+        else -> head
     }
 }
 
@@ -156,7 +216,8 @@ private fun MainPage(
     list: LazyListState,
     scroll: ScrollBehavior,
     onToggle: (Feature, Boolean) -> Unit,
-    onSetting: (IntSetting, Int) -> Unit,
+    onIntSetting: (IntSetting, Int) -> Unit,
+    onLinesSetting: (LinesSetting, String) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
     onOpenStatus: () -> Unit,
 ) {
@@ -203,9 +264,15 @@ private fun MainPage(
                                     selectedIndex = link.value(setting) - setting.values.first,
                                     title = setting.title,
                                     enabled = link is Link.Connected && link.isOn(feature),
-                                    onSelectedIndexChange = { onSetting(setting, setting.values.first + it) },
+                                    onSelectedIndexChange = { onIntSetting(setting, setting.values.first + it) },
                                 )
-                                is LinesSetting, null -> Unit
+                                is LinesSetting -> LinesPreference(
+                                    setting = setting,
+                                    text = link.text(setting),
+                                    enabled = link is Link.Connected && link.isOn(feature),
+                                    onSave = { onLinesSetting(setting, it) },
+                                )
+                                null -> Unit
                             }
                         }
                     }

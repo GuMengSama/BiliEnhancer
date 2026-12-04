@@ -33,6 +33,10 @@
     <string name="category_misc">杂项</string>
 
     <string name="save_failed">保存失败：%s</string>
+    <string name="save">保存</string>
+    <string name="cancel">取消</string>
+    <string name="lines_none">未添加</string>
+    <string name="lines_count">%d 个：</string>
 
     <string name="hooks_title">Hook 点</string>
     <string name="bilibili">哔哩哔哩</string>
