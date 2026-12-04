@@ -7,6 +7,7 @@ import io.github.bilipure.core.Contract
 import io.github.bilipure.core.Diagnostics
 import io.github.bilipure.core.Features
 import io.github.bilipure.core.Router
+import io.github.bilipure.core.SponsorSkip
 import io.github.libxposed.api.XposedModule
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -17,7 +18,7 @@ class HostRuntime(
     private val processName: String,
     private val hostApk: String,
     private val hostVersionCode: Long?,
-    classLoader: ClassLoader,
+    private val classLoader: ClassLoader,
 ) {
     private val log = AndroidLogger(module)
     private val config = Config(Features.all)
@@ -54,6 +55,13 @@ class HostRuntime(
         step("config") {
             remoteConfig.start()
             log.info("config source=${config.source}")
+        }
+        step("sponsor players") {
+            SponsorSkip.players = SponsorPlayers(
+                classLoader, log,
+                live = { router.live(Features.SPONSOR_SKIP) },
+                fail = { router.fail(Features.SPONSOR_SKIP, it) },
+            )
         }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
     }

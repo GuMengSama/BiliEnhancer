@@ -74,6 +74,38 @@ object Fingerprints {
                 returnType("java.lang.Object")
             }
         }
+        // MallPlayerSeekWidget3 is a copy of this class with the same logs, but not the stretch message.
+        put(point(SEEK_WIDGET, "bindPlayerContainer", PLAYER_CONTAINER)) {
+            matcher {
+                declaredClass {
+                    usingStrings("seek ui style: parent is not ConstraintLayout, skip stretch", "cancel stopTrackingTouch cause of not seeking")
+                }
+                name("bindPlayerContainer")
+                paramCount(1)
+                returnType("void")
+            }
+        }
+        // The base class of every function widget starts its lifecycle in this method and nothing else does it for an abstract LifecycleOwner.
+        put(point(FUNCTION_WIDGET, "onWidgetShow")) {
+            matcher {
+                declaredClass {
+                    modifiers(Modifier.ABSTRACT)
+                    interfaces { add("androidx.lifecycle.LifecycleOwner") }
+                }
+                name("onWidgetShow")
+                paramCount(0)
+                returnType("void")
+                usingFields {
+                    add {
+                        field {
+                            declaredClass("androidx.lifecycle.Lifecycle\$Event")
+                            name("ON_RESUME")
+                        }
+                        usingType(UsingType.Read)
+                    }
+                }
+            }
+        }
         put(point("$SPLASH_MODEL.SplashListResponse", "getSplashList")) { splashGetter("SplashListResponse(maxCount=", "list") }
         put(point("$SPLASH_MODEL.SplashListResponse", "getStrategyList")) { splashGetter("SplashListResponse(maxCount=", "show") }
         put(point("$SPLASH_MODEL.SplashShowResponse", "getStrategyList")) { splashGetter("SplashShowResponse(strategyList=", "show") }
@@ -95,6 +127,9 @@ object Fingerprints {
     private const val SPLASH_MODEL = "tv.danmaku.bili.splash.ad.model"
     private const val PEGASUS_RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
     private const val PAUSED_PAGE_API = "kntr.app.ad.biz.videodetail.pausedpage.b"
+    private const val SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
+    private const val FUNCTION_WIDGET = "tv.danmaku.biliplayerv2.widget.AbsFunctionWidget"
+    private const val PLAYER_CONTAINER = "tv.danmaku.biliplayerv2.PlayerContainer"
 
     private fun point(className: String, name: String, vararg params: String) = MethodRef(className, name, params.toList()).id
 

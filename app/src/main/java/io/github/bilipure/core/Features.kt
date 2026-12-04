@@ -16,6 +16,7 @@ object Features {
     const val DYNAMIC_AD = "dynamic_ad"
     const val PAUSE_AD = "pause_ad"
     const val PLAYER_CARD = "player_card"
+    const val SPONSOR_SKIP = "sponsor_skip"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -38,6 +39,7 @@ object Features {
         dynamicAd,
         pauseAd,
         playerCard,
+        sponsorSkip,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
