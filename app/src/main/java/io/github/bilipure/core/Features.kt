@@ -18,6 +18,7 @@ object Features {
     const val PLAYER_CARD = "player_card"
     const val SPONSOR_SKIP = "sponsor_skip"
     const val BACKGROUND_PLAY = "background_play"
+    const val SMALL_WINDOW = "small_window"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -42,6 +43,7 @@ object Features {
         playerCard,
         sponsorSkip,
         backgroundPlay,
+        smallWindow,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
