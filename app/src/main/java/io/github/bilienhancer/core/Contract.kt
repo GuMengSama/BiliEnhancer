@@ -17,6 +17,20 @@ object Contract {
     const val REPORT_AUTHORITY = "io.github.bilienhancer.report"
     const val METHOD_PUBLISH = "publish"
 
+    /** The module app's provider that writes the settings. The host cannot write its read-only remote preferences, so it asks this one. */
+    const val CONFIG_AUTHORITY = "io.github.bilienhancer.config"
+    const val METHOD_PUT = "put"
+
+    /** The value of a put: a `Boolean`, an `Int` or a `String`, as [Write.parse] reads it. */
+    const val EXTRA_VALUE = "value"
+
+    /** The reply of a put: a `Boolean` saying whether it was saved, and a `String` that says why not. */
+    const val EXTRA_SAVED = "saved"
+    const val EXTRA_REASON = "reason"
+
+    /** Boolean extra of the host's settings activity: show BiliEnhancer's page in it. */
+    const val EXTRA_IN_APP = "io.github.bilienhancer.in_app"
+
     /** `ArrayList<String>` made by [DiagnosticsCodec.encode]. */
     const val EXTRA_LINES = "lines"
 

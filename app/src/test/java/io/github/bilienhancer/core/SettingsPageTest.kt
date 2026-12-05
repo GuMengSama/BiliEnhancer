@@ -1,0 +1,84 @@
+package io.github.bilienhancer.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SettingsPageTest {
+    private val level = IntSetting("level", "等级", 1..6, 3) { "Lv$it" }
+    private val names = LinesSetting("names", "名称", "每行一个", invalid = { it.startsWith("!") })
+
+    private val plain = Feature("plain", "普通", "s", Category.MISC)
+    private val leveled = Feature("leveled", "分级", "s", Category.MISC, setting = level)
+    private val named = Feature("named", "名称", "s", Category.AD, setting = names)
+    private val popup = Feature("popup", "弹窗", "s", Category.POPUP)
+    private val features = listOf(plain, leveled, named, popup)
+
+    @Test
+    fun sectionsFollowTheCategoryOrderAndSkipEmptyOnes() {
+        assertEquals(listOf("广告", "弹窗", "杂项"), sections(features).map { it.title })
+    }
+
+    @Test
+    fun aSettingRowFollowsItsFeaturesSwitchAndFeaturesKeepTheirOrder() {
+        val misc = sections(features).single { it.title == "杂项" }
+        assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), misc.rows)
+        assertEquals(listOf(Row.Toggle(named), Row.Lines(named, names)), sections(features).first().rows)
+    }
+
+    @Test
+    fun theRealRegistryHasOneSwitchPerFeatureAndARowPerSetting() {
+        val rows = sections(Features.all).flatMap { it.rows }
+        assertEquals(Features.all.map { it.key }.sorted(), rows.filterIsInstance<Row.Toggle>().map { it.feature.key }.sorted())
+        assertEquals(Features.all.count { it.setting != null }, rows.count { it !is Row.Toggle })
+    }
+
+    @Test
+    fun parsesAFlagForAFeatureKey() {
+        assertEquals(Write.Flag("plain", true), Write.parse(features, "plain", true))
+        assertEquals(Write.Flag("plain", false), Write.parse(features, "plain", false))
+    }
+
+    @Test
+    fun parsesANumberInsideTheRangeAndTextForALinesSetting() {
+        assertEquals(Write.Number("level", 6), Write.parse(features, "level", 6))
+        assertEquals(Write.Text("names", "a\n!b"), Write.parse(features, "names", "a\n!b"))
+        assertEquals(Write.Text("names", ""), Write.parse(features, "names", ""))
+    }
+
+    @Test
+    fun refusesAnUnknownKey() {
+        assertNull(Write.parse(features, "other", true))
+        assertNull(Write.parse(features, "report_request", "nonce"))
+        assertNull(Write.parse(features, "locations", ""))
+    }
+
+    @Test
+    fun refusesAValueOfTheWrongType() {
+        assertNull(Write.parse(features, "plain", 1))
+        assertNull(Write.parse(features, "plain", "true"))
+        assertNull(Write.parse(features, "plain", null))
+        assertNull(Write.parse(features, "level", "3"))
+        assertNull(Write.parse(features, "level", true))
+        assertNull(Write.parse(features, "level", 3L))
+        assertNull(Write.parse(features, "names", 3))
+        assertNull(Write.parse(features, "names", null))
+    }
+
+    @Test
+    fun refusesAnIntOutsideTheValues() {
+        assertNull(Write.parse(features, "level", 0))
+        assertNull(Write.parse(features, "level", 7))
+        assertNull(Write.parse(features, "level", Int.MIN_VALUE))
+    }
+
+    @Test
+    fun linesSummaryCountsEntriesAndNamesInvalidLineNumbers() {
+        assertEquals("未设置", linesSummary(names, null))
+        assertEquals("未设置", linesSummary(names, "  \n"))
+        assertEquals("2 个", linesSummary(names, "a\nb\na"))
+        assertEquals("3 个，第 2、4 行正则无效", linesSummary(names, "a\n!x\n\n!y"))
+        assertTrue(linesSummary(names, "!x").startsWith("1 个"))
+    }
+}
