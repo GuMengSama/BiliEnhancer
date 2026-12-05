@@ -136,7 +136,7 @@ BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网�
 ./gradlew assembleRelease
 ```
 
-APK 输出到 `app/build/outputs/apk/release/app-release.apk`。release 构建目前使用 debug 密钥签名。
+APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默认使用 debug 密钥签名，与 Releases 上的 APK 签名不同，两者不能互相覆盖安装。
 
 运行单元测试：
 
@@ -148,6 +148,24 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。release 构建�
 
 - `assembleDebug` 构建调试版。开启「记录网络路由」后，调试版会把每个 gRPC 调用的原始回包存进哔哩哔哩的缓存目录 `bilienhancer-dump/`，用来制作单元测试夹具。
 - `assembleEmpty` 构建空模块。空模块只打一条启动日志，不安装任何 hook，用作冷启动耗时的对照基线。它与 release 版包名和签名相同，可以互相覆盖安装。
+
+### 持续集成与发布
+
+推送到 `main` 和每个 Pull Request 都会触发 [CI](.github/workflows/ci.yml)：运行单元测试，构建 release APK，并把 APK 上传为 Actions 产物。
+
+推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)：用 release 密钥签名构建，再创建 GitHub Release，附上 APK 和 R8 混淆映射文件。标签必须与 `app/build.gradle.kts` 里的 `versionName` 一致，否则发布失败。发布新版本：
+
+1. 在 `app/build.gradle.kts` 里增大 `versionCode`，修改 `versionName`，提交并推送。
+2. 打标签并推送，例如 `git tag v0.1.0 && git push origin v0.1.0`。
+
+发布流程需要两个仓库 Secret：
+
+| Secret | 内容 |
+| --- | --- |
+| `SIGNING_KEYSTORE_BASE64` | PKCS12 密钥库的 base64 编码，密钥别名为 `bilienhancer`。 |
+| `SIGNING_PASSWORD` | 密钥库和密钥的密码。 |
+
+本地构建时设置环境变量 `SIGNING_STORE_FILE`（密钥库路径）和 `SIGNING_PASSWORD`，即可用同一个 release 密钥签名。
 
 ### 代码结构
 

@@ -25,13 +25,24 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        // The release workflow passes the release key in. Without it, release builds fall back to the debug key.
+        System.getenv("SIGNING_STORE_FILE")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "bilienhancer"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Debug key until a release key exists.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
         // The cold-start baseline: loads and logs its start line, reads no config, installs no hook. Same id and key as
         // release, so the two install over each other.
