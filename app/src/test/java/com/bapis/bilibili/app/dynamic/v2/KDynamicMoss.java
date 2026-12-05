@@ -1,6 +1,6 @@
 package com.bapis.bilibili.app.dynamic.v2;
 
-import io.github.bilipure.fakehost.Descriptor;
+import io.github.bilienhancer.fakehost.Descriptor;
 
 public final class KDynamicMoss {
     public static final Companion Companion = new Companion();

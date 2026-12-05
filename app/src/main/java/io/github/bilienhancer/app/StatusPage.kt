@@ -1,0 +1,309 @@
+package io.github.bilienhancer.app
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.bilienhancer.BuildConfig
+import io.github.bilienhancer.R
+import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.PointReport
+import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.isInstalled
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextButtonColors
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+
+/** 运行状态: everything the last report says, the broken features first, in words for the user. */
+@Composable
+internal fun StatusPage(
+    link: Link,
+    report: StoredReport,
+    rescan: Rescan,
+    onBack: () -> Unit,
+    onRescan: () -> Unit,
+    onSimulateRename: (pointId: String, on: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val d = report.diagnostics
+    val broken = remember(report) { ModuleState.broken(d) }
+    val statuses = remember(report) { d.features.associate { it.key to it.status } }
+    val points = remember(report) {
+        val (installed, notInstalled) = d.points.partition { it.status.isInstalled }
+        notInstalled + installed
+    }
+    Scaffold(topBar = { PageBar(stringResource(R.string.status_page_title), onBack) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().overScrollVertical(),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+        ) {
+            item("summary") { Summary(ModuleState.of(link, d), report, rescan) }
+            item("actions") {
+                Row(Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PageButton(
+                        stringResource(R.string.copy_report),
+                        Modifier.weight(1f),
+                        ButtonDefaults.textButtonColors(color = CardDefaults.defaultColors().color, textColor = MiuixTheme.colorScheme.onSurface),
+                    ) { copy(context, DiagnosticsText.report(context, link, report)) }
+                    PageButton(stringResource(R.string.rescan_action), Modifier.weight(1f), ButtonDefaults.textButtonColorsPrimary(), link is Link.Connected, onRescan)
+                }
+            }
+            if (broken.isNotEmpty()) {
+                item("broken-title") { SmallTitle(stringResource(R.string.broken_title)) }
+                items(broken, key = { "broken-${it.feature.key}" }) { BrokenCard(it) }
+            }
+            item("features-title") { SmallTitle(stringResource(R.string.features_title)) }
+            item("features") {
+                Card(Modifier.padding(horizontal = 12.dp)) {
+                    Category.entries.flatMap { c -> Features.all.filter { it.category == c } }.forEachIndexed { i, feature ->
+                        val status = statuses[feature.key]
+                        val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
+                        val value = when (status) {
+                            HookStatus.Off -> stringResource(R.string.status_off)
+                            HookStatus.NotApplicable -> stringResource(R.string.status_not_applicable)
+                            is HookStatus.Active -> stringResource(R.string.feature_hits, status.hits)
+                            is HookStatus.Unhooked, is HookStatus.Failed -> stringResource(R.string.status_broken)
+                            null -> stringResource(R.string.value_none)
+                        }
+                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(feature.title, Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+                            Text(
+                                value,
+                                fontSize = 13.sp,
+                                fontWeight = if (failing) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (failing) Tone.Warn.color() else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (points.isNotEmpty()) {
+                item("points-title") { SmallTitle(stringResource(R.string.hooks_title)) }
+                item("points") { PointsCard(points) }
+            }
+            item("diag-title") { SmallTitle(stringResource(R.string.diag_title)) }
+            item("diag") {
+                SpecCard(Modifier.padding(horizontal = 12.dp), stringResource(R.string.diag_process) to d.process, stringResource(R.string.diag_config) to d.config)
+            }
+            if (BuildConfig.DEBUG && points.isNotEmpty()) {
+                item("debug-title") { SmallTitle(stringResource(R.string.debug_title)) }
+                item("debug") {
+                    Card(Modifier.padding(horizontal = 12.dp)) {
+                        val simulatedRename = (link as? Link.Connected)?.simulatedRename.orEmpty()
+                        for (point in points) {
+                            SwitchPreference(
+                                checked = point.id in simulatedRename,
+                                onCheckedChange = { onSimulateRename(point.id, it) },
+                                title = stringResource(R.string.debug_simulate, DiagnosticsText.pointName(context, point.id)),
+                                enabled = link is Link.Connected,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageBar(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.background).statusBarsPadding().padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = MiuixTheme.colorScheme.onSurface)
+        }
+        Text(title, Modifier.padding(start = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun PageButton(text: String, modifier: Modifier, colors: TextButtonColors, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(
+        text,
+        onClick,
+        modifier,
+        enabled = enabled,
+        cornerRadius = 14.dp,
+        minHeight = 46.dp,
+        colors = colors,
+        textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    )
+}
+
+@Composable
+private fun Summary(state: ModuleState, report: StoredReport, rescan: Rescan) {
+    val context = LocalContext.current
+    val look = state.look()
+    val host = report.diagnostics.host ?: stringResource(R.string.info_host_unknown)
+    Card(Modifier.padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(look.tone.color())
+                Text(look.title, Modifier.padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
+            }
+            Text(
+                listOf(look.summary, stringResource(R.string.host_version, host.substringBefore(' ')), DiagnosticsText.updated(context, report.receivedAt))
+                    .joinToString(" · "),
+                Modifier.padding(top = 4.dp),
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            DiagnosticsText.rescan(context, rescan)?.let {
+                Text(it, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrokenCard(broken: Broken) {
+    val context = LocalContext.current
+    var open by rememberSaveable(broken.feature.key) { mutableStateOf(false) }
+    val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Card(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(Tone.Warn.color())
+                Text(
+                    broken.feature.title,
+                    Modifier.weight(1f).padding(start = 4.dp),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    stringResource(categoryTitle(broken.feature.category)),
+                    Modifier.border(1.dp, summary.copy(alpha = 0.2f), CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
+                    fontSize = 12.sp,
+                    color = summary,
+                )
+            }
+            Text(stringResource(broken.cause.reason()), Modifier.padding(top = 6.dp), fontSize = 14.sp, color = summary)
+            Disclosure(stringResource(R.string.tech_details), open, Modifier.padding(top = 8.dp)) { open = !open }
+            AnimatedVisibility(open) {
+                Text(
+                    DiagnosticsText.cause(context, broken.cause),
+                    Modifier.padding(top = 8.dp).fillMaxWidth()
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(10.dp)).padding(10.dp),
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+private fun Cause.reason() = when (this) {
+    is Cause.Error -> R.string.cause_error
+    is Cause.Unhooked -> when {
+        points.any { it.status is PointStatus.NotFound } -> R.string.cause_not_found
+        points.any { it.status is PointStatus.InstallFailed } -> R.string.cause_install_failed
+        else -> R.string.cause_not_scanned
+    }
+}
+
+@Composable
+private fun Disclosure(text: String, open: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val color = MiuixTheme.colorScheme.primary
+    Row(modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, fontSize = 13.sp, color = color)
+        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(16.dp).rotate(if (open) 180f else 0f), tint = color)
+    }
+}
+
+@Composable
+private fun PointsCard(points: List<PointReport>) {
+    val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Card(Modifier.padding(horizontal = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(DiagnosticsText.points(context, points), Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = summary)
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
+                for (point in points) {
+                    HorizontalDivider()
+                    Row(Modifier.padding(vertical = 8.dp)) {
+                        Box(Modifier.padding(top = 5.dp)) { StatusDot(point.status.tone().color()) }
+                        Column(Modifier.padding(start = 4.dp)) {
+                            Text(
+                                DiagnosticsText.pointName(context, point.id),
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(DiagnosticsText.point(context, point), fontSize = 12.sp, color = summary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun copy(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_name), text))
+    // Android 13 and later confirm a copy themselves.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, R.string.report_copied, Toast.LENGTH_SHORT).show()
+}

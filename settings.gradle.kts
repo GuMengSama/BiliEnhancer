@@ -18,5 +18,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BiliPure"
+rootProject.name = "BiliEnhancer"
 include(":app")

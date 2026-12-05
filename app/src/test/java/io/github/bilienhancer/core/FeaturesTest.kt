@@ -1,0 +1,99 @@
+package io.github.bilienhancer.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FeaturesTest {
+    @Test
+    fun keysAreUnique() {
+        val keys = Features.all.map { it.key }
+        assertEquals(keys.toSet().size, keys.size)
+    }
+
+    @Test
+    fun everyFeatureHasKeyTitleAndSummary() {
+        for (f in Features.all) {
+            assertTrue(f.key, f.key.isNotBlank())
+            assertTrue(f.key, f.title.isNotBlank())
+            assertTrue(f.key, f.summary.isNotBlank())
+        }
+    }
+
+    @Test
+    fun traceIsDeclaredAndOffByDefault() {
+        val trace = Features.byKey(Features.TRACE)
+        assertNotNull(trace)
+        assertFalse(trace!!.defaultOn)
+        assertEquals(Category.MISC, trace.category)
+    }
+
+    @Test
+    fun theP1FeaturesAreOnByDefaultAndTheirCategoriesSortThemForTheSettingsPage() {
+        val expected = mapOf(
+            Features.SPLASH_AD to Category.AD,
+            Features.TEEN_POPUP to Category.POPUP,
+            Features.UPDATE_CHECK to Category.MISC,
+            Features.HOME_POPUP to Category.POPUP,
+        )
+        val config = Config(Features.all)
+        for ((key, category) in expected) {
+            val feature = Features.byKey(key)!!
+            assertTrue(key, feature.defaultOn)
+            assertEquals(key, category, feature.category)
+            assertTrue(key, config.isEnabled(key))
+        }
+        assertFalse(config.isEnabled(Features.TRACE))
+    }
+
+    @Test
+    fun noTwoFeaturesHookTheSameHostMethod() {
+        val targets = Features.all.flatMap { f -> f.rules.filterIsInstance<Rule.Method>().map { it.target } }
+        assertEquals(targets.toSet().size, targets.size)
+    }
+
+    @Test
+    fun usingListsTheFeaturesWithARuleOnThePoint() {
+        val teen = Features.byKey(Features.TEEN_POPUP)!!
+        val teenPoint = (teen.rules.single() as Rule.Method).target.id
+        assertEquals(listOf(teen), Features.using(teenPoint))
+        assertEquals(listOf(Features.byKey(Features.SPLASH_AD)!!), Features.using(AdapterKind.KX.id))
+        assertEquals(emptyList<Feature>(), Features.using("not.a.Point.m()"))
+    }
+
+    @Test
+    fun everyRuleRunsOnAPointWithoutSpaces() {
+        for (rule in Features.all.flatMap { it.rules }) {
+            assertTrue(rule.point, rule.point.isNotEmpty() && rule.point.none { it.isWhitespace() })
+            val expected = if (rule is Rule.Method) rule.target.id else rule.kind.id
+            assertEquals(expected, rule.point)
+        }
+    }
+
+    @Test
+    fun aMethodPointIdSpellsOutTheOwnerTheNameAndTheParameters() {
+        assertEquals("a.B\$C.m(int,java.lang.String)", MethodRef("a.B\$C", "m", listOf("int", "java.lang.String")).id)
+        assertEquals("a.B.m()", MethodRef("a.B", "m").id)
+    }
+
+    @Test
+    fun theRemoteKeysTheModuleAppWritesAreNotFeatureKeys() {
+        val keys = Features.all.map { it.key }
+        assertFalse(Contract.KEY_REPORT_REQUEST in keys)
+        assertFalse(Contract.KEY_SIMULATE_RENAME in keys)
+    }
+
+    @Test
+    fun aSettingKeyNeverCollidesWithAFeatureKeyOrAContractKey() {
+        val settings = Features.all.mapNotNull { it.setting }
+        assertTrue(settings.any { it is IntSetting })
+        assertTrue(settings.any { it is LinesSetting })
+        val taken = Features.all.map { it.key } + listOf(
+            Contract.KEY_REPORT_REQUEST, Contract.KEY_SIMULATE_RENAME, Contract.KEY_LOCATIONS,
+        )
+        for (setting in settings) assertFalse(setting.key, setting.key in taken)
+        assertEquals(settings.size, settings.map { it.key }.toSet().size)
+    }
+}

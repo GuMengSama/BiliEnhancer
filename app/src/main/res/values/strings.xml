@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BiliPure</string>
+    <string name="app_name">BiliEnhancer</string>
     <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件。在框架里启用本模块，作用域选择哔哩哔哩。</string>
 
     <string name="state_inactive">未激活</string>
@@ -79,7 +79,7 @@
     <string name="features_title">功能</string>
     <string name="feature_hits">命中 %d 次</string>
     <string name="tech_details">技术细节</string>
-    <string name="cause_not_found">这版哔哩哔哩改了相关代码，BiliPure 找不到要改的地方。等 BiliPure 更新适配，其他功能不受影响。</string>
+    <string name="cause_not_found">这版哔哩哔哩改了相关代码，BiliEnhancer 找不到要改的地方。等 BiliEnhancer 更新适配，其他功能不受影响。</string>
     <string name="cause_install_failed">找到了要改的地方，但框架没能装上。试试重新扫描，或重启哔哩哔哩。</string>
     <string name="cause_not_scanned">哔哩哔哩还没扫描完，稍后重新扫描看看。</string>
     <string name="cause_error">运行时出错，这一项已停用，重启哔哩哔哩后再试。其他功能不受影响。</string>

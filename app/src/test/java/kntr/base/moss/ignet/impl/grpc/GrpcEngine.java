@@ -1,9 +1,9 @@
 package kntr.base.moss.ignet.impl.grpc;
 
-import io.github.bilipure.fakehost.Ctx;
-import io.github.bilipure.fakehost.Descriptor;
-import io.github.bilipure.fakehost.MossCallback;
-import io.github.bilipure.fakehost.RestSpec;
+import io.github.bilienhancer.fakehost.Ctx;
+import io.github.bilienhancer.fakehost.Descriptor;
+import io.github.bilienhancer.fakehost.MossCallback;
+import io.github.bilienhancer.fakehost.RestSpec;
 
 public final class GrpcEngine {
     public MossCallback seenCallback;

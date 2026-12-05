@@ -1,0 +1,71 @@
+package io.github.bilienhancer.core
+
+import java.util.concurrent.CopyOnWriteArrayList
+
+fun interface FlagSource {
+    fun getBoolean(key: String, default: Boolean): Boolean
+
+    fun getInt(key: String, default: Int): Int = default
+
+    fun getString(key: String, default: String?): String? = default
+}
+
+/**
+ * Enabled feature keys, kept as one volatile snapshot so hot paths do a volatile read and a hash lookup,
+ * never a prefs lookup. Key is [Feature.key], value is a boolean, default is [Feature.defaultOn].
+ * Each feature's [Setting] is read the same way into its `value`, key [Setting.key]: an [IntSetting] falls back to
+ * [IntSetting.default], a [LinesSetting] keeps the lines [LinesSetting.parse] finds in the stored text.
+ */
+class Config(private val features: List<Feature>) {
+    private val settings = features.mapNotNull { it.setting }
+
+    @Volatile private var enabled: Set<String> = features.filter { it.defaultOn }.mapTo(HashSet()) { it.key }
+
+    /** Where the current values came from, for diagnostics. */
+    @Volatile var source: String = "defaults"
+        private set
+
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    fun isEnabled(key: String): Boolean = key in enabled
+
+    fun subscribe(listener: () -> Unit) {
+        listeners.add(listener)
+    }
+
+    /**
+     * Recomputes the snapshot and the setting values from [flags]. A stored [IntSetting] outside its range counts as unset.
+     * Returns whether the enabled set or any setting value changed.
+     */
+    @Synchronized
+    fun reload(flags: FlagSource, origin: String = "remote"): Boolean {
+        val next = features.filter { flags.getBoolean(it.key, it.defaultOn) }.mapTo(HashSet()) { it.key }
+        val reads = settings.map { read(it, flags) }
+        source = origin
+        if (next == enabled && reads.none { it.changed }) return false
+        reads.forEach { it.apply() }
+        enabled = next
+        listeners.forEach { it() }
+        return true
+    }
+
+    private class Read(val changed: Boolean, val apply: () -> Unit)
+
+    private fun read(setting: Setting, flags: FlagSource): Read =
+        when (setting) {
+            is IntSetting -> {
+                val value = flags.getInt(setting.key, setting.default).takeIf { it in setting.values } ?: setting.default
+                Read(setting.value != value) { setting.value = value }
+            }
+            is LinesSetting -> {
+                val value = LinesSetting.parse(flags.getString(setting.key, null))
+                Read(setting.value != value) { setting.value = value }
+            }
+        }
+
+    /** No channel to read from. Keeps the defaults and records why. */
+    @Synchronized
+    fun useDefaults(reason: String) {
+        source = "defaults ($reason)"
+    }
+}

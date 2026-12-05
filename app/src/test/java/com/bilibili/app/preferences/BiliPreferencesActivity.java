@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceScreen;
-import io.github.bilipure.fakehost.FakeSettingsPage;
+import io.github.bilienhancer.fakehost.FakeSettingsPage;
 
 public class BiliPreferencesActivity {
     /** Same members as the host fragment that the entry hooks, over a fake preference tree. */

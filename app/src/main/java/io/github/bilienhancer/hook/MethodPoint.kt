@@ -1,0 +1,43 @@
+package io.github.bilienhancer.hook
+
+import io.github.bilienhancer.core.Call
+import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.MethodRef
+import io.github.bilienhancer.core.Outcome
+import io.github.bilienhancer.core.Router
+import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Constructor
+import java.lang.reflect.Executable
+import java.lang.reflect.Method
+
+class MethodPoint(
+    private val target: MethodRef,
+    xposed: XposedInterface,
+    private val router: Router,
+    log: Logger,
+) : HookPoint(target.id, xposed, log) {
+    private lateinit var returnType: Class<*>
+    private lateinit var params: List<Class<*>>
+    private lateinit var loader: ClassLoader
+    private lateinit var owner: Class<*>
+
+    override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
+
+    override fun bind(target: Executable, classLoader: ClassLoader) {
+        returnType = when {
+            this.target.isConstructor && target is Constructor<*> -> Void.TYPE
+            !this.target.isConstructor && target is Method -> target.returnType
+            else -> throw HookMissing("${target.show()} is not a ${if (this.target.isConstructor) "constructor" else "method"}")
+        }
+        params = target.parameterTypes.asList()
+        loader = classLoader
+        owner = target.declaringClass
+    }
+
+    override fun intercept(chain: XposedInterface.Chain): Any? =
+        when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader, owner, chain.thisObject))) {
+            is Outcome.Return -> outcome.value
+            is Outcome.Rewrite -> chain.proceed(outcome.args.toTypedArray())
+            Outcome.Proceed, Outcome.Watched -> chain.proceed()
+        }
+}

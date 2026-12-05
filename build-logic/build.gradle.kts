@@ -10,8 +10,8 @@ dependencies {
 gradlePlugin {
     plugins {
         register("uiDexSplit") {
-            id = "bilipure.ui-dex-split"
-            implementationClass = "io.github.bilipure.gradle.UiDexSplitPlugin"
+            id = "bilienhancer.ui-dex-split"
+            implementationClass = "io.github.bilienhancer.gradle.UiDexSplitPlugin"
         }
     }
 }

@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceScreen;
-import io.github.bilipure.fakehost.FakeSettingsPage;
+import io.github.bilienhancer.fakehost.FakeSettingsPage;
 
 public final class WideBiliPreferencesFragment extends FakeSettingsPage {
     public final void onCreatePreferences(Bundle bundle, String rootKey) {

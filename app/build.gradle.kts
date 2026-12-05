@@ -3,15 +3,15 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    id("bilipure.ui-dex-split")
+    id("bilienhancer.ui-dex-split")
 }
 
 android {
-    namespace = "io.github.bilipure"
+    namespace = "io.github.bilienhancer"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.bilipure"
+        applicationId = "io.github.bilienhancer"
         minSdk = 28
         targetSdk = 37
         versionCode = 1
