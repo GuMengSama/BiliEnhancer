@@ -19,7 +19,7 @@ class RemoteConfig(
     private val onChange: () -> Unit,
 ) {
     // Remote preferences hold their listeners weakly.
-    private var prefs: SharedPreferences? = null
+    @Volatile private var prefs: SharedPreferences? = null
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         reload()
         try {
@@ -28,6 +28,9 @@ class RemoteConfig(
             log.warn("remote preferences: change handler failed", t)
         }
     }
+
+    /** Whether the framework handed over its remote preferences, so a settings page has live values to show. */
+    val connected: Boolean get() = prefs != null
 
     fun start() {
         try {

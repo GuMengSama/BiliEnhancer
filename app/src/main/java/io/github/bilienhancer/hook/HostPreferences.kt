@@ -35,11 +35,16 @@ class HostPreferences(classLoader: ClassLoader) : PreferenceTree<Any> {
     /** A plain preference in the context of [like], so it takes the host's theme. */
     fun create(like: Any, key: String, title: String, intent: Intent): Any {
         val node = constructor.newInstance(getContext.invoke(like) as Context)
+        label(node, key, title)
+        setIntent.invoke(node, intent)
+        return node
+    }
+
+    /** Names [node] and takes away the blank space the host keeps for an icon. */
+    fun label(node: Any, key: String, title: CharSequence?) {
         setKey.invoke(node, key)
         setTitle.invoke(node, title)
         setIconSpaceReserved.invoke(node, false)
-        setIntent.invoke(node, intent)
-        return node
     }
 
     fun contextOf(node: Any): Context = getContext.invoke(node) as Context

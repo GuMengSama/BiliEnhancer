@@ -12,6 +12,16 @@ public class Preference implements Comparable<Preference> {
     private boolean iconSpaceReserved = true;
     private Intent intent;
     PreferenceGroup parent;
+    private CharSequence summary;
+    private boolean enabled = true;
+    private boolean persistent = true;
+    private OnPreferenceChangeListener changeListener;
+    private PreferenceTap clickListener;
+
+    /** Same shape as the host's: public, and its parameter is the listener type the setter takes. */
+    public interface OnPreferenceChangeListener {
+        boolean onPreferenceChange(Preference preference, Object newValue);
+    }
 
     public Preference(Context context) {
         this.context = context;
@@ -71,6 +81,49 @@ public class Preference implements Comparable<Preference> {
 
     public Intent getIntent() {
         return intent;
+    }
+
+    public CharSequence getSummary() {
+        return summary;
+    }
+
+    public void setSummary(CharSequence summary) {
+        this.summary = summary;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public boolean isPersistent() {
+        return persistent;
+    }
+
+    public void setPersistent(boolean persistent) {
+        this.persistent = persistent;
+    }
+
+    public void setOnPreferenceChangeListener(OnPreferenceChangeListener listener) {
+        this.changeListener = listener;
+    }
+
+    public void setOnPreferenceClickListener(PreferenceTap listener) {
+        this.clickListener = listener;
+    }
+
+    protected boolean callChangeListener(Object newValue) {
+        return changeListener == null || changeListener.onPreferenceChange(this, newValue);
+    }
+
+    /** What a tap on the row does. */
+    public void performClick() {
+        if (clickListener != null) {
+            clickListener.a(this);
+        }
     }
 
     @Override

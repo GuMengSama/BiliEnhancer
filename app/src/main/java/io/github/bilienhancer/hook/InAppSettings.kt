@@ -1,0 +1,206 @@
+package io.github.bilienhancer.hook
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import io.github.bilienhancer.core.Config
+import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.Feature
+import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.Row
+import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.Write
+import io.github.bilienhancer.core.linesSummary
+import io.github.bilienhancer.core.sections
+import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Executable
+
+/**
+ * BiliEnhancer's settings inside Bilibili. [open] starts Bilibili's own settings activity on a small page of
+ * its (the carrier), and the [point] swaps that page's rows for BiliEnhancer's, built from [sections]: a group per
+ * category, a host switch per feature, a row that opens a dialog per setting. The host cannot write the config, so
+ * a change goes to the module app through [writer], and a refused write is taken back on the page.
+ */
+class InAppSettings(
+    private val xposed: XposedInterface,
+    private val log: Logger,
+    private val features: List<Feature>,
+    private val config: Config,
+    private val text: (String) -> String?,
+    private val writer: ConfigWriter,
+    private val moduleApp: ModuleApp,
+    private val prompts: Prompts = AlertPrompts,
+) {
+    val point: HookPoint = CarrierPoint()
+
+    /** Starts the host's settings activity on BiliEnhancer's page. False when the host refuses. */
+    fun open(context: Context): Boolean =
+        try {
+            val intent = Intent().also { it.setClassName(Contract.HOST_PACKAGE, SettingsPoints.HOST_ACTIVITY) }
+            for ((name, value) in SettingsPoints.inAppExtras(TITLE)) {
+                when (value) {
+                    is String -> intent.putExtra(name, value)
+                    is Boolean -> intent.putExtra(name, value)
+                }
+            }
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (t: Throwable) {
+            log.warn("settings entry: could not open ${SettingsPoints.HOST_ACTIVITY}", t)
+            false
+        }
+
+    private inner class CarrierPoint : HookPoint(SettingsPoints.CARRIER_CREATE.id, xposed, log) {
+        @Volatile private var widgets: HostWidgets? = null
+
+        override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(SettingsPoints.CARRIER_CREATE)
+
+        override fun bind(target: Executable, classLoader: ClassLoader) {
+            widgets = HostWidgets(classLoader, HostPreferences(classLoader))
+        }
+
+        /** The host builds the page. Ours replaces its rows only when [Contract.EXTRA_IN_APP] is on the activity's intent. */
+        override fun intercept(chain: XposedInterface.Chain): Any? {
+            val result = chain.proceed()
+            val fragment = chain.thisObject ?: return result
+            try {
+                val activity = fragment.javaClass.getMethod("getActivity").invoke(fragment) as? Activity
+                if (activity?.intent?.getBooleanExtra(Contract.EXTRA_IN_APP, false) == true) {
+                    val screen = fragment.javaClass.getMethod("getPreferenceScreen").invoke(fragment)
+                    if (screen != null) Page(checkNotNull(widgets), activity, screen).fill()
+                }
+            } catch (t: Throwable) {
+                warnOnce("could not build the page", t)
+            }
+            return result
+        }
+    }
+
+    /** One opening of the page. It shows what it last saved, so a row follows a change before the config does. */
+    private inner class Page(private val w: HostWidgets, private val activity: Activity, private val screen: Any) {
+        private val numbers = HashMap<String, Int>()
+        private val texts = HashMap<String, String>()
+        private val settingRows = HashMap<String, Any>()
+        private val afterAdd = ArrayList<() -> Unit>()
+
+        fun fill() {
+            val groups = sections(features).map { section ->
+                w.category(screen, key("category:${section.title}"), section.title) to section.rows.map(::row)
+            } + (w.category(screen, key("category:status"), null) to listOf(statusRow()))
+            w.clear(screen)
+            for ((group, rows) in groups) {
+                w.add(screen, group)
+                rows.forEach { w.add(group, it) }
+            }
+            afterAdd.forEach { it() }
+        }
+
+        private fun row(row: Row): Any =
+            when (row) {
+                is Row.Toggle -> toggle(row.feature)
+                is Row.Choice -> choice(row)
+                is Row.Lines -> lines(row)
+            }
+
+        private fun toggle(feature: Feature): Any {
+            val node = w.switch(screen, key(feature.key), feature.title, feature.summary)
+            w.onChange(node) { value -> guarded(false) { toggled(feature, node, value) } }
+            afterAdd += { w.checked(node, config.isEnabled(feature.key)) }
+            return node
+        }
+
+        private fun toggled(feature: Feature, node: Any, value: Any?): Boolean {
+            val on = value as? Boolean ?: return false
+            settingRows[feature.key]?.let { w.enabled(it, on) }
+            writer.send(Write.Flag(feature.key, on)) { result ->
+                if (result.saved || w.isChecked(node) != on) return@send
+                w.checked(node, !on)
+                settingRows[feature.key]?.let { w.enabled(it, !on) }
+                failed(result)
+            }
+            return true
+        }
+
+        /** One place for an [IntSetting] row, so a kind of choice other than one value from a range is one more branch here. */
+        private fun choice(row: Row.Choice): Any {
+            val setting = row.setting
+            numbers[setting.key] = setting.value
+            val node = settingRow(row.feature, setting.key, setting.title, setting.label(setting.value))
+            w.onClick(node) {
+                guarded(Unit) {
+                    val labels = setting.values.map(setting.label)
+                    prompts.pick(activity, setting.title, labels, numbers.getValue(setting.key) - setting.values.first) { index ->
+                        val value = setting.values.first + index
+                        save(Write.Number(setting.key, value), value, node, numbers) { setting.label(it) }
+                    }
+                }
+            }
+            return node
+        }
+
+        private fun lines(row: Row.Lines): Any {
+            val setting = row.setting
+            texts[setting.key] = text(setting.key).orEmpty()
+            val node = settingRow(row.feature, setting.key, setting.title, linesSummary(setting, texts[setting.key]))
+            w.onClick(node) {
+                guarded(Unit) {
+                    prompts.edit(activity, setting.title, setting.hint, texts.getValue(setting.key)) { typed ->
+                        save(Write.Text(setting.key, typed), typed, node, texts) { linesSummary(setting, it) }
+                    }
+                }
+            }
+            return node
+        }
+
+        /** Shows [value] on [node] right away, then takes it back if the module app refuses [write]. */
+        private fun <T : Any> save(write: Write, value: T, node: Any, shown: MutableMap<String, T>, summary: (T) -> String) {
+            val before = shown.getValue(write.key)
+            if (value == before) return
+            shown[write.key] = value
+            w.summary(node, summary(value))
+            writer.send(write) { result ->
+                if (result.saved || shown[write.key] != value) return@send
+                shown[write.key] = before
+                w.summary(node, summary(before))
+                failed(result)
+            }
+        }
+
+        private fun settingRow(feature: Feature, name: String, title: String, summary: String): Any {
+            val node = w.plain(screen, key(name), title, summary)
+            w.enabled(node, config.isEnabled(feature.key))
+            settingRows[feature.key] = node
+            return node
+        }
+
+        private fun statusRow(): Any {
+            val node = w.plain(screen, key("status"), STATUS_TITLE, STATUS_SUMMARY)
+            w.onClick(node) { guarded(Unit) { moduleApp.open(activity) } }
+            return node
+        }
+
+        private fun failed(result: PutResult) {
+            guarded(Unit) { prompts.toast(activity, "保存失败：${result.reason ?: "未知原因"}") }
+        }
+
+        /** The host calls listeners on its main thread, where a throw would take the app down. */
+        private fun <T> guarded(onError: T, block: () -> T): T =
+            try {
+                block()
+            } catch (t: Throwable) {
+                log.warn("settings page: a row failed", t)
+                onError
+            }
+    }
+
+    private fun key(name: String) = "$KEY_PREFIX$name"
+
+    private companion object {
+        const val TITLE = "BiliEnhancer"
+        const val KEY_PREFIX = "bilienhancer:"
+        const val STATUS_TITLE = "运行状态"
+        const val STATUS_SUMMARY = "查看各功能在当前版本是否生效"
+    }
+}

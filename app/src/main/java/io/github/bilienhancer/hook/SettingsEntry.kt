@@ -3,8 +3,6 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Injection
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MethodRef
@@ -14,14 +12,22 @@ import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 
 /**
- * Adds a "BiliEnhancer" row after the "About" row of Bilibili's settings page, phone and tablet layouts.
+ * Adds a "BiliEnhancer" row after the "About" row of Bilibili's settings page, phone and tablet layouts. It opens
+ * BiliEnhancer's settings inside Bilibili ([InAppSettings]), or the module app when the config is not live.
  */
-class SettingsEntry(private val xposed: XposedInterface, private val log: Logger) {
+class SettingsEntry(
+    private val xposed: XposedInterface,
+    private val log: Logger,
+    private val inApp: InAppSettings,
+    private val moduleApp: ModuleApp,
+    /** Whether the config is live: only then does the in-app page show true values and save. */
+    private val connected: () -> Boolean,
+) {
     @Volatile private var host: HostPreferences? = null
 
     val points: List<HookPoint> = SettingsPoints.FRAGMENTS.flatMap { fragment ->
         listOf(CreatePoint(SettingsPoints.create(fragment)), ClickPoint(SettingsPoints.click(fragment)))
-    }
+    } + inApp.point
 
     @Synchronized
     private fun preferences(classLoader: ClassLoader): HostPreferences = host ?: HostPreferences(classLoader).also { host = it }
@@ -64,7 +70,7 @@ class SettingsEntry(private val xposed: XposedInterface, private val log: Logger
         val screen = fragment.javaClass.getMethod("getPreferenceScreen").invoke(fragment) ?: return null
         return PreferenceInjector.insertAfter(prefs, screen, ABOUT_FRAGMENTS, KEY) { anchor ->
             // Only used when the click point is not installed, from a context that may not be an activity.
-            prefs.create(anchor, KEY, TITLE, intent().also { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            prefs.create(anchor, KEY, TITLE, moduleApp.intent().also { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
         }
     }
 
@@ -75,26 +81,13 @@ class SettingsEntry(private val xposed: XposedInterface, private val log: Logger
             null
         }
         val context: Context = activity ?: prefs.contextOf(clicked)
-        try {
-            val intent = intent()
-            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        } catch (t: Throwable) {
-            log.warn("settings entry: could not open ${Contract.SETTINGS_ACTIVITY}", t)
-            try {
-                Toast.makeText(context, FALLBACK_TOAST, Toast.LENGTH_LONG).show()
-            } catch (_: Throwable) {
-                // Nothing more to do in the host.
-            }
-        }
+        if (connected() && inApp.open(context)) return
+        moduleApp.open(context)
     }
-
-    private fun intent(): Intent = Intent().also { it.setClassName(Contract.MODULE_PACKAGE, Contract.SETTINGS_ACTIVITY) }
 
     private companion object {
         const val KEY = "bilienhancer"
         const val TITLE = "BiliEnhancer"
-        const val FALLBACK_TOAST = "无法打开 BiliEnhancer 设置，请从桌面打开 BiliEnhancer"
 
         // The tablet layout's About row opens WideHelpFragment (res/2zQ.xml), the phone layout's opens HelpFragment.
         val ABOUT_FRAGMENTS = setOf(

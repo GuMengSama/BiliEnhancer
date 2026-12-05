@@ -29,6 +29,13 @@ public class PreferenceGroup extends Preference {
         return true;
     }
 
+    public void removeAll() {
+        for (Preference child : children) {
+            child.parent = null;
+        }
+        children.clear();
+    }
+
     public int getPreferenceCount() {
         return children.size();
     }
