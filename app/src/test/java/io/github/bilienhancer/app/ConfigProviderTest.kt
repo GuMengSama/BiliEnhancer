@@ -1,0 +1,87 @@
+package io.github.bilienhancer.app
+
+import android.content.SharedPreferences
+import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.Feature
+import io.github.bilienhancer.core.IntSetting
+import io.github.bilienhancer.core.LinesSetting
+import io.github.bilienhancer.core.PutResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConfigProviderTest {
+    private val level = IntSetting("level", "等级", 1..6, 3) { "Lv$it" }
+    private val names = LinesSetting("names", "名称", "每行一个")
+    private val features = listOf(
+        Feature("plain", "普通", "s", Category.AD),
+        Feature("tuned", "调节", "s", Category.MISC, setting = level),
+        Feature("named", "名称", "s", Category.MISC, setting = names),
+    )
+
+    private class RecordingPrefs : SharedPreferences {
+        val written = LinkedHashMap<String, Any>()
+        var applied = 0
+        var failing: RuntimeException? = null
+
+        override fun edit(): SharedPreferences.Editor {
+            failing?.let { throw it }
+            return object : SharedPreferences.Editor {
+                override fun putString(key: String, value: String?) = also { written[key] = value!! }
+                override fun putInt(key: String, value: Int) = also { written[key] = value }
+                override fun putBoolean(key: String, value: Boolean) = also { written[key] = value }
+                override fun apply() { applied++ }
+                override fun putStringSet(key: String, values: MutableSet<String>?) = this
+                override fun putLong(key: String, value: Long) = this
+                override fun putFloat(key: String, value: Float) = this
+                override fun remove(key: String) = this
+                override fun clear() = this
+                override fun commit() = true
+            }
+        }
+
+        override fun getAll(): MutableMap<String, *> = written
+        override fun getString(key: String, defValue: String?) = defValue
+        override fun getStringSet(key: String, defValues: MutableSet<String>?) = defValues
+        override fun getInt(key: String, defValue: Int) = defValue
+        override fun getLong(key: String, defValue: Long) = defValue
+        override fun getFloat(key: String, defValue: Float) = defValue
+        override fun getBoolean(key: String, defValue: Boolean) = defValue
+        override fun contains(key: String) = key in written
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {}
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {}
+    }
+
+    @Test
+    fun savesEachKindOfValueUnderItsKey() {
+        val prefs = RecordingPrefs()
+        assertEquals(PutResult(true), put(features, "plain", true) { prefs })
+        assertEquals(PutResult(true), put(features, "level", 5) { prefs })
+        assertEquals(PutResult(true), put(features, "names", "a\nb") { prefs })
+        assertEquals(mapOf("plain" to true, "level" to 5, "names" to "a\nb"), prefs.written)
+        assertEquals(3, prefs.applied)
+    }
+
+    @Test
+    fun anUnknownKeyOrABadValueIsRefusedWithoutTouchingThePrefs() {
+        var asked = false
+        for ((key, value) in listOf("report_request" to "x", "plain" to 1, "level" to 9, "names" to 3)) {
+            val result = put(features, key, value) { asked = true; RecordingPrefs() }
+            assertFalse("$key=$value", result.saved)
+            assertTrue(result.reason, !result.reason.isNullOrBlank())
+        }
+        assertFalse("the framework link is not awaited for a refused write", asked)
+    }
+
+    @Test
+    fun noFrameworkLinkIsRefusedWithAReason() {
+        assertEquals(PutResult(false, "框架未连接"), put(features, "plain", true) { null })
+    }
+
+    @Test
+    fun aPrefsFailureIsReportedNotThrown() {
+        val prefs = RecordingPrefs().apply { failing = IllegalStateException("binder died") }
+        assertEquals(PutResult(false, "binder died"), put(features, "plain", true) { prefs })
+    }
+}

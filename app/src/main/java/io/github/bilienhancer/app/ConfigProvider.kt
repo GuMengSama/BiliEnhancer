@@ -1,0 +1,78 @@
+package io.github.bilienhancer.app
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.SharedPreferences
+import android.database.Cursor
+import android.net.Uri
+import android.os.Binder
+import android.os.Bundle
+import android.util.Log
+import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.Feature
+import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.Write
+
+/**
+ * Saves settings for the host, which reads the remote preferences and cannot write them. The host asks with
+ * `call(METHOD_PUT, key, extras)`, the new value in [Contract.EXTRA_VALUE], and gets [Contract.EXTRA_SAVED] back.
+ */
+class ConfigProvider : ContentProvider() {
+    override fun onCreate() = true
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        if (method != Contract.METHOD_PUT) return null
+        val app = context ?: return null
+        val result = when {
+            !fromHost(app) -> PutResult(false, "调用方不是哔哩哔哩")
+            arg == null -> PutResult(false, "缺少设置项")
+            else -> {
+                @Suppress("DEPRECATION")
+                val value = extras?.get(Contract.EXTRA_VALUE)
+                put(Features.all, arg, value) { ConfigChannel.awaitPrefs(app, FRAMEWORK_WAIT_MS) }
+            }
+        }
+        if (!result.saved) Log.w(Contract.LOG_TAG, "put $arg refused: ${result.reason}")
+        return Bundle().apply {
+            putBoolean(Contract.EXTRA_SAVED, result.saved)
+            putString(Contract.EXTRA_REASON, result.reason)
+        }
+    }
+
+    private fun fromHost(context: Context): Boolean =
+        context.packageManager.getPackagesForUid(Binder.getCallingUid())?.contains(Contract.HOST_PACKAGE) == true
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+
+    private companion object {
+        const val FRAMEWORK_WAIT_MS = 5000L
+    }
+}
+
+/** Saves [value] under [key] when [Write.parse] accepts it. [prefs] is asked for only then, and null means no framework link. */
+internal fun put(features: List<Feature>, key: String, value: Any?, prefs: () -> SharedPreferences?): PutResult {
+    val write = Write.parse(features, key, value) ?: return PutResult(false, "未知设置或值无效")
+    val target = prefs() ?: return PutResult(false, "框架未连接")
+    return try {
+        val edit = target.edit()
+        when (write) {
+            is Write.Flag -> edit.putBoolean(write.key, write.on)
+            is Write.Number -> edit.putInt(write.key, write.value)
+            is Write.Text -> edit.putString(write.key, write.text)
+        }
+        edit.apply()
+        PutResult(true)
+    } catch (t: Throwable) {
+        PutResult(false, t.message ?: t.javaClass.simpleName)
+    }
+}

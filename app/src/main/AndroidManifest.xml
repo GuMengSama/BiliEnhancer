@@ -33,6 +33,11 @@
             android:exported="true" />
 
         <provider
+            android:name=".app.ConfigProvider"
+            android:authorities="io.github.bilienhancer.config"
+            android:exported="true" />
+
+        <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
             tools:node="merge">

@@ -21,6 +21,15 @@ class ManifestContractTest {
     }
 
     @Test
+    fun theConfigProviderListensOnTheContractAuthorityAndIsExported() {
+        val provider = Regex("<provider[^>]*ConfigProvider[^>]*>").find(manifest)?.value
+        assertTrue("no ConfigProvider in the manifest", provider != null)
+        assertTrue(provider, "android:authorities=\"${Contract.CONFIG_AUTHORITY}\"" in provider!!)
+        assertTrue(provider, "android:exported=\"true\"" in provider)
+        assertTrue(provider, "android:name=\".app.ConfigProvider\"" in provider)
+    }
+
+    @Test
     fun theSettingsActivityIsTheOneTheHostOpens() {
         assertTrue("android:name=\"${Contract.SETTINGS_ACTIVITY.removePrefix(Contract.MODULE_PACKAGE)}\"" in manifest)
     }
