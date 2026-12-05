@@ -102,6 +102,16 @@ class SettingsEntryTest {
     }
 
     @Test
+    fun aMissingCarrierPageOpensTheModuleAppEvenWithALiveConfig() {
+        connected = true
+        entry.points.scanAll(HidingLoader(setOf("com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment")))
+        val fragment = BiliPreferencesFragment()
+        xposed.call(create(phone), fragment, null, null)
+        assertEquals(true, xposed.call(click(phone), fragment, fragment.category.getPreference(2)))
+        assertEquals(1, moduleApp.opened)
+    }
+
+    @Test
     fun aHostThatRefusesItsOwnActivityFallsBackToTheModuleApp() {
         connected = true
         entry.points.scanAll()

@@ -8,6 +8,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.PreferenceInjector
 import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.isInstalled
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 
@@ -81,7 +82,7 @@ class SettingsEntry(
             null
         }
         val context: Context = activity ?: prefs.contextOf(clicked)
-        if (connected() && inApp.open(context)) return
+        if (connected() && inApp.point.status.isInstalled && inApp.open(context)) return
         moduleApp.open(context)
     }
 
