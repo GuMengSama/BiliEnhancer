@@ -23,7 +23,7 @@ private object CardAdInfo {
 }
 
 private fun marksAd(adInfo: ProtoMessage): Boolean =
-    (adInfo.varint(CardAdInfo.IS_AD) ?: 0L) != 0L || (adInfo.varint(CardAdInfo.NATURE_AD) ?: 0L) != 0L
+    adInfo.bool(CardAdInfo.IS_AD) == true || adInfo.bool(CardAdInfo.NATURE_AD) == true
 
 private fun isAdCard(card: ProtoMessage): Boolean =
     card.has(PopularCard.SMALL_COVER_V5_AD) || PopularCard.ITEMS.any { item ->

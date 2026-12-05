@@ -26,6 +26,9 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
     /** The last varint occurrence of [number], as protobuf reads a singular field. Enums and bools are varints. */
     fun varint(number: Int): Long? = lastOf(number, VARINT)?.let { Cursor(it.data, it.payloadStart, it.end).varint() }
 
+    /** The last bool occurrence of [number]. Any non-zero varint is true, matching protobuf wire semantics. */
+    fun bool(number: Int): Boolean? = varint(number)?.let { it != 0L }
+
     fun string(number: Int): String? = lastOf(number, LEN)?.let { String(it.data, it.payloadStart, it.end - it.payloadStart, Charsets.UTF_8) }
 
     /** True when [number] occurs with any wire type. */

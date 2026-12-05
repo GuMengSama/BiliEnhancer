@@ -57,7 +57,7 @@ private fun isAdTopCard(card: ProtoMessage): Boolean {
 }
 
 private fun isAdLink(url: ProtoMessage): Boolean =
-    (url.message(ReplyUrl.EXTRA)?.varint(ReplyUrlExtra.GOODS_CM_CONTROL) ?: 0L) != 0L
+    url.message(ReplyUrl.EXTRA)?.bool(ReplyUrlExtra.GOODS_CM_CONTROL) == true
 
 private fun carriesAdLink(comment: ProtoMessage): Boolean =
     ReplyInfo.CONTENTS.any { field ->

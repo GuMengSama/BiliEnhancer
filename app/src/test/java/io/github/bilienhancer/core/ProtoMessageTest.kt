@@ -99,6 +99,31 @@ class ProtoMessageTest {
     }
 
     @Test
+    fun boolReadsZeroAsFalseAnyNonZeroAsTrueAndLastOccurrenceWins() {
+        val message = ProtoMessage.parse(
+            proto {
+                varint(1, 0)
+                varint(2, 1)
+                varint(3, 2)
+                varint(4, -1)
+                varint(5, 1)
+                varint(5, 0)
+                varint(6, 0)
+                varint(6, 5)
+                string(7, "1")
+            },
+        )
+        assertEquals(false, message.bool(1))
+        assertEquals(true, message.bool(2))
+        assertEquals(true, message.bool(3))
+        assertEquals(true, message.bool(4))
+        assertEquals(false, message.bool(5))
+        assertEquals(true, message.bool(6))
+        assertNull(message.bool(7))
+        assertNull(message.bool(99))
+    }
+
+    @Test
     fun hasSeesAFieldOfAnyWireTypeAndAnEmptyStringIsPresent() {
         val message = ProtoMessage.parse(proto { varint(1, 0); string(2, ""); fixed32(3, 0); fixed64(4, 0) })
         assertTrue((1..4).all(message::has))

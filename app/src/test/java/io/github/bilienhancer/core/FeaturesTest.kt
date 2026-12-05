@@ -123,11 +123,26 @@ class FeaturesTest {
     }
 
     @Test
-    fun readmeListsEveryRegisteredFeatureTitle() {
+    fun everyCategoryHasAStringResourceInStringsXml() {
+        val strings = File("src/main/res/values/strings.xml")
+        assertTrue("missing strings.xml: ${strings.absolutePath}", strings.isFile)
+        val xml = strings.readText()
+        val missing = Category.entries.filterNot { cat ->
+            """name="category_${cat.name.lowercase()}"""" in xml
+        }
+        assertTrue("strings.xml is missing category labels: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun readmeListsEveryRegisteredFeatureInFeatureTable() {
         val readme = File("../README.md")
         assertTrue("missing repo README: ${readme.absolutePath}", readme.isFile)
         val text = readme.readText()
-        val missing = Features.all.map { it.title }.filterNot { it in text }
-        assertTrue("README.md is missing registered feature titles: $missing", missing.isEmpty())
+        val start = text.indexOf("## 功能")
+        assertTrue("README.md is missing '## 功能' section", start >= 0)
+        val nextSection = text.indexOf("\n## ", start + 1).let { if (it < 0) text.length else it }
+        val featureSection = text.substring(start, nextSection)
+        val missing = Features.all.map { it.title }.filterNot { "| $it |" in featureSection }
+        assertTrue("README.md '## 功能' table is missing registered feature rows: $missing", missing.isEmpty())
     }
 }

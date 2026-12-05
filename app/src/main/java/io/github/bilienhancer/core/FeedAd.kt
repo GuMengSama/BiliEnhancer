@@ -1,6 +1,7 @@
 package io.github.bilienhancer.core
 
 import java.lang.reflect.Field
+import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 
 private const val RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
@@ -24,6 +25,7 @@ private object SerialName {
 
 private fun fieldsBySerialName(type: Class<*>): Map<String, Field> =
     type.declaredFields.mapNotNull { field ->
+        if (Modifier.isStatic(field.modifiers)) return@mapNotNull null
         val note = field.annotations.firstOrNull { it.annotationClass.java.name == SERIALIZED_NAME } ?: return@mapNotNull null
         field.isAccessible = true
         note.annotationClass.java.getMethod("value").invoke(note) as String to field
