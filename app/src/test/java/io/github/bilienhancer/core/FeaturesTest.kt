@@ -126,14 +126,10 @@ class FeaturesTest {
     }
 
     @Test
-    fun everyCategoryHasAStringResourceInStringsXml() {
-        val strings = File("src/main/res/values/strings.xml")
-        assertTrue("missing strings.xml: ${strings.absolutePath}", strings.isFile)
-        val xml = strings.readText()
-        val missing = Category.entries.filterNot { cat ->
-            """name="category_${cat.name.lowercase()}"""" in xml
-        }
-        assertTrue("strings.xml is missing category labels: $missing", missing.isEmpty())
+    fun everyCategoryHasADistinctTitle() {
+        val titles = Category.entries.map { it.title }
+        assertTrue("blank category title: $titles", titles.none { it.isBlank() })
+        assertEquals(titles.toString(), titles.size, titles.toSet().size)
     }
 
     @Test

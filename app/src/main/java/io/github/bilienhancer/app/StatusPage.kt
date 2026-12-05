@@ -226,7 +226,7 @@ private fun BrokenCard(broken: Broken) {
                     color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
-                    stringResource(categoryTitle(broken.feature.category)),
+                    broken.feature.category.title,
                     Modifier.border(1.dp, summary.copy(alpha = 0.2f), CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
                     fontSize = 12.sp,
                     color = summary,

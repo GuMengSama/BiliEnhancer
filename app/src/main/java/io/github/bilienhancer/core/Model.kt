@@ -2,7 +2,13 @@ package io.github.bilienhancer.core
 
 import org.json.JSONObject
 
-enum class Category { AD, BLOAT, POPUP, MISC }
+/** [title] heads the category's group in every settings page. */
+enum class Category(val title: String) {
+    AD("广告"),
+    BLOAT("臃肿组件"),
+    POPUP("弹窗"),
+    MISC("杂项"),
+}
 
 /** [id] is the stable name used in logs and diagnostics. */
 enum class AdapterKind(val id: String) {

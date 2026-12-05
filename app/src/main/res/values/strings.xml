@@ -27,11 +27,6 @@
     <string name="framework_disconnected">框架未连接</string>
     <string name="framework_disconnected_hint">请在 LSPosed、Vector 或 NPatch（本地模式）里启用本模块，作用域选择哔哩哔哩，再回到这里。</string>
 
-    <string name="category_ad">广告</string>
-    <string name="category_bloat">臃肿组件</string>
-    <string name="category_popup">弹窗</string>
-    <string name="category_misc">杂项</string>
-
     <string name="save_failed">保存失败：%s</string>
     <string name="save">保存</string>
     <string name="cancel">取消</string>

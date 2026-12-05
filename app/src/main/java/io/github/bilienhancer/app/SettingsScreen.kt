@@ -249,7 +249,7 @@ private fun MainPage(
             for (category in Category.entries) {
                 val features = Features.all.filter { it.category == category }
                 if (features.isEmpty()) continue
-                item("title-$category") { SmallTitle(stringResource(categoryTitle(category))) }
+                item("title-$category") { SmallTitle(category.title) }
                 item("features-$category") {
                     Card(Modifier.padding(horizontal = 12.dp)) {
                         for (feature in features) {
@@ -469,7 +469,7 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
                     if (hits == null) Caption(stringResource(R.string.bento_no_data))
                     for ((category, count) in hits.orEmpty()) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Caption(stringResource(categoryTitle(category)))
+                            Caption(category.title)
                             Text(count.toString(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface)
                         }
                     }
@@ -534,11 +534,4 @@ internal fun SpecCard(modifier: Modifier, vararg rows: Pair<String, String>) {
             }
         }
     }
-}
-
-internal fun categoryTitle(category: Category) = when (category) {
-    Category.AD -> R.string.category_ad
-    Category.BLOAT -> R.string.category_bloat
-    Category.POPUP -> R.string.category_popup
-    Category.MISC -> R.string.category_misc
 }
