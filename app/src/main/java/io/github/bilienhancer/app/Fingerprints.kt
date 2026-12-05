@@ -46,6 +46,15 @@ object Fingerprints {
         put(point(MAIN_DIALOG_MANAGER, "addDialog", "$MAIN_DIALOG_MANAGER\$DialogManagerInfo", "android.content.Context")) {
             matcher { usingStrings("main_dialog.gr_control_priority", "ff_main_dialog_gr_control") }
         }
+        put(point(MAIN_RESOURCE_MANAGER, "d", "int", "java.util.List")) {
+            matcher {
+                declaredClass { usingStrings("MainResourceManager", "action://game_center/home/menu") }
+                usingStrings("bilibili://game_center/home", "common", "game")
+                paramTypes("int", "java.util.List")
+                returnType("java.util.List")
+                modifiers(Modifier.STATIC)
+            }
+        }
         put(point(SPLASH_SELECT, "loadSplashForShowInner", "boolean", "tv.danmaku.bili.splash.ad.model.SplashSource")) {
             matcher {
                 usingStrings("loadSplashForShowInner, isPreload = ")
@@ -123,6 +132,7 @@ object Fingerprints {
 
     private const val UPDATE_HELPER = "tv.danmaku.bili.update.api.UpdateHelper"
     private const val MAIN_DIALOG_MANAGER = "com.bilibili.app.dialogmanager.MainDialogManager"
+    private const val MAIN_RESOURCE_MANAGER = "tv.danmaku.bili.ui.main2.resource.MainResourceManager"
     private const val SPLASH_SELECT = "tv.danmaku.bili.splash.ad.core.SplashOrderSelectComponentKt"
     private const val SPLASH_MODEL = "tv.danmaku.bili.splash.ad.model"
     private const val PEGASUS_RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"

@@ -7,6 +7,7 @@ object Features {
     const val TEEN_POPUP = "teen_popup"
     const val UPDATE_CHECK = "update_check"
     const val HOME_POPUP = "home_popup"
+    const val HIDE_GAME_CENTER = "hide_game_center"
     const val FEED_AD = "feed_ad"
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
@@ -34,6 +35,7 @@ object Features {
         teenPopup,
         updateCheck,
         homePopup,
+        hideGameCenter,
         feedAd,
         popularAd,
         searchAd,
