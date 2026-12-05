@@ -100,7 +100,7 @@ BiliEnhancer 只使用 libxposed modern API，要求框架支持 API 101 及以�
 设置页有两个入口：
 
 - 桌面上的 BiliEnhancer 图标。
-- 哔哩哔哩的「我的」页，进入「设置」，在「关于哔哩哔哩」下一行。
+- 哔哩哔哩的「我的」页，进入「设置」，在「关于哔哩哔哩」下一行。这个入口在哔哩哔哩内直接打开 BiliEnhancer 的设置页，改动立即保存。页尾的「运行状态」一行打开 BiliEnhancer 应用，查看各功能是否生效。
 
 大部分开关修改后立即生效，不需要重启哔哩哔哩。开屏广告、青少年模式提醒和自动检查更新只在启动时触发，修改后从下一次冷启动开始生效。框架未激活时，设置页不能修改配置。
 
@@ -180,8 +180,8 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 | 目录 | 运行位置 | 内容 |
 | --- | --- | --- |
 | `core/` | 两个进程共用 | 功能注册表、规则和过滤函数。不依赖 Xposed 和 Android 界面 API，可以直接在 JVM 上测试。 |
-| `hook/` | 哔哩哔哩进程 | 模块入口 `BiliEnhancerModule`，Moss、REST、kotlinx 和方法 hook 四个改写入口，哔哩哔哩设置页里的 BiliEnhancer 入口，以及状态上报。 |
-| `app/` | BiliEnhancer 进程 | 设置界面、配置通道和 DexKit 扫描。 |
+| `hook/` | 哔哩哔哩进程 | 模块入口 `BiliEnhancerModule`，Moss、REST、kotlinx 和方法 hook 四个改写入口，哔哩哔哩设置页里的 BiliEnhancer 入口和设置页，以及状态上报。 |
+| `app/` | BiliEnhancer 进程 | 设置界面、配置通道、替哔哩哔哩保存设置的 `ConfigProvider` 和 DexKit 扫描。 |
 
 仓库根目录的 `build-logic/` 是一个 Gradle 插件，它在 release 和 empty 构建中把界面代码拆进 `assets/ui.jar`。
 
