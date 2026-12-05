@@ -48,7 +48,17 @@ abstract class HostDexTask : DefaultTask() {
     @get:OutputFile abstract val mapping: RegularFileProperty
 
     init {
-        uiOnlyPackages.convention(listOf("androidx.compose.", "top.yukonga.", "org.luckypray.dexkit.", "com.google.flatbuffers."))
+        uiOnlyPackages.convention(
+            listOf(
+                "androidx.compose.",
+                "top.yukonga.",
+                "org.luckypray.dexkit.",
+                "com.google.flatbuffers.",
+                "io.github.libxposed.service.",
+                "io.github.libxposed.api.",
+                "top.nkbe.",
+            ),
+        )
     }
 
     @TaskAction
@@ -85,16 +95,20 @@ abstract class HostDexTask : DefaultTask() {
 
     private fun checkNoUiCode(mappingFile: File) {
         val prefixes = uiOnlyPackages.get()
+        val allowedHostAppClass = "io.github.bilienhancer.app.UiComponentFactory"
         // A mapping line that starts in column 0 and ends in a colon is one class that survived into the dex.
         val leaked = mappingFile.useLines { lines ->
             lines.filter { it.isNotEmpty() && it[0] != ' ' && it[0] != '#' && it.endsWith(":") }
                 .map { it.substringBefore(" -> ") }
-                .filter { name -> prefixes.any(name::startsWith) }
+                .filter { name ->
+                    prefixes.any(name::startsWith) ||
+                        (name.startsWith("io.github.bilienhancer.app.") && name != allowedHostAppClass)
+                }
                 .toList()
         }
         if (leaked.isEmpty()) return
         throw GradleException(
-            "Hook code reaches UI code: the host dex of $path holds ${leaked.size} classes of ${prefixes.joinToString { "$it*" }}, " +
+            "Hook code reaches UI code: the host dex of $path holds ${leaked.size} forbidden classes (${prefixes.joinToString { "$it*" }} or io.github.bilienhancer.app.* except UiComponentFactory), " +
                 "among them ${leaked.take(3).joinToString()}. Only the UI program may hold them. " +
                 "Add `-whyareyoukeeping class <name>` to host-rules.pro to see what references one. Mapping: $mappingFile",
         )

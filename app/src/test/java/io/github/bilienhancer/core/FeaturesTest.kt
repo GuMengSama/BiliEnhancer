@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -104,5 +105,29 @@ class FeaturesTest {
         )
         for (setting in settings) assertFalse(setting.key, setting.key in taken)
         assertEquals(settings.size, settings.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun everyNonTraceFeatureHasWellFormedRules() {
+        val mossPattern = Regex("^[a-z0-9_.]+\\.[A-Za-z0-9_]+/[A-Za-z0-9_]+$")
+        for (feature in Features.all) {
+            if (feature.key == Features.TRACE) continue
+            assertTrue("${feature.key} has no rules", feature.rules.isNotEmpty())
+            for (rule in feature.rules) when (rule) {
+                is Rule.Moss -> assertTrue("${feature.key} bad Moss rpc: ${rule.rpc}", mossPattern.matches(rule.rpc))
+                is Rule.Rest -> assertTrue("${feature.key} REST path must start with '/': ${rule.path}", rule.path.startsWith("/"))
+                is Rule.Kx -> assertTrue("${feature.key} Kx serialName must be non-blank and strip '?': ${rule.serialName}", rule.serialName.isNotBlank() && !rule.serialName.endsWith("?"))
+                is Rule.Method -> assertTrue("${feature.key} MethodRef className/name must be non-blank", rule.target.className.isNotBlank() && rule.target.name.isNotBlank())
+            }
+        }
+    }
+
+    @Test
+    fun readmeListsEveryRegisteredFeatureTitle() {
+        val readme = File("../README.md")
+        assertTrue("missing repo README: ${readme.absolutePath}", readme.isFile)
+        val text = readme.readText()
+        val missing = Features.all.map { it.title }.filterNot { it in text }
+        assertTrue("README.md is missing registered feature titles: $missing", missing.isEmpty())
     }
 }

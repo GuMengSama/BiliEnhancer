@@ -50,9 +50,81 @@ abstract class PackSplitApkTask : DefaultTask() {
             val unsigned = File(temporaryDir, "unsigned-${source.name}")
             repack(source, unsigned)
             sign(unsigned, target)
+            verifySplitApk(target)
             target
         }
     }
+
+    private fun verifySplitApk(apk: File) {
+        val rootEntries = storedAlignedOffsets(apk)
+        val rootDex = rootEntries.filterKeys { DEX.matches(it) }
+        check(rootDex.isNotEmpty()) { "split APK $apk has no root classes*.dex" }
+        for ((name, info) in rootDex) {
+            check(info.method == ZipEntry.STORED) { "root $name must be STORED, was ${info.method}" }
+            check(info.dataOffset % 4L == 0L) { "root $name data offset ${info.dataOffset} is not 4-byte aligned" }
+        }
+        val uiJarInfo = checkNotNull(rootEntries["assets/ui.jar"]) { "split APK $apk is missing assets/ui.jar" }
+        check(uiJarInfo.method == ZipEntry.STORED) { "assets/ui.jar must be STORED, was ${uiJarInfo.method}" }
+        check(uiJarInfo.dataOffset % 4L == 0L) { "assets/ui.jar data offset ${uiJarInfo.dataOffset} is not 4-byte aligned" }
+
+        val uiJarTmp = File(temporaryDir, "verify-ui.jar")
+        ZipFile(apk).use { zip ->
+            zip.getInputStream(zip.getEntry("assets/ui.jar")).use { input ->
+                uiJarTmp.outputStream().use { input.copyTo(it) }
+            }
+        }
+        val uiEntries = storedAlignedOffsets(uiJarTmp)
+        val uiDex = uiEntries.filterKeys { DEX.matches(it) }
+        check(uiDex.isNotEmpty()) { "assets/ui.jar in $apk has no classes*.dex" }
+        for ((name, info) in uiDex) {
+            check(info.method == ZipEntry.STORED) { "assets/ui.jar!/$name must be STORED, was ${info.method}" }
+            check(info.dataOffset % 4L == 0L) { "assets/ui.jar!/$name data offset ${info.dataOffset} is not 4-byte aligned" }
+        }
+    }
+
+    private class ZipEntryLayout(val method: Int, val dataOffset: Long)
+
+    /** Reads local file headers in order to verify actual byte offsets of stored dex/jar payloads. */
+    private fun storedAlignedOffsets(zipFile: File): Map<String, ZipEntryLayout> {
+        val bytes = zipFile.readBytes()
+        val entries = LinkedHashMap<String, ZipEntryLayout>()
+        var pos = 0
+        while (pos + 30 <= bytes.size && le32(bytes, pos) == 0x04034b50L) {
+            val flags = le16(bytes, pos + 6)
+            val method = le16(bytes, pos + 8)
+            val compSize = le32(bytes, pos + 18)
+            val nameLen = le16(bytes, pos + 26)
+            val extraLen = le16(bytes, pos + 28)
+            val name = String(bytes, pos + 30, nameLen, Charsets.UTF_8)
+            val dataOffset = (pos + 30 + nameLen + extraLen).toLong()
+            entries[name] = ZipEntryLayout(method, dataOffset)
+            pos = if ((flags and 0x08) != 0) {
+                // Data descriptor follows compressed data; jump via ZipFile isn't needed for STORED entries, scan next sig.
+                findNextHeader(bytes, dataOffset.toInt())
+            } else {
+                dataOffset.toInt() + compSize.toInt()
+            }
+        }
+        return entries
+    }
+
+    private fun findNextHeader(bytes: ByteArray, from: Int): Int {
+        var i = from
+        while (i + 4 <= bytes.size) {
+            val sig = le32(bytes, i)
+            if (sig == 0x04034b50L || sig == 0x02014b50L) return i
+            i++
+        }
+        return bytes.size
+    }
+
+    private fun le16(b: ByteArray, o: Int): Int = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)
+
+    private fun le32(b: ByteArray, o: Int): Long =
+        (b[o].toLong() and 0xff) or
+            ((b[o + 1].toLong() and 0xff) shl 8) or
+            ((b[o + 2].toLong() and 0xff) shl 16) or
+            ((b[o + 3].toLong() and 0xff) shl 24)
 
     private fun repack(source: File, target: File) {
         val hostDexFiles = hostDex.get().asFile.listFiles { f -> DEX.matches(f.name) }.orEmpty().sortedBy { it.name }
