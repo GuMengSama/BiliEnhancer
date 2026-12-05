@@ -1,0 +1,177 @@
+# BiliEnhancer
+
+<img align="right" src=".github/logo.svg" width="160" alt="BiliEnhancer 图标">
+
+哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频和小窗播放，跳过恰饭片段，并按等级或用户名过滤评论。
+
+[![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
+[![libxposed API 101+](https://img.shields.io/badge/libxposed%20API-101%2B-F57C00)](https://github.com/libxposed/api)
+[![哔哩哔哩 9.21.0](https://img.shields.io/badge/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9-9.21.0-FB7299?logo=bilibili&logoColor=white)](#兼容性)
+
+## 功能
+
+功能名与设置页一致。除标注「默认关闭」的两项外，其余功能安装后默认开启，每一项都可以单独关掉。
+
+### 去广告
+
+| 功能 | 效果 |
+| --- | --- |
+| 屏蔽开屏广告 | 冷启动不再出现开屏广告，磁盘里缓存的旧广告一并清掉。 |
+| 屏蔽推荐流广告 | 去掉首页推荐流里的广告卡片和轮播图里的广告项。双列中去掉一张广告卡后，同一行落单的那张推荐由哔哩哔哩自己收起，不留空位。 |
+| 屏蔽热门广告 | 移除热门页的广告卡片，包括带广告标记的普通视频卡片。 |
+| 屏蔽搜索广告 | 移除搜索结果里的广告、会员购商品、游戏和付费课程卡片。 |
+| 屏蔽视频详情页广告 | 清掉播放器下方、相关推荐位和半屏的广告，移除简介里的活动横幅、视频提及和 UP 主商品橱窗。话题标签、搜索词、预约和问卷照常显示。 |
+| 屏蔽相关推荐广告 | 移除相关推荐和播放结束页里的游戏、广告、直播、小程序和运营位视频卡片，并清掉结束页的半屏广告。 |
+| 屏蔽评论区广告 | 清除评论区顶部的广告、公告和运营条，去掉评论挂的商品推荐，整条移除带商业链接的评论。UP 主精选、投票和评分卡片保留。 |
+| 屏蔽动态广告 | 移除动态页的广告和话题推荐卡片，去掉动态下挂的商品卡片和广告附加卡。关注的人发的动态照常显示。 |
+| 屏蔽暂停广告 | 暂停视频时不再请求暂停广告，暂停面板和倒计时都不会出现。 |
+| 屏蔽播放器运营卡片 | 清除播放器里定时弹出的运营卡片和关注引导，以及画面上的活动、BGM 和拍同款标签。互动浮层、章节和指令弹幕照常显示。 |
+
+### 弹窗与更新
+
+| 功能 | 效果 |
+| --- | --- |
+| 关闭青少年模式提醒 | 启动时不再弹出青少年模式提醒。服务器下发的强制青少年模式、宵禁和家长控制不受影响。 |
+| 屏蔽首页运营弹窗 | 拦截首页的运营活动、应用评分邀请、推送开启引导、裂变活动、游戏预约和应用跳转引导弹窗，其他弹窗照常显示。 |
+| 屏蔽自动检查更新 | 启动和网络变化时不再自动检查更新，也不再弹出缓存的强制更新提示。「关于」页里的手动检查更新照常可用。 |
+
+### 播放
+
+| 功能 | 效果 |
+| --- | --- |
+| 跳过恰饭片段 | 恰饭片段来自 [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) 社区数据库，在进度条上显示为绿色，播放到时自动跳过。往回拖进片段则正常播放。 |
+| 解锁后台听视频 | 版权受限的视频也能在「更多」面板打开后台听视频，退到后台或锁屏后继续播放声音。 |
+| 解锁小窗播放 | 版权受限的视频也能进入小窗播放。进入小窗仍需要系统悬浮窗权限，投屏仍受版权限制。 |
+
+### 评论
+
+| 功能 | 效果 |
+| --- | --- |
+| 评论最低等级（默认关闭） | 只显示等级不低于门槛的用户发的评论和楼中楼回复。门槛可选 Lv1 到 Lv6，默认 Lv3。UP 主本人的评论和置顶评论始终显示，「查看对话」页不过滤。 |
+| 按用户名屏蔽评论 | 隐藏用户名包含所列关键词的用户发的评论和回复，置顶评论和 UP 主的评论也不例外。关键词一行一个，不分大小写。用 `/…/` 包起来的一行按正则表达式匹配。名单为空时不起作用。 |
+
+### 调试
+
+| 功能 | 效果 |
+| --- | --- |
+| 记录网络路由（默认关闭） | 把每条 gRPC 调用名、REST 路径和 kotlinx 序列化名在首次出现时写入 logcat，标签为 `BiliEnhancer`。适配新版本或新功能时用。 |
+
+## 设计
+
+- **在数据进入界面前删除。** 广告卡片在服务器回包解码时就被移除，列表里不留空位，也不靠隐藏 View。
+- **只改回包，不改请求。** BiliEnhancer 不修改哔哩哔哩发出的任何请求。
+- **一处改写覆盖两套界面。** 在 9.21.0 中，视频详情、评论、动态、搜索和热门等页面有 Java 和 KMP 两套实现，由服务端开关切换。两套实现共用同一种 protobuf 线格式，并且都经过 `GrpcEngine`。BiliEnhancer 在 `GrpcEngine` 按字段号改写回包字节，所以两套界面都生效。
+- **单项失败不连累其他功能。** 某个 hook 点找不到，或规则抛出异常时，BiliEnhancer 只停用这一项并放行原数据。哔哩哔哩不会因此崩溃。
+- **失效看得见。** 设置页的状态卡显示有几项功能未生效。「运行状态」页列出原因、每个 hook 点的状态和触发次数，并可以复制报告。
+- **类名改了也能找回。** 按名称找不到 hook 点时，BiliEnhancer 在自己的进程里用 [DexKit](https://github.com/LuckyPray/DexKit) 扫描哔哩哔哩的 APK，按特征定位并缓存结果。扫描不在哔哩哔哩进程里进行，所以不拖慢它的启动。
+- **冷启动几乎没有额外开销。** 设置界面、Compose 和 DexKit 打包在 `assets/ui.jar` 里，只由 BiliEnhancer 自己的进程加载。哔哩哔哩进程只加载 hook 代码。开发中在模拟器上做过三轮冷启动对比，BiliEnhancer 与只打一条日志的空模块之间的中位数差异都在测量噪声以内。其中一轮在 Pixel 8 模拟器上各启动 12 次，中位数相差 4 ms。
+
+## 兼容性
+
+BiliEnhancer 只作用于包名为 `tv.danmaku.bili` 的哔哩哔哩，不支持 HD 版和国际版。所有 hook 点按 9.21.0 适配并实测，对应 versionCode 9210300。在其他版本上，找不到 hook 点的功能会在「运行状态」页标为未生效，其余功能照常工作。
+
+设备需要 Android 9 及以上，CPU 架构为 arm64-v8a。
+
+BiliEnhancer 只使用 libxposed modern API，要求框架支持 API 101 及以上。下表是已验证的框架：
+
+| 框架 | 最低版本 | 需要 root | 实测系统 |
+| --- | --- | --- | --- |
+| [LSPosed](https://github.com/LSPosed/LSPosed) | 2.2.1 | 是 | Android 14 |
+| [Vector](https://github.com/JingMatrix/Vector) | 2.2 | 是 | Android 14 |
+| [NPatch](https://github.com/7723mod/NPatch) 本地模式 | 1.1.0 | 否 | Android 17 |
+
+> [!NOTE]
+> NPatch 集成模式不提供 Remote Preferences。在集成模式下，BiliEnhancer 只能使用默认配置，不能修改开关，不能重新扫描，也没有 DexKit 兜底。免 root 使用时选择本地模式。
+
+## 安装
+
+1. 安装并激活上表中的一个框架。
+2. 从 [Releases](https://github.com/GuMengSama/BiliEnhancer/releases) 下载 BiliEnhancer 的 APK 并安装。也可以按[从源码构建](#从源码构建)自己打包。
+3. 在框架中启用 BiliEnhancer，作用域勾选哔哩哔哩。使用 NPatch 时，用本地模式修补哔哩哔哩，再为它启用 BiliEnhancer。
+4. 强行停止哔哩哔哩，然后重新打开。
+5. 打开 BiliEnhancer 的设置页。状态卡显示「工作中」，表示所有功能正常。
+
+设置页有两个入口：
+
+- 桌面上的 BiliEnhancer 图标。
+- 哔哩哔哩的「我的」页，进入「设置」，在「关于哔哩哔哩」下一行。
+
+大部分开关修改后立即生效，不需要重启哔哩哔哩。开屏广告、青少年模式提醒和自动检查更新只在启动时触发，修改后从下一次冷启动开始生效。框架未激活时，设置页不能修改配置。
+
+## 常见问题
+
+1. **状态卡显示「未激活」或「框架未连接」。**
+   框架中没有启用 BiliEnhancer，或者作用域没有勾选哔哩哔哩。在 LSPosed、Vector 或 NPatch 本地模式中启用 BiliEnhancer，勾选哔哩哔哩，然后回到设置页。
+
+2. **状态卡显示「已激活」，但一直没有报告。**
+   打开一次哔哩哔哩。哔哩哔哩启动后会自动向 BiliEnhancer 报告各功能的状态。
+
+3. **状态卡显示「工作异常」。**
+   点状态卡上的「查看详情」，进入「运行状态」页，查看哪些功能未生效及其原因。先点「重新扫描」，或者重启哔哩哔哩。如果功能仍未生效，点「复制报告」，把报告附在 [Issue](https://github.com/GuMengSama/BiliEnhancer/issues) 里。
+
+4. **在哔哩哔哩设置里点 BiliEnhancer 入口，设置页打不开。**
+   部分系统限制应用之间的包可见性，哔哩哔哩因此无法打开 BiliEnhancer。从桌面图标打开设置页。
+
+5. **恰饭片段没有被跳过。**
+   这个视频可能还没有人在 BilibiliSponsorBlock 上标注。`bsbsb.top` 无法访问时，进度条上不显示绿色色带，也不跳过任何片段，播放不受影响。
+
+## 隐私
+
+BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网络权限。
+
+唯一的外发请求来自「跳过恰饭片段」。这个功能在哔哩哔哩进程中向 `bsbsb.top` 发送一个 GET 请求。请求路径里只有当前视频 BV 号 SHA-256 的前 4 位十六进制字符，不包含 BV 号本身、账号或 Cookie。与任何网络请求一样，服务器能看到你的 IP 地址和系统默认的 User-Agent。关闭这个功能后，BiliEnhancer 不再发出任何请求。
+
+## 从源码构建
+
+构建需要：
+
+- JDK 21。
+- Android SDK Platform 37。用 `ANDROID_HOME` 环境变量或 `local.properties` 里的 `sdk.dir` 指定 SDK 路径。
+
+仓库自带 Gradle Wrapper，其余依赖版本见 [`gradle/libs.versions.toml`](gradle/libs.versions.toml)。
+
+构建 release APK：
+
+```bash
+./gradlew assembleRelease
+```
+
+APK 输出到 `app/build/outputs/apk/release/app-release.apk`。release 构建目前使用 debug 密钥签名。
+
+运行单元测试：
+
+```bash
+./gradlew test
+```
+
+另外两个构建类型用于开发：
+
+- `assembleDebug` 构建调试版。开启「记录网络路由」后，调试版会把每个 gRPC 调用的原始回包存进哔哩哔哩的缓存目录 `bilienhancer-dump/`，用来制作单元测试夹具。
+- `assembleEmpty` 构建空模块。空模块只打一条启动日志，不安装任何 hook，用作冷启动耗时的对照基线。它与 release 版包名和签名相同，可以互相覆盖安装。
+
+### 代码结构
+
+源码在 `app/src/main/java/io/github/bilienhancer/` 下，分为三个包：
+
+| 目录 | 运行位置 | 内容 |
+| --- | --- | --- |
+| `core/` | 两个进程共用 | 功能注册表、规则和过滤函数。不依赖 Xposed 和 Android 界面 API，可以直接在 JVM 上测试。 |
+| `hook/` | 哔哩哔哩进程 | 模块入口 `BiliEnhancerModule`，Moss、REST、kotlinx 和方法 hook 四个改写入口，哔哩哔哩设置页里的 BiliEnhancer 入口，以及状态上报。 |
+| `app/` | BiliEnhancer 进程 | 设置界面、配置通道和 DexKit 扫描。 |
+
+仓库根目录的 `build-logic/` 是一个 Gradle 插件，它在 release 和 empty 构建中把界面代码拆进 `assets/ui.jar`。
+
+每个功能都在 `core/Features.kt` 的 `Features.all` 里登记。设置页开关、配置读取和诊断信息都由这张表生成。
+
+## 致谢
+
+- [libxposed](https://github.com/libxposed/api)：modern Xposed API 和配置服务。
+- [NPatch-Remote-API](https://github.com/7723mod/NPatch-Remote-API)：NPatch 本地模式下的配置通道。
+- [DexKit](https://github.com/LuckyPray/DexKit)：类名失效时定位 hook 点。
+- [miuix](https://github.com/compose-miuix-ui/miuix)：设置界面的组件库。
+- [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock)：恰饭片段的社区数据。
+- [LSPosed](https://github.com/LSPosed/LSPosed)、[Vector](https://github.com/JingMatrix/Vector) 和 [NPatch](https://github.com/7723mod/NPatch)：运行 BiliEnhancer 的框架。
+
+## 声明
+
+BiliEnhancer 是第三方模块，与哔哩哔哩官方无关。
