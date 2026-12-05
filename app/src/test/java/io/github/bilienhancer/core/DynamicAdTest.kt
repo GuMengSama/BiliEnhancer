@@ -2,6 +2,7 @@ package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -171,10 +172,10 @@ class DynamicAdTest {
     }
 
     @Test
-    fun theFeatureIsAnAdFeatureOnByDefault() {
+    fun theFeatureIsAnAdFeatureOffByDefault() {
         assertSame(dynamicAd, Features.byKey(Features.DYNAMIC_AD))
         assertEquals(Category.AD, dynamicAd.category)
-        assertTrue(dynamicAd.defaultOn)
+        assertFalse(dynamicAd.defaultOn)
         assertEquals(listOf(RPC), dynamicAd.rules.map { it.route })
     }
 }

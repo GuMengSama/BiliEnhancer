@@ -14,12 +14,13 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.startCoroutine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PauseAdTest {
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.PAUSE_AD) }
     private val points = rig.methodPoints().also { it.scanAll() }
     private val api = b()
     private val request = b::class.java.methods.single { it.name == "c" }
@@ -36,9 +37,9 @@ class PauseAdTest {
     private fun result(): b.C0001b = call() as b.C0001b
 
     @Test
-    fun theFeatureIsOnByDefaultAndHooksTheSixteenParameterSuspendMethodByName() {
+    fun theFeatureIsOffByDefaultAndHooksTheSixteenParameterSuspendMethodByName() {
         val feature = Features.byKey(Features.PAUSE_AD)!!
-        assertTrue(feature.defaultOn)
+        assertFalse(feature.defaultOn)
         val point = (feature.rules.single() as Rule.Method).point
         assertEquals(
             "kntr.app.ad.biz.videodetail.pausedpage.b.c(long,long,com.bapis.bilibili.app.viewunite.v1.KTabType,java.lang.String,int,long,long," +
@@ -90,7 +91,7 @@ class PauseAdTest {
 
     @Test
     fun aHostWithoutTheResultInterfaceFailsTheFeatureAndTheHostRequestRuns() {
-        val blind = AdapterRig(registry = Features.all)
+        val blind = AdapterRig(registry = Features.all).also { it.enable(Features.PAUSE_AD) }
         val blindPoints = blind.methodPoints().also { it.scanAll(HidingLoader(setOf("kntr.app.ad.base.protocol.biz.vd.pausedpage.IAdPausedPageRequestResult"))) }
         assertEquals(ResultType.AD, (call(xposed = blind.xposed) as b.C0001b).resultType)
         assertEquals(1, api.requests)

@@ -10,7 +10,7 @@
 
 ## 功能
 
-功能名与设置页一致。除标注「默认关闭」的两项外，其余功能安装后默认开启，每一项都可以单独关掉。
+功能名与设置页一致。所有功能安装后默认关闭，每一项都可以在设置页按需单独开启。
 
 ### 去广告
 
@@ -47,14 +47,14 @@
 
 | 功能 | 效果 |
 | --- | --- |
-| 评论最低等级（默认关闭） | 只显示等级不低于门槛的用户发的评论和楼中楼回复。门槛可选 Lv1 到 Lv6，默认 Lv3。UP 主本人的评论和置顶评论始终显示，「查看对话」页不过滤。 |
+| 评论最低等级 | 只显示等级不低于门槛的用户发的评论和楼中楼回复。门槛可选 Lv1 到 Lv6，默认 Lv3。UP 主本人的评论和置顶评论始终显示，「查看对话」页不过滤。 |
 | 按用户名屏蔽评论 | 隐藏用户名包含所列关键词的用户发的评论和回复，置顶评论和 UP 主的评论也不例外。关键词一行一个，不分大小写。用 `/…/` 包起来的一行按正则表达式匹配。名单为空时不起作用。 |
 
 ### 调试
 
 | 功能 | 效果 |
 | --- | --- |
-| 记录网络路由（默认关闭） | 把每条 gRPC 调用名、REST 路径和 kotlinx 序列化名在首次出现时写入 logcat，标签为 `BiliEnhancer`。适配新版本或新功能时用。 |
+| 记录网络路由 | 把每条 gRPC 调用名、REST 路径和 kotlinx 序列化名在首次出现时写入 logcat，标签为 `BiliEnhancer`。适配新版本或新功能时用。 |
 
 ## 设计
 
@@ -81,7 +81,7 @@ BiliEnhancer 只使用 libxposed modern API，要求框架支持 API 101 及以�
 | [NPatch](https://github.com/7723mod/NPatch) 本地模式 | 1.1.0 | 否 | Android 17 |
 
 > [!NOTE]
-> NPatch 集成模式不提供 Remote Preferences。在集成模式下，BiliEnhancer 只能使用默认配置，不能修改开关，不能重新扫描，也没有 DexKit 兜底。免 root 使用时选择本地模式。
+> NPatch 集成模式不提供 Remote Preferences。在集成模式下，BiliEnhancer 只能使用默认配置（所有功能均为关闭状态），不能修改开关，不能重新扫描，也没有 DexKit 兜底。免 root 使用时选择本地模式。
 
 ## 安装
 
@@ -89,7 +89,7 @@ BiliEnhancer 只使用 libxposed modern API，要求框架支持 API 101 及以�
 2. 从 [Releases](https://github.com/GuMengSama/BiliEnhancer/releases) 下载 BiliEnhancer 的 APK 并安装。也可以按[从源码构建](#从源码构建)自己打包。
 3. 在框架中启用 BiliEnhancer，作用域勾选哔哩哔哩。使用 NPatch 时，用本地模式修补哔哩哔哩，再为它启用 BiliEnhancer。
 4. 强行停止哔哩哔哩，然后重新打开。
-5. 打开 BiliEnhancer 的设置页。状态卡显示「工作中」，表示所有功能正常。
+5. 打开 BiliEnhancer 的设置页。状态卡显示「工作中」，然后按需开启需要的功能。
 
 设置页有两个入口：
 
@@ -119,7 +119,7 @@ BiliEnhancer 只使用 libxposed modern API，要求框架支持 API 101 及以�
 
 BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网络权限。
 
-唯一的外发请求来自「跳过恰饭片段」。这个功能在哔哩哔哩进程中向 `bsbsb.top` 发送一个 GET 请求。请求路径里只有当前视频 BV 号 SHA-256 的前 4 位十六进制字符，不包含 BV 号本身、账号或 Cookie。与任何网络请求一样，服务器能看到你的 IP 地址和系统默认的 User-Agent。关闭这个功能后，BiliEnhancer 不再发出任何请求。
+唯一的外发请求来自「跳过恰饭片段」。开启后，这个功能在哔哩哔哩进程中向 `bsbsb.top` 发送一个 GET 请求。请求路径里只有当前视频 BV 号 SHA-256 的前 4 位十六进制字符，不包含 BV 号本身、账号或 Cookie。与任何网络请求一样，服务器能看到你的 IP 地址和系统默认的 User-Agent。未开启这个功能时，BiliEnhancer 不发出任何请求。
 
 ## 从源码构建
 

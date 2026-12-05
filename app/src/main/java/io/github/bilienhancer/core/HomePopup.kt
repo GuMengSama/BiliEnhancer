@@ -13,7 +13,7 @@ internal val homePopup = Feature(
     title = "屏蔽首页运营弹窗",
     summary = "拦截首页的运营活动、应用评分邀请、推送开启引导、裂变活动、游戏预约和应用跳转引导弹窗，其他弹窗照常显示。",
     category = Category.POPUP,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(MANAGER, "addDialog", listOf("$MANAGER\$DialogManagerInfo", "android.content.Context"))) { call ->
             val info = call.args[0]

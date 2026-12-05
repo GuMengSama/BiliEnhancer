@@ -142,7 +142,7 @@ class Feature(
     val title: String,
     val summary: String,
     val category: Category,
-    val defaultOn: Boolean,
+    val defaultOn: Boolean = false,
     val rules: List<Rule> = emptyList(),
     val setting: Setting? = null,
 )

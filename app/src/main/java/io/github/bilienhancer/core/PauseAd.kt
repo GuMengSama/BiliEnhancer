@@ -31,7 +31,7 @@ internal val pauseAd = Feature(
     title = "屏蔽暂停广告",
     summary = "视频暂停时不再请求暂停广告，暂停面板和倒计时也不会出现。暂停和继续播放照常。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         // A suspend function that returns something other than COROUTINE_SUSPENDED has completed, so no request goes out.
         Rule.Method(REQUEST) { call -> Outcome.Return(noAdResult(call)) },

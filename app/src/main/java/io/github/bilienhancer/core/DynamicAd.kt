@@ -47,7 +47,7 @@ internal val dynamicAd = Feature(
     title = "屏蔽动态广告",
     summary = "移除动态页里的广告和话题推荐卡片，去掉动态下挂的商品卡片和广告附加卡，关注的人发的动态和「你可能感兴趣的UP主」推荐条照常显示。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Moss("bilibili.app.dynamic.v2.Dynamic/DynAll") { bytes ->
             ProtoMessage.edit(bytes) { reply ->

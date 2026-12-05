@@ -18,13 +18,14 @@ import io.github.bilienhancer.fakehost.feed.BannerItem
 import io.github.bilienhancer.fakehost.feed.FeedCard
 import io.github.bilienhancer.fakehost.feed.PlainItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import n120
 import org.junit.Test
 
 class FeedAdTest {
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.FEED_AD) }
     private val points = rig.methodPoints().also { it.scanAll() }
     private val constructor = PegasusResponse::class.java.getConstructor(List::class.java, n120::class.java, InterestChoose::class.java)
     private val config = n120()
@@ -42,9 +43,9 @@ class FeedAdTest {
     private fun types(card: BannerCard) = card.items().map { it.type() }
 
     @Test
-    fun theFeedAdFeatureIsOnByDefaultAndHooksTheThreeArgumentConstructor() {
+    fun theFeedAdFeatureIsOffByDefaultAndHooksTheThreeArgumentConstructor() {
         val feature = Features.byKey(Features.FEED_AD)!!
-        assertTrue(feature.defaultOn)
+        assertFalse(feature.defaultOn)
         assertEquals(
             "com.bilibili.pegasus.data.base.PegasusResponse.<init>(java.util.List,n120,com.bilibili.pegasus.data.interestchoose.InterestChoose)",
             (feature.rules.single() as Rule.Method).point,
@@ -188,7 +189,7 @@ class FeedAdTest {
 
     @Test
     fun aHostWithoutTheAdInfoInterfaceFailsTheFeatureAndTheOriginalFeedGoesOn() {
-        val blind = AdapterRig(registry = Features.all)
+        val blind = AdapterRig(registry = Features.all).also { it.enable(Features.FEED_AD) }
         val blindPoints = blind.methodPoints()
         blindPoints.scanAll(testLoader)
         val ref = blind.router.methodTargets.single { it.name == "<init>" }

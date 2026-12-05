@@ -52,10 +52,10 @@ class ViewAdTest : ViewuniteTest() {
         module.message(SPECIAL_TAG_FIELD)!!.messages(1).map { it.string(3) to it.string(7) }
 
     @Test
-    fun isOnByDefaultInTheAdCategoryAndRoutesTheViewAndTheAsyncRelateReply() {
+    fun isOffByDefaultInTheAdCategoryAndRoutesTheViewAndTheAsyncRelateReply() {
         assertSame(viewAd, Features.byKey(Features.VIEW_AD))
         assertEquals(Category.AD, viewAd.category)
-        assertTrue(viewAd.defaultOn)
+        assertFalse(viewAd.defaultOn)
         assertEquals(listOf(route("View"), route("AIRelateAsync")), viewAd.rules.map { it.route })
     }
 

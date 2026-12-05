@@ -24,7 +24,7 @@ class SplashAdTest {
     private val showType = "kntr.srcs.app.splash.model.SplashShowResponse"
     private val fixture = resourceText("splash_list_fixture.json")
 
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.SPLASH_AD) }
     private val kx = KxAdapter(rig.xposed, rig.router, rig.log).also { it.scan(testLoader) }
     private val methods = rig.methodPoints().also { it.scanAll() }
     private val json = Json()

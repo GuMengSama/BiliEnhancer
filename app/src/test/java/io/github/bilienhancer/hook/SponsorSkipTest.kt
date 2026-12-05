@@ -8,6 +8,7 @@ import io.github.bilienhancer.core.Rule
 import io.github.bilienhancer.core.SponsorSkip
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,7 +38,7 @@ class SponsorSkipTest {
 
     private class Container : PlayerContainer()
 
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.SPONSOR_SKIP) }
     private val points = rig.methodPoints().also { it.scanAll() }
     private val players = Recorder()
     private val bind = PlayerSeekWidget3::class.java.getMethod("bindPlayerContainer", PlayerContainer::class.java)
@@ -56,9 +57,9 @@ class SponsorSkipTest {
     private fun status() = rig.router.featureStatuses(points.statuses()).first { it.key == Features.SPONSOR_SKIP }.status
 
     @Test
-    fun theFeatureIsOnByDefaultAndWatchesTheSeekWidgetAndTheFunctionWidgetBase() {
+    fun theFeatureIsOffByDefaultAndWatchesTheSeekWidgetAndTheFunctionWidgetBase() {
         val feature = checkNotNull(Features.byKey(Features.SPONSOR_SKIP))
-        assertTrue(feature.defaultOn)
+        assertFalse(feature.defaultOn)
         assertEquals(
             listOf(
                 "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3.bindPlayerContainer(tv.danmaku.biliplayerv2.PlayerContainer)",

@@ -180,10 +180,10 @@ class ReplyBlockTest {
     }
 
     @Test
-    fun theFeatureIsOnByDefaultWithALinesSettingAndRoutesTheThreeLists() {
+    fun theFeatureIsOffByDefaultWithALinesSettingAndRoutesTheThreeLists() {
         assertSame(replyBlock, Features.byKey(Features.REPLY_BLOCK))
         assertEquals("reply_block", replyBlock.key)
-        assertTrue(replyBlock.defaultOn)
+        assertFalse(replyBlock.defaultOn)
         assertEquals(Category.MISC, replyBlock.category)
         assertEquals(listOf(MAIN_LIST, DETAIL_LIST, DIALOG_LIST), replyBlock.rules.map { it.route })
         assertEquals("reply_block_names", setting.key)

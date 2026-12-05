@@ -24,7 +24,7 @@ internal val sponsorSkip = Feature(
     summary = "恰饭片段来自 BilibiliSponsorBlock 社区数据库，在进度条上显示为绿色，播放到时自动跳过。" +
         "往回拖进片段里则正常播放该片段。查询时只把 BV 号 SHA-256 的前 4 位十六进制字符发往 bsbsb.top，BV 号本身不会发出。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(SEEK_WIDGET, "bindPlayerContainer", listOf(PLAYER_CONTAINER))) { call ->
             val players = SponsorSkip.players ?: return@Method Outcome.Proceed

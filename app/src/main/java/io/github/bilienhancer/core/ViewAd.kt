@@ -28,7 +28,7 @@ internal val viewAd = Feature(
     title = "屏蔽视频详情页广告",
     summary = "清掉视频详情页播放器下方、相关推荐位和半屏的广告，移除简介里的活动横幅、视频提及（游戏下载等）和 UP 主商品橱窗，话题标签、搜索词、预约和问卷等其他简介模块照常显示。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },
         Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { ProtoMessage.edit(it, ::editAsync) },

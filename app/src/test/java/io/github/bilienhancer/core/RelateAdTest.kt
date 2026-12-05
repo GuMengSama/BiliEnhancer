@@ -29,10 +29,10 @@ class RelateAdTest : ViewuniteTest() {
     private fun typeOf(card: ProtoMessage) = card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)
 
     @Test
-    fun isOnByDefaultInTheAdCategoryAndRoutesFourRpcs() {
+    fun isOffByDefaultInTheAdCategoryAndRoutesFourRpcs() {
         assertSame(relateAd, Features.byKey(Features.RELATE_AD))
         assertEquals(Category.AD, relateAd.category)
-        assertTrue(relateAd.defaultOn)
+        assertFalse(relateAd.defaultOn)
         assertEquals(listOf("View", "RelatesFeed", "ViewEndPage", "AIRelateAsync").map(::route), relateAd.rules.map { it.route })
     }
 
@@ -317,7 +317,9 @@ class RelateAdTest : ViewuniteTest() {
 
     @Test
     fun withBothViewFeaturesOnTheRouterAppliesBothToOneReply() {
-        val config = Config(Features.all)
+        val config = Config(Features.all).also {
+            it.reload(flags(Features.VIEW_AD to true, Features.RELATE_AD to true))
+        }
         val router = Router(Features.all, config, RecordingLogger())
 
         val after = router.applyMoss(route("View"), fixture(viewFixtures, "ad-video.bin"))

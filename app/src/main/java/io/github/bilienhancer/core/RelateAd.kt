@@ -42,7 +42,7 @@ internal val relateAd = Feature(
     title = "屏蔽相关推荐广告",
     summary = "移除相关推荐、加载更多和播放结束页里的游戏、广告、直播、小程序和运营位视频卡片，并清掉结束页的半屏广告，普通视频推荐照常显示。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },
         Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { ProtoMessage.edit(it, ::editFeed) },

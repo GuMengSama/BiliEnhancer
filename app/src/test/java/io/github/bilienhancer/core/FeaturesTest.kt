@@ -31,7 +31,16 @@ class FeaturesTest {
     }
 
     @Test
-    fun theP1FeaturesAreOnByDefaultAndTheirCategoriesSortThemForTheSettingsPage() {
+    fun everyFeatureIsOffByDefault() {
+        val config = Config(Features.all)
+        for (feature in Features.all) {
+            assertFalse(feature.key, feature.defaultOn)
+            assertFalse(feature.key, config.isEnabled(feature.key))
+        }
+    }
+
+    @Test
+    fun theP1FeaturesAreOffByDefaultAndTheirCategoriesSortThemForTheSettingsPage() {
         val expected = mapOf(
             Features.SPLASH_AD to Category.AD,
             Features.TEEN_POPUP to Category.POPUP,
@@ -41,9 +50,9 @@ class FeaturesTest {
         val config = Config(Features.all)
         for ((key, category) in expected) {
             val feature = Features.byKey(key)!!
-            assertTrue(key, feature.defaultOn)
+            assertFalse(key, feature.defaultOn)
             assertEquals(key, category, feature.category)
-            assertTrue(key, config.isEnabled(key))
+            assertFalse(key, config.isEnabled(key))
         }
         assertFalse(config.isEnabled(Features.TRACE))
     }

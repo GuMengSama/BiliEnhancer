@@ -39,13 +39,13 @@ class SmallWindowTest : PlayeruniteTest() {
     }
 
     @Test
-    fun isOnByDefaultInTheMiscCategoryAndRoutesBothPlayerReplies() {
+    fun isOffByDefaultInTheMiscCategoryAndRoutesBothPlayerReplies() {
         assertSame(smallWindow, Features.byKey(Features.SMALL_WINDOW))
         assertTrue(Features.all.indexOf(smallWindow) > Features.all.indexOf(backgroundPlay))
         assertEquals("small_window", smallWindow.key)
         assertEquals("解锁小窗播放", smallWindow.title)
         assertEquals(Category.MISC, smallWindow.category)
-        assertTrue(smallWindow.defaultOn)
+        assertFalse(smallWindow.defaultOn)
         assertEquals(
             listOf(route("PlayViewUnite"), route("PlayHalfChannels")),
             smallWindow.rules.filterIsInstance<Rule.Moss>().map { it.rpc },
@@ -257,7 +257,10 @@ class SmallWindowTest : PlayeruniteTest() {
 
     @Test
     fun withBackgroundPlayAndSmallWindowBothOnTheRouterUnlocksBothAndLeavesCastRestricted() {
-        val router = Router(Features.all, Config(Features.all), RecordingLogger())
+        val config = Config(Features.all).also {
+            it.reload(flags(Features.BACKGROUND_PLAY to true, Features.SMALL_WINDOW to true))
+        }
+        val router = Router(Features.all, config, RecordingLogger())
 
         val view = router.applyMoss(route("PlayViewUnite"), fixture(playViewDir, "copyright.bin"))
         val channels = router.applyMoss(route("PlayHalfChannels"), fixture(halfChannelsDir, "copyright.bin"))

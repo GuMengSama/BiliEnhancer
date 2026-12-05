@@ -35,7 +35,7 @@ internal val popularAd = Feature(
     title = "屏蔽热门广告",
     summary = "移除热门页的广告卡片，包括带广告标记的普通视频卡片，榜单入口和其他视频照常显示。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Moss("bilibili.app.show.v1.Popular/Index") { bytes ->
             ProtoMessage.edit(bytes) { it.removeIf(PopularReply.ITEMS, ::isAdCard) }

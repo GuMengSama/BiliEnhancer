@@ -16,7 +16,7 @@ internal val playerCard = Feature(
     title = "屏蔽播放器运营卡片",
     summary = "清除播放器里定时弹出的运营卡片和关注引导，以及画面上的活动、BGM 和拍同款标签，互动浮层、章节进度和指令弹幕照常显示。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/ViewProgress") { ProtoMessage.edit(it, ::editProgress) },
     ),

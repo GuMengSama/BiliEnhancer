@@ -14,7 +14,7 @@ internal val splashAd = Feature(
     title = "屏蔽开屏广告",
     summary = "清空开屏广告的订单、展示策略和缓存保留列表，冷启动不再出现开屏广告，磁盘缓存里的旧广告一并清掉。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Kx("$KNTR.SplashListResponse") {
             it.put("list", JSONArray()).put("show", JSONArray()).put("keep_ids", JSONArray())

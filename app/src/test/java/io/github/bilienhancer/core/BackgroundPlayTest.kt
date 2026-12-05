@@ -30,11 +30,11 @@ class BackgroundPlayTest : PlayeruniteTest() {
         arcConfs(reply).filter { key(it) != Playerunite.ConfType.BACKGROUNDPLAY }.map { it.toByteArray() }
 
     @Test
-    fun isOnByDefaultInTheMiscCategoryAndRoutesBothPlayerReplies() {
+    fun isOffByDefaultInTheMiscCategoryAndRoutesBothPlayerReplies() {
         assertSame(backgroundPlay, Features.byKey(Features.BACKGROUND_PLAY))
         assertEquals("background_play", backgroundPlay.key)
         assertEquals(Category.MISC, backgroundPlay.category)
-        assertTrue(backgroundPlay.defaultOn)
+        assertFalse(backgroundPlay.defaultOn)
         assertEquals(
             listOf(route("PlayViewUnite"), route("PlayHalfChannels")),
             backgroundPlay.rules.filterIsInstance<Rule.Moss>().map { it.rpc },

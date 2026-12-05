@@ -17,7 +17,7 @@ import tv.danmaku.bili.update.api.UpdateHelper
 import tv.danmaku.bili.update.api.updater.IUpdater
 
 class UpdateCheckTest {
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.UPDATE_CHECK) }
     private val methods = rig.methodPoints()
     private val checkInStartup = UpdateHelper::class.java.getMethod("checkUpdateInStartup", Activity::class.java, IUpdater::class.java)
     private val existingForceUpdate = UpdateHelper::class.java.getMethod("getExistingForceUpdate", Activity::class.java)
@@ -30,7 +30,7 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun theStartupCheckDoesNotRunByDefault() {
+    fun theStartupCheckDoesNotRunWhenEnabled() {
         assertNull(rig.xposed.call(checkInStartup, null, null, null))
         assertEquals(0, UpdateHelper.startupChecks)
     }

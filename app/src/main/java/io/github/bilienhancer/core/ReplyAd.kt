@@ -75,7 +75,7 @@ internal val replyAd = Feature(
     title = "屏蔽评论区广告",
     summary = "清除评论区顶部的广告、公告和运营条，移除置顶的广告与运营卡片，去掉评论挂的商品推荐，整条移除带商业链接的评论（多为 UP 主置顶的推广评论）；搜索关键词链接和其他评论照常显示，UP 主精选、投票、评分卡片保留。",
     category = Category.AD,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Moss("bilibili.main.community.reply.v1.Reply/MainList") { bytes ->
             ProtoMessage.edit(bytes) { reply ->

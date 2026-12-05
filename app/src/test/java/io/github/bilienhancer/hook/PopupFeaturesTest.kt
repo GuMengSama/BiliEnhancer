@@ -18,7 +18,7 @@ import org.junit.Before
 import org.junit.Test
 
 class PopupFeaturesTest {
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.TEEN_POPUP, Features.HOME_POPUP) }
     private val methods = rig.methodPoints()
     private val teen = TeenagersMode()
     private val showDialogIfNeed = TeenagersMode::class.java.getMethod("showDialogIfNeed", Activity::class.java)
@@ -35,7 +35,7 @@ class PopupFeaturesTest {
     private fun status(key: String) = rig.router.featureStatuses(methods.statuses()).first { it.key == key }.status
 
     @Test
-    fun theTeenagerReminderDoesNotComeUpByDefault() {
+    fun theTeenagerReminderDoesNotComeUpWhenEnabled() {
         assertNull(rig.xposed.call(showDialogIfNeed, teen, null))
         assertEquals(0, teen.shown)
         assertEquals(HookStatus.Active(1), status(Features.TEEN_POPUP))
@@ -51,7 +51,7 @@ class PopupFeaturesTest {
 
     @Test
     fun theTeenagerFeatureIsUnhookedWhenTheHostHasNoSuchClass() {
-        val bare = AdapterRig(registry = Features.all)
+        val bare = AdapterRig(registry = Features.all).also { it.enable(Features.TEEN_POPUP) }
         val points = bare.methodPoints()
         points.scanAll(HidingLoader(setOf("com.bilibili.teenagersmode.TeenagersMode")))
         val status = bare.router.featureStatuses(points.statuses()).first { it.key == Features.TEEN_POPUP }.status

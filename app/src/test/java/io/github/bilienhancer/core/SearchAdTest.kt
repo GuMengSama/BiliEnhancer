@@ -2,6 +2,7 @@ package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -130,10 +131,10 @@ class SearchAdTest {
     }
 
     @Test
-    fun theFeatureIsAnAdFeatureOnByDefault() {
+    fun theFeatureIsAnAdFeatureOffByDefault() {
         assertSame(searchAd, Features.byKey(Features.SEARCH_AD))
         assertEquals(Category.AD, searchAd.category)
-        assertTrue(searchAd.defaultOn)
+        assertFalse(searchAd.defaultOn)
         assertEquals(listOf(SEARCH_ALL, SEARCH_BY_TYPE), searchAd.rules.map { it.route })
     }
 }

@@ -9,7 +9,7 @@ internal val updateCheck = Feature(
     title = "屏蔽自动检查更新",
     summary = "不再在启动和网络变化时自动检查更新，也不再弹出缓存的强制更新提示。「关于」页里的手动检查更新照常可用。",
     category = Category.MISC,
-    defaultOn = true,
+    defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(HELPER, "checkUpdateInStartup", listOf("android.app.Activity", "tv.danmaku.bili.update.api.updater.IUpdater"))) {
             Outcome.Return(null)
