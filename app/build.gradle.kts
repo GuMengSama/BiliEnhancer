@@ -33,8 +33,8 @@ android {
             // Debug key until a release key exists.
             signingConfig = signingConfigs.getByName("debug")
         }
-        // The cold-start baseline for `scripts/verify.sh --ab`: loads and logs its start line, reads no config, installs
-        // no hook. Same id and key as release, so the two install over each other.
+        // The cold-start baseline: loads and logs its start line, reads no config, installs no hook. Same id and key as
+        // release, so the two install over each other.
         create("empty") {
             initWith(getByName("release"))
             buildConfigField("boolean", "EMPTY", "true")

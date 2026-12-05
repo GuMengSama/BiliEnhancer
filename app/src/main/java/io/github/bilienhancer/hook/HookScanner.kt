@@ -45,7 +45,7 @@ class HookScanner(
 
     companion object {
         /**
-         * Bilibili's cold start takes about 2 s on the test devices (MEASUREMENTS.md). The first report may start the
+         * Bilibili's cold start takes about 2 s on the test devices. The first report may start the
          * module app's process, which must not compete with it.
          */
         const val STARTUP_DELAY_MS = 5000L
