@@ -27,7 +27,7 @@ object Features {
         Feature(
             key = TRACE,
             title = "记录网络路由",
-            summary = "把适配层看到的每条路由（gRPC 调用名、REST 路径、kotlinx 序列化名）首次出现时写入 logcat，标签 BiliEnhancer。",
+            summary = "首次匹配 gRPC、REST 和 kotlinx 路由时写入 logcat。",
             category = Category.MISC,
             defaultOn = false,
         ),

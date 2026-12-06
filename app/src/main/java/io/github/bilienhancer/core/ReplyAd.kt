@@ -73,7 +73,7 @@ private fun clearRecommendComponent(comment: ProtoMessage) {
 internal val replyAd = Feature(
     key = Features.REPLY_AD,
     title = "屏蔽评论区广告",
-    summary = "清除评论区顶部的广告、公告和运营条，移除置顶的广告与运营卡片，去掉评论挂的商品推荐，整条移除带商业链接的评论（多为 UP 主置顶的推广评论）；搜索关键词链接和其他评论照常显示，UP 主精选、投票、评分卡片保留。",
+    summary = "移除评论区顶部广告条、商品挂件及带商业链接的推广评论。",
     category = Category.AD,
     defaultOn = false,
     rules = listOf(

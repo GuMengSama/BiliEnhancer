@@ -26,7 +26,7 @@ private fun editAsync(reply: ProtoMessage) {
 internal val viewAd = Feature(
     key = Features.VIEW_AD,
     title = "屏蔽视频详情页广告",
-    summary = "清掉视频详情页播放器下方、相关推荐位和半屏的广告，移除简介里的活动横幅、视频提及（游戏下载等）和 UP 主商品橱窗，话题标签、搜索词、预约和问卷等其他简介模块照常显示。",
+    summary = "移除视频页广告、半屏推广、活动横幅与商品橱窗。",
     category = Category.AD,
     defaultOn = false,
     rules = listOf(

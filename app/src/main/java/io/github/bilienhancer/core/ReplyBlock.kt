@@ -52,7 +52,7 @@ private fun blockListed(bytes: ByteArray, walk: (ByteArray, CommentFilter) -> By
 internal val replyBlock = Feature(
     key = Features.REPLY_BLOCK,
     title = "按用户名屏蔽评论",
-    summary = "隐藏用户名包含所列关键词的用户发的评论、楼中楼回复和「查看对话」里的回复，置顶评论和 UP 主的评论也不例外，关键词不分大小写，也可写 /…/ 正则行。",
+    summary = "按关键词或 /…/ 正则屏蔽对应用户名的全部评论。",
     category = Category.MISC,
     defaultOn = false,
     setting = blockedNames,

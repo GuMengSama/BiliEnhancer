@@ -29,7 +29,7 @@ private fun noAdResult(call: Call): Any {
 internal val pauseAd = Feature(
     key = Features.PAUSE_AD,
     title = "屏蔽暂停广告",
-    summary = "视频暂停时不再请求暂停广告，暂停面板和倒计时也不会出现。暂停和继续播放照常。",
+    summary = "暂停视频时不请求也不显示暂停广告面板。",
     category = Category.AD,
     defaultOn = false,
     rules = listOf(

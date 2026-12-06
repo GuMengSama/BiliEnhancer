@@ -3,7 +3,7 @@ package io.github.bilienhancer.core
 internal val smallWindow = Feature(
     key = Features.SMALL_WINDOW,
     title = "解锁小窗播放",
-    summary = "版权受限的视频也能进入小窗播放；投屏仍受版权限制。",
+    summary = "解除版权视频的小窗播放限制，投屏仍受限。",
     category = Category.MISC,
     defaultOn = false,
     rules = listOf(

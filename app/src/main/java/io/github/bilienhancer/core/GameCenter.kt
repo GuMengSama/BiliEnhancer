@@ -50,7 +50,7 @@ private fun dropGameCenterTabs(call: Call): Outcome {
 internal val hideGameCenter = Feature(
     key = Features.HIDE_GAME_CENTER,
     title = "隐藏首页游戏中心",
-    summary = "移除首页右上角的游戏中心入口，消息和离线缓存等其他按钮照常显示。修改后从下一次冷启动开始生效。",
+    summary = "隐藏首页右上角游戏中心入口，下次冷启动生效。",
     category = Category.BLOAT,
     defaultOn = false,
     rules = listOf(

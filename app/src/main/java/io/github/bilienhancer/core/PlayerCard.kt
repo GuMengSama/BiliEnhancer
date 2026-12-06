@@ -14,7 +14,7 @@ private fun editProgress(reply: ProtoMessage) {
 internal val playerCard = Feature(
     key = Features.PLAYER_CARD,
     title = "屏蔽播放器运营卡片",
-    summary = "清除播放器里定时弹出的运营卡片和关注引导，以及画面上的活动、BGM 和拍同款标签，互动浮层、章节进度和指令弹幕照常显示。",
+    summary = "移除播放器运营浮卡、关注引导及画面活动标签。",
     category = Category.AD,
     defaultOn = false,
     rules = listOf(

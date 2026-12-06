@@ -40,7 +40,7 @@ private fun editAsync(reply: ProtoMessage) {
 internal val relateAd = Feature(
     key = Features.RELATE_AD,
     title = "屏蔽相关推荐广告",
-    summary = "移除相关推荐、加载更多和播放结束页里的游戏、广告、直播、小程序和运营位视频卡片，并清掉结束页的半屏广告，普通视频推荐照常显示。",
+    summary = "移除相关推荐与播放结束页的广告、游戏和运营卡片。",
     category = Category.AD,
     defaultOn = false,
     rules = listOf(
