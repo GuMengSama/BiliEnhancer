@@ -2,12 +2,12 @@ package io.github.bilienhancer.core
 
 import org.json.JSONObject
 
-/** [title] heads the category's group in every settings page. */
-enum class Category(val title: String) {
-    AD("广告"),
-    BLOAT("臃肿组件"),
-    POPUP("弹窗"),
-    MISC("杂项"),
+/** [title] heads the category's group and [summary] describes its scope in every settings page. */
+enum class Category(val title: String, val summary: String) {
+    AD("广告", "开屏 · 推荐流 · 视频页 · 评论 · 恰饭跳过"),
+    BLOAT("臃肿组件", "首页右上角游戏中心入口"),
+    POPUP("弹窗", "青少年模式 · 首页运营弹窗"),
+    MISC("杂项", "评论过滤 · 后台听 · 小窗 · 更新与调试"),
 }
 
 /** [id] is the stable name used in logs and diagnostics. */

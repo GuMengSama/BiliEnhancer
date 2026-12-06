@@ -133,6 +133,13 @@ class FeaturesTest {
     }
 
     @Test
+    fun everyCategoryHasANonBlankSummary() {
+        for (category in Category.entries) {
+            assertTrue(category.name, category.summary.isNotBlank())
+        }
+    }
+
+    @Test
     fun readmeListsEveryRegisteredFeatureInFeatureTable() {
         val readme = File("../README.md")
         assertTrue("missing repo README: ${readme.absolutePath}", readme.isFile)

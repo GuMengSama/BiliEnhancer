@@ -4,6 +4,8 @@ package io.github.bilienhancer.core
 data class Section(val category: Category, val rows: List<Row>) {
     val title: String get() = category.title
 
+    val summary: String get() = category.summary
+
     val features: List<Feature> get() = rows.mapNotNull { (it as? Row.Toggle)?.feature }
 }
 
@@ -37,6 +39,9 @@ fun categoryByName(name: String?): Category? =
 
 fun categorySummary(enabledCount: Int?, totalCount: Int): String =
     if (enabledCount == null) "共 $totalCount 项" else "已开启 $enabledCount / $totalCount 项"
+
+fun inAppCategorySummary(category: Category, enabledCount: Int, totalCount: Int): String =
+    if (enabledCount > 0) "已开 $enabledCount/$totalCount · ${category.summary}" else category.summary
 
 private fun rowOf(feature: Feature, setting: Setting): Row =
     when (setting) {

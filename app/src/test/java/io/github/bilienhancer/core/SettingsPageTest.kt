@@ -58,6 +58,14 @@ class SettingsPageTest {
     }
 
     @Test
+    fun sectionSummaryMatchesItsCategoryAndInAppSummaryPrependsEnabledCountWhenNonZero() {
+        val misc = section(features, Category.MISC)!!
+        assertEquals(Category.MISC.summary, misc.summary)
+        assertEquals(Category.AD.summary, inAppCategorySummary(Category.AD, 0, 11))
+        assertEquals("已开 3/11 · ${Category.AD.summary}", inAppCategorySummary(Category.AD, 3, 11))
+    }
+
+    @Test
     fun theRealRegistryHasOneSwitchPerFeatureAndARowPerSetting() {
         val rows = sections(Features.all).flatMap { it.rows }
         assertEquals(Features.all.map { it.key }.sorted(), rows.filterIsInstance<Row.Toggle>().map { it.feature.key }.sorted())
