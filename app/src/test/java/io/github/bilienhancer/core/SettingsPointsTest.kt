@@ -47,4 +47,20 @@ class SettingsPointsTest {
             SettingsPoints.MAIN_FRAME_VIEW_CREATED.id,
         )
     }
+
+    @Test
+    fun theMineEntryHooksHomeUserCenterFragmentAndBlRouter() {
+        assertEquals(
+            "tv.danmaku.bili.ui.main2.mine.HomeUserCenterFragment.Uf(tv.danmaku.bili.ui.main2.api.AccountMine)",
+            SettingsPoints.MINE_SECTIONS_UPDATE.id,
+        )
+        assertEquals(
+            "com.bilibili.lib.blrouter.BLRouter.routeTo(com.bilibili.lib.blrouter.RouteRequest,android.content.Context)",
+            SettingsPoints.BLROUTER_ROUTE_TO.id,
+        )
+        assertEquals("activity://main/preference", SettingsPoints.MINE_PREFERENCE_URI)
+        assertEquals("bilibili://bilienhancer/settings", SettingsPoints.MINE_ENTRY_URI)
+        assertEquals("ic_mine_setting", SettingsPoints.MINE_ENTRY_ICON_RES)
+        assertEquals(9000001L, SettingsPoints.MINE_ENTRY_ID)
+    }
 }

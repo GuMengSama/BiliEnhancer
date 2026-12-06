@@ -1,10 +1,23 @@
 package io.github.bilienhancer.core
 
 object SettingsPoints {
-    const val PHONE_FRAGMENT = "com.bilibili.app.preferences.BiliPreferencesActivity\$BiliPreferencesFragment"
-    const val WIDE_FRAGMENT = "com.bilibili.app.preferences.fragment.WideBiliPreferencesFragment"
+    const val MINE_FRAGMENT = "tv.danmaku.bili.ui.main2.mine.HomeUserCenterFragment"
+    const val ACCOUNT_MINE = "tv.danmaku.bili.ui.main2.api.AccountMine"
+    const val MENU_GROUP = "com.bilibili.lib.homepage.mine.MenuGroup"
+    const val MENU_ITEM = "com.bilibili.lib.homepage.mine.MenuGroup\$Item"
 
-    val FRAGMENTS = listOf(PHONE_FRAGMENT, WIDE_FRAGMENT)
+    val MINE_SECTIONS_UPDATE = MethodRef(MINE_FRAGMENT, "Uf", listOf(ACCOUNT_MINE))
+
+    const val MINE_PREFERENCE_URI = "activity://main/preference"
+    const val MINE_ENTRY_URI = "bilibili://bilienhancer/settings"
+    const val MINE_ENTRY_ICON_RES = "ic_mine_setting"
+    const val MINE_ENTRY_ID = 9000001L
+
+    const val BLROUTER = "com.bilibili.lib.blrouter.BLRouter"
+    const val ROUTE_REQUEST = "com.bilibili.lib.blrouter.RouteRequest"
+    const val ROUTE_RESPONSE = "com.bilibili.lib.blrouter.RouteResponse"
+
+    val BLROUTER_ROUTE_TO = MethodRef(BLROUTER, "routeTo", listOf(ROUTE_REQUEST, "android.content.Context"))
 
     const val MAIN_FRAME_FRAGMENT = "tv.danmaku.bili.ui.main2.basic.BaseMainFrameFragment"
     const val AVATAR_LAYOUT_ID = "avatar_layout"
@@ -30,6 +43,4 @@ object SettingsPoints {
     }
 
     fun create(fragment: String) = MethodRef(fragment, "onCreatePreferences", listOf("android.os.Bundle", "java.lang.String"))
-
-    fun click(fragment: String) = MethodRef(fragment, "onPreferenceTreeClick", listOf("androidx.preference.Preference"))
 }
