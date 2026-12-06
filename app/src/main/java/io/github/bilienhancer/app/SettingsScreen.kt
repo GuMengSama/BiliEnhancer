@@ -71,8 +71,10 @@ import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Row as SettingRow
+import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
+import io.github.bilienhancer.core.minePurifySetting
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
@@ -143,6 +145,7 @@ sealed interface Link {
 private sealed interface Page {
     data object Main : Page
     data object Status : Page
+    data object MineEditor : Page
     data class CategoryPage(val category: Category) : Page
 }
 
@@ -151,12 +154,14 @@ private val PageSaver = Saver<Page, String>(
         when (page) {
             Page.Main -> "main"
             Page.Status -> "status"
+            Page.MineEditor -> "mine_editor"
             is Page.CategoryPage -> "category:${page.category.name}"
         }
     },
     restore = { saved ->
         when {
             saved == "status" -> Page.Status
+            saved == "mine_editor" -> Page.MineEditor
             saved.startsWith("category:") ->
                 categoryByName(saved.removePrefix("category:"))?.let(Page::CategoryPage) ?: Page.Main
             else -> Page.Main
@@ -194,12 +199,28 @@ fun SettingsScreen(
     onStatusStyle: (StatusStyle) -> Unit,
     openStatus: Boolean = false,
     statusLaunchSeq: Int = 0,
+    mineSnapshot: MineSnapshot? = null,
+    onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
+    openMineEditor: Boolean = false,
+    mineEditorLaunchSeq: Int = 0,
     onExit: () -> Unit = {},
 ) {
-    var page by rememberSaveable(stateSaver = PageSaver) { mutableStateOf(if (openStatus) Page.Status else Page.Main) }
+    var page by rememberSaveable(stateSaver = PageSaver) {
+        mutableStateOf(
+            when {
+                openMineEditor -> Page.MineEditor
+                openStatus -> Page.Status
+                else -> Page.Main
+            },
+        )
+    }
     LaunchedEffect(statusLaunchSeq) {
         if (statusLaunchSeq > 0 && openStatus) page = Page.Status
     }
+    LaunchedEffect(mineEditorLaunchSeq) {
+        if (mineEditorLaunchSeq > 0 && openMineEditor) page = Page.MineEditor
+    }
+    val mineFeature = remember { Features.byKey(Features.MINE_PURIFY)!! }
     val mainList = rememberLazyListState()
     val diagnostics = report?.diagnostics
     val state = ModuleState.of(link, diagnostics)
@@ -213,9 +234,14 @@ fun SettingsScreen(
             Page.Main -> Page.Main
             Page.Status -> if (report == null) Page.Main else current
             is Page.CategoryPage -> if (section(Features.all, current.category) == null) Page.Main else current
+            Page.MineEditor -> current
         }
         val directStatus = openStatus && active is Page.Status
-        BackHandler(enabled = active !is Page.Main && !directStatus) { page = Page.Main }
+        val directMineEditor = openMineEditor && active is Page.MineEditor
+        BackHandler(enabled = active is Page.MineEditor && !directMineEditor) {
+            page = Page.CategoryPage(Category.MINE)
+        }
+        BackHandler(enabled = active !is Page.Main && active !is Page.MineEditor && !directStatus) { page = Page.Main }
         AnimatedContent(
             targetState = active,
             transitionSpec = {
@@ -252,8 +278,16 @@ fun SettingsScreen(
                         onToggle = onToggle,
                         onIntSetting = onIntSetting,
                         onLinesSetting = onLinesSetting,
+                        onOpenMineEditor = { page = Page.MineEditor },
                     )
                 }
+                Page.MineEditor -> MinePurifyPage(
+                    link = link,
+                    snapshot = mineSnapshot ?: MineSnapshot.defaultTemplate(),
+                    onBack = if (directMineEditor) onExit else { { page = Page.CategoryPage(Category.MINE) } },
+                    onToggleFeature = { onToggle(mineFeature, it) },
+                    onSaveHidden = { onVisualSetting(minePurifySetting, it) },
+                )
             }
         }
     }
@@ -399,6 +433,7 @@ private fun CategoryDetailPage(
     onToggle: (Feature, Boolean) -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
     onLinesSetting: (LinesSetting, String) -> Unit,
+    onOpenMineEditor: () -> Unit,
 ) {
     Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
         LazyColumn(
@@ -442,7 +477,7 @@ private fun CategoryDetailPage(
                                 summary = row.setting.summary(link.text(row.setting)),
                                 startAction = { FeatureLeadingIcon(SettingsIcons.VisualSetting, enabled = link is Link.Connected) },
                                 enabled = link is Link.Connected,
-                                onClick = { },
+                                onClick = onOpenMineEditor,
                             )
                         }
                     }
