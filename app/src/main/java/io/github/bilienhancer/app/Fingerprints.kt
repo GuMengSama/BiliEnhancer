@@ -128,6 +128,14 @@ object Fingerprints {
         put(SettingsPoints.click(PHONE_FRAGMENT).id) { overrideOf("onPreferenceTreeClick", phoneClass, "androidx.preference.Preference") }
         put(SettingsPoints.create(WIDE_FRAGMENT).id) { overrideOf("onCreatePreferences", wideClass, "android.os.Bundle", "java.lang.String") }
         put(SettingsPoints.click(WIDE_FRAGMENT).id) { overrideOf("onPreferenceTreeClick", wideClass, "androidx.preference.Preference") }
+        put(SettingsPoints.MAIN_FRAME_VIEW_CREATED.id) {
+            overrideOf(
+                "onViewCreated",
+                { usingStrings("syncToolBarAvatar, from = ", "tryReportDefaultSearchWordShow, error, home page not visible") },
+                "android.view.View",
+                "android.os.Bundle",
+            )
+        }
     }
 
     private const val UPDATE_HELPER = "tv.danmaku.bili.update.api.UpdateHelper"

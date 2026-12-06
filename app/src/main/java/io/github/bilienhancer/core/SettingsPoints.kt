@@ -6,6 +6,11 @@ object SettingsPoints {
 
     val FRAGMENTS = listOf(PHONE_FRAGMENT, WIDE_FRAGMENT)
 
+    const val MAIN_FRAME_FRAGMENT = "tv.danmaku.bili.ui.main2.basic.BaseMainFrameFragment"
+    const val AVATAR_LAYOUT_ID = "avatar_layout"
+
+    val MAIN_FRAME_VIEW_CREATED = MethodRef(MAIN_FRAME_FRAGMENT, "onViewCreated", listOf("android.view.View", "android.os.Bundle"))
+
     /** The host's settings activity. It builds its page from [EXTRA_FRAGMENT] and titles it with [EXTRA_TITLE]. */
     const val HOST_ACTIVITY = "com.bilibili.app.preferences.BiliPreferencesActivity"
     const val EXTRA_FRAGMENT = "extra:key:fragment"

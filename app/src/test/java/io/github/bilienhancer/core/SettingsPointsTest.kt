@@ -24,4 +24,14 @@ class SettingsPointsTest {
         )
         assertEquals("com.bilibili.app.preferences.BiliPreferencesActivity", SettingsPoints.HOST_ACTIVITY)
     }
+
+    @Test
+    fun theAvatarEntryHooksBaseMainFrameFragmentOnViewCreated() {
+        assertEquals("tv.danmaku.bili.ui.main2.basic.BaseMainFrameFragment", SettingsPoints.MAIN_FRAME_FRAGMENT)
+        assertEquals("avatar_layout", SettingsPoints.AVATAR_LAYOUT_ID)
+        assertEquals(
+            "tv.danmaku.bili.ui.main2.basic.BaseMainFrameFragment.onViewCreated(android.view.View,android.os.Bundle)",
+            SettingsPoints.MAIN_FRAME_VIEW_CREATED.id,
+        )
+    }
 }

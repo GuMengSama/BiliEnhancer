@@ -15,7 +15,8 @@ class FingerprintsTest {
     private val hookPointIds: Set<String> =
         AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id }.toSet() +
             Features.all.flatMap { it.rules }.filterIsInstance<Rule.Method>().map { it.point } +
-            SettingsPoints.FRAGMENTS.flatMap { listOf(SettingsPoints.create(it).id, SettingsPoints.click(it).id) }
+            SettingsPoints.FRAGMENTS.flatMap { listOf(SettingsPoints.create(it).id, SettingsPoints.click(it).id) } +
+            SettingsPoints.MAIN_FRAME_VIEW_CREATED.id
 
     @Test
     fun everyFingerprintIsKeyedByARealHookPointId() {

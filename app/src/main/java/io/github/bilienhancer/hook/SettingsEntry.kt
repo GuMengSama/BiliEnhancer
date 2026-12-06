@@ -3,6 +3,8 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.view.View
+import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Injection
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MethodRef
@@ -13,14 +15,17 @@ import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 
 /**
- * Adds a "BiliEnhancer" row after the "About" row of Bilibili's settings page, phone and tablet layouts. It opens
- * BiliEnhancer's settings inside Bilibili ([InAppSettings]), or the module app when the config is not live.
+ * Adds BiliEnhancer settings entries inside Bilibili: a "BiliEnhancer" row after "About" on the phone and tablet
+ * settings pages, and a long-press listener on the home top-left avatar. Each opens [InAppSettings] when live, or
+ * [ModuleApp] otherwise.
  */
 class SettingsEntry(
     private val xposed: XposedInterface,
     private val log: Logger,
     private val inApp: InAppSettings,
     private val moduleApp: ModuleApp,
+    private val viewContext: (View) -> Context? = View::getContext,
+    private val findView: (View, Int) -> View? = View::findViewById,
     /** Whether the config is live: only then does the in-app page show true values and save. */
     private val connected: () -> Boolean,
 ) {
@@ -28,7 +33,7 @@ class SettingsEntry(
 
     val points: List<HookPoint> = SettingsPoints.FRAGMENTS.flatMap { fragment ->
         listOf(CreatePoint(SettingsPoints.create(fragment)), ClickPoint(SettingsPoints.click(fragment)))
-    } + inApp.point
+    } + inApp.point + AvatarPoint()
 
     @Synchronized
     private fun preferences(classLoader: ClassLoader): HostPreferences = host ?: HostPreferences(classLoader).also { host = it }
@@ -61,8 +66,41 @@ class SettingsEntry(
             val clicked = chain.getArg(0)
             val prefs = host
             if (clicked == null || prefs == null || prefs.keyOf(clicked) != KEY) return chain.proceed()
-            open(chain.thisObject!!, clicked, prefs)
+            open(activityOf(chain.thisObject!!) ?: prefs.contextOf(clicked))
             return true
+        }
+    }
+
+    private inner class AvatarPoint : HookPoint(SettingsPoints.MAIN_FRAME_VIEW_CREATED.id, xposed, log) {
+        override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(SettingsPoints.MAIN_FRAME_VIEW_CREATED)
+
+        override fun intercept(chain: XposedInterface.Chain): Any? {
+            val result = chain.proceed()
+            val fragment = chain.thisObject ?: return result
+            val root = chain.getArg(0) as? View ?: return result
+            try {
+                val pkg = viewContext(root)?.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE
+                val id = root.resources?.getIdentifier(SettingsPoints.AVATAR_LAYOUT_ID, "id", pkg) ?: 0
+                val avatar = if (id != 0) findView(root, id) else null
+                if (avatar == null) {
+                    warnOnce(
+                        "no ${SettingsPoints.AVATAR_LAYOUT_ID} view on ${fragment.javaClass.name}",
+                        IllegalStateException("avatar view missing"),
+                    )
+                    return result
+                }
+                avatar.setOnLongClickListener { clicked ->
+                    try {
+                        open(activityOf(fragment) ?: checkNotNull(viewContext(clicked)))
+                    } catch (t: Throwable) {
+                        warnOnce("could not open settings from avatar", t)
+                    }
+                    true
+                }
+            } catch (t: Throwable) {
+                warnOnce("could not bind avatar long-press", t)
+            }
+            return result
         }
     }
 
@@ -75,13 +113,13 @@ class SettingsEntry(
         }
     }
 
-    private fun open(fragment: Any, clicked: Any, prefs: HostPreferences) {
-        val activity = try {
-            fragment.javaClass.getMethod("getActivity").invoke(fragment) as? Activity
-        } catch (_: Throwable) {
-            null
-        }
-        val context: Context = activity ?: prefs.contextOf(clicked)
+    private fun activityOf(fragment: Any): Activity? = try {
+        fragment.javaClass.getMethod("getActivity").invoke(fragment) as? Activity
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun open(context: Context) {
         if (connected() && inApp.point.status.isInstalled && inApp.open(context)) return
         moduleApp.open(context)
     }
