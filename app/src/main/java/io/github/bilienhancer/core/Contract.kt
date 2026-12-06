@@ -31,6 +31,9 @@ object Contract {
     /** Boolean extra of the host's settings activity: show BiliEnhancer's page in it. */
     const val EXTRA_IN_APP = "io.github.bilienhancer.in_app"
 
+    /** Optional [Category.name] extra of the host's settings activity: open one category's sub-page. */
+    const val EXTRA_CATEGORY = "io.github.bilienhancer.category"
+
     /** `ArrayList<String>` made by [DiagnosticsCodec.encode]. */
     const val EXTRA_LINES = "lines"
 

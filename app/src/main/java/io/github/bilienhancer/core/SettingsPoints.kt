@@ -21,9 +21,13 @@ object SettingsPoints {
 
     val CARRIER_CREATE = create(CARRIER_FRAGMENT)
 
-    /** The extras that open [HOST_ACTIVITY] on BiliEnhancer's page. */
-    fun inAppExtras(title: String): Map<String, Any> =
-        mapOf(EXTRA_FRAGMENT to CARRIER_FRAGMENT, EXTRA_TITLE to title, Contract.EXTRA_IN_APP to true)
+    /** The extras that open [HOST_ACTIVITY] on BiliEnhancer's page, or a specific [category] sub-page. */
+    fun inAppExtras(title: String, category: Category? = null): Map<String, Any> = buildMap {
+        put(EXTRA_FRAGMENT, CARRIER_FRAGMENT)
+        put(EXTRA_TITLE, title)
+        put(Contract.EXTRA_IN_APP, true)
+        if (category != null) put(Contract.EXTRA_CATEGORY, category.name)
+    }
 
     fun create(fragment: String) = MethodRef(fragment, "onCreatePreferences", listOf("android.os.Bundle", "java.lang.String"))
 

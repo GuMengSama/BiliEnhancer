@@ -1,7 +1,11 @@
 package io.github.bilienhancer.core
 
-/** One group of the in-app settings page: a category and the rows of its features. */
-data class Section(val title: String, val rows: List<Row>)
+/** One group of the settings page: a category and the rows of its features. */
+data class Section(val category: Category, val rows: List<Row>) {
+    val title: String get() = category.title
+
+    val features: List<Feature> get() = rows.mapNotNull { (it as? Row.Toggle)?.feature }
+}
 
 sealed interface Row {
     val feature: Feature
@@ -16,14 +20,23 @@ sealed interface Row {
     data class Lines(override val feature: Feature, val setting: LinesSetting) : Row
 }
 
+/** One category's section in order, or null when [features] has none in [category]. */
+fun section(features: List<Feature>, category: Category): Section? {
+    val rows = features.filter { it.category == category }.flatMap { feature ->
+        listOf(Row.Toggle(feature)) + listOfNotNull(feature.setting?.let { rowOf(feature, it) })
+    }
+    return Section(category, rows).takeIf { rows.isNotEmpty() }
+}
+
 /** The categories in order, empty ones left out. Each feature's switch is followed by the row of its setting. */
 fun sections(features: List<Feature>): List<Section> =
-    Category.entries.mapNotNull { category ->
-        val rows = features.filter { it.category == category }.flatMap { feature ->
-            listOf(Row.Toggle(feature)) + listOfNotNull(feature.setting?.let { rowOf(feature, it) })
-        }
-        Section(category.title, rows).takeIf { rows.isNotEmpty() }
-    }
+    Category.entries.mapNotNull { section(features, it) }
+
+fun categoryByName(name: String?): Category? =
+    Category.entries.firstOrNull { it.name == name }
+
+fun categorySummary(enabledCount: Int?, totalCount: Int): String =
+    if (enabledCount == null) "共 $totalCount 项" else "已开启 $enabledCount / $totalCount 项"
 
 private fun rowOf(feature: Feature, setting: Setting): Row =
     when (setting) {

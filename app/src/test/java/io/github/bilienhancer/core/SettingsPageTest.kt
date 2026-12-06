@@ -23,8 +23,38 @@ class SettingsPageTest {
     @Test
     fun aSettingRowFollowsItsFeaturesSwitchAndFeaturesKeepTheirOrder() {
         val misc = sections(features).single { it.title == "杂项" }
+        assertEquals(Category.MISC, misc.category)
+        assertEquals(listOf(plain, leveled), misc.features)
         assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), misc.rows)
         assertEquals(listOf(Row.Toggle(named), Row.Lines(named, names)), sections(features).first().rows)
+    }
+
+    @Test
+    fun sectionReturnsASingleCategoryOrNullWhenEmpty() {
+        val misc = section(features, Category.MISC)!!
+        assertEquals(Category.MISC, misc.category)
+        assertEquals(listOf(plain, leveled), misc.features)
+        assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), misc.rows)
+        assertNull(section(features, Category.BLOAT))
+    }
+
+    @Test
+    fun categoryByNameResolvesKnownNamesAndRejectsNullOrUnknown() {
+        for (category in Category.entries) {
+            assertEquals(category, categoryByName(category.name))
+        }
+        assertNull(categoryByName(null))
+        assertNull(categoryByName(""))
+        assertNull(categoryByName("ad"))
+        assertNull(categoryByName("UNKNOWN"))
+    }
+
+    @Test
+    fun categorySummaryFormatsConnectedAndDisconnectedCounts() {
+        assertEquals("共 5 项", categorySummary(null, 5))
+        assertEquals("已开启 0 / 5 项", categorySummary(0, 5))
+        assertEquals("已开启 2 / 5 项", categorySummary(2, 5))
+        assertEquals("已开启 5 / 5 项", categorySummary(5, 5))
     }
 
     @Test

@@ -17,6 +17,19 @@ class SettingsPointsTest {
     }
 
     @Test
+    fun theInAppExtrasIncludeCategoryNameWhenProvided() {
+        assertEquals(
+            mapOf<String, Any>(
+                "extra:key:fragment" to "com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment",
+                "extra:key:title" to "广告",
+                "io.github.bilienhancer.in_app" to true,
+                "io.github.bilienhancer.category" to "AD",
+            ),
+            SettingsPoints.inAppExtras("广告", Category.AD),
+        )
+    }
+
+    @Test
     fun theCarrierHooksItsOnCreatePreferences() {
         assertEquals(
             "com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment.onCreatePreferences(android.os.Bundle,java.lang.String)",
