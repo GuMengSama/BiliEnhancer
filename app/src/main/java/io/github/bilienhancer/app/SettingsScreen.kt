@@ -72,7 +72,6 @@ import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.categoryByName
-import io.github.bilienhancer.core.categorySummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sections
 import top.yukonga.miuix.kmp.basic.Card
@@ -225,7 +224,13 @@ fun SettingsScreen(
 
 /** Shows the entries of a [LinesSetting] and opens a dialog to type them, one per line. */
 @Composable
-private fun LinesPreference(setting: LinesSetting, text: String, enabled: Boolean, onSave: (String) -> Unit) {
+private fun LinesPreference(
+    setting: LinesSetting,
+    text: String,
+    enabled: Boolean,
+    onSave: (String) -> Unit,
+    startAction: (@Composable () -> Unit)? = null,
+) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     val lines = LinesSetting.parse(text)
@@ -233,6 +238,7 @@ private fun LinesPreference(setting: LinesSetting, text: String, enabled: Boolea
     ArrowPreference(
         title = setting.title,
         summary = if (lines.isEmpty()) stringResource(R.string.lines_none) else stringResource(R.string.lines_count, lines.size) + entriesPreview(lines) + invalid?.let { "，$it" }.orEmpty(),
+        startAction = startAction,
         enabled = enabled,
         onClick = {
             draft = text
@@ -311,9 +317,14 @@ private fun MainPage(
                     for (section in allSections) {
                         val enabledCount = if (link is Link.Connected) section.features.count { link.isOn(it) } else null
                         val brokenCount = section.features.count { it.key in broken }
+                        val accent = section.category.accentColor()
                         ArrowPreference(
                             title = section.title,
-                            summary = categorySummary(enabledCount, section.features.size),
+                            summary = section.summary,
+                            startAction = { CategoryIconBadge(section.category.icon(), accent, Modifier.padding(end = 14.dp)) },
+                            endActions = {
+                                if (enabledCount != null && enabledCount > 0) CountPill(enabledCount, accent)
+                            },
                             bottomAction = if (brokenCount > 0) {
                                 { WarnLine(stringResource(R.string.state_degraded_summary, brokenCount)) }
                             } else {
@@ -332,6 +343,7 @@ private fun MainPage(
                         onCheckedChange = { onStatusStyle(if (it) StatusStyle.BENTO else StatusStyle.GLOW) },
                         title = stringResource(R.string.status_layout_title),
                         summary = stringResource(R.string.status_layout_summary),
+                        startAction = { CategoryIconBadge(SettingsIcons.LayoutDashboard, appearanceAccentColor(), Modifier.padding(end = 14.dp)) },
                     )
                 }
             }
@@ -363,6 +375,7 @@ private fun CategoryDetailPage(
                                 onCheckedChange = { onToggle(row.feature, it) },
                                 title = row.feature.title,
                                 summary = row.feature.summary,
+                                startAction = { FeatureLeadingIcon(featureIcon(row.feature.key), enabled = link is Link.Connected) },
                                 bottomAction = if (row.feature.key in broken) {
                                     { BrokenLine() }
                                 } else {
@@ -374,6 +387,7 @@ private fun CategoryDetailPage(
                                 items = row.setting.values.map(row.setting.label),
                                 selectedIndex = link.value(row.setting) - row.setting.values.first,
                                 title = row.setting.title,
+                                startAction = { FeatureLeadingIcon(SettingsIcons.ChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values.first + it) },
                             )
@@ -382,6 +396,7 @@ private fun CategoryDetailPage(
                                 text = link.text(row.setting),
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSave = { onLinesSetting(row.setting, it) },
+                                startAction = { FeatureLeadingIcon(SettingsIcons.LinesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
                         }
                     }

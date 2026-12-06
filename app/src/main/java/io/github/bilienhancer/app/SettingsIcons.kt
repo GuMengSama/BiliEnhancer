@@ -1,0 +1,388 @@
+package io.github.bilienhancer.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.Features
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+fun Category.icon(): ImageVector = when (this) {
+    Category.AD -> SettingsIcons.ShieldOff
+    Category.BLOAT -> SettingsIcons.LayoutGrid
+    Category.POPUP -> SettingsIcons.BellOff
+    Category.MISC -> SettingsIcons.Sliders
+}
+
+@Composable
+fun Category.accentColor(): Color {
+    val dark = isSystemInDarkTheme()
+    return when (this) {
+        Category.AD -> if (dark) Color(0xFFFF75A0) else Color(0xFFE84A7F)
+        Category.BLOAT -> if (dark) Color(0xFF8392FF) else Color(0xFF5B6CF0)
+        Category.POPUP -> if (dark) Color(0xFFFFB24D) else Color(0xFFE68619)
+        Category.MISC -> if (dark) Color(0xFF5CB3FF) else Color(0xFF1D8FE1)
+    }
+}
+
+@Composable
+fun appearanceAccentColor(): Color =
+    if (isSystemInDarkTheme()) Color(0xFF3ED598) else Color(0xFF16A37F)
+
+fun featureIcon(key: String): ImageVector = when (key) {
+    Features.SPLASH_AD -> SettingsIcons.Smartphone
+    Features.FEED_AD -> SettingsIcons.Home
+    Features.POPULAR_AD -> SettingsIcons.TrendingUp
+    Features.SEARCH_AD -> SettingsIcons.Search
+    Features.VIEW_AD -> SettingsIcons.PlaySquare
+    Features.RELATE_AD -> SettingsIcons.ListVideo
+    Features.REPLY_AD -> SettingsIcons.MessageSquare
+    Features.DYNAMIC_AD -> SettingsIcons.Rss
+    Features.PAUSE_AD -> SettingsIcons.PauseCircle
+    Features.PLAYER_CARD -> SettingsIcons.Layers
+    Features.SPONSOR_SKIP -> SettingsIcons.FastForward
+    Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
+    Features.TEEN_POPUP -> SettingsIcons.ShieldCheck
+    Features.HOME_POPUP -> SettingsIcons.BellOff
+    Features.UPDATE_CHECK -> SettingsIcons.Download
+    Features.BACKGROUND_PLAY -> SettingsIcons.Headphones
+    Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
+    Features.REPLY_LEVEL -> SettingsIcons.Award
+    Features.REPLY_BLOCK -> SettingsIcons.UserX
+    Features.TRACE -> SettingsIcons.Terminal
+    else -> SettingsIcons.Sliders
+}
+
+@Composable
+fun CategoryIconBadge(icon: ImageVector, accent: Color, modifier: Modifier = Modifier) {
+    val bgAlpha = if (isSystemInDarkTheme()) 0.18f else 0.12f
+    Box(
+        modifier = modifier.size(38.dp).background(accent.copy(alpha = bgAlpha), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
+    }
+}
+
+@Composable
+fun CountPill(count: Int, accent: Color, modifier: Modifier = Modifier) {
+    val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.14f
+    Box(
+        modifier = modifier
+            .padding(end = 6.dp)
+            .defaultMinSize(minWidth = 26.dp)
+            .background(accent.copy(alpha = bgAlpha), CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(count.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
+    }
+}
+
+@Composable
+fun FeatureLeadingIcon(icon: ImageVector, enabled: Boolean) {
+    Icon(
+        icon,
+        contentDescription = null,
+        modifier = Modifier.padding(end = 14.dp).size(22.dp),
+        tint = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.38f),
+    )
+}
+
+object SettingsIcons {
+    val ShieldOff: ImageVector = outlineIcon("ShieldOff") {
+        shieldPath()
+        moveTo(3f, 3f)
+        lineTo(21f, 21f)
+    }
+
+    val ShieldCheck: ImageVector = outlineIcon("ShieldCheck") {
+        shieldPath()
+        moveTo(9f, 12f)
+        lineTo(11f, 14f)
+        lineTo(15.5f, 9.5f)
+    }
+
+    val LayoutGrid: ImageVector = outlineIcon("LayoutGrid") {
+        roundedRect(3f, 3f, 7f, 7f, 1.5f)
+        roundedRect(14f, 3f, 7f, 7f, 1.5f)
+        roundedRect(14f, 14f, 7f, 7f, 1.5f)
+        roundedRect(3f, 14f, 7f, 7f, 1.5f)
+    }
+
+    val LayoutDashboard: ImageVector = outlineIcon("LayoutDashboard") {
+        roundedRect(3f, 3f, 7f, 9f, 1.5f)
+        roundedRect(14f, 3f, 7f, 5f, 1.5f)
+        roundedRect(14f, 12f, 7f, 9f, 1.5f)
+        roundedRect(3f, 16f, 7f, 5f, 1.5f)
+    }
+
+    val BellOff: ImageVector = outlineIcon("BellOff") {
+        moveTo(6f, 9f)
+        arcTo(6f, 6f, 0f, false, true, 18f, 9f)
+        lineTo(18f, 13.5f)
+        lineTo(20f, 16.5f)
+        lineTo(4f, 16.5f)
+        lineTo(6f, 13.5f)
+        close()
+        moveTo(10f, 19.5f)
+        arcTo(2f, 2f, 0f, false, false, 14f, 19.5f)
+        moveTo(3f, 3f)
+        lineTo(21f, 21f)
+    }
+
+    val Sliders: ImageVector = outlineIcon("Sliders") {
+        moveTo(21f, 5f); lineTo(14f, 5f)
+        moveTo(10f, 5f); lineTo(3f, 5f)
+        moveTo(14f, 3f); lineTo(14f, 7f)
+        moveTo(21f, 12f); lineTo(12f, 12f)
+        moveTo(8f, 12f); lineTo(3f, 12f)
+        moveTo(8f, 10f); lineTo(8f, 14f)
+        moveTo(21f, 19f); lineTo(16f, 19f)
+        moveTo(12f, 19f); lineTo(3f, 19f)
+        moveTo(16f, 17f); lineTo(16f, 21f)
+    }
+
+    val ChoiceSetting: ImageVector = Sliders
+
+    val LinesSetting: ImageVector = outlineIcon("LinesSetting") {
+        moveTo(4f, 6f); lineTo(20f, 6f)
+        moveTo(4f, 12f); lineTo(20f, 12f)
+        moveTo(4f, 18f); lineTo(14f, 18f)
+    }
+
+    val Smartphone: ImageVector = outlineIcon("Smartphone") {
+        roundedRect(6f, 2.5f, 12f, 19f, 2f)
+        moveTo(11f, 18f)
+        lineTo(13f, 18f)
+    }
+
+    val Home: ImageVector = outlineIcon("Home") {
+        moveTo(3f, 10.5f)
+        lineTo(12f, 3f)
+        lineTo(21f, 10.5f)
+        moveTo(5f, 9f)
+        lineTo(5f, 20f)
+        lineTo(19f, 20f)
+        lineTo(19f, 9f)
+        moveTo(9.5f, 20f)
+        lineTo(9.5f, 14f)
+        lineTo(14.5f, 14f)
+        lineTo(14.5f, 20f)
+    }
+
+    val TrendingUp: ImageVector = outlineIcon("TrendingUp") {
+        moveTo(22f, 7f)
+        lineTo(13.5f, 15.5f)
+        lineTo(8.5f, 10.5f)
+        lineTo(2f, 17f)
+        moveTo(16f, 7f)
+        lineTo(22f, 7f)
+        lineTo(22f, 13f)
+    }
+
+    val Search: ImageVector = outlineIcon("Search") {
+        circle(11f, 11f, 7f)
+        moveTo(21f, 21f)
+        lineTo(16.65f, 16.65f)
+    }
+
+    val PlaySquare: ImageVector = outlineIcon("PlaySquare") {
+        roundedRect(3f, 3f, 18f, 18f, 2.5f)
+        moveTo(10f, 8.5f)
+        lineTo(16f, 12f)
+        lineTo(10f, 15.5f)
+        close()
+    }
+
+    val ListVideo: ImageVector = outlineIcon("ListVideo") {
+        moveTo(12f, 5f); lineTo(3f, 5f)
+        moveTo(12f, 11f); lineTo(3f, 11f)
+        moveTo(12f, 17f); lineTo(3f, 17f)
+        moveTo(16f, 8f)
+        lineTo(21f, 11f)
+        lineTo(16f, 14f)
+        close()
+    }
+
+    val MessageSquare: ImageVector = outlineIcon("MessageSquare") {
+        moveTo(21f, 15f)
+        arcTo(2f, 2f, 0f, false, true, 19f, 17f)
+        lineTo(7f, 17f)
+        lineTo(3f, 21f)
+        lineTo(3f, 5f)
+        arcTo(2f, 2f, 0f, false, true, 5f, 3f)
+        lineTo(19f, 3f)
+        arcTo(2f, 2f, 0f, false, true, 21f, 5f)
+        close()
+    }
+
+    val Rss: ImageVector = outlineIcon("Rss") {
+        moveTo(4f, 11f)
+        arcTo(9f, 9f, 0f, false, true, 13f, 20f)
+        moveTo(4f, 4f)
+        arcTo(16f, 16f, 0f, false, true, 20f, 20f)
+        circle(5f, 19f, 1f)
+    }
+
+    val PauseCircle: ImageVector = outlineIcon("PauseCircle") {
+        circle(12f, 12f, 9f)
+        moveTo(10f, 9f); lineTo(10f, 15f)
+        moveTo(14f, 9f); lineTo(14f, 15f)
+    }
+
+    val Layers: ImageVector = outlineIcon("Layers") {
+        moveTo(12f, 3f)
+        lineTo(3f, 7.5f)
+        lineTo(12f, 12f)
+        lineTo(21f, 7.5f)
+        close()
+        moveTo(3f, 12f)
+        lineTo(12f, 16.5f)
+        lineTo(21f, 12f)
+        moveTo(3f, 16.5f)
+        lineTo(12f, 21f)
+        lineTo(21f, 16.5f)
+    }
+
+    val FastForward: ImageVector = outlineIcon("FastForward") {
+        moveTo(3f, 6f)
+        lineTo(11f, 12f)
+        lineTo(3f, 18f)
+        close()
+        moveTo(13f, 6f)
+        lineTo(21f, 12f)
+        lineTo(13f, 18f)
+        close()
+    }
+
+    val Gamepad: ImageVector = outlineIcon("Gamepad") {
+        roundedRect(2.5f, 6f, 19f, 12f, 4f)
+        moveTo(6.5f, 12f); lineTo(10.5f, 12f)
+        moveTo(8.5f, 10f); lineTo(8.5f, 14f)
+        circle(15.5f, 10.5f, 0.7f)
+        circle(17.5f, 13.5f, 0.7f)
+    }
+
+    val Download: ImageVector = outlineIcon("Download") {
+        moveTo(12f, 3f); lineTo(12f, 15f)
+        moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f)
+        moveTo(4f, 17f); lineTo(4f, 19.5f)
+        arcTo(1.5f, 1.5f, 0f, false, false, 5.5f, 21f)
+        lineTo(18.5f, 21f)
+        arcTo(1.5f, 1.5f, 0f, false, false, 20f, 19.5f)
+        lineTo(20f, 17f)
+    }
+
+    val Headphones: ImageVector = outlineIcon("Headphones") {
+        moveTo(3f, 18f)
+        lineTo(3f, 12f)
+        arcTo(9f, 9f, 0f, false, true, 21f, 12f)
+        lineTo(21f, 18f)
+        roundedRect(3f, 14f, 4f, 6f, 1.5f)
+        roundedRect(17f, 14f, 4f, 6f, 1.5f)
+    }
+
+    val PictureInPicture: ImageVector = outlineIcon("PictureInPicture") {
+        roundedRect(2.5f, 4f, 19f, 16f, 2f)
+        roundedRect(12f, 12f, 7f, 5f, 1f)
+    }
+
+    val Award: ImageVector = outlineIcon("Award") {
+        circle(12f, 9f, 6f)
+        moveTo(8.5f, 14f)
+        lineTo(7f, 21f)
+        lineTo(12f, 18.5f)
+        lineTo(17f, 21f)
+        lineTo(15.5f, 14f)
+    }
+
+    val UserX: ImageVector = outlineIcon("UserX") {
+        circle(9f, 7f, 3.5f)
+        moveTo(3f, 20f)
+        lineTo(3f, 18f)
+        arcTo(4f, 4f, 0f, false, true, 7f, 14f)
+        lineTo(11f, 14f)
+        arcTo(4f, 4f, 0f, false, true, 15f, 18f)
+        lineTo(15f, 20f)
+        moveTo(17f, 8f); lineTo(21f, 12f)
+        moveTo(21f, 8f); lineTo(17f, 12f)
+    }
+
+    val Terminal: ImageVector = outlineIcon("Terminal") {
+        moveTo(4f, 17f)
+        lineTo(10f, 11f)
+        lineTo(4f, 5f)
+        moveTo(12f, 19f)
+        lineTo(20f, 19f)
+    }
+}
+
+private fun outlineIcon(name: String, draw: PathBuilder.() -> Unit): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathBuilder = draw,
+        )
+    }.build()
+
+private fun PathBuilder.shieldPath() {
+    moveTo(12f, 21f)
+    quadTo(19f, 17.5f, 19f, 11.5f)
+    lineTo(19f, 5.5f)
+    lineTo(12f, 3f)
+    lineTo(5f, 5.5f)
+    lineTo(5f, 11.5f)
+    quadTo(5f, 17.5f, 12f, 21f)
+    close()
+}
+
+private fun PathBuilder.roundedRect(x: Float, y: Float, w: Float, h: Float, r: Float) {
+    val cr = r.coerceAtMost(minOf(w, h) / 2f)
+    moveTo(x + cr, y)
+    lineTo(x + w - cr, y)
+    if (cr > 0f) arcTo(cr, cr, 0f, false, true, x + w, y + cr)
+    lineTo(x + w, y + h - cr)
+    if (cr > 0f) arcTo(cr, cr, 0f, false, true, x + w - cr, y + h)
+    lineTo(x + cr, y + h)
+    if (cr > 0f) arcTo(cr, cr, 0f, false, true, x, y + h - cr)
+    lineTo(x, y + cr)
+    if (cr > 0f) arcTo(cr, cr, 0f, false, true, x + cr, y)
+    close()
+}
+
+private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+    moveTo(cx - r, cy)
+    arcTo(r, r, 0f, false, true, cx + r, cy)
+    arcTo(r, r, 0f, false, true, cx - r, cy)
+    close()
+}
