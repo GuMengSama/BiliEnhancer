@@ -22,6 +22,11 @@ sealed interface Row {
     data class Lines(override val feature: Feature, val setting: LinesSetting) : Row
 }
 
+/** One top-level group of category entries on a settings index page. */
+data class SectionGroup(val group: CategoryGroup, val sections: List<Section>) {
+    val title: String get() = group.title
+}
+
 /** One category's section in order, or null when [features] has none in [category]. */
 fun section(features: List<Feature>, category: Category): Section? {
     val rows = features.filter { it.category == category }.flatMap { feature ->
@@ -33,6 +38,14 @@ fun section(features: List<Feature>, category: Category): Section? {
 /** The categories in order, empty ones left out. Each feature's switch is followed by the row of its setting. */
 fun sections(features: List<Feature>): List<Section> =
     Category.entries.mapNotNull { section(features, it) }
+
+/** The non-empty category groups in [CategoryGroup] order, each holding its non-empty [Section]s in [Category] order. */
+fun sectionGroups(features: List<Feature>): List<SectionGroup> {
+    val all = sections(features)
+    return CategoryGroup.entries.mapNotNull { group ->
+        all.filter { it.category.group == group }.takeIf { it.isNotEmpty() }?.let { SectionGroup(group, it) }
+    }
+}
 
 fun categoryByName(name: String?): Category? =
     Category.entries.firstOrNull { it.name == name }

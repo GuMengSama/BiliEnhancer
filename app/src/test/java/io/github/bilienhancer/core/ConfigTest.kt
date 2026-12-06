@@ -9,8 +9,8 @@ import org.junit.Test
 
 class ConfigTest {
     private val features = listOf(
-        Feature("on", "t", "s", Category.AD, defaultOn = true),
-        Feature("off", "t", "s", Category.AD, defaultOn = false),
+        Feature("on", "t", "s", Category.HOME, defaultOn = true),
+        Feature("off", "t", "s", Category.HOME, defaultOn = false),
     )
 
     @Test
@@ -57,7 +57,7 @@ class ConfigTest {
     }
 
     private val setting = IntSetting("level", "t", 1..6, 3) { "Lv$it" }
-    private val tuned = Feature("tuned", "t", "s", Category.MISC, defaultOn = false, setting = setting)
+    private val tuned = Feature("tuned", "t", "s", Category.COMMENTS, defaultOn = false, setting = setting)
 
     @After
     fun resetSetting() {
@@ -114,7 +114,7 @@ class ConfigTest {
     }
 
     private val names = LinesSetting("names", "t", "h")
-    private val listed = Feature("listed", "t", "s", Category.MISC, defaultOn = false, setting = names)
+    private val listed = Feature("listed", "t", "s", Category.COMMENTS, defaultOn = false, setting = names)
 
     @Test
     fun aLinesSettingReadsItsTextThroughGetStringAndLosesItWhenTheKeyGoes() {

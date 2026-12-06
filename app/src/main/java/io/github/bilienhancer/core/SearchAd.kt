@@ -27,7 +27,7 @@ internal val searchAd = Feature(
     key = Features.SEARCH_AD,
     title = "屏蔽搜索广告",
     summary = "移除搜索结果中的广告、商品、游戏和课程卡片。",
-    category = Category.AD,
+    category = Category.SEARCH,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("bilibili.polymer.app.search.v1.Search/SearchAll") { dropPromoted(it, SearchAllResponse.ITEM) },

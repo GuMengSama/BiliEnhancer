@@ -54,7 +54,7 @@ class ViewAdTest : ViewuniteTest() {
     @Test
     fun isOffByDefaultInTheAdCategoryAndRoutesTheViewAndTheAsyncRelateReply() {
         assertSame(viewAd, Features.byKey(Features.VIEW_AD))
-        assertEquals(Category.AD, viewAd.category)
+        assertEquals(Category.PLAYER, viewAd.category)
         assertFalse(viewAd.defaultOn)
         assertEquals(listOf(route("View"), route("AIRelateAsync")), viewAd.rules.map { it.route })
     }

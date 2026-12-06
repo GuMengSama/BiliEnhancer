@@ -17,7 +17,7 @@ import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
 import io.github.bilienhancer.core.section
-import io.github.bilienhancer.core.sections
+import io.github.bilienhancer.core.sectionGroups
 import io.github.libxposed.api.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Executable
@@ -124,23 +124,22 @@ class InAppSettings(
         private val categoryRows = HashMap<Category, Pair<Section, Any>>()
 
         fun fill() {
-            val categoryNodes = sections(features).map { section ->
-                val enabledCount = section.features.count { flags[it.key] == true }
-                val row = w.plain(
-                    screen,
-                    key("category:${section.category.name}"),
-                    section.title,
-                    inAppCategorySummary(section.category, enabledCount, section.features.size),
-                )
-                guarded(Unit) { w.icon(row, categoryBadge(activity, section.category)) }
-                w.onClick(row) { guarded(Unit) { open(activity, section.category) } }
-                categoryRows[section.category] = section to row
-                row
-            }
-            val groups = listOf(
-                w.category(screen, key("category:groups"), null) to categoryNodes,
-                w.category(screen, key("category:status"), null) to listOf(statusRow()),
-            )
+            val groups = sectionGroups(features).map { sectionGroup ->
+                val categoryNodes = sectionGroup.sections.map { section ->
+                    val enabledCount = section.features.count { flags[it.key] == true }
+                    val row = w.plain(
+                        screen,
+                        key("category:${section.category.name}"),
+                        section.title,
+                        inAppCategorySummary(section.category, enabledCount, section.features.size),
+                    )
+                    guarded(Unit) { w.icon(row, categoryBadge(activity, section.category)) }
+                    w.onClick(row) { guarded(Unit) { open(activity, section.category) } }
+                    categoryRows[section.category] = section to row
+                    row
+                }
+                w.category(screen, key("group:${sectionGroup.group.name}"), sectionGroup.title) to categoryNodes
+            } + listOf(w.category(screen, key("category:status"), null) to listOf(statusRow()))
             render(w, screen, groups)
             registerIndexPage(this)
         }

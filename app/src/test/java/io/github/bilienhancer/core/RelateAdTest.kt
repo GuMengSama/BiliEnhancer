@@ -31,7 +31,7 @@ class RelateAdTest : ViewuniteTest() {
     @Test
     fun isOffByDefaultInTheAdCategoryAndRoutesFourRpcs() {
         assertSame(relateAd, Features.byKey(Features.RELATE_AD))
-        assertEquals(Category.AD, relateAd.category)
+        assertEquals(Category.PLAYER, relateAd.category)
         assertFalse(relateAd.defaultOn)
         assertEquals(listOf("View", "RelatesFeed", "ViewEndPage", "AIRelateAsync").map(::route), relateAd.rules.map { it.route })
     }

@@ -33,7 +33,7 @@ class BackgroundPlayTest : PlayeruniteTest() {
     fun isOffByDefaultInTheMiscCategoryAndRoutesBothPlayerReplies() {
         assertSame(backgroundPlay, Features.byKey(Features.BACKGROUND_PLAY))
         assertEquals("background_play", backgroundPlay.key)
-        assertEquals(Category.MISC, backgroundPlay.category)
+        assertEquals(Category.PLAYER, backgroundPlay.category)
         assertFalse(backgroundPlay.defaultOn)
         assertEquals(
             listOf(route("PlayViewUnite"), route("PlayHalfChannels")),

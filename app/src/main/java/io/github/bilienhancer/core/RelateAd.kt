@@ -41,7 +41,7 @@ internal val relateAd = Feature(
     key = Features.RELATE_AD,
     title = "屏蔽相关推荐广告",
     summary = "移除相关推荐与播放结束页的广告、游戏和运营卡片。",
-    category = Category.AD,
+    category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },

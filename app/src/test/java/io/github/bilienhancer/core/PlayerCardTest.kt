@@ -54,7 +54,7 @@ class PlayerCardTest : ViewuniteTest() {
     @Test
     fun isOffByDefaultInTheAdCategoryAndRoutesViewProgress() {
         assertSame(playerCard, Features.byKey(Features.PLAYER_CARD))
-        assertEquals(Category.AD, playerCard.category)
+        assertEquals(Category.PLAYER, playerCard.category)
         assertFalse(playerCard.defaultOn)
         assertEquals(listOf(route("ViewProgress")), playerCard.rules.map { it.route })
     }

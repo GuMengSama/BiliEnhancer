@@ -9,33 +9,46 @@ class SettingsPageTest {
     private val level = IntSetting("level", "等级", 1..6, 3) { "Lv$it" }
     private val names = LinesSetting("names", "名称", "每行一个", invalid = { it.startsWith("!") })
 
-    private val plain = Feature("plain", "普通", "s", Category.MISC)
-    private val leveled = Feature("leveled", "分级", "s", Category.MISC, setting = level)
-    private val named = Feature("named", "名称", "s", Category.AD, setting = names)
-    private val popup = Feature("popup", "弹窗", "s", Category.POPUP)
+    private val plain = Feature("plain", "普通", "s", Category.COMMENTS)
+    private val leveled = Feature("leveled", "分级", "s", Category.COMMENTS, setting = level)
+    private val named = Feature("named", "名称", "s", Category.PLAYER, setting = names)
+    private val popup = Feature("popup", "弹窗", "s", Category.STARTUP)
     private val features = listOf(plain, leveled, named, popup)
 
     @Test
     fun sectionsFollowTheCategoryOrderAndSkipEmptyOnes() {
-        assertEquals(listOf("广告", "弹窗", "杂项"), sections(features).map { it.title })
+        assertEquals(listOf("启动与更新", "视频播放", "评论区"), sections(features).map { it.title })
     }
 
     @Test
     fun aSettingRowFollowsItsFeaturesSwitchAndFeaturesKeepTheirOrder() {
-        val misc = sections(features).single { it.title == "杂项" }
-        assertEquals(Category.MISC, misc.category)
-        assertEquals(listOf(plain, leveled), misc.features)
-        assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), misc.rows)
-        assertEquals(listOf(Row.Toggle(named), Row.Lines(named, names)), sections(features).first().rows)
+        val comments = sections(features).single { it.title == "评论区" }
+        assertEquals(Category.COMMENTS, comments.category)
+        assertEquals(listOf(plain, leveled), comments.features)
+        assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), comments.rows)
+        assertEquals(listOf(Row.Toggle(named), Row.Lines(named, names)), sections(features).first { it.category == Category.PLAYER }.rows)
     }
 
     @Test
     fun sectionReturnsASingleCategoryOrNullWhenEmpty() {
-        val misc = section(features, Category.MISC)!!
-        assertEquals(Category.MISC, misc.category)
-        assertEquals(listOf(plain, leveled), misc.features)
-        assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), misc.rows)
-        assertNull(section(features, Category.BLOAT))
+        val comments = section(features, Category.COMMENTS)!!
+        assertEquals(Category.COMMENTS, comments.category)
+        assertEquals(listOf(plain, leveled), comments.features)
+        assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), comments.rows)
+        assertNull(section(features, Category.SEARCH))
+    }
+
+    @Test
+    fun sectionGroupsFollowGroupOrderAndSkipEmptyGroups() {
+        val groups = sectionGroups(features)
+        assertEquals(listOf(CategoryGroup.GENERAL, CategoryGroup.PAGE), groups.map { it.group })
+        assertEquals(listOf("通用", "按页面"), groups.map { it.title })
+        assertEquals(listOf(Category.STARTUP), groups[0].sections.map { it.category })
+        assertEquals(listOf(Category.PLAYER, Category.COMMENTS), groups[1].sections.map { it.category })
+
+        val pageOnly = sectionGroups(listOf(plain, named))
+        assertEquals(listOf(CategoryGroup.PAGE), pageOnly.map { it.group })
+        assertEquals(listOf(Category.PLAYER, Category.COMMENTS), pageOnly.single().sections.map { it.category })
     }
 
     @Test
@@ -59,10 +72,10 @@ class SettingsPageTest {
 
     @Test
     fun sectionSummaryMatchesItsCategoryAndInAppSummaryPrependsEnabledCountWhenNonZero() {
-        val misc = section(features, Category.MISC)!!
-        assertEquals(Category.MISC.summary, misc.summary)
-        assertEquals(Category.AD.summary, inAppCategorySummary(Category.AD, 0, 11))
-        assertEquals("已开 3/11 · ${Category.AD.summary}", inAppCategorySummary(Category.AD, 3, 11))
+        val comments = section(features, Category.COMMENTS)!!
+        assertEquals(Category.COMMENTS.summary, comments.summary)
+        assertEquals(Category.PLAYER.summary, inAppCategorySummary(Category.PLAYER, 0, 7))
+        assertEquals("已开 3/7 · ${Category.PLAYER.summary}", inAppCategorySummary(Category.PLAYER, 3, 7))
     }
 
     @Test

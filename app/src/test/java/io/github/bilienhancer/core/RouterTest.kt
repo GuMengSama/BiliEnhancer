@@ -31,7 +31,7 @@ class RouterTest {
     private val log = RecordingLogger()
 
     private val upper = Feature(
-        key = "upper", title = "t", summary = "s", category = Category.AD, defaultOn = false,
+        key = "upper", title = "t", summary = "s", category = Category.HOME, defaultOn = false,
         rules = listOf(
             Rule.Moss("pkg.Svc/Rpc") { it + 1 },
             Rule.Rest("/x/y") { (it as String).uppercase() },
@@ -39,15 +39,15 @@ class RouterTest {
         ),
     )
     private val second = Feature(
-        key = "second", title = "t", summary = "s", category = Category.AD, defaultOn = false,
+        key = "second", title = "t", summary = "s", category = Category.HOME, defaultOn = false,
         rules = listOf(Rule.Moss("pkg.Svc/Rpc") { it + 2 }),
     )
     private val boom = Feature(
-        key = "boom", title = "t", summary = "s", category = Category.BLOAT, defaultOn = false,
+        key = "boom", title = "t", summary = "s", category = Category.HOME, defaultOn = false,
         rules = listOf(Rule.Rest("/boom") { error("kaput") }),
     )
     private val teen = Feature(
-        key = "teen", title = "t", summary = "s", category = Category.POPUP, defaultOn = false,
+        key = "teen", title = "t", summary = "s", category = Category.STARTUP, defaultOn = false,
         rules = listOf(Rule.Method(teenRef) { Outcome.Return("teen") }),
     )
     private val features = listOfNotNull(Features.byKey(Features.TRACE)) + listOf(upper, second, boom, teen)
@@ -107,12 +107,12 @@ class RouterTest {
         Call(args.toList(), Void.TYPE, listOf(List::class.java, Int::class.javaPrimitiveType!!))
 
     private fun methodRouter(ref: MethodRef, decide: (Call) -> Outcome): Router {
-        val feature = Feature("f", "t", "s", Category.AD, true, listOf(Rule.Method(ref, decide = decide)))
+        val feature = Feature("f", "t", "s", Category.HOME, true, listOf(Rule.Method(ref, decide = decide)))
         return Router(listOf(feature), Config(listOf(feature)), log)
     }
 
     private fun kxRouter(vararg rules: Rule.Kx, enabled: Boolean = true, host: Long? = null): Router {
-        val feature = Feature("kx", "t", "s", Category.AD, enabled, rules.toList())
+        val feature = Feature("kx", "t", "s", Category.HOME, enabled, rules.toList())
         return Router(listOf(feature), Config(listOf(feature)), log, host)
     }
 
@@ -161,8 +161,8 @@ class RouterTest {
 
     @Test
     fun kxRulesOfSeveralFeaturesAllEditTheSameParse() {
-        val a = Feature("a", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("a", 1) }))
-        val b = Feature("b", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("b", 2) }))
+        val a = Feature("a", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("a", 1) }))
+        val b = Feature("b", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("b", 2) }))
         val r = Router(listOf(a, b), Config(listOf(a, b)), log)
         val out = parse(r.applyKx("t.Root", "{}", null))
         assertEquals(1, out.getInt("a"))
@@ -171,8 +171,8 @@ class RouterTest {
 
     @Test
     fun throwingKxRuleFailsItsFeatureAndTheTextPassesOnUnedited() {
-        val bad = Feature("bad", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("half", 1); error("kaput") }))
-        val good = Feature("good", "t", "s", Category.AD, true, listOf(Rule.Kx("t.Root") { it.put("good", 1) }))
+        val bad = Feature("bad", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("half", 1); error("kaput") }))
+        val good = Feature("good", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("good", 1) }))
         val r = Router(listOf(bad, good), Config(listOf(bad, good)), log)
         assertSame("{}", r.applyKx("t.Root", "{}", null))
         assertEquals(1, log.errors.size)
@@ -185,7 +185,7 @@ class RouterTest {
         Rule.Method(ref, optional, versions) { Outcome.Proceed }
 
     private fun routerOf(rules: List<Rule>, host: Long? = null, enabled: Boolean = true): Router {
-        val feature = Feature("f", "t", "s", Category.AD, true, rules)
+        val feature = Feature("f", "t", "s", Category.HOME, true, rules)
         val own = Config(listOf(feature)).also { it.reload(flags("f" to enabled)) }
         return Router(listOf(feature), own, log, host)
     }
@@ -269,8 +269,8 @@ class RouterTest {
 
     @Test
     fun methodTargetsKeepATargetAnApplicableRuleOfAnotherFeatureStillUses() {
-        val limited = Feature("limited", "t", "s", Category.AD, true, listOf(method(oldRef, versions = Versions(until = V2))))
-        val always = Feature("always", "t", "s", Category.AD, true, listOf(method(oldRef)))
+        val limited = Feature("limited", "t", "s", Category.HOME, true, listOf(method(oldRef, versions = Versions(until = V2))))
+        val always = Feature("always", "t", "s", Category.HOME, true, listOf(method(oldRef)))
         val r = Router(listOf(limited, always), Config(listOf(limited, always)), log, V2)
         assertEquals(setOf(oldRef), r.methodTargets)
     }
@@ -350,9 +350,9 @@ class RouterTest {
     @Test
     fun decideLetsTheFirstAnsweringFeatureWinAndSkipsThoseThatProceed() {
         val ref = MethodRef("c.D", "m")
-        val pass = Feature("pass", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Proceed }))
-        val first = Feature("first", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(1) }))
-        val last = Feature("last", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(2) }))
+        val pass = Feature("pass", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { Outcome.Proceed }))
+        val first = Feature("first", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { Outcome.Return(1) }))
+        val last = Feature("last", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { Outcome.Return(2) }))
         val r = Router(listOf(pass, first, last), Config(listOf(pass, first, last)), log)
         assertEquals(Outcome.Return(1), r.decide(ref, call()))
         val hits = r.featureStatuses(installed).associate { it.key to it.status }
@@ -374,8 +374,8 @@ class RouterTest {
     @Test
     fun aWatchingRuleDoesNotStopTheRulesAfterIt() {
         val ref = MethodRef("c.D", "m")
-        val watch = Feature("watch", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Watched }))
-        val answer = Feature("answer", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
+        val watch = Feature("watch", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Watched }))
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
         val r = Router(listOf(watch, answer), Config(listOf(watch, answer)), log)
         assertEquals(Outcome.Return(3), r.decide(ref, call()))
         val status = r.featureStatuses(installed).associate { it.key to it.status }
@@ -386,8 +386,8 @@ class RouterTest {
     @Test
     fun aRuleAfterTheAnswerIsNotAskedAndSoDoesNotWatch() {
         val ref = MethodRef("c.D", "m")
-        val answer = Feature("answer", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
-        val watch = Feature("watch", "t", "s", Category.AD, true, listOf(Rule.Method(ref) { Outcome.Watched }))
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
+        val watch = Feature("watch", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Watched }))
         val r = Router(listOf(answer, watch), Config(listOf(answer, watch)), log)
         assertEquals(Outcome.Return(3), r.decide(ref, call()))
         assertEquals(HookStatus.Active(0), r.featureStatuses(installed).first { it.key == "watch" }.status)
@@ -396,7 +396,7 @@ class RouterTest {
     @Test
     fun aWatchedCallOfADisabledFeatureCountsNothing() {
         val ref = MethodRef("c.D", "m")
-        val feature = Feature("f", "t", "s", Category.AD, false, listOf(Rule.Method(ref) { Outcome.Watched }))
+        val feature = Feature("f", "t", "s", Category.HOME, false, listOf(Rule.Method(ref) { Outcome.Watched }))
         val r = Router(listOf(feature), Config(listOf(feature)), log)
         assertEquals(Outcome.Proceed, r.decide(ref, call()))
         assertEquals(HookStatus.Off, r.featureStatuses(installed).single().status)
@@ -433,7 +433,7 @@ class RouterTest {
     @Test
     fun decideHandsTheRuleTheCallArguments() {
         val ref = MethodRef("c.D", "m", listOf("java.lang.String"))
-        val echo = Feature("echo", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { c ->
+        val echo = Feature("echo", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { c ->
             if (c.args[0] == "block") Outcome.Return(c.returnType.name) else Outcome.Proceed
         }))
         val r = Router(listOf(echo), Config(listOf(echo)), log)
@@ -444,8 +444,8 @@ class RouterTest {
     @Test
     fun throwingMethodRuleFailsTheFeatureAndTheCallProceeds() {
         val ref = MethodRef("c.D", "m")
-        val bad = Feature("bad", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { error("kaput") }))
-        val good = Feature("good", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(7) }))
+        val bad = Feature("bad", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { error("kaput") }))
+        val good = Feature("good", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { Outcome.Return(7) }))
         val r = Router(listOf(bad, good), Config(listOf(bad, good)), log)
         assertEquals(Outcome.Return(7), r.decide(ref, call()))
         assertEquals(Outcome.Return(7), r.decide(ref, call()))
@@ -458,7 +458,7 @@ class RouterTest {
     @Test
     fun anAnswerTheMethodCannotReturnFailsTheFeatureAndTheCallProceeds() {
         val ref = MethodRef("c.D", "m")
-        fun answering(value: Any?) = Feature("f", "t", "s", Category.POPUP, true, listOf(Rule.Method(ref) { Outcome.Return(value) }))
+        fun answering(value: Any?) = Feature("f", "t", "s", Category.STARTUP, true, listOf(Rule.Method(ref) { Outcome.Return(value) }))
         fun decide(value: Any?, type: Class<*>): Outcome {
             val f = answering(value)
             return Router(listOf(f), Config(listOf(f)), log).decide(ref, Call(emptyList(), type))
@@ -530,8 +530,8 @@ class RouterTest {
 
     @Test
     fun theFirstAnswerWinsWhetherItReturnsOrRewrites() {
-        val rewrite = Feature("rewrite", "t", "s", Category.AD, true, listOf(Rule.Method(stringRef) { Outcome.Rewrite(listOf("b")) }))
-        val answer = Feature("answer", "t", "s", Category.AD, true, listOf(Rule.Method(stringRef) { Outcome.Return("c") }))
+        val rewrite = Feature("rewrite", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.Rewrite(listOf("b")) }))
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.Return("c") }))
         val r = Router(listOf(rewrite, answer), Config(listOf(rewrite, answer)), log)
         assertEquals(Outcome.Rewrite(listOf("b")), r.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
         val status = r.featureStatuses(installedPoints(stringRef)).associate { it.key to it.status }
@@ -580,8 +580,8 @@ class RouterTest {
 
     @Test
     fun failureOfOneFeatureDoesNotStopTheOthersOnTheSameRoute() {
-        val bad = Feature("bad", "t", "s", Category.AD, true, listOf(Rule.Moss("r") { error("x") }))
-        val good = Feature("good", "t", "s", Category.AD, true, listOf(Rule.Moss("r") { it + 9 }))
+        val bad = Feature("bad", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { error("x") }))
+        val good = Feature("good", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { it + 9 }))
         val c = Config(listOf(bad, good))
         val r = Router(listOf(bad, good), c, log)
         assertArrayEquals(byteArrayOf(0, 9), r.applyMoss("r", byteArrayOf(0)))

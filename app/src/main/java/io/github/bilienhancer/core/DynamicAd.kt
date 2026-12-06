@@ -46,7 +46,7 @@ internal val dynamicAd = Feature(
     key = Features.DYNAMIC_AD,
     title = "屏蔽动态广告",
     summary = "移除动态页广告、话题推广及动态下挂的商品附加卡。",
-    category = Category.AD,
+    category = Category.DYNAMIC,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("bilibili.app.dynamic.v2.Dynamic/DynAll") { bytes ->

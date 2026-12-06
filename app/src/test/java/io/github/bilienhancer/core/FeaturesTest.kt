@@ -28,7 +28,7 @@ class FeaturesTest {
         val trace = Features.byKey(Features.TRACE)
         assertNotNull(trace)
         assertFalse(trace!!.defaultOn)
-        assertEquals(Category.MISC, trace.category)
+        assertEquals(Category.DEBUG, trace.category)
     }
 
     @Test
@@ -43,10 +43,10 @@ class FeaturesTest {
     @Test
     fun theP1FeaturesAreOffByDefaultAndTheirCategoriesSortThemForTheSettingsPage() {
         val expected = mapOf(
-            Features.SPLASH_AD to Category.AD,
-            Features.TEEN_POPUP to Category.POPUP,
-            Features.UPDATE_CHECK to Category.MISC,
-            Features.HOME_POPUP to Category.POPUP,
+            Features.SPLASH_AD to Category.STARTUP,
+            Features.TEEN_POPUP to Category.STARTUP,
+            Features.UPDATE_CHECK to Category.STARTUP,
+            Features.HOME_POPUP to Category.HOME,
         )
         val config = Config(Features.all)
         for ((key, category) in expected) {
@@ -136,6 +136,21 @@ class FeaturesTest {
     fun everyCategoryHasANonBlankSummary() {
         for (category in Category.entries) {
             assertTrue(category.name, category.summary.isNotBlank())
+        }
+    }
+
+    @Test
+    fun everyCategoryGroupHasADistinctNonBlankTitle() {
+        val titles = CategoryGroup.entries.map { it.title }
+        assertTrue("blank category group title: $titles", titles.none { it.isBlank() })
+        assertEquals(titles.toString(), titles.size, titles.toSet().size)
+    }
+
+    @Test
+    fun everyCategoryHasAtLeastOneRegisteredFeature() {
+        val covered = Features.all.map { it.category }.toSet()
+        for (category in Category.entries) {
+            assertTrue("empty category: ${category.name}", category in covered)
         }
     }
 

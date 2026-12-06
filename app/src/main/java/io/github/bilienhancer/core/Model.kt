@@ -2,12 +2,21 @@ package io.github.bilienhancer.core
 
 import org.json.JSONObject
 
-/** [title] heads the category's group and [summary] describes its scope in every settings page. */
-enum class Category(val title: String, val summary: String) {
-    AD("广告", "开屏 · 推荐流 · 视频页 · 评论 · 恰饭跳过"),
-    BLOAT("臃肿组件", "首页右上角游戏中心入口"),
-    POPUP("弹窗", "青少年模式 · 首页运营弹窗"),
-    MISC("杂项", "评论过滤 · 后台听 · 小窗 · 更新与调试"),
+/** [title] heads the top-level group of categories on every settings index page. */
+enum class CategoryGroup(val title: String) {
+    GENERAL("通用"),
+    PAGE("按页面"),
+}
+
+/** [title] heads the category's sub-page and index row, [summary] lists its highlights, and [group] places it on the index page. */
+enum class Category(val title: String, val summary: String, val group: CategoryGroup) {
+    STARTUP("启动与更新", "开屏广告 · 青少年提醒 · 检查更新", CategoryGroup.GENERAL),
+    DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
+    HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
+    SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
+    PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 后台与小窗", CategoryGroup.PAGE),
+    COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名屏蔽", CategoryGroup.PAGE),
+    DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
 }
 
 /** [id] is the stable name used in logs and diagnostics. */

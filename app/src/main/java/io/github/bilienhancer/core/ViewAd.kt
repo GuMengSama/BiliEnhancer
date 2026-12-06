@@ -27,7 +27,7 @@ internal val viewAd = Feature(
     key = Features.VIEW_AD,
     title = "屏蔽视频详情页广告",
     summary = "移除视频页广告、半屏推广、活动横幅与商品橱窗。",
-    category = Category.AD,
+    category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },

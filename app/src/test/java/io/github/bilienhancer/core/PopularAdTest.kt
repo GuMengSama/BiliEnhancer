@@ -134,7 +134,7 @@ class PopularAdTest {
     @Test
     fun theFeatureIsAnAdFeatureOffByDefault() {
         assertSame(popularAd, Features.byKey(Features.POPULAR_AD))
-        assertEquals(Category.AD, popularAd.category)
+        assertEquals(Category.HOME, popularAd.category)
         assertFalse(popularAd.defaultOn)
         assertEquals(listOf(RPC), popularAd.rules.map { it.route })
     }

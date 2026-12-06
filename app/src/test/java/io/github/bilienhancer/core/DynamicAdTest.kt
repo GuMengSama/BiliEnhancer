@@ -174,7 +174,7 @@ class DynamicAdTest {
     @Test
     fun theFeatureIsAnAdFeatureOffByDefault() {
         assertSame(dynamicAd, Features.byKey(Features.DYNAMIC_AD))
-        assertEquals(Category.AD, dynamicAd.category)
+        assertEquals(Category.DYNAMIC, dynamicAd.category)
         assertFalse(dynamicAd.defaultOn)
         assertEquals(listOf(RPC), dynamicAd.rules.map { it.route })
     }

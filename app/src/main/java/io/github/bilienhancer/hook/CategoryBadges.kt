@@ -15,10 +15,13 @@ import kotlin.math.roundToInt
 
 internal fun categoryBadge(context: Context, category: Category): Drawable {
     val kind = when (category) {
-        Category.AD -> BadgeKind.AD
-        Category.BLOAT -> BadgeKind.BLOAT
-        Category.POPUP -> BadgeKind.POPUP
-        Category.MISC -> BadgeKind.MISC
+        Category.STARTUP -> BadgeKind.STARTUP
+        Category.DEBUG -> BadgeKind.DEBUG
+        Category.HOME -> BadgeKind.HOME
+        Category.SEARCH -> BadgeKind.SEARCH
+        Category.PLAYER -> BadgeKind.PLAYER
+        Category.COMMENTS -> BadgeKind.COMMENTS
+        Category.DYNAMIC -> BadgeKind.DYNAMIC
     }
     return createBadge(context, kind)
 }
@@ -26,10 +29,13 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
 internal fun statusBadge(context: Context): Drawable = createBadge(context, BadgeKind.STATUS)
 
 private enum class BadgeKind {
-    AD,
-    BLOAT,
-    POPUP,
-    MISC,
+    STARTUP,
+    DEBUG,
+    HOME,
+    SEARCH,
+    PLAYER,
+    COMMENTS,
+    DYNAMIC,
     STATUS,
 }
 
@@ -38,10 +44,9 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val density = res?.displayMetrics?.density?.takeIf { it > 0f } ?: 1f
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
-        BadgeKind.AD -> if (dark) 0xFFFF75A0.toInt() else 0xFFE84A7F.toInt()
-        BadgeKind.BLOAT -> if (dark) 0xFF8392FF.toInt() else 0xFF5B6CF0.toInt()
-        BadgeKind.POPUP -> if (dark) 0xFFFFB24D.toInt() else 0xFFE68619.toInt()
-        BadgeKind.MISC -> if (dark) 0xFF5CB3FF.toInt() else 0xFF1D8FE1.toInt()
+        BadgeKind.STARTUP, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
+        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.COMMENTS, BadgeKind.DYNAMIC ->
+            if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
         BadgeKind.STATUS -> if (dark) 0xFF3ED598.toInt() else 0xFF1FA463.toInt()
     }
     val bgAlpha = if (dark) 46 else 31
@@ -98,42 +103,72 @@ private class BadgeDrawable(
 
     private fun drawIcon(canvas: Canvas) {
         when (kind) {
-            BadgeKind.AD -> {
-                buildShieldPath(scratchPath)
-                canvas.drawPath(scratchPath, strokePaint)
-                canvas.drawLine(3f, 3f, 21f, 21f, strokePaint)
+            BadgeKind.STARTUP -> {
+                canvas.drawLine(12f, 3f, 12f, 12f, strokePaint)
+                rect.set(4f, 4.5f, 20f, 20.5f)
+                canvas.drawArc(rect, -45f, 270f, false, strokePaint)
             }
-            BadgeKind.BLOAT -> {
-                drawRoundedCell(canvas, 3f, 3f)
-                drawRoundedCell(canvas, 14f, 3f)
-                drawRoundedCell(canvas, 14f, 14f)
-                drawRoundedCell(canvas, 3f, 14f)
-            }
-            BadgeKind.POPUP -> {
+            BadgeKind.DEBUG -> {
                 scratchPath.reset()
-                scratchPath.moveTo(6f, 9f)
-                rect.set(6f, 3f, 18f, 15f)
-                scratchPath.arcTo(rect, 180f, 180f, false)
-                scratchPath.lineTo(18f, 13.5f)
-                scratchPath.lineTo(20f, 16.5f)
-                scratchPath.lineTo(4f, 16.5f)
-                scratchPath.lineTo(6f, 13.5f)
+                scratchPath.moveTo(4f, 17f)
+                scratchPath.lineTo(10f, 11f)
+                scratchPath.lineTo(4f, 5f)
+                canvas.drawPath(scratchPath, strokePaint)
+                canvas.drawLine(12f, 19f, 20f, 19f, strokePaint)
+            }
+            BadgeKind.HOME -> {
+                scratchPath.reset()
+                scratchPath.moveTo(3f, 10.5f)
+                scratchPath.lineTo(12f, 3f)
+                scratchPath.lineTo(21f, 10.5f)
+                canvas.drawPath(scratchPath, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(5f, 9f)
+                scratchPath.lineTo(5f, 20f)
+                scratchPath.lineTo(19f, 20f)
+                scratchPath.lineTo(19f, 9f)
+                canvas.drawPath(scratchPath, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(9.5f, 20f)
+                scratchPath.lineTo(9.5f, 14f)
+                scratchPath.lineTo(14.5f, 14f)
+                scratchPath.lineTo(14.5f, 20f)
+                canvas.drawPath(scratchPath, strokePaint)
+            }
+            BadgeKind.SEARCH -> {
+                canvas.drawCircle(11f, 11f, 7f, strokePaint)
+                canvas.drawLine(21f, 21f, 16.65f, 16.65f, strokePaint)
+            }
+            BadgeKind.PLAYER -> {
+                rect.set(3f, 3f, 21f, 21f)
+                canvas.drawRoundRect(rect, 2.5f, 2.5f, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(10f, 8.5f)
+                scratchPath.lineTo(16f, 12f)
+                scratchPath.lineTo(10f, 15.5f)
                 scratchPath.close()
                 canvas.drawPath(scratchPath, strokePaint)
-                rect.set(10f, 17.5f, 14f, 21.5f)
-                canvas.drawArc(rect, 0f, 180f, false, strokePaint)
-                canvas.drawLine(3f, 3f, 21f, 21f, strokePaint)
             }
-            BadgeKind.MISC -> {
-                canvas.drawLine(21f, 5f, 14f, 5f, strokePaint)
-                canvas.drawLine(10f, 5f, 3f, 5f, strokePaint)
-                canvas.drawLine(14f, 3f, 14f, 7f, strokePaint)
-                canvas.drawLine(21f, 12f, 12f, 12f, strokePaint)
-                canvas.drawLine(8f, 12f, 3f, 12f, strokePaint)
-                canvas.drawLine(8f, 10f, 8f, 14f, strokePaint)
-                canvas.drawLine(21f, 19f, 16f, 19f, strokePaint)
-                canvas.drawLine(12f, 19f, 3f, 19f, strokePaint)
-                canvas.drawLine(16f, 17f, 16f, 21f, strokePaint)
+            BadgeKind.COMMENTS -> {
+                scratchPath.reset()
+                scratchPath.moveTo(21f, 15f)
+                rect.set(17f, 13f, 21f, 17f)
+                scratchPath.arcTo(rect, 0f, 90f, false)
+                scratchPath.lineTo(7f, 17f)
+                scratchPath.lineTo(3f, 21f)
+                scratchPath.lineTo(3f, 5f)
+                rect.set(3f, 3f, 7f, 7f)
+                scratchPath.arcTo(rect, 180f, 90f, false)
+                scratchPath.lineTo(19f, 3f)
+                rect.set(17f, 3f, 21f, 7f)
+                scratchPath.arcTo(rect, 270f, 90f, false)
+                scratchPath.close()
+                canvas.drawPath(scratchPath, strokePaint)
+            }
+            BadgeKind.DYNAMIC -> {
+                canvas.drawLine(4f, 7f, 20f, 7f, strokePaint)
+                canvas.drawLine(4f, 12f, 16f, 12f, strokePaint)
+                canvas.drawLine(4f, 17f, 20f, 17f, strokePaint)
             }
             BadgeKind.STATUS -> {
                 buildShieldPath(scratchPath)
@@ -145,11 +180,6 @@ private class BadgeDrawable(
                 canvas.drawPath(scratchPath, strokePaint)
             }
         }
-    }
-
-    private fun drawRoundedCell(canvas: Canvas, x: Float, y: Float) {
-        rect.set(x, y, x + 7f, y + 7f)
-        canvas.drawRoundRect(rect, 1.5f, 1.5f, strokePaint)
     }
 
     private fun buildShieldPath(path: Path) {

@@ -15,9 +15,9 @@ class ConfigProviderTest {
     private val level = IntSetting("level", "等级", 1..6, 3) { "Lv$it" }
     private val names = LinesSetting("names", "名称", "每行一个")
     private val features = listOf(
-        Feature("plain", "普通", "s", Category.AD),
-        Feature("tuned", "调节", "s", Category.MISC, setting = level),
-        Feature("named", "名称", "s", Category.MISC, setting = names),
+        Feature("plain", "普通", "s", Category.HOME),
+        Feature("tuned", "调节", "s", Category.COMMENTS, setting = level),
+        Feature("named", "名称", "s", Category.COMMENTS, setting = names),
     )
 
     private class RecordingPrefs : SharedPreferences {

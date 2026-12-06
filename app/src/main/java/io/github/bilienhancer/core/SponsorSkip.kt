@@ -22,7 +22,7 @@ internal val sponsorSkip = Feature(
     key = Features.SPONSOR_SKIP,
     title = "跳过恰饭片段",
     summary = "标绿并自动跳过社区标记的恰饭片段，查询仅发哈希前缀。",
-    category = Category.AD,
+    category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(SEEK_WIDGET, "bindPlayerContainer", listOf(PLAYER_CONTAINER))) { call ->

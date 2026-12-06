@@ -305,7 +305,7 @@ class ReplyAdTest {
     @Test
     fun theFeatureIsAnAdFeatureOffByDefault() {
         assertSame(replyAd, Features.byKey(Features.REPLY_AD))
-        assertEquals(Category.AD, replyAd.category)
+        assertEquals(Category.COMMENTS, replyAd.category)
         assertFalse(replyAd.defaultOn)
         assertEquals(listOf(RPC), replyAd.rules.map { it.route })
     }

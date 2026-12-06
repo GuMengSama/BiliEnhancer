@@ -22,26 +22,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.CategoryGroup
 import io.github.bilienhancer.core.Features
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun Category.icon(): ImageVector = when (this) {
-    Category.AD -> SettingsIcons.ShieldOff
-    Category.BLOAT -> SettingsIcons.LayoutGrid
-    Category.POPUP -> SettingsIcons.BellOff
-    Category.MISC -> SettingsIcons.Sliders
+    Category.STARTUP -> SettingsIcons.Power
+    Category.DEBUG -> SettingsIcons.Terminal
+    Category.HOME -> SettingsIcons.Home
+    Category.SEARCH -> SettingsIcons.Search
+    Category.PLAYER -> SettingsIcons.PlaySquare
+    Category.COMMENTS -> SettingsIcons.MessageSquare
+    Category.DYNAMIC -> SettingsIcons.DynamicLines
 }
 
 @Composable
 fun Category.accentColor(): Color {
     val dark = isSystemInDarkTheme()
-    return when (this) {
-        Category.AD -> if (dark) Color(0xFFFF75A0) else Color(0xFFE84A7F)
-        Category.BLOAT -> if (dark) Color(0xFF8392FF) else Color(0xFF5B6CF0)
-        Category.POPUP -> if (dark) Color(0xFFFFB24D) else Color(0xFFE68619)
-        Category.MISC -> if (dark) Color(0xFF5CB3FF) else Color(0xFF1D8FE1)
+    return when (group) {
+        CategoryGroup.GENERAL -> if (dark) Color(0xFF66A3FF) else Color(0xFF2E6FD9)
+        CategoryGroup.PAGE -> if (dark) Color(0xFFFF75A0) else Color(0xFFD93870)
     }
 }
 
@@ -110,10 +112,11 @@ fun FeatureLeadingIcon(icon: ImageVector, enabled: Boolean) {
 }
 
 object SettingsIcons {
-    val ShieldOff: ImageVector = outlineIcon("ShieldOff") {
-        shieldPath()
-        moveTo(3f, 3f)
-        lineTo(21f, 21f)
+    val Power: ImageVector = outlineIcon("Power") {
+        moveTo(12f, 3f)
+        lineTo(12f, 12f)
+        moveTo(17.66f, 6.84f)
+        arcTo(8f, 8f, 0f, true, true, 6.34f, 6.84f)
     }
 
     val ShieldCheck: ImageVector = outlineIcon("ShieldCheck") {
@@ -121,13 +124,6 @@ object SettingsIcons {
         moveTo(9f, 12f)
         lineTo(11f, 14f)
         lineTo(15.5f, 9.5f)
-    }
-
-    val LayoutGrid: ImageVector = outlineIcon("LayoutGrid") {
-        roundedRect(3f, 3f, 7f, 7f, 1.5f)
-        roundedRect(14f, 3f, 7f, 7f, 1.5f)
-        roundedRect(14f, 14f, 7f, 7f, 1.5f)
-        roundedRect(3f, 14f, 7f, 7f, 1.5f)
     }
 
     val LayoutDashboard: ImageVector = outlineIcon("LayoutDashboard") {
@@ -169,6 +165,12 @@ object SettingsIcons {
         moveTo(4f, 6f); lineTo(20f, 6f)
         moveTo(4f, 12f); lineTo(20f, 12f)
         moveTo(4f, 18f); lineTo(14f, 18f)
+    }
+
+    val DynamicLines: ImageVector = outlineIcon("DynamicLines") {
+        moveTo(4f, 7f); lineTo(20f, 7f)
+        moveTo(4f, 12f); lineTo(16f, 12f)
+        moveTo(4f, 17f); lineTo(20f, 17f)
     }
 
     val Smartphone: ImageVector = outlineIcon("Smartphone") {

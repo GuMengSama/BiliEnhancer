@@ -21,7 +21,7 @@ import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.section
-import io.github.bilienhancer.core.sections
+import io.github.bilienhancer.core.sectionGroups
 import java.util.concurrent.Executor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -178,37 +178,43 @@ class InAppSettingsTest {
     @Test
     fun theIndexPageShowsOneRowPerCategoryAndAStatusGroupWithNoSwitches() {
         val page = page(inApp = true)
-        val allSections = sections(Features.all)
-        assertEquals(listOf<CharSequence?>(null, null), groups(page).map { it.title })
-        val categoryRows = rows(groups(page).first())
-        assertEquals(allSections.map { it.title }, categoryRows.map { it.title })
-        assertEquals(
-            allSections.map { section -> inAppCategorySummary(section.category, section.features.count { config.isEnabled(it.key) }, section.features.size) },
-            categoryRows.map { it.summary },
-        )
-        assertTrue(groups(page).flatMap(::rows).none { it is SwitchPreferenceCompat })
-        assertTrue(groups(page).flatMap(::rows).all { !it.isPersistent && !it.isIconSpaceReserved })
-        assertTrue(groups(page).flatMap(::rows).all { it.icon != null && it.icon!!.intrinsicWidth > 0 && it.icon!!.intrinsicHeight > 0 })
-        assertEquals(listOf("运行状态"), rows(groups(page).last()).map { it.title })
+        val expectedGroups = sectionGroups(Features.all)
+        val renderedGroups = groups(page)
+        assertEquals(expectedGroups.map { it.title } + null, renderedGroups.map { it.title })
+        for ((renderedGroup, sectionGroup) in renderedGroups.dropLast(1).zip(expectedGroups)) {
+            val categoryRows = rows(renderedGroup)
+            assertEquals(sectionGroup.sections.map { it.title }, categoryRows.map { it.title })
+            assertEquals(
+                sectionGroup.sections.map { section ->
+                    inAppCategorySummary(section.category, section.features.count { config.isEnabled(it.key) }, section.features.size)
+                },
+                categoryRows.map { it.summary },
+            )
+        }
+        assertTrue(renderedGroups.flatMap(::rows).none { it is SwitchPreferenceCompat })
+        assertTrue(renderedGroups.flatMap(::rows).all { !it.isPersistent && !it.isIconSpaceReserved })
+        assertTrue(renderedGroups.flatMap(::rows).all { it.icon != null && it.icon!!.intrinsicWidth > 0 && it.icon!!.intrinsicHeight > 0 })
+        assertEquals(listOf("运行状态"), rows(renderedGroups.last()).map { it.title })
     }
 
     @Test
     fun clickingACategoryRowOnTheIndexPageOpensThatCategory() {
         val page = page(inApp = true)
         val activity = page.activity as FakeActivity
-        row(page, "category:AD").performClick()
+        row(page, "category:STARTUP").performClick()
         assertEquals(1, activity.started.size)
         val started = activity.started.single() as RecordingIntent
         assertEquals(Contract.HOST_PACKAGE, started.targetPackage)
         assertEquals(SettingsPoints.HOST_ACTIVITY, started.targetClass)
-        assertEquals(SettingsPoints.inAppExtras(Category.AD.title, Category.AD), started.extras)
+        assertEquals(SettingsPoints.inAppExtras(Category.STARTUP.title, Category.STARTUP), started.extras)
     }
 
     @Test
     fun anUnknownCategoryExtraFallsBackToTheIndexPage() {
         val page = page(inApp = true, category = "UNKNOWN")
-        assertEquals(2, groups(page).size)
-        assertEquals(sections(Features.all).map { it.title }, rows(groups(page).first()).map { it.title })
+        val expectedGroups = sectionGroups(Features.all)
+        assertEquals(expectedGroups.size + 1, groups(page).size)
+        assertEquals(expectedGroups.map { it.title } + null, groups(page).map { it.title })
         assertTrue(groups(page).flatMap(::rows).none { it is SwitchPreferenceCompat })
     }
 
@@ -241,7 +247,7 @@ class InAppSettingsTest {
 
     @Test
     fun aSettingRowFollowsItsSwitchAndIsEnabledWithIt() {
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         val level = row(page, "reply_level_min")
         assertFalse(level.isEnabled)
         val switch = row(page, Features.REPLY_LEVEL) as SwitchPreferenceCompat
@@ -253,7 +259,7 @@ class InAppSettingsTest {
 
     @Test
     fun flippingASwitchSendsOnePutWithItsKeyAndValue() {
-        val page = page(inApp = true, category = Category.AD.name)
+        val page = page(inApp = true, category = Category.STARTUP.name)
         val switch = row(page, Features.SPLASH_AD) as SwitchPreferenceCompat
         switch.performClick()
         flush()
@@ -268,7 +274,7 @@ class InAppSettingsTest {
 
     @Test
     fun aRefusedPutTakesTheSwitchAndItsSettingRowBackAndNamesTheReason() {
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         val switch = row(page, Features.REPLY_LEVEL) as SwitchPreferenceCompat
         reply = PutResult(false, "框架未连接")
         switch.performClick()
@@ -281,7 +287,7 @@ class InAppSettingsTest {
 
     @Test
     fun aChoiceRowShowsTheCurrentLabelAndSavesWhatIsPicked() {
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         val level = row(page, "reply_level_min")
         assertEquals("Lv3", level.summary)
         answers.add(4)
@@ -295,7 +301,7 @@ class InAppSettingsTest {
 
     @Test
     fun pickingTheCurrentChoiceSavesNothing() {
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         answers.add(2)
         row(page, "reply_level_min").performClick()
         flush()
@@ -304,7 +310,7 @@ class InAppSettingsTest {
 
     @Test
     fun aRefusedChoiceGoesBackToTheLabelBeforeAndTheNextDialogStartsFromIt() {
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         val level = row(page, "reply_level_min")
         reply = PutResult(false, "BiliEnhancer 没有回应")
         answers.add(0)
@@ -320,7 +326,7 @@ class InAppSettingsTest {
     @Test
     fun aLinesRowShowsTheStoredTextAndSavesWhatIsTyped() {
         texts["reply_block_names"] = "甲\n乙"
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         val names = row(page, "reply_block_names")
         assertEquals("2 个", names.summary)
         answers.add("甲\n乙\n/(/")
@@ -333,7 +339,7 @@ class InAppSettingsTest {
 
     @Test
     fun anEmptyLinesRowSaysItIsNotSetAndARefusedTextComesBack() {
-        val page = page(inApp = true, category = Category.MISC.name)
+        val page = page(inApp = true, category = Category.COMMENTS.name)
         val names = row(page, "reply_block_names")
         assertEquals("未设置", names.summary)
         reply = PutResult(false, "框架未连接")
@@ -347,24 +353,34 @@ class InAppSettingsTest {
 
     @Test
     fun togglingASwitchUpdatesTheLiveIndexPageSummaryAndARefusedWriteRevertsIt() {
-        val adTotal = section(Features.all, Category.AD)!!.features.size
+        val startupTotal = section(Features.all, Category.STARTUP)!!.features.size
+        val homeTotal = section(Features.all, Category.HOME)!!.features.size
         val index = page(inApp = true)
-        val adIndexRow = row(index, "category:AD")
-        assertEquals(inAppCategorySummary(Category.AD, 0, adTotal), adIndexRow.summary)
+        val startupIndexRow = row(index, "category:STARTUP")
+        val homeIndexRow = row(index, "category:HOME")
+        assertEquals(inAppCategorySummary(Category.STARTUP, 0, startupTotal), startupIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.HOME, 0, homeTotal), homeIndexRow.summary)
 
-        val adPage = page(inApp = true, category = Category.AD.name)
-        val splashSwitch = row(adPage, Features.SPLASH_AD) as SwitchPreferenceCompat
+        val startupPage = page(inApp = true, category = Category.STARTUP.name)
+        val splashSwitch = row(startupPage, Features.SPLASH_AD) as SwitchPreferenceCompat
         splashSwitch.performClick()
-        assertEquals(inAppCategorySummary(Category.AD, 1, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.STARTUP, 1, startupTotal), startupIndexRow.summary)
         flush()
-        assertEquals(inAppCategorySummary(Category.AD, 1, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.STARTUP, 1, startupTotal), startupIndexRow.summary)
+
+        val homePage = page(inApp = true, category = Category.HOME.name)
+        val feedSwitch = row(homePage, Features.FEED_AD) as SwitchPreferenceCompat
+        feedSwitch.performClick()
+        assertEquals(inAppCategorySummary(Category.HOME, 1, homeTotal), homeIndexRow.summary)
+        flush()
+        assertEquals(inAppCategorySummary(Category.HOME, 1, homeTotal), homeIndexRow.summary)
 
         reply = PutResult(false, "框架未连接")
         splashSwitch.performClick()
-        assertEquals(inAppCategorySummary(Category.AD, 0, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.STARTUP, 0, startupTotal), startupIndexRow.summary)
         flush()
         assertTrue(splashSwitch.isChecked)
-        assertEquals(inAppCategorySummary(Category.AD, 1, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.STARTUP, 1, startupTotal), startupIndexRow.summary)
     }
 
     @Test
@@ -399,11 +415,11 @@ class InAppSettingsTest {
     @Test
     fun openingWithACategoryPassesTheCategoryTitleAndExtra() {
         val activity = FakeActivity(inApp = false)
-        assertTrue(inApp.open(activity, Category.AD))
+        assertTrue(inApp.open(activity, Category.PLAYER))
         val started = activity.started.single() as RecordingIntent
         assertEquals(Contract.HOST_PACKAGE, started.targetPackage)
         assertEquals(SettingsPoints.HOST_ACTIVITY, started.targetClass)
-        assertEquals(SettingsPoints.inAppExtras(Category.AD.title, Category.AD), started.extras)
+        assertEquals(SettingsPoints.inAppExtras(Category.PLAYER.title, Category.PLAYER), started.extras)
     }
 
     @Test

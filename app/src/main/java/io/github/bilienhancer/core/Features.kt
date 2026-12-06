@@ -28,7 +28,7 @@ object Features {
             key = TRACE,
             title = "记录网络路由",
             summary = "首次匹配 gRPC、REST 和 kotlinx 路由时写入 logcat。",
-            category = Category.MISC,
+            category = Category.DEBUG,
             defaultOn = false,
         ),
         splashAd,

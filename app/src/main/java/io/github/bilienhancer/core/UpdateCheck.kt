@@ -8,7 +8,7 @@ internal val updateCheck = Feature(
     key = Features.UPDATE_CHECK,
     title = "屏蔽自动检查更新",
     summary = "禁止自动检查更新与强制更新提示，手动检查仍可用。",
-    category = Category.MISC,
+    category = Category.STARTUP,
     defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(HELPER, "checkUpdateInStartup", listOf("android.app.Activity", "tv.danmaku.bili.update.api.updater.IUpdater"))) {

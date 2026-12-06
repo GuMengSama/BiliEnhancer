@@ -40,7 +40,7 @@ class AdapterRig(extra: List<Feature> = emptyList(), registry: List<Feature> = l
 
     companion object {
         fun feature(key: String, vararg rules: Rule) =
-            Feature(key, "t", "s", Category.AD, defaultOn = false, rules = rules.toList())
+            Feature(key, "t", "s", Category.HOME, defaultOn = false, rules = rules.toList())
     }
 }
 

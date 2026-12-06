@@ -21,11 +21,11 @@ class SettingsPointsTest {
         assertEquals(
             mapOf<String, Any>(
                 "extra:key:fragment" to "com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment",
-                "extra:key:title" to "广告",
+                "extra:key:title" to "视频播放",
                 "io.github.bilienhancer.in_app" to true,
-                "io.github.bilienhancer.category" to "AD",
+                "io.github.bilienhancer.category" to "PLAYER",
             ),
-            SettingsPoints.inAppExtras("广告", Category.AD),
+            SettingsPoints.inAppExtras("视频播放", Category.PLAYER),
         )
     }
 

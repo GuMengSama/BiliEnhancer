@@ -30,7 +30,7 @@ internal val pauseAd = Feature(
     key = Features.PAUSE_AD,
     title = "屏蔽暂停广告",
     summary = "暂停视频时不请求也不显示暂停广告面板。",
-    category = Category.AD,
+    category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(
         // A suspend function that returns something other than COROUTINE_SUSPENDED has completed, so no request goes out.

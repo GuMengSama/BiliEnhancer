@@ -133,7 +133,7 @@ class SearchAdTest {
     @Test
     fun theFeatureIsAnAdFeatureOffByDefault() {
         assertSame(searchAd, Features.byKey(Features.SEARCH_AD))
-        assertEquals(Category.AD, searchAd.category)
+        assertEquals(Category.SEARCH, searchAd.category)
         assertFalse(searchAd.defaultOn)
         assertEquals(listOf(SEARCH_ALL, SEARCH_BY_TYPE), searchAd.rules.map { it.route })
     }

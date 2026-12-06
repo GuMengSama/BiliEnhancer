@@ -44,7 +44,7 @@ class SmallWindowTest : PlayeruniteTest() {
         assertTrue(Features.all.indexOf(smallWindow) > Features.all.indexOf(backgroundPlay))
         assertEquals("small_window", smallWindow.key)
         assertEquals("解锁小窗播放", smallWindow.title)
-        assertEquals(Category.MISC, smallWindow.category)
+        assertEquals(Category.PLAYER, smallWindow.category)
         assertFalse(smallWindow.defaultOn)
         assertEquals(
             listOf(route("PlayViewUnite"), route("PlayHalfChannels")),

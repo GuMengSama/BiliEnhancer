@@ -73,7 +73,7 @@ import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.section
-import io.github.bilienhancer.core.sections
+import io.github.bilienhancer.core.sectionGroups
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -317,7 +317,7 @@ private fun MainPage(
     onOpenCategory: (Category) -> Unit,
 ) {
     val onOpen = onOpenStatus.takeIf { state is ModuleState.Working || state is ModuleState.Degraded }
-    val allSections = remember { sections(Features.all) }
+    val groups = remember { sectionGroups(Features.all) }
     val name = stringResource(R.string.app_name)
     Scaffold(topBar = { TopAppBar(title = name, largeTitle = name, scrollBehavior = scroll) }) { padding ->
         LazyColumn(
@@ -332,27 +332,29 @@ private fun MainPage(
                 }
             }
             item("info") { InfoCard(link, diagnostics) }
-            item("features-title") { SmallTitle(stringResource(R.string.features_title)) }
-            item("features") {
-                Card(Modifier.padding(horizontal = 12.dp)) {
-                    for (section in allSections) {
-                        val enabledCount = if (link is Link.Connected) section.features.count { link.isOn(it) } else null
-                        val brokenCount = section.features.count { it.key in broken }
-                        val accent = section.category.accentColor()
-                        ArrowPreference(
-                            title = section.title,
-                            summary = section.summary,
-                            startAction = { CategoryIconBadge(section.category.icon(), accent, Modifier.padding(end = 14.dp)) },
-                            endActions = {
-                                if (enabledCount != null && enabledCount > 0) CountPill(enabledCount, accent)
-                            },
-                            bottomAction = if (brokenCount > 0) {
-                                { WarnLine(stringResource(R.string.state_degraded_summary, brokenCount)) }
-                            } else {
-                                null
-                            },
-                            onClick = { onOpenCategory(section.category) },
-                        )
+            for (sectionGroup in groups) {
+                item("group-title-${sectionGroup.group}") { SmallTitle(sectionGroup.title) }
+                item("group-${sectionGroup.group}") {
+                    Card(Modifier.padding(horizontal = 12.dp)) {
+                        for (section in sectionGroup.sections) {
+                            val enabledCount = if (link is Link.Connected) section.features.count { link.isOn(it) } else null
+                            val brokenCount = section.features.count { it.key in broken }
+                            val accent = section.category.accentColor()
+                            ArrowPreference(
+                                title = section.title,
+                                summary = section.summary,
+                                startAction = { CategoryIconBadge(section.category.icon(), accent, Modifier.padding(end = 14.dp)) },
+                                endActions = {
+                                    if (enabledCount != null && enabledCount > 0) CountPill(enabledCount, accent)
+                                },
+                                bottomAction = if (brokenCount > 0) {
+                                    { WarnLine(stringResource(R.string.state_degraded_summary, brokenCount)) }
+                                } else {
+                                    null
+                                },
+                                onClick = { onOpenCategory(section.category) },
+                            )
+                        }
                     }
                 }
             }

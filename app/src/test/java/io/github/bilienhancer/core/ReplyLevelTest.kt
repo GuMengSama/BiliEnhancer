@@ -212,7 +212,7 @@ class ReplyLevelTest {
     fun theFeatureIsOffByDefaultWithALevelSettingAndRoutesTheTwoLists() {
         assertSame(replyLevel, Features.byKey(Features.REPLY_LEVEL))
         assertFalse(replyLevel.defaultOn)
-        assertEquals(Category.MISC, replyLevel.category)
+        assertEquals(Category.COMMENTS, replyLevel.category)
         assertEquals(listOf(MAIN_LIST, DETAIL_LIST), replyLevel.rules.map { it.route })
         assertEquals(1..6, setting.values)
         assertEquals(3, setting.default)
