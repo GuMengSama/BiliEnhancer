@@ -3,24 +3,30 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Row
+import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.Write
+import io.github.bilienhancer.core.categoryByName
+import io.github.bilienhancer.core.categorySummary
 import io.github.bilienhancer.core.linesSummary
+import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sections
 import io.github.libxposed.api.XposedInterface
+import java.lang.ref.WeakReference
 import java.lang.reflect.Executable
 
 /**
  * BiliEnhancer's settings inside Bilibili. [open] starts Bilibili's own settings activity on a small page of
- * its (the carrier), and the [point] swaps that page's rows for BiliEnhancer's, built from [sections]: a group per
- * category, a host switch per feature, a row that opens a dialog per setting. The host cannot write the config, so
- * a change goes to the module app through [writer], and a refused write is taken back on the page.
+ * its (the carrier), and the [point] swaps that page's rows for either BiliEnhancer's category index or a single
+ * category's sub-page when [Contract.EXTRA_CATEGORY] is set. The host cannot write the config, so a change goes to
+ * the module app through [writer], and a refused write is taken back on the page.
  */
 class InAppSettings(
     private val xposed: XposedInterface,
@@ -31,14 +37,16 @@ class InAppSettings(
     private val writer: ConfigWriter,
     private val moduleApp: ModuleApp,
     private val prompts: Prompts = AlertPrompts,
+    private val newIntent: () -> Intent = ::Intent,
 ) {
     val point: HookPoint = CarrierPoint()
+    private val indexPages = ArrayList<WeakReference<IndexPage>>()
 
-    /** Starts the host's settings activity on BiliEnhancer's page. False when the host refuses. */
-    fun open(context: Context): Boolean =
+    /** Starts the host's settings activity on BiliEnhancer's index or a [category] sub-page. False when the host refuses. */
+    fun open(context: Context, category: Category? = null): Boolean =
         try {
-            val intent = Intent().also { it.setClassName(Contract.HOST_PACKAGE, SettingsPoints.HOST_ACTIVITY) }
-            for ((name, value) in SettingsPoints.inAppExtras(TITLE)) {
+            val intent = newIntent().also { it.setClassName(Contract.HOST_PACKAGE, SettingsPoints.HOST_ACTIVITY) }
+            for ((name, value) in SettingsPoints.inAppExtras(category?.title ?: TITLE, category)) {
                 when (value) {
                     is String -> intent.putExtra(name, value)
                     is Boolean -> intent.putExtra(name, value)
@@ -51,6 +59,29 @@ class InAppSettings(
             log.warn("settings entry: could not open ${SettingsPoints.HOST_ACTIVITY}", t)
             false
         }
+
+    private fun registerIndexPage(page: IndexPage) {
+        synchronized(indexPages) {
+            indexPages.removeAll { it.get() == null }
+            indexPages.add(WeakReference(page))
+        }
+    }
+
+    private fun notifyFlagChanged(feature: Feature, on: Boolean) {
+        val live = synchronized(indexPages) {
+            indexPages.removeAll { it.get() == null }
+            indexPages.mapNotNull { it.get() }
+        }
+        live.forEach { page -> guarded(Unit) { page.onFlagChanged(feature, on) } }
+    }
+
+    private fun render(w: HostWidgets, screen: Any, groups: List<Pair<Any, List<Any>>>) {
+        w.clear(screen)
+        for ((group, rows) in groups) {
+            w.add(screen, group)
+            rows.forEach { w.add(group, it) }
+        }
+    }
 
     private inner class CarrierPoint : HookPoint(SettingsPoints.CARRIER_CREATE.id, xposed, log) {
         @Volatile private var widgets: HostWidgets? = null
@@ -69,7 +100,16 @@ class InAppSettings(
                 val activity = fragment.javaClass.getMethod("getActivity").invoke(fragment) as? Activity
                 if (activity?.intent?.getBooleanExtra(Contract.EXTRA_IN_APP, false) == true) {
                     val screen = fragment.javaClass.getMethod("getPreferenceScreen").invoke(fragment)
-                    if (screen != null) Page(checkNotNull(widgets), activity, screen).fill()
+                    if (screen != null) {
+                        val w = checkNotNull(widgets)
+                        val category = categoryByName(activity.intent.getStringExtra(Contract.EXTRA_CATEGORY))
+                        val target = category?.let { section(features, it) }
+                        if (target != null) {
+                            CategoryPage(w, activity, screen, target).fill()
+                        } else {
+                            IndexPage(w, activity, screen).fill()
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 warnOnce("could not build the page", t)
@@ -78,22 +118,57 @@ class InAppSettings(
         }
     }
 
-    /** One opening of the page. It shows what it last saved, so a row follows a change before the config does. */
-    private inner class Page(private val w: HostWidgets, private val activity: Activity, private val screen: Any) {
+    /** Category index page: one row per non-empty category with live enabled counts, plus the status entry. */
+    private inner class IndexPage(private val w: HostWidgets, private val activity: Activity, private val screen: Any) {
+        private val flags: MutableMap<String, Boolean> = features.associateTo(HashMap()) { it.key to config.isEnabled(it.key) }
+        private val categoryRows = HashMap<Category, Pair<Section, Any>>()
+
+        fun fill() {
+            val categoryNodes = sections(features).map { section ->
+                val enabledCount = section.features.count { flags[it.key] == true }
+                val row = w.plain(screen, key("category:${section.category.name}"), section.title, categorySummary(enabledCount, section.features.size))
+                w.onClick(row) { guarded(Unit) { open(activity, section.category) } }
+                categoryRows[section.category] = section to row
+                row
+            }
+            val groups = listOf(
+                w.category(screen, key("category:groups"), null) to categoryNodes,
+                w.category(screen, key("category:status"), null) to listOf(statusRow()),
+            )
+            render(w, screen, groups)
+            registerIndexPage(this)
+        }
+
+        fun onFlagChanged(feature: Feature, on: Boolean) {
+            if (activity.isDestroyed) return
+            flags[feature.key] = on
+            val (section, row) = categoryRows[feature.category] ?: return
+            val enabledCount = section.features.count { flags[it.key] == true }
+            w.summary(row, categorySummary(enabledCount, section.features.size))
+        }
+
+        private fun statusRow(): Any {
+            val node = w.plain(screen, key("status"), STATUS_TITLE, STATUS_SUMMARY)
+            w.onClick(node) { guarded(Unit) { moduleApp.open(activity) } }
+            return node
+        }
+    }
+
+    /** One category's sub-page. It shows what it last saved, so a row follows a change before the config does. */
+    private inner class CategoryPage(
+        private val w: HostWidgets,
+        private val activity: Activity,
+        private val screen: Any,
+        private val section: Section,
+    ) {
         private val numbers = HashMap<String, Int>()
         private val texts = HashMap<String, String>()
         private val settingRows = HashMap<String, Any>()
         private val afterAdd = ArrayList<() -> Unit>()
 
         fun fill() {
-            val groups = sections(features).map { section ->
-                w.category(screen, key("category:${section.title}"), section.title) to section.rows.map(::row)
-            } + (w.category(screen, key("category:status"), null) to listOf(statusRow()))
-            w.clear(screen)
-            for ((group, rows) in groups) {
-                w.add(screen, group)
-                rows.forEach { w.add(group, it) }
-            }
+            val group = w.category(screen, key("category:${section.category.name}"), null) to section.rows.map(::row)
+            render(w, screen, listOf(group))
             afterAdd.forEach { it() }
         }
 
@@ -114,10 +189,12 @@ class InAppSettings(
         private fun toggled(feature: Feature, node: Any, value: Any?): Boolean {
             val on = value as? Boolean ?: return false
             settingRows[feature.key]?.let { w.enabled(it, on) }
+            notifyFlagChanged(feature, on)
             writer.send(Write.Flag(feature.key, on)) { result ->
                 if (result.saved || w.isChecked(node) != on) return@send
                 w.checked(node, !on)
                 settingRows[feature.key]?.let { w.enabled(it, !on) }
+                notifyFlagChanged(feature, !on)
                 failed(result)
             }
             return true
@@ -175,25 +252,19 @@ class InAppSettings(
             return node
         }
 
-        private fun statusRow(): Any {
-            val node = w.plain(screen, key("status"), STATUS_TITLE, STATUS_SUMMARY)
-            w.onClick(node) { guarded(Unit) { moduleApp.open(activity) } }
-            return node
-        }
-
         private fun failed(result: PutResult) {
             guarded(Unit) { prompts.toast(activity, "保存失败：${result.reason ?: "未知原因"}") }
         }
-
-        /** The host calls listeners on its main thread, where a throw would take the app down. */
-        private fun <T> guarded(onError: T, block: () -> T): T =
-            try {
-                block()
-            } catch (t: Throwable) {
-                log.warn("settings page: a row failed", t)
-                onError
-            }
     }
+
+    /** The host calls listeners on its main thread, where a throw would take the app down. */
+    private fun <T> guarded(onError: T, block: () -> T): T =
+        try {
+            block()
+        } catch (t: Throwable) {
+            log.warn("settings page: a row failed", t)
+            onError
+        }
 
     private fun key(name: String) = "$KEY_PREFIX$name"
 
