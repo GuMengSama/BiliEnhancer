@@ -2,22 +2,25 @@ package io.github.bilienhancer.hook
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.view.View
 import io.github.bilienhancer.core.Contract
-import io.github.bilienhancer.core.Injection
 import io.github.bilienhancer.core.Logger
-import io.github.bilienhancer.core.MethodRef
-import io.github.bilienhancer.core.PreferenceInjector
+import io.github.bilienhancer.core.MineInjection
+import io.github.bilienhancer.core.MineMenu
+import io.github.bilienhancer.core.MineMenuInjector
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.isInstalled
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Constructor
 import java.lang.reflect.Executable
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 /**
- * Adds BiliEnhancer settings entries inside Bilibili: a "BiliEnhancer" row after "About" on the phone and tablet
- * settings pages, and a long-press listener on the home top-left avatar. Each opens [InAppSettings] when live, or
- * [ModuleApp] otherwise.
+ * Adds BiliEnhancer settings entries inside Bilibili: a "BiliEnhancer" item above "设置" on the Mine tab
+ * (`HomeUserCenterFragment` + `BLRouter`), and a long-press listener on the home top-left avatar. Each opens
+ * [InAppSettings] when live, or [ModuleApp] otherwise.
  */
 class SettingsEntry(
     private val xposed: XposedInterface,
@@ -26,48 +29,203 @@ class SettingsEntry(
     private val moduleApp: ModuleApp,
     private val viewContext: (View) -> Context? = View::getContext,
     private val findView: (View, Int) -> View? = View::findViewById,
+    private val appContext: () -> Context? = ReportSender.Companion::currentApplication,
     /** Whether the config is live: only then does the in-app page show true values and save. */
     private val connected: () -> Boolean,
 ) {
-    @Volatile private var host: HostPreferences? = null
+    val points: List<HookPoint> = listOf(MineSectionsPoint(), RoutePoint(), inApp.point, AvatarPoint())
 
-    val points: List<HookPoint> = SettingsPoints.FRAGMENTS.flatMap { fragment ->
-        listOf(CreatePoint(SettingsPoints.create(fragment)), ClickPoint(SettingsPoints.click(fragment)))
-    } + inApp.point + AvatarPoint()
+    private inner class MineSectionsPoint : HookPoint(SettingsPoints.MINE_SECTIONS_UPDATE.id, xposed, log) {
+        private lateinit var sectionListV2Field: Field
+        private lateinit var menuGroupClass: Class<*>
+        private lateinit var itemListField: Field
+        private lateinit var menuItemCtor: Constructor<*>
+        private lateinit var idField: Field
+        private lateinit var titleField: Field
+        private lateinit var uriField: Field
+        private lateinit var iconResIdField: Field
+        private lateinit var visibleField: Field
+        private lateinit var localDefaultField: Field
+        private lateinit var localShowField: Field
+        private var registerItemMethod: Method? = null
 
-    @Synchronized
-    private fun preferences(classLoader: ClassLoader): HostPreferences = host ?: HostPreferences(classLoader).also { host = it }
+        private val hostMenu = object : MineMenu<Any, Any> {
+            @Suppress("UNCHECKED_CAST")
+            override fun itemsOf(group: Any): MutableList<Any>? = itemListField.get(group) as? MutableList<Any>
 
-    private abstract inner class FragmentPoint(private val target: MethodRef) : HookPoint(target.id, xposed, log) {
-        final override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
-
-        final override fun bind(target: Executable, classLoader: ClassLoader) {
-            preferences(classLoader)
+            override fun uriOf(item: Any): String? = uriField.get(item) as? String
         }
-    }
 
-    private inner class CreatePoint(target: MethodRef) : FragmentPoint(target) {
+        override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(SettingsPoints.MINE_SECTIONS_UPDATE)
+
+        override fun bind(target: Executable, classLoader: ClassLoader) {
+            val accountMine = classLoader.load(SettingsPoints.ACCOUNT_MINE)
+            sectionListV2Field = accountMine.publicField("sectionListV2")
+            menuGroupClass = classLoader.load(SettingsPoints.MENU_GROUP)
+            itemListField = menuGroupClass.publicField("itemList")
+            val menuItemClass = classLoader.load(SettingsPoints.MENU_ITEM)
+            menuItemCtor = menuItemClass.declaredConstructor().apply { isAccessible = true }
+            idField = menuItemClass.publicField("id")
+            titleField = menuItemClass.publicField("title")
+            uriField = menuItemClass.publicField("uri")
+            iconResIdField = menuItemClass.publicField("iconResId")
+            visibleField = menuItemClass.publicField("visible")
+            localDefaultField = menuItemClass.publicField("localDefault")
+            localShowField = menuItemClass.publicField("localShow")
+            registerItemMethod = (target.declaringClass.declaredMethods.asSequence() + target.declaringClass.methods.asSequence())
+                .distinct()
+                .singleOrNull { m ->
+                    m.parameterCount == 2 &&
+                        m.parameterTypes[0] == menuItemClass &&
+                        m.parameterTypes[1] == Boolean::class.javaPrimitiveType &&
+                        m.returnType == Void.TYPE
+                }?.apply { isAccessible = true }
+        }
+
         override fun intercept(chain: XposedInterface.Chain): Any? {
-            val result = chain.proceed()
-            val fragment = chain.thisObject!!
-            try {
-                if (addEntry(fragment) == Injection.NO_ANCHOR) {
-                    warnOnce("no About row on ${fragment.javaClass.name}", IllegalStateException("anchor missing"))
+            val fragment = chain.thisObject
+            val accountMine = chain.getArg(0)
+            var injectedBefore = false
+            if (accountMine != null) {
+                try {
+                    @Suppress("UNCHECKED_CAST")
+                    val groups = sectionListV2Field.get(accountMine) as? List<Any>
+                    if (!groups.isNullOrEmpty()) {
+                        val injection = MineMenuInjector.insertBeforePreference(
+                            hostMenu,
+                            groups,
+                            SettingsPoints.MINE_PREFERENCE_URI,
+                            SettingsPoints.MINE_ENTRY_URI,
+                        ) { newMenuItem(fragment) }
+                        injectedBefore = injection != MineInjection.NO_TARGET
+                    }
+                } catch (t: Throwable) {
+                    warnOnce("could not inject mine menu entry", t)
                 }
-            } catch (t: Throwable) {
-                warnOnce("could not add the entry", t)
+            }
+            val result = chain.proceed()
+            if (!injectedBefore && fragment != null) {
+                try {
+                    val groups = findOfflineMenuGroups(fragment)
+                    if (groups != null) {
+                        var created: Any? = null
+                        val injection = MineMenuInjector.insertBeforePreference(
+                            hostMenu,
+                            groups,
+                            SettingsPoints.MINE_PREFERENCE_URI,
+                            SettingsPoints.MINE_ENTRY_URI,
+                        ) { newMenuItem(fragment).also { created = it } }
+                        if (injection == MineInjection.INSERTED && created != null) {
+                            registerItemMethod?.invoke(fragment, created, true)
+                            notifyAdapter(fragment)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    warnOnce("could not inject offline mine menu entry", t)
+                }
             }
             return result
         }
+
+        private fun findOfflineMenuGroups(fragment: Any): List<Any>? =
+            firstInstanceField(fragment) { value ->
+                val list = (value as? List<*>)?.takeIf { it.isNotEmpty() } ?: return@firstInstanceField null
+                if (!list.all { menuGroupClass.isInstance(it) }) return@firstInstanceField null
+                @Suppress("UNCHECKED_CAST")
+                val groups = list as List<Any>
+                groups.takeIf {
+                    it.any { g -> hostMenu.itemsOf(g)?.any { item -> hostMenu.uriOf(item) == SettingsPoints.MINE_PREFERENCE_URI } == true }
+                }
+            }
+
+        private fun notifyAdapter(fragment: Any) {
+            firstInstanceField(fragment) { value ->
+                val notify = try {
+                    value.javaClass.getMethod("notifyDataSetChanged")
+                } catch (_: NoSuchMethodException) {
+                    null
+                } ?: return@firstInstanceField null
+                if (notify.parameterCount != 0) return@firstInstanceField null
+                notify.invoke(value)
+                Unit
+            }
+        }
+
+        private inline fun <T : Any> firstInstanceField(instance: Any, transform: (Any) -> T?): T? {
+            var cls: Class<*>? = instance.javaClass
+            while (cls != null && cls != Any::class.java) {
+                for (field in cls.declaredFields) {
+                    if (Modifier.isStatic(field.modifiers)) continue
+                    field.isAccessible = true
+                    val value = field.get(instance) ?: continue
+                    transform(value)?.let { return it }
+                }
+                cls = cls.superclass
+            }
+            return null
+        }
+
+        private fun newMenuItem(fragment: Any?): Any {
+            val item = menuItemCtor.newInstance()
+            val ctx = contextOf(fragment)
+            val iconId = if (ctx != null) {
+                val pkg = ctx.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE
+                ctx.resources?.getIdentifier(SettingsPoints.MINE_ENTRY_ICON_RES, "drawable", pkg) ?: 0
+            } else {
+                0
+            }
+            idField.setLong(item, SettingsPoints.MINE_ENTRY_ID)
+            titleField.set(item, TITLE)
+            uriField.set(item, SettingsPoints.MINE_ENTRY_URI)
+            iconResIdField.setInt(item, iconId)
+            visibleField.setInt(item, 1)
+            localDefaultField.setBoolean(item, true)
+            localShowField.setBoolean(item, true)
+            return item
+        }
     }
 
-    private inner class ClickPoint(target: MethodRef) : FragmentPoint(target) {
+    private inner class RoutePoint : HookPoint(SettingsPoints.BLROUTER_ROUTE_TO.id, xposed, log) {
+        private lateinit var getTargetUri: Method
+        private lateinit var codeOk: Any
+        private lateinit var responseCtor: Constructor<*>
+
+        override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(SettingsPoints.BLROUTER_ROUTE_TO)
+
+        override fun bind(target: Executable, classLoader: ClassLoader) {
+            val requestClass = classLoader.load(SettingsPoints.ROUTE_REQUEST)
+            getTargetUri = requestClass.publicMethod("getTargetUri")
+            val responseClass = classLoader.load(SettingsPoints.ROUTE_RESPONSE)
+            val codeClass = classLoader.load("${SettingsPoints.ROUTE_RESPONSE}\$Code")
+            codeOk = try {
+                codeClass.getField("OK").get(null)!!
+            } catch (_: NoSuchFieldException) {
+                throw HookMissing("field ${codeClass.name}.OK")
+            }
+            responseCtor = try {
+                responseClass.getConstructor(codeClass, requestClass)
+            } catch (_: NoSuchMethodException) {
+                throw HookMissing("constructor ${responseClass.name}(${codeClass.simpleName}, ${requestClass.simpleName})")
+            }
+        }
+
         override fun intercept(chain: XposedInterface.Chain): Any? {
-            val clicked = chain.getArg(0)
-            val prefs = host
-            if (clicked == null || prefs == null || prefs.keyOf(clicked) != KEY) return chain.proceed()
-            open(activityOf(chain.thisObject!!) ?: prefs.contextOf(clicked))
-            return true
+            val request = chain.getArg(0) ?: return chain.proceed()
+            val uri = try {
+                getTargetUri.invoke(request)?.toString()
+            } catch (_: Throwable) {
+                null
+            }
+            if (uri != SettingsPoints.MINE_ENTRY_URI) return chain.proceed()
+            val context = (chain.getArg(1) as? Context) ?: appContext()
+            if (context != null) {
+                try {
+                    open(context)
+                } catch (t: Throwable) {
+                    warnOnce("could not open settings from mine menu", t)
+                }
+            }
+            return responseCtor.newInstance(codeOk, request)
         }
     }
 
@@ -104,13 +262,14 @@ class SettingsEntry(
         }
     }
 
-    private fun addEntry(fragment: Any): Injection? {
-        val prefs = checkNotNull(host)
-        val screen = fragment.javaClass.getMethod("getPreferenceScreen").invoke(fragment) ?: return null
-        return PreferenceInjector.insertAfter(prefs, screen, ABOUT_FRAGMENTS, KEY) { anchor ->
-            // Only used when the click point is not installed, from a context that may not be an activity.
-            prefs.create(anchor, KEY, TITLE, moduleApp.intent().also { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+    private fun contextOf(fragment: Any?): Context? {
+        if (fragment == null) return appContext()
+        val fromMethod = try {
+            fragment.javaClass.getMethod("getContext").invoke(fragment) as? Context
+        } catch (_: Throwable) {
+            null
         }
+        return fromMethod ?: activityOf(fragment) ?: appContext()
     }
 
     private fun activityOf(fragment: Any): Activity? = try {
@@ -124,14 +283,14 @@ class SettingsEntry(
         moduleApp.open(context)
     }
 
-    private companion object {
-        const val KEY = "bilienhancer"
-        const val TITLE = "BiliEnhancer"
+    private fun Class<*>.publicField(name: String): Field =
+        try {
+            getField(name)
+        } catch (_: NoSuchFieldException) {
+            throw HookMissing("field ${this.name}.$name")
+        }
 
-        // The tablet layout's About row opens WideHelpFragment (res/2zQ.xml), the phone layout's opens HelpFragment.
-        val ABOUT_FRAGMENTS = setOf(
-            "com.bilibili.app.preferences.fragment.HelpFragment",
-            "com.bilibili.app.preferences.fragment.WideHelpFragment",
-        )
+    private companion object {
+        const val TITLE = "BiliEnhancer"
     }
 }

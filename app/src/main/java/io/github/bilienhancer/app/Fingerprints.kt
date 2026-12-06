@@ -3,8 +3,6 @@ package io.github.bilienhancer.app
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.SettingsPoints
-import io.github.bilienhancer.core.SettingsPoints.PHONE_FRAGMENT
-import io.github.bilienhancer.core.SettingsPoints.WIDE_FRAGMENT
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.UsingType
@@ -118,16 +116,22 @@ object Fingerprints {
         put(point("$SPLASH_MODEL.SplashListResponse", "getSplashList")) { splashGetter("SplashListResponse(maxCount=", "list") }
         put(point("$SPLASH_MODEL.SplashListResponse", "getStrategyList")) { splashGetter("SplashListResponse(maxCount=", "show") }
         put(point("$SPLASH_MODEL.SplashShowResponse", "getStrategyList")) { splashGetter("SplashShowResponse(strategyList=", "show") }
-        val phoneClass: ClassMatcher.() -> Unit = { usingStrings("bilibili://preference/dark-mode", "main.setting.sleep-reminder.0.click") }
-        // The two pages share their strings. The tablet page is a Kotlin class and so final, the phone page is not.
-        val wideClass: ClassMatcher.() -> Unit = {
-            usingStrings("ff_side_center_setting_entrance_visibility", "permission_url.base_function_privacy")
-            modifiers(Modifier.FINAL)
+        put(SettingsPoints.MINE_SECTIONS_UPDATE.id) {
+            matcher {
+                declaredClass { usingStrings("HomeUserCenterFragment", "activity://main/preference", "game_tips_read_group_ids") }
+                usingStrings("activity://main/preference", "game_tips_read_group_ids", "moveCursor=")
+                paramCount(1)
+                returnType("void")
+            }
         }
-        put(SettingsPoints.create(PHONE_FRAGMENT).id) { overrideOf("onCreatePreferences", phoneClass, "android.os.Bundle", "java.lang.String") }
-        put(SettingsPoints.click(PHONE_FRAGMENT).id) { overrideOf("onPreferenceTreeClick", phoneClass, "androidx.preference.Preference") }
-        put(SettingsPoints.create(WIDE_FRAGMENT).id) { overrideOf("onCreatePreferences", wideClass, "android.os.Bundle", "java.lang.String") }
-        put(SettingsPoints.click(WIDE_FRAGMENT).id) { overrideOf("onPreferenceTreeClick", wideClass, "androidx.preference.Preference") }
+        put(SettingsPoints.BLROUTER_ROUTE_TO.id) {
+            matcher {
+                declaredClass { usingStrings("blrouter.onCreate", "blrouter.onPostCreate") }
+                name("routeTo")
+                paramTypes(null, "android.content.Context")
+                modifiers(Modifier.STATIC)
+            }
+        }
         put(SettingsPoints.MAIN_FRAME_VIEW_CREATED.id) {
             overrideOf(
                 "onViewCreated",
