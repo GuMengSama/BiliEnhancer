@@ -37,6 +37,15 @@ object Contract {
     /** Boolean extra of [SETTINGS_ACTIVITY]: open the status detail page directly instead of the main page. */
     const val EXTRA_OPEN_STATUS = "io.github.bilienhancer.open_status"
 
+    /** Boolean extra of [SETTINGS_ACTIVITY]: open the Mine page's visual editor directly. */
+    const val EXTRA_OPEN_MINE_EDITOR = "io.github.bilienhancer.open_mine_editor"
+
+    /** Method on [REPORT_AUTHORITY] that publishes the host's live Mine snapshot. */
+    const val METHOD_PUBLISH_MINE_SNAPSHOT = "publish_mine_snapshot"
+
+    /** `String` extra of a [METHOD_PUBLISH_MINE_SNAPSHOT] call: a [MineSnapshot] made by [MineSnapshotCodec.encode]. */
+    const val EXTRA_MINE_SNAPSHOT = "mine_snapshot"
+
     /** `ArrayList<String>` made by [DiagnosticsCodec.encode]. */
     const val EXTRA_LINES = "lines"
 

@@ -20,6 +20,7 @@ import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
+import io.github.bilienhancer.core.VisualSetting
 import java.util.UUID
 
 class SettingsActivity : ComponentActivity() {
@@ -120,7 +121,7 @@ class SettingsActivity : ComponentActivity() {
         }
         val settings = Features.all.mapNotNull { it.setting }
         val values = settings.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
-        val texts = settings.filterIsInstance<LinesSetting>().associate { it.key to storedText(prefs, it) }
+        val texts = settings.filter { it is LinesSetting || it is VisualSetting }.associate { it.key to storedText(prefs, it.key) }
         return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts)
     }
 
@@ -131,9 +132,9 @@ class SettingsActivity : ComponentActivity() {
             setting.default
         }
 
-    private fun storedText(prefs: SharedPreferences, setting: LinesSetting): String =
+    private fun storedText(prefs: SharedPreferences, key: String): String =
         try {
-            prefs.getString(setting.key, "").orEmpty()
+            prefs.getString(key, "").orEmpty()
         } catch (_: ClassCastException) {
             ""
         }

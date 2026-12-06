@@ -17,6 +17,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 后台与小窗", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名屏蔽", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
+    MINE("我的", "可视化净化 · 工具栏 · 会员卡 · 服务菜单", CategoryGroup.PAGE),
 }
 
 /** [id] is the stable name used in logs and diagnostics. */
@@ -150,6 +151,19 @@ class LinesSetting(override val key: String, override val title: String, val hin
     companion object {
         fun parse(text: String?): List<String> = text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
+}
+
+/**
+ * A visual configuration entry backed by a raw string under [key].
+ * [summary] turns the stored string into a short label; the UI opens a dedicated visual editor for it.
+ */
+class VisualSetting(
+    override val key: String,
+    override val title: String,
+    val summary: (String) -> String,
+) : Setting {
+    @Volatile var value: String = ""
+        internal set
 }
 
 class Feature(

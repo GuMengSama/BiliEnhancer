@@ -6,6 +6,7 @@ import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.VisualSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,10 +15,12 @@ import org.junit.Test
 class ConfigProviderTest {
     private val level = IntSetting("level", "等级", 1..6, 3) { "Lv$it" }
     private val names = LinesSetting("names", "名称", "每行一个")
+    private val visual = VisualSetting("visual", "可视化") { it }
     private val features = listOf(
         Feature("plain", "普通", "s", Category.HOME),
         Feature("tuned", "调节", "s", Category.COMMENTS, setting = level),
         Feature("named", "名称", "s", Category.COMMENTS, setting = names),
+        Feature("seen", "可视", "s", Category.MINE, setting = visual),
     )
 
     private class RecordingPrefs : SharedPreferences {
@@ -59,8 +62,9 @@ class ConfigProviderTest {
         assertEquals(PutResult(true), put(features, "plain", true) { prefs })
         assertEquals(PutResult(true), put(features, "level", 5) { prefs })
         assertEquals(PutResult(true), put(features, "names", "a\nb") { prefs })
-        assertEquals(mapOf("plain" to true, "level" to 5, "names" to "a\nb"), prefs.written)
-        assertEquals(3, prefs.applied)
+        assertEquals(PutResult(true), put(features, "visual", "block:vip") { prefs })
+        assertEquals(mapOf("plain" to true, "level" to 5, "names" to "a\nb", "visual" to "block:vip"), prefs.written)
+        assertEquals(4, prefs.applied)
     }
 
     @Test

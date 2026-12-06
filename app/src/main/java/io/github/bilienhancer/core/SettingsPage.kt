@@ -20,6 +20,9 @@ sealed interface Row {
 
     /** A [LinesSetting], typed one entry per line. */
     data class Lines(override val feature: Feature, val setting: LinesSetting) : Row
+
+    /** A [VisualSetting], edited on its own page. */
+    data class Visual(override val feature: Feature, val setting: VisualSetting) : Row
 }
 
 /** One top-level group of category entries on a settings index page. */
@@ -60,6 +63,7 @@ private fun rowOf(feature: Feature, setting: Setting): Row =
     when (setting) {
         is IntSetting -> Row.Choice(feature, setting)
         is LinesSetting -> Row.Lines(feature, setting)
+        is VisualSetting -> Row.Visual(feature, setting)
     }
 
 /** "未设置" or "3 个", then "，第 2、5 行正则无效" when [text] has lines the setting rejects. */
@@ -87,6 +91,7 @@ sealed interface Write {
             return when (setting) {
                 is IntSetting -> (value as? Int)?.takeIf { it in setting.values }?.let { Number(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }
+                is VisualSetting -> (value as? String)?.let { Text(key, it) }
             }
         }
     }

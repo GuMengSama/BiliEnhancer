@@ -13,6 +13,8 @@ class SettingsPageTest {
     private val leveled = Feature("leveled", "分级", "s", Category.COMMENTS, setting = level)
     private val named = Feature("named", "名称", "s", Category.PLAYER, setting = names)
     private val popup = Feature("popup", "弹窗", "s", Category.STARTUP)
+    private val visual = VisualSetting("visual", "可视化") { "摘要:$it" }
+    private val visualized = Feature("visualized", "可视", "s", Category.MINE, setting = visual)
     private val features = listOf(plain, leveled, named, popup)
 
     @Test
@@ -27,6 +29,17 @@ class SettingsPageTest {
         assertEquals(listOf(plain, leveled), comments.features)
         assertEquals(listOf(Row.Toggle(plain), Row.Toggle(leveled), Row.Choice(leveled, level)), comments.rows)
         assertEquals(listOf(Row.Toggle(named), Row.Lines(named, names)), sections(features).first { it.category == Category.PLAYER }.rows)
+    }
+
+    @Test
+    fun aVisualSettingGetsAVisualRowAndATextWrite() {
+        val mine = section(features + visualized, Category.MINE)!!
+        assertEquals(listOf(Row.Toggle(visualized), Row.Visual(visualized, visual)), mine.rows)
+        assertEquals(Write.Text("visual", "block:vip"), Write.parse(features + visualized, "visual", "block:vip"))
+        assertEquals(Write.Text("visual", ""), Write.parse(features + visualized, "visual", ""))
+        assertNull(Write.parse(features + visualized, "visual", 3))
+        assertNull(Write.parse(features + visualized, "visual", null))
+        assertEquals("摘要:x", visual.summary("x"))
     }
 
     @Test

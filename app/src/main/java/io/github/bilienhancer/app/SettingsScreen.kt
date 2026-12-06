@@ -71,6 +71,7 @@ import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Row as SettingRow
+import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.section
@@ -109,12 +110,17 @@ sealed interface Link {
     /** The text as typed, which [LinesSetting.parse] turns into entries. */
     fun text(setting: LinesSetting): String
 
+    /** The raw string a [VisualSetting] stores, which its own editor reads. */
+    fun text(setting: VisualSetting): String
+
     data object Disconnected : Link {
         override fun isOn(feature: Feature) = feature.defaultOn
 
         override fun value(setting: IntSetting) = setting.default
 
         override fun text(setting: LinesSetting) = ""
+
+        override fun text(setting: VisualSetting) = ""
     }
 
     data class Connected(
@@ -129,6 +135,8 @@ sealed interface Link {
         override fun value(setting: IntSetting) = values[setting.key] ?: setting.default
 
         override fun text(setting: LinesSetting) = texts[setting.key].orEmpty()
+
+        override fun text(setting: VisualSetting) = texts[setting.key].orEmpty()
     }
 }
 
@@ -428,6 +436,13 @@ private fun CategoryDetailPage(
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSave = { onLinesSetting(row.setting, it) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.LinesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.Visual -> ArrowPreference(
+                                title = row.setting.title,
+                                summary = row.setting.summary(link.text(row.setting)),
+                                startAction = { FeatureLeadingIcon(SettingsIcons.VisualSetting, enabled = link is Link.Connected) },
+                                enabled = link is Link.Connected,
+                                onClick = { },
                             )
                         }
                     }
