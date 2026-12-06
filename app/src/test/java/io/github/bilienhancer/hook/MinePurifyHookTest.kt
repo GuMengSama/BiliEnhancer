@@ -1,0 +1,460 @@
+package io.github.bilienhancer.hook
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.View
+import io.github.bilienhancer.core.Call
+import io.github.bilienhancer.core.Config
+import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.Locator
+import io.github.bilienhancer.core.MineBlock
+import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.RecordingLogger
+import io.github.bilienhancer.core.Router
+import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.flags
+import io.github.bilienhancer.core.minePurify
+import io.github.bilienhancer.core.minePurifySetting
+import io.github.libxposed.api.XposedModule
+import java.util.concurrent.Executor
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import tv.danmaku.bili.ui.main2.api.AccountMine
+import tv.danmaku.bili.ui.main2.mine.HomeUserCenterFragment
+import com.bilibili.lib.homepage.mine.MenuGroup
+
+class MinePurifyHookTest {
+    @After
+    fun resetHiddenSet() {
+        minePurifySetting.value = ""
+    }
+
+    @Test
+    fun hidesRowsAndCardsKeepsTheAnchorAndStillInjectsTheEntry() {
+        val page = Page()
+        page.hook.start()
+        page.install()
+        page.show(
+            listOf(
+                item(WALLET),
+                item(SUPPORT),
+                MineBlock.CREATOR.token,
+                MineBlock.COMPOSE.token,
+                MineBlock.NOTICE.token,
+                MineBlock.LIVE_TIP.token,
+            ).joinToString("\n"),
+        )
+        val tip = Tip(true)
+        val mine = account(
+            group(item("历史记录", HISTORY), item("我的钱包", WALLET)),
+            group(item("推广", "bilibili://promo")).also { it.moduleType = 1 },
+            group(item("推荐更新", "bilibili://compose")).also { it.gwType = 1 },
+            group(item("运营", "bilibili://notice")).also { it.moduleType = 3 },
+            group(item("联系客服", SUPPORT), item("设置", SettingsPoints.MINE_PREFERENCE_URI)).also { it.title = "更多服务" },
+        )
+        mine.liveTip = tip
+        mine.showCreative = 0
+        mine.showVideoup = 1
+
+        page.open(mine)
+
+        assertEquals(listOf(null, "更多服务"), mine.sectionListV2.map { it.title })
+        assertEquals(listOf(HISTORY), mine.sectionListV2[0].itemList.map { it.uri })
+        assertEquals(
+            listOf(SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI),
+            mine.sectionListV2[1].itemList.map { it.uri },
+        )
+        assertNull(mine.liveTip)
+        assertEquals(HookStatus.Active(1), page.status())
+    }
+
+    @Test
+    fun liveReloadRestoresHiddenRowsGroupsAndLiveTipAndTurningOffKeepsTheRawMenu() {
+        val page = Page(post = true)
+        page.hook.start()
+        page.install()
+        val fragment = page.fragment()
+        val mine = account(
+            group(item("历史记录", HISTORY), item("我的钱包", WALLET)),
+            group(item("运营", "bilibili://notice")).also { it.moduleType = 3; it.title = "通知" },
+            group(item("联系客服", SUPPORT), item("设置", SettingsPoints.MINE_PREFERENCE_URI)).also { it.title = "更多服务" },
+        )
+        val tip = Tip(true)
+        mine.liveTip = tip
+        page.show("${item(WALLET)}\n${MineBlock.NOTICE.token}\n${MineBlock.LIVE_TIP.token}")
+
+        page.open(mine, fragment)
+        assertEquals(listOf(null, "更多服务"), mine.sectionListV2.map { it.title })
+        assertEquals(listOf(HISTORY), mine.sectionListV2[0].itemList.map { it.uri })
+        assertNull(mine.liveTip)
+
+        page.show("")
+        assertEquals(listOf(null, "通知", "更多服务"), mine.sectionListV2.map { it.title })
+        assertEquals(listOf(HISTORY, WALLET), mine.sectionListV2[0].itemList.map { it.uri })
+        assertEquals(listOf("bilibili://notice"), mine.sectionListV2[1].itemList.map { it.uri })
+        assertSame(tip, mine.liveTip)
+        assertTrue(mine.sectionListV2[2].itemList.any { it.uri == SettingsPoints.MINE_ENTRY_URI })
+        assertEquals(1, mine.sectionListV2[2].itemList.count { it.uri == SettingsPoints.MINE_ENTRY_URI })
+
+        page.show("${item(WALLET)}\n${MineBlock.NOTICE.token}\n${MineBlock.LIVE_TIP.token}")
+        assertNull(mine.liveTip)
+        assertFalse(mine.sectionListV2.flatMap { it.itemList.orEmpty() }.any { it.uri == WALLET })
+
+        page.show("", on = false)
+        assertEquals(listOf(HISTORY, WALLET), mine.sectionListV2[0].itemList.map { it.uri })
+        assertEquals(listOf("bilibili://notice"), mine.sectionListV2[1].itemList.map { it.uri })
+        assertSame(tip, mine.liveTip)
+        assertEquals(1, mine.sectionListV2.flatMap { it.itemList.orEmpty() }.count { it.uri == SettingsPoints.MINE_ENTRY_URI })
+    }
+
+    @Test
+    fun fixedViewsHideOnlyWhileRequestedAndNeverRevealANaturallyGoneView() {
+        val scan = MineView(hostContext(), View.VISIBLE)
+        val msg = MineView(hostContext(), View.GONE)
+        val vip = MineView(hostContext(), View.VISIBLE)
+        val root = MineView(hostContext(), View.VISIBLE)
+        val views = mapOf(
+            MineBlock.SCAN.viewIdName!! to scan,
+            MineBlock.MESSAGE.viewIdName!! to msg,
+            MineBlock.VIP_BANNER.viewIdName!! to vip,
+        )
+        val page = Page(views = views, post = true)
+        page.hook.start()
+        page.install()
+        val fragment = page.fragment().also { it.view = root }
+        page.show("${MineBlock.SCAN.token}\n${MineBlock.MESSAGE.token}\n${MineBlock.VIP_BANNER.token}")
+
+        page.open(account(group(item("历史记录", HISTORY), item("设置", SettingsPoints.MINE_PREFERENCE_URI))), fragment)
+        assertEquals(View.GONE, scan.shown)
+        assertEquals(View.GONE, msg.shown)
+        assertEquals(View.GONE, vip.shown)
+        assertEquals(1, root.listeners.size)
+
+        scan.shown = View.VISIBLE
+        root.relayout()
+        assertEquals(View.GONE, scan.shown)
+        assertEquals(View.GONE, msg.shown)
+
+        page.show("")
+        assertEquals(View.VISIBLE, scan.shown)
+        assertEquals(View.VISIBLE, vip.shown)
+        assertEquals(View.GONE, msg.shown)
+
+        page.show(MineBlock.SCAN.token)
+        assertEquals(View.GONE, scan.shown)
+        page.show("", on = false)
+        assertEquals(View.VISIBLE, scan.shown)
+        assertEquals(View.GONE, msg.shown)
+    }
+
+    @Test
+    fun snapshotCapturesTheRealPageAndSkipsAnUnchangedRefresh() {
+        var clock = 10L
+        val sender = RecordingMineSender(pageLog)
+        val scan = MineView(hostContext(), View.VISIBLE)
+        val theme = MineView(hostContext(), View.VISIBLE)
+        val msg = MineView(hostContext(), View.GONE)
+        val vip = MineView(hostContext(), View.VISIBLE)
+        val views = mapOf(
+            MineBlock.SCAN.viewIdName!! to scan,
+            MineBlock.THEME.viewIdName!! to theme,
+            MineBlock.MESSAGE.viewIdName!! to msg,
+            MineBlock.VIP_BANNER.viewIdName!! to vip,
+        )
+        val rooted = Page(views = views, sender = sender, now = { ++clock })
+        rooted.hook.start()
+        rooted.install()
+        val fragment = rooted.fragment().also { it.view = MineView(hostContext()) }
+        val mine = account(
+            group(item("历史记录", HISTORY, 383L)),
+            group().also {
+                it.moduleType = 1
+                it.beUpTitle = "发布你的第一个视频"
+                it.tipTitle = "领限定头像挂件"
+                it.button = MenuGroup.MineButton("有奖发布")
+                it.itemList = ArrayList()
+            },
+            group(item("联系客服", SUPPORT, 395L)).also { it.title = "更多服务"; it.style = 2 },
+        )
+        mine.showCreative = 0
+        mine.showVideoup = 1
+        mine.liveTip = Tip(false)
+
+        rooted.open(mine, fragment)
+        rooted.open(mine, fragment)
+
+        assertEquals(1, sender.dispatches)
+        assertEquals(2, sender.snapshots.size)
+        assertEquals(listOf(11L, 12L), sender.snapshots.map { it.capturedAt })
+        val shot = sender.snapshots.last()
+        assertEquals(listOf(MineBlock.SCAN, MineBlock.THEME), shot.topBar)
+        assertTrue(shot.hasVipBanner)
+        assertFalse(shot.hasLiveTip)
+        assertEquals(listOf("", "", "更多服务"), shot.groups.map { it.title })
+        assertEquals("发布你的第一个视频", shot.groups[1].bannerTitle)
+        assertEquals("领限定头像挂件", shot.groups[1].bannerSubtitle)
+        assertEquals("有奖发布", shot.groups[1].buttonText)
+        assertTrue(shot.groups[1].items.isEmpty())
+        assertEquals(HISTORY, shot.groups[0].items.single().uri)
+        assertEquals(
+            listOf(SUPPORT, SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI),
+            shot.groups[2].items.map { it.uri },
+        )
+        assertEquals(listOf(false, true, true), shot.groups[2].items.map { it.protected })
+        assertEquals(SettingsPoints.MINE_ENTRY_ID, shot.groups[2].items[1].id)
+        assertEquals(10L, shot.groups[2].items[2].id)
+
+        val changed = account(group(item("历史记录", HISTORY), item("稍后再看", LATER)))
+        rooted.open(changed, fragment)
+        assertEquals(2, sender.dispatches)
+        assertEquals(3, sender.snapshots.size)
+    }
+
+    @Test
+    fun aMissingRootFallsBackToTheOrdinaryTopBarAndStillPublishes() {
+        val sender = RecordingMineSender(pageLog)
+        val page = Page(sender = sender)
+        page.hook.start()
+        page.install()
+        page.open(account(group(item("历史记录", HISTORY))))
+        val shot = sender.snapshots.single()
+        assertEquals(listOf(MineBlock.CAST, MineBlock.SCAN, MineBlock.THEME, MineBlock.DARK_MODE), shot.topBar)
+        assertTrue(shot.hasVipBanner)
+        assertEquals(1, sender.dispatches)
+    }
+
+    @Test
+    fun offlineMenuDropsHiddenRowsAndComesBackWhenTheFeatureIsOff() {
+        val page = Page()
+        page.hook.start()
+        page.install()
+        page.show(item(HISTORY))
+        val fragment = page.fragment()
+
+        page.open(null, fragment)
+        assertEquals(1, fragment.sections.size)
+        assertEquals(
+            listOf("activity://help", SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI),
+            fragment.sections[0].itemList.map { it.uri },
+        )
+
+        page.show("", on = false)
+        page.open(null, fragment)
+        assertEquals(listOf(HISTORY), fragment.sections[0].itemList.map { it.uri })
+        assertTrue(fragment.sections[1].itemList.any { it.uri == SettingsPoints.MINE_ENTRY_URI })
+    }
+
+    @Test
+    fun aPurifyFailureFailsOnlyMinePurifyAndStillInjectsTheEntry() {
+        val page = Page()
+        page.hook.start()
+        page.install()
+        page.show(item(WALLET))
+        val field = MinePurifyHook::class.java.getDeclaredField("itemListField")
+        field.isAccessible = true
+        field.set(page.hook, ForeignItems::class.java.getDeclaredField("itemList"))
+        val mine = account(group(item("历史记录", HISTORY), item("我的钱包", WALLET), item("设置", SettingsPoints.MINE_PREFERENCE_URI)))
+
+        page.open(mine)
+
+        assertEquals(listOf(HISTORY, WALLET, SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI), mine.sectionListV2[0].itemList.map { it.uri })
+        assertTrue(page.status() is HookStatus.Failed)
+        assertEquals(1, page.log.errors.size)
+    }
+
+    @Test
+    fun senderDedupesByPageStructureAndNeverThrows() {
+        val log = RecordingLogger()
+        val base = MineSnapshot(listOf(MineBlock.SCAN), true, false, emptyList(), capturedAt = 1L)
+        var calls = 0
+        val sender = MineSnapshotSender(log, { null }) { task ->
+            calls++
+            task()
+        }
+        sender.send(base)
+        sender.send(base.copy(capturedAt = 50L))
+        sender.send(base.copy(topBar = listOf(MineBlock.THEME), capturedAt = 3L))
+        assertEquals(2, calls)
+        assertTrue(log.warns.isNotEmpty())
+
+        val broken = RecordingLogger()
+        var reached = 0
+        MineSnapshotSender(broken, { throw SecurityException("hidden") }) { task ->
+            reached++
+            task()
+        }.send(base)
+        assertEquals(1, reached)
+        assertEquals(1, broken.warns.size)
+        assertEquals(1, broken.throwables.size)
+    }
+
+    @Test
+    fun hostRuntimeKeepsASingleMinePointAndReportsMinePurify() {
+        val runtime = runtime()
+        val ids = runtime.points.map { it.id }
+        assertEquals(ids.joinToString("\n"), 20, ids.size)
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(1, ids.count { it == SettingsPoints.MINE_SECTIONS_UPDATE.id })
+        assertEquals(HookStatus.Off, mineStatus(runtime))
+
+        runtime.config.reload(flags(booleans = mapOf(Features.MINE_PURIFY to true)))
+        val unhooked = mineStatus(runtime) as HookStatus.Unhooked
+        assertEquals(listOf(SettingsPoints.MINE_SECTIONS_UPDATE.id), unhooked.points)
+
+        runtime.router.fail(Features.MINE_PURIFY, IllegalStateException("boom"))
+        assertTrue(mineStatus(runtime) is HookStatus.Failed)
+
+        val live = runtime()
+        live.config.reload(
+            flags(
+                booleans = mapOf(Features.MINE_PURIFY to true),
+                strings = mapOf(Features.MINE_PURIFY_HIDDEN to MineBlock.VIP_BANNER.token),
+            ),
+        )
+        val point = live.points.first { it.id == SettingsPoints.MINE_SECTIONS_UPDATE.id }
+        val status = HookPoint::class.java.getDeclaredField("status")
+        status.isAccessible = true
+        status.set(point, PointStatus.Installed(Locator.NAME))
+        live.router.decide(SettingsPoints.MINE_SECTIONS_UPDATE, Call(emptyList(), java.lang.Void.TYPE))
+        assertEquals(HookStatus.Active(1), mineStatus(live))
+    }
+
+    private class Page(
+        views: Map<String, View> = emptyMap(),
+        sender: MineSnapshotSender? = null,
+        now: () -> Long = { 1L },
+        post: Boolean = false,
+    ) {
+        val log = RecordingLogger()
+        val xposed = FakeXposed()
+        val config = Config(listOf(minePurify))
+        val router = Router(listOf(minePurify), config, log)
+        val hook = MinePurifyHook(
+            config,
+            router,
+            log,
+            sender,
+            findViewByName = { _, name -> views[name] },
+            postOnView = { _, runnable ->
+                if (post) runnable.run()
+                true
+            },
+            now = now,
+            replaySections = { fragment, accountMine -> xposed.call(uf, fragment, accountMine) },
+        )
+        private val moduleApp = ModuleApp(log)
+        private val inApp = InAppSettings(
+            xposed,
+            log,
+            listOf(minePurify),
+            config,
+            { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }),
+            moduleApp,
+        )
+        val entry = SettingsEntry(
+            xposed,
+            log,
+            inApp,
+            moduleApp,
+            minePurify = hook,
+            appContext = { null },
+        ) { false }
+
+        fun install() = entry.points.scanAll()
+
+        fun show(hidden: String, on: Boolean = true) {
+            config.reload(
+                flags(
+                    booleans = mapOf(Features.MINE_PURIFY to on),
+                    strings = mapOf(Features.MINE_PURIFY_HIDDEN to hidden),
+                ),
+            )
+        }
+
+        fun fragment(): HomeUserCenterFragment = HomeUserCenterFragment().apply { context = hostContext() }
+
+        fun open(mine: AccountMine?, fragment: HomeUserCenterFragment = fragment()) {
+            xposed.call(uf, fragment, mine)
+        }
+
+        fun status() = router.featureStatuses(entry.points.statuses()).first { it.key == Features.MINE_PURIFY }.status
+    }
+
+    private class RecordingMineSender(
+        log: io.github.bilienhancer.core.Logger,
+        private val counter: DispatchCounter = DispatchCounter(),
+    ) : MineSnapshotSender(log, { null }, { counter.n++ }) {
+        val snapshots = ArrayList<MineSnapshot>()
+        val dispatches: Int get() = counter.n
+
+        override fun send(snapshot: MineSnapshot) {
+            snapshots.add(snapshot)
+            super.send(snapshot)
+        }
+    }
+
+    private class DispatchCounter {
+        var n = 0
+    }
+
+    private class MineView(context: Context, var shown: Int = View.VISIBLE) : View(context) {
+        val listeners = ArrayList<OnLayoutChangeListener>()
+
+        override fun getVisibility(): Int = shown
+
+        override fun setVisibility(visibility: Int) {
+            shown = visibility
+        }
+
+        override fun addOnLayoutChangeListener(listener: OnLayoutChangeListener) {
+            listeners.add(listener)
+        }
+
+        fun relayout() {
+            listeners.toList().forEach { it.onLayoutChange(this, 0, 0, 0, 0, 0, 0, 0, 0) }
+        }
+    }
+
+    private class Tip(private val valid: Boolean) {
+        fun isValid(): Boolean = valid
+    }
+
+    private class ForeignItems {
+        @JvmField var itemList: MutableList<MenuGroup.Item>? = null
+    }
+
+    private companion object {
+        const val HISTORY = "activity://history"
+        const val WALLET = "bilibili://bilipay/mine_wallet"
+        const val SUPPORT = "https://www.bilibili.com/h5/customer-service"
+        const val LATER = "bilibili://user_center/watch_later_v2"
+        val uf: java.lang.reflect.Method = HomeUserCenterFragment::class.java.getDeclaredMethod("Uf", AccountMine::class.java)
+        val pageLog = RecordingLogger()
+
+        fun item(uri: String) = "item:$uri"
+
+        fun item(title: String, uri: String, id: Long = 0L) = MenuGroup.Item(title, uri).also { it.id = id }
+
+        fun group(vararg items: MenuGroup.Item) = MenuGroup(items.toMutableList())
+
+        fun account(vararg groups: MenuGroup) = AccountMine(groups.toMutableList())
+
+        fun hostContext(): Context = object : ContextWrapper(null) {
+            override fun getPackageName(): String = Contract.HOST_PACKAGE
+        }
+
+        fun runtime() = HostRuntime(object : XposedModule() {}, Contract.HOST_PACKAGE, "/host.apk", 9210000L, testLoader)
+
+        fun mineStatus(runtime: HostRuntime) = runtime.diagnostics(null).features.first { it.key == Features.MINE_PURIFY }.status
+    }
+}

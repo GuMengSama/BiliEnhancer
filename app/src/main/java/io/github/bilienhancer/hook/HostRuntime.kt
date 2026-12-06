@@ -21,8 +21,8 @@ class HostRuntime(
     private val classLoader: ClassLoader,
 ) {
     private val log = AndroidLogger(module)
-    private val config = Config(Features.all)
-    private val router = Router(Features.all, config, log, hostVersionCode)
+    internal val config = Config(Features.all)
+    internal val router = Router(Features.all, config, log, hostVersionCode)
     private val remoteConfig = RemoteConfig(module, config, log, ::onRemoteChange)
     private val sender = ReportSender(log, ReportSender.Companion::currentApplication)
     private val dump = if (BuildConfig.DEBUG) ReplyDump { ReportSender.currentApplication()?.cacheDir } else null
@@ -31,13 +31,20 @@ class HostRuntime(
         module, log, Features.all, config, remoteConfig::string,
         ConfigWriter.forHost(log, ProviderChannel(ReportSender.Companion::currentApplication)), moduleApp,
     )
-    private val points: List<HookPoint> =
-        listOf(MossAdapter(module, router, log, dump), RestAdapter(module, router, log), KxAdapter(module, router, log)) +
-            router.methodTargets.map { MethodPoint(it, module, router, log) } +
-            SettingsEntry(module, log, inApp, moduleApp) { remoteConfig.connected }.points
     private val worker: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "BiliEnhancer-report").apply { isDaemon = true } }
     }
+    private val mineSnapshotSender = MineSnapshotSender(log, ReportSender.Companion::currentApplication) { task ->
+        worker.execute { task() }
+    }
+    private val minePurify = MinePurifyHook(config, router, log, mineSnapshotSender)
+    private val settingsPoints: List<HookPoint> =
+        SettingsEntry(module, log, inApp, moduleApp, minePurify = minePurify) { remoteConfig.connected }.points
+    private val ownedPointIds: Set<String> = settingsPoints.mapTo(HashSet()) { it.id }
+    internal val points: List<HookPoint> =
+        listOf(MossAdapter(module, router, log, dump), RestAdapter(module, router, log), KxAdapter(module, router, log)) +
+            router.methodTargets.filterNot { it.id in ownedPointIds }.map { MethodPoint(it, module, router, log) } +
+            settingsPoints
     private val scanner = HookScanner(
         points = points,
         classLoader = classLoader,
@@ -58,6 +65,7 @@ class HostRuntime(
         }
         if (BuildConfig.EMPTY) return
         step("config") {
+            minePurify.start()
             remoteConfig.start()
             log.info("config source=${config.source}")
         }
@@ -95,7 +103,7 @@ class HostRuntime(
         }
     }
 
-    private fun diagnostics(answers: String?) = Diagnostics(
+    internal fun diagnostics(answers: String?) = Diagnostics(
         process = processName,
         host = sender.hostVersion(),
         apk = hostApk,
