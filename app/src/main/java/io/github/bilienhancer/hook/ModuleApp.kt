@@ -8,13 +8,28 @@ import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 
 /** Opens BiliEnhancer's own settings activity from the host. */
-open class ModuleApp(private val log: Logger) {
-    fun intent(): Intent = Intent().also { it.setClassName(Contract.MODULE_PACKAGE, Contract.SETTINGS_ACTIVITY) }
+open class ModuleApp(
+    private val log: Logger,
+    private val newIntent: () -> Intent = ::Intent,
+) {
+    fun intent(openStatus: Boolean = false): Intent = newIntent().also {
+        it.setClassName(Contract.MODULE_PACKAGE, Contract.SETTINGS_ACTIVITY)
+        if (openStatus) it.putExtra(Contract.EXTRA_OPEN_STATUS, true)
+    }
 
     /** Some systems hide the module from the host. Then a toast says where to go instead. */
     open fun open(context: Context) {
+        launch(context, openStatus = false)
+    }
+
+    /** Opens the module's status detail page directly. */
+    open fun openStatus(context: Context) {
+        launch(context, openStatus = true)
+    }
+
+    private fun launch(context: Context, openStatus: Boolean) {
         try {
-            val intent = intent()
+            val intent = intent(openStatus)
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         } catch (t: Throwable) {

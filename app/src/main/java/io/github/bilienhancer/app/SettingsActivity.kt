@@ -29,6 +29,8 @@ class SettingsActivity : ComponentActivity() {
     private var rescan by mutableStateOf<Rescan>(Rescan.Idle)
     private val uiPrefs by lazy { getSharedPreferences(StatusStyle.PREFS, MODE_PRIVATE) }
     private var statusStyle by mutableStateOf(StatusStyle.GLOW)
+    private var openStatus by mutableStateOf(false)
+    private var statusLaunchSeq by mutableStateOf(0)
     private var started = false
     private var requested = false
     private var debugCommands = emptyList<String>()
@@ -48,6 +50,8 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         debugCommands = debugCommandsOf(intent)
+        openStatus = intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false)
+        report = ReportStore.read(this)
         ConfigChannel.addListener(onChannelChanged)
         statusStyle = StatusStyle.read(uiPrefs)
         setContent {
@@ -56,12 +60,15 @@ class SettingsActivity : ComponentActivity() {
                 report = report,
                 rescan = rescan,
                 statusStyle = statusStyle,
+                openStatus = openStatus,
+                statusLaunchSeq = statusLaunchSeq,
                 onToggle = ::saveAndRequestReport,
                 onIntSetting = ::saveIntSetting,
                 onLinesSetting = ::saveLinesSetting,
                 onRescan = ::requestReport,
                 onSimulateRename = ::setSimulatedRename,
                 onStatusStyle = ::saveStatusStyle,
+                onExit = ::finish,
             )
         }
     }
@@ -70,6 +77,10 @@ class SettingsActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         debugCommands = debugCommandsOf(intent)
+        if (intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false)) {
+            openStatus = true
+            statusLaunchSeq++
+        }
         runDebugCommands()
     }
 

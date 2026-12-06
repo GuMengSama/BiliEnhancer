@@ -155,7 +155,7 @@ class InAppSettings(
         private fun statusRow(): Any {
             val node = w.plain(screen, key("status"), STATUS_TITLE, STATUS_SUMMARY)
             guarded(Unit) { w.icon(node, statusBadge(activity)) }
-            w.onClick(node) { guarded(Unit) { moduleApp.open(activity) } }
+            w.onClick(node) { guarded(Unit) { moduleApp.openStatus(activity) } }
             return node
         }
     }

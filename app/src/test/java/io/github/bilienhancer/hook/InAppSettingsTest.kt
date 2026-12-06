@@ -110,9 +110,14 @@ class InAppSettingsTest {
 
     private val moduleApp = object : ModuleApp(log) {
         var opened = 0
+        var statusOpened = 0
 
         override fun open(context: Context) {
             opened++
+        }
+
+        override fun openStatus(context: Context) {
+            statusOpened++
         }
     }
     private val inApp = InAppSettings(
@@ -384,13 +389,34 @@ class InAppSettingsTest {
     }
 
     @Test
-    fun theStatusRowOpensTheModuleApp() {
+    fun theStatusRowOpensTheModuleAppsStatusPage() {
         val page = page(inApp = true)
         val status = rows(groups(page).last()).single()
         assertEquals("查看各功能在当前版本是否生效", status.summary)
         assertEquals(0, moduleApp.opened)
+        assertEquals(0, moduleApp.statusOpened)
         status.performClick()
-        assertEquals(1, moduleApp.opened)
+        assertEquals(0, moduleApp.opened)
+        assertEquals(1, moduleApp.statusOpened)
+    }
+
+    @Test
+    fun moduleAppOpenStatusSetsTheOpenStatusExtraAndOpenDoesNot() {
+        val app = ModuleApp(log, ::RecordingIntent)
+        val activity = FakeActivity(inApp = false)
+        app.openStatus(activity)
+        app.open(activity)
+        assertEquals(2, activity.started.size)
+
+        val statusIntent = activity.started[0] as RecordingIntent
+        assertEquals(Contract.MODULE_PACKAGE, statusIntent.targetPackage)
+        assertEquals(Contract.SETTINGS_ACTIVITY, statusIntent.targetClass)
+        assertEquals(mapOf<String, Any>(Contract.EXTRA_OPEN_STATUS to true), statusIntent.extras)
+
+        val mainIntent = activity.started[1] as RecordingIntent
+        assertEquals(Contract.MODULE_PACKAGE, mainIntent.targetPackage)
+        assertEquals(Contract.SETTINGS_ACTIVITY, mainIntent.targetClass)
+        assertTrue(mainIntent.extras.isEmpty())
     }
 
     @Test

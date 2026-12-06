@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -183,8 +184,14 @@ fun SettingsScreen(
     onRescan: () -> Unit,
     onSimulateRename: (pointId: String, on: Boolean) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
+    openStatus: Boolean = false,
+    statusLaunchSeq: Int = 0,
+    onExit: () -> Unit = {},
 ) {
-    var page by rememberSaveable(stateSaver = PageSaver) { mutableStateOf(Page.Main) }
+    var page by rememberSaveable(stateSaver = PageSaver) { mutableStateOf(if (openStatus) Page.Status else Page.Main) }
+    LaunchedEffect(statusLaunchSeq) {
+        if (statusLaunchSeq > 0 && openStatus) page = Page.Status
+    }
     val mainList = rememberLazyListState()
     val diagnostics = report?.diagnostics
     val state = ModuleState.of(link, diagnostics)
@@ -199,7 +206,8 @@ fun SettingsScreen(
             Page.Status -> if (report == null) Page.Main else current
             is Page.CategoryPage -> if (section(Features.all, current.category) == null) Page.Main else current
         }
-        BackHandler(enabled = active !is Page.Main) { page = Page.Main }
+        val directStatus = openStatus && active is Page.Status
+        BackHandler(enabled = active !is Page.Main && !directStatus) { page = Page.Main }
         AnimatedContent(
             targetState = active,
             transitionSpec = {
@@ -225,7 +233,7 @@ fun SettingsScreen(
                     onOpenCategory = { page = Page.CategoryPage(it) },
                 )
                 Page.Status -> report?.let {
-                    StatusPage(link, it, rescan, onBack = { page = Page.Main }, onRescan, onSimulateRename)
+                    StatusPage(link, it, rescan, onBack = if (openStatus) onExit else { { page = Page.Main } }, onRescan, onSimulateRename)
                 }
                 is Page.CategoryPage -> section(Features.all, target.category)?.let { categorySection ->
                     CategoryDetailPage(

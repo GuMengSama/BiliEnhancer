@@ -34,6 +34,9 @@ object Contract {
     /** Optional [Category.name] extra of the host's settings activity: open one category's sub-page. */
     const val EXTRA_CATEGORY = "io.github.bilienhancer.category"
 
+    /** Boolean extra of [SETTINGS_ACTIVITY]: open the status detail page directly instead of the main page. */
+    const val EXTRA_OPEN_STATUS = "io.github.bilienhancer.open_status"
+
     /** `ArrayList<String>` made by [DiagnosticsCodec.encode]. */
     const val EXTRA_LINES = "lines"
 
