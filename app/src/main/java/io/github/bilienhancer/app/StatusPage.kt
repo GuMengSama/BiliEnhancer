@@ -166,7 +166,7 @@ internal fun PageBar(title: String, onBack: () -> Unit) {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = MiuixTheme.colorScheme.onSurface)
         }
-        Text(title, Modifier.padding(start = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+        Text(title, Modifier.padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 

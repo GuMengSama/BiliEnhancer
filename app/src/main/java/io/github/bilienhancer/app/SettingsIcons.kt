@@ -77,10 +77,10 @@ fun featureIcon(key: String): ImageVector = when (key) {
 fun CategoryIconBadge(icon: ImageVector, accent: Color, modifier: Modifier = Modifier) {
     val bgAlpha = if (isSystemInDarkTheme()) 0.18f else 0.12f
     Box(
-        modifier = modifier.size(38.dp).background(accent.copy(alpha = bgAlpha), RoundedCornerShape(10.dp)),
+        modifier = modifier.size(34.dp).background(accent.copy(alpha = bgAlpha), RoundedCornerShape(9.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = accent)
     }
 }
 
@@ -90,12 +90,12 @@ fun CountPill(count: Int, accent: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .padding(end = 6.dp)
-            .defaultMinSize(minWidth = 26.dp)
+            .defaultMinSize(minWidth = 22.dp)
             .background(accent.copy(alpha = bgAlpha), CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 7.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(count.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
+        Text(count.toString(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
     }
 }
 
@@ -104,7 +104,7 @@ fun FeatureLeadingIcon(icon: ImageVector, enabled: Boolean) {
     Icon(
         icon,
         contentDescription = null,
-        modifier = Modifier.padding(end = 14.dp).size(22.dp),
+        modifier = Modifier.padding(end = 12.dp).size(20.dp),
         tint = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.38f),
     )
 }

@@ -94,7 +94,9 @@ import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.defaultTextStyles
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -153,6 +155,22 @@ private val PageSaver = Saver<Page, String>(
     },
 )
 
+private fun compactTextStyles(): TextStyles {
+    val base = defaultTextStyles()
+    return base.copy(
+        main = base.main.copy(fontSize = 15.sp),
+        paragraph = base.paragraph.copy(fontSize = 15.sp),
+        body1 = base.body1.copy(fontSize = 14.5.sp),
+        body2 = base.body2.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+        button = base.button.copy(fontSize = 15.sp),
+        headline1 = base.headline1.copy(fontSize = 15.sp),
+        headline2 = base.headline2.copy(fontSize = 14.5.sp),
+        subtitle = base.subtitle.copy(fontSize = 13.sp),
+        title3 = base.title3.copy(fontSize = 18.sp),
+        title4 = base.title4.copy(fontSize = 16.5.sp),
+    )
+}
+
 @Composable
 fun SettingsScreen(
     link: Link,
@@ -171,7 +189,10 @@ fun SettingsScreen(
     val diagnostics = report?.diagnostics
     val state = ModuleState.of(link, diagnostics)
     val broken = (state as? ModuleState.Degraded)?.broken.orEmpty().map { it.feature.key }.toSet()
-    MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
+    MiuixTheme(
+        controller = remember { ThemeController(ColorSchemeMode.System) },
+        textStyles = remember { compactTextStyles() },
+    ) {
         val mainScroll = MiuixScrollBehavior()
         val active = when (val current = page) {
             Page.Main -> Page.Main
@@ -483,7 +504,7 @@ private fun BrokenLine() {
 private fun WarnLine(text: String) {
     Text(
         text,
-        fontSize = 13.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         color = Tone.Warn.color(),
     )
@@ -632,12 +653,12 @@ internal fun SpecCard(modifier: Modifier, vararg rows: Pair<String, String>) {
     Card(modifier) {
         rows.forEachIndexed { i, (label, value) ->
             if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                 Text(
                     value,
                     Modifier.weight(1f).padding(start = 24.dp),
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.End,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
