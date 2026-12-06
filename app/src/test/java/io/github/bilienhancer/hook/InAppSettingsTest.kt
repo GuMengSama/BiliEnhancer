@@ -18,8 +18,8 @@ import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.Row
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.Write
-import io.github.bilienhancer.core.categorySummary
 import io.github.bilienhancer.core.flags
+import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sections
 import java.util.concurrent.Executor
@@ -183,11 +183,12 @@ class InAppSettingsTest {
         val categoryRows = rows(groups(page).first())
         assertEquals(allSections.map { it.title }, categoryRows.map { it.title })
         assertEquals(
-            allSections.map { section -> categorySummary(section.features.count { config.isEnabled(it.key) }, section.features.size) },
+            allSections.map { section -> inAppCategorySummary(section.category, section.features.count { config.isEnabled(it.key) }, section.features.size) },
             categoryRows.map { it.summary },
         )
         assertTrue(groups(page).flatMap(::rows).none { it is SwitchPreferenceCompat })
         assertTrue(groups(page).flatMap(::rows).all { !it.isPersistent && !it.isIconSpaceReserved })
+        assertTrue(groups(page).flatMap(::rows).all { it.icon != null && it.icon!!.intrinsicWidth > 0 && it.icon!!.intrinsicHeight > 0 })
         assertEquals(listOf("运行状态"), rows(groups(page).last()).map { it.title })
     }
 
@@ -233,7 +234,7 @@ class InAppSettingsTest {
                 assertEquals(feature.summary, switch.summary)
                 assertEquals(feature.key, config.isEnabled(feature.key), switch.isChecked)
             }
-            assertTrue(groupRows.all { !it.isPersistent && !it.isIconSpaceReserved })
+            assertTrue(groupRows.all { !it.isPersistent && !it.isIconSpaceReserved && it.icon == null })
         }
         assertTrue(config.isEnabled(Features.TRACE))
     }
@@ -349,21 +350,21 @@ class InAppSettingsTest {
         val adTotal = section(Features.all, Category.AD)!!.features.size
         val index = page(inApp = true)
         val adIndexRow = row(index, "category:AD")
-        assertEquals(categorySummary(0, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.AD, 0, adTotal), adIndexRow.summary)
 
         val adPage = page(inApp = true, category = Category.AD.name)
         val splashSwitch = row(adPage, Features.SPLASH_AD) as SwitchPreferenceCompat
         splashSwitch.performClick()
-        assertEquals(categorySummary(1, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.AD, 1, adTotal), adIndexRow.summary)
         flush()
-        assertEquals(categorySummary(1, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.AD, 1, adTotal), adIndexRow.summary)
 
         reply = PutResult(false, "框架未连接")
         splashSwitch.performClick()
-        assertEquals(categorySummary(0, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.AD, 0, adTotal), adIndexRow.summary)
         flush()
         assertTrue(splashSwitch.isChecked)
-        assertEquals(categorySummary(1, adTotal), adIndexRow.summary)
+        assertEquals(inAppCategorySummary(Category.AD, 1, adTotal), adIndexRow.summary)
     }
 
     @Test

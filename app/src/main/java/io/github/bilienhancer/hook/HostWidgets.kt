@@ -1,6 +1,7 @@
 package io.github.bilienhancer.hook
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -26,6 +27,9 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
     private val removeAll = group.publicMethod("removeAll")
     private val setOnChange = preference.listenerSetter("setOnPreferenceChangeListener")
     private val setOnClick = preference.listenerSetter("setOnPreferenceClickListener")
+    private val setIcon: Method? = preference.methods.singleOrNull {
+        it.name == "setIcon" && it.parameterCount == 1 && it.parameterTypes[0] == Drawable::class.java
+    }
 
     fun plain(like: Any, key: String, title: String, summary: String): Any = made(plainCtor, like, key, title, summary)
 
@@ -36,6 +40,10 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
 
     fun summary(node: Any, text: CharSequence) {
         setSummary.invoke(node, text)
+    }
+
+    fun icon(node: Any, drawable: Drawable?) {
+        setIcon?.invoke(node, drawable)
     }
 
     fun enabled(node: Any, on: Boolean) {

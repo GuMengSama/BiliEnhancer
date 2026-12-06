@@ -14,7 +14,7 @@ import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
-import io.github.bilienhancer.core.categorySummary
+import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sections
@@ -126,7 +126,13 @@ class InAppSettings(
         fun fill() {
             val categoryNodes = sections(features).map { section ->
                 val enabledCount = section.features.count { flags[it.key] == true }
-                val row = w.plain(screen, key("category:${section.category.name}"), section.title, categorySummary(enabledCount, section.features.size))
+                val row = w.plain(
+                    screen,
+                    key("category:${section.category.name}"),
+                    section.title,
+                    inAppCategorySummary(section.category, enabledCount, section.features.size),
+                )
+                guarded(Unit) { w.icon(row, categoryBadge(activity, section.category)) }
                 w.onClick(row) { guarded(Unit) { open(activity, section.category) } }
                 categoryRows[section.category] = section to row
                 row
@@ -144,11 +150,12 @@ class InAppSettings(
             flags[feature.key] = on
             val (section, row) = categoryRows[feature.category] ?: return
             val enabledCount = section.features.count { flags[it.key] == true }
-            w.summary(row, categorySummary(enabledCount, section.features.size))
+            w.summary(row, inAppCategorySummary(section.category, enabledCount, section.features.size))
         }
 
         private fun statusRow(): Any {
             val node = w.plain(screen, key("status"), STATUS_TITLE, STATUS_SUMMARY)
+            guarded(Unit) { w.icon(node, statusBadge(activity)) }
             w.onClick(node) { guarded(Unit) { moduleApp.open(activity) } }
             return node
         }

@@ -2,6 +2,7 @@ package androidx.preference;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 
 public class Preference implements Comparable<Preference> {
     private final Context context;
@@ -12,6 +13,7 @@ public class Preference implements Comparable<Preference> {
     private boolean iconSpaceReserved = true;
     private Intent intent;
     PreferenceGroup parent;
+    private Drawable icon;
     private CharSequence summary;
     private boolean enabled = true;
     private boolean persistent = true;
@@ -73,6 +75,14 @@ public class Preference implements Comparable<Preference> {
 
     public boolean isIconSpaceReserved() {
         return iconSpaceReserved;
+    }
+
+    public Drawable getIcon() {
+        return icon;
+    }
+
+    public void setIcon(Drawable icon) {
+        this.icon = icon;
     }
 
     public void setIntent(Intent intent) {
