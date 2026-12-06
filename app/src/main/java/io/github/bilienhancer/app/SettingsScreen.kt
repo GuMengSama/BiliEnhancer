@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,12 @@ import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.Row as SettingRow
+import io.github.bilienhancer.core.Section
+import io.github.bilienhancer.core.categoryByName
+import io.github.bilienhancer.core.categorySummary
+import io.github.bilienhancer.core.section
+import io.github.bilienhancer.core.sections
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -123,6 +130,30 @@ sealed interface Link {
     }
 }
 
+private sealed interface Page {
+    data object Main : Page
+    data object Status : Page
+    data class CategoryPage(val category: Category) : Page
+}
+
+private val PageSaver = Saver<Page, String>(
+    save = { page ->
+        when (page) {
+            Page.Main -> "main"
+            Page.Status -> "status"
+            is Page.CategoryPage -> "category:${page.category.name}"
+        }
+    },
+    restore = { saved ->
+        when {
+            saved == "status" -> Page.Status
+            saved.startsWith("category:") ->
+                categoryByName(saved.removePrefix("category:"))?.let(Page::CategoryPage) ?: Page.Main
+            else -> Page.Main
+        }
+    },
+)
+
 @Composable
 fun SettingsScreen(
     link: Link,
@@ -136,27 +167,57 @@ fun SettingsScreen(
     onSimulateRename: (pointId: String, on: Boolean) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
 ) {
-    var statusOpen by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable(stateSaver = PageSaver) { mutableStateOf(Page.Main) }
     val mainList = rememberLazyListState()
+    val diagnostics = report?.diagnostics
+    val state = ModuleState.of(link, diagnostics)
+    val broken = (state as? ModuleState.Degraded)?.broken.orEmpty().map { it.feature.key }.toSet()
     MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
         val mainScroll = MiuixScrollBehavior()
-        val showStatus = statusOpen && report != null
-        BackHandler(enabled = showStatus) { statusOpen = false }
+        val active = when (val current = page) {
+            Page.Main -> Page.Main
+            Page.Status -> if (report == null) Page.Main else current
+            is Page.CategoryPage -> if (section(Features.all, current.category) == null) Page.Main else current
+        }
+        BackHandler(enabled = active !is Page.Main) { page = Page.Main }
         AnimatedContent(
-            targetState = showStatus,
+            targetState = active,
             transitionSpec = {
-                if (targetState) {
+                if (targetState !is Page.Main) {
                     slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
                 } else {
                     slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
                 }
             },
             label = "page",
-        ) { status ->
-            if (status) {
-                report?.let { StatusPage(link, it, rescan, onBack = { statusOpen = false }, onRescan, onSimulateRename) }
-            } else {
-                MainPage(link, report, statusStyle, mainList, mainScroll, onToggle, onIntSetting, onLinesSetting, onStatusStyle, onOpenStatus = { statusOpen = true })
+        ) { target ->
+            when (target) {
+                Page.Main -> MainPage(
+                    link = link,
+                    diagnostics = diagnostics,
+                    state = state,
+                    broken = broken,
+                    statusStyle = statusStyle,
+                    list = mainList,
+                    scroll = mainScroll,
+                    onStatusStyle = onStatusStyle,
+                    onOpenStatus = { page = Page.Status },
+                    onOpenCategory = { page = Page.CategoryPage(it) },
+                )
+                Page.Status -> report?.let {
+                    StatusPage(link, it, rescan, onBack = { page = Page.Main }, onRescan, onSimulateRename)
+                }
+                is Page.CategoryPage -> section(Features.all, target.category)?.let { categorySection ->
+                    CategoryDetailPage(
+                        section = categorySection,
+                        link = link,
+                        broken = broken,
+                        onBack = { page = Page.Main },
+                        onToggle = onToggle,
+                        onIntSetting = onIntSetting,
+                        onLinesSetting = onLinesSetting,
+                    )
+                }
             }
         }
     }
@@ -218,20 +279,18 @@ private fun entriesPreview(lines: List<String>): String {
 @Composable
 private fun MainPage(
     link: Link,
-    report: StoredReport?,
+    diagnostics: Diagnostics?,
+    state: ModuleState,
+    broken: Set<String>,
     statusStyle: StatusStyle,
     list: LazyListState,
     scroll: ScrollBehavior,
-    onToggle: (Feature, Boolean) -> Unit,
-    onIntSetting: (IntSetting, Int) -> Unit,
-    onLinesSetting: (LinesSetting, String) -> Unit,
     onStatusStyle: (StatusStyle) -> Unit,
     onOpenStatus: () -> Unit,
+    onOpenCategory: (Category) -> Unit,
 ) {
-    val diagnostics = report?.diagnostics
-    val state = ModuleState.of(link, diagnostics)
-    val broken = (state as? ModuleState.Degraded)?.broken.orEmpty().map { it.feature.key }.toSet()
     val onOpen = onOpenStatus.takeIf { state is ModuleState.Working || state is ModuleState.Degraded }
+    val allSections = remember { sections(Features.all) }
     val name = stringResource(R.string.app_name)
     Scaffold(topBar = { TopAppBar(title = name, largeTitle = name, scrollBehavior = scroll) }) { padding ->
         LazyColumn(
@@ -246,42 +305,22 @@ private fun MainPage(
                 }
             }
             item("info") { InfoCard(link, diagnostics) }
-            for (category in Category.entries) {
-                val features = Features.all.filter { it.category == category }
-                if (features.isEmpty()) continue
-                item("title-$category") { SmallTitle(category.title) }
-                item("features-$category") {
-                    Card(Modifier.padding(horizontal = 12.dp)) {
-                        for (feature in features) {
-                            SwitchPreference(
-                                checked = link.isOn(feature),
-                                onCheckedChange = { onToggle(feature, it) },
-                                title = feature.title,
-                                summary = feature.summary,
-                                bottomAction = if (feature.key in broken) {
-                                    { BrokenLine() }
-                                } else {
-                                    null
-                                },
-                                enabled = link is Link.Connected,
-                            )
-                            when (val setting = feature.setting) {
-                                is IntSetting -> OverlayDropdownPreference(
-                                    items = setting.values.map(setting.label),
-                                    selectedIndex = link.value(setting) - setting.values.first,
-                                    title = setting.title,
-                                    enabled = link is Link.Connected && link.isOn(feature),
-                                    onSelectedIndexChange = { onIntSetting(setting, setting.values.first + it) },
-                                )
-                                is LinesSetting -> LinesPreference(
-                                    setting = setting,
-                                    text = link.text(setting),
-                                    enabled = link is Link.Connected && link.isOn(feature),
-                                    onSave = { onLinesSetting(setting, it) },
-                                )
-                                null -> Unit
-                            }
-                        }
+            item("features-title") { SmallTitle(stringResource(R.string.features_title)) }
+            item("features") {
+                Card(Modifier.padding(horizontal = 12.dp)) {
+                    for (section in allSections) {
+                        val enabledCount = if (link is Link.Connected) section.features.count { link.isOn(it) } else null
+                        val brokenCount = section.features.count { it.key in broken }
+                        ArrowPreference(
+                            title = section.title,
+                            summary = categorySummary(enabledCount, section.features.size),
+                            bottomAction = if (brokenCount > 0) {
+                                { WarnLine(stringResource(R.string.state_degraded_summary, brokenCount)) }
+                            } else {
+                                null
+                            },
+                            onClick = { onOpenCategory(section.category) },
+                        )
                     }
                 }
             }
@@ -294,6 +333,58 @@ private fun MainPage(
                         title = stringResource(R.string.status_layout_title),
                         summary = stringResource(R.string.status_layout_summary),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryDetailPage(
+    section: Section,
+    link: Link,
+    broken: Set<String>,
+    onBack: () -> Unit,
+    onToggle: (Feature, Boolean) -> Unit,
+    onIntSetting: (IntSetting, Int) -> Unit,
+    onLinesSetting: (LinesSetting, String) -> Unit,
+) {
+    Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().overScrollVertical(),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+        ) {
+            item("rows") {
+                Card(Modifier.padding(horizontal = 12.dp)) {
+                    for (row in section.rows) {
+                        when (row) {
+                            is SettingRow.Toggle -> SwitchPreference(
+                                checked = link.isOn(row.feature),
+                                onCheckedChange = { onToggle(row.feature, it) },
+                                title = row.feature.title,
+                                summary = row.feature.summary,
+                                bottomAction = if (row.feature.key in broken) {
+                                    { BrokenLine() }
+                                } else {
+                                    null
+                                },
+                                enabled = link is Link.Connected,
+                            )
+                            is SettingRow.Choice -> OverlayDropdownPreference(
+                                items = row.setting.values.map(row.setting.label),
+                                selectedIndex = link.value(row.setting) - row.setting.values.first,
+                                title = row.setting.title,
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values.first + it) },
+                            )
+                            is SettingRow.Lines -> LinesPreference(
+                                setting = row.setting,
+                                text = link.text(row.setting),
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSave = { onLinesSetting(row.setting, it) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -370,8 +461,13 @@ private fun StatusCard(modifier: Modifier, onOpen: (() -> Unit)?, colors: CardCo
 
 @Composable
 private fun BrokenLine() {
+    WarnLine(stringResource(R.string.status_broken))
+}
+
+@Composable
+private fun WarnLine(text: String) {
     Text(
-        stringResource(R.string.status_broken),
+        text,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = Tone.Warn.color(),

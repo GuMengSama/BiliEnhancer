@@ -158,7 +158,7 @@ internal fun StatusPage(
 }
 
 @Composable
-private fun PageBar(title: String, onBack: () -> Unit) {
+internal fun PageBar(title: String, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.background).statusBarsPadding().padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
