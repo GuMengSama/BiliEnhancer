@@ -299,14 +299,19 @@ class MinePurifyHook(
 
     /**
      * Remembers how to load every icon of [snapshot] for the editor, and hands the ones the module app still lacks to
-     * the icon sender, which sends each key once. A top-bar picture is drawn only while its bytes are not in memory.
+     * the icon sender, which sends each key once while the page shows it. A top-bar picture is drawn only while its bytes are not in memory.
      */
     private fun publishIcons(root: View?, snapshot: MineSnapshot) {
         val known = LinkedHashMap<String, MineIconRequest>()
+        iconSender?.retain(MineIcons.keysOf(snapshot))
         for (block in snapshot.topBar) {
             val key = MineIcons.topKey(block)
-            if (root == null || iconSender?.cached(key) != null) continue
-            pictureOf(root, block)?.let { known[key] = MineIconRequest.Picture(key, it) }
+            val request = if (iconSender?.cached(key) != null) {
+                MineIconRequest.Kept(key)
+            } else {
+                root?.let { pictureOf(it, block) }?.let { MineIconRequest.Picture(key, it) }
+            }
+            if (request != null) known[key] = request
         }
         for (item in snapshot.groups.flatMap { it.items }) {
             val key = item.icon

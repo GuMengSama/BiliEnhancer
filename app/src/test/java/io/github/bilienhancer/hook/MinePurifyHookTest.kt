@@ -395,6 +395,69 @@ class MinePurifyHookTest {
         assertEquals(1, log.warns.size)
     }
 
+    /** A hook on a real [MineIconSender] whose deliveries to the module app are recorded in [delivered]. */
+    private class IconRig(scan: View? = null) {
+        val delivered = ArrayList<String>()
+        val log = RecordingLogger()
+        val iconSender = MineIconSender(
+            log, { hostContext() },
+            load = { request, _ -> byteArrayOf(request.key.length.toByte()) },
+            deliver = { _, key, _ -> delivered += key },
+        )
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(
+            config, Router(listOf(minePurify), config, log), log, snapshotSender = null,
+            findViewByName = { _, name -> if (name == MineBlock.SCAN.viewIdName) scan else null },
+            iconSender = iconSender,
+        )
+        val xposed = FakeXposed()
+        private val moduleApp = ModuleApp(log)
+        private val inApp = InAppSettings(
+            xposed, log, listOf(minePurify), config, { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+        )
+        val fragment = HomeUserCenterFragment().apply { context = hostContext(); view = MineView(hostContext()) }
+
+        init {
+            SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
+        }
+
+        fun build(vararg icons: String) {
+            val items = icons.mapIndexed { i, url -> item("项$i", "bilibili://x/$i", 400L + i).also { it.icon = url } }
+            xposed.call(uf, fragment, account(group(*items.toTypedArray())))
+        }
+    }
+
+    @Test
+    fun anIconAnEarlierPageDroppedIsSentAgainWhenALaterPageShowsItAgain() {
+        val a = "https://i0.hdslb.com/a.png"
+        val b = "https://i0.hdslb.com/b.png"
+        val rig = IconRig()
+        rig.build(a, b)
+        rig.build(a, b)
+        assertEquals(listOf(a, b), rig.delivered)
+        rig.build(a)
+        assertEquals("the module app drops b now, and a stays", listOf(a, b), rig.delivered)
+        rig.build(a, b)
+        assertEquals("b is back, so the module app gets it again", listOf(a, b, b), rig.delivered)
+    }
+
+    @Test
+    fun aTopBarPictureAlreadyInMemoryIsSentAgainWhenItsButtonReturns() {
+        val scan = MineView(hostContext(), View.VISIBLE)
+        val rig = IconRig(scan)
+        val key = "top:scan"
+        rig.iconSender.send(listOf(MineIconRequest.Remote(key)))
+        assertEquals(listOf(key), rig.delivered)
+        rig.build()
+        assertEquals("still shown, still in the module app", listOf(key), rig.delivered)
+        scan.shown = View.GONE
+        rig.build()
+        scan.shown = View.VISIBLE
+        rig.build()
+        assertEquals(listOf(key, key), rig.delivered)
+    }
+
     @Test
     fun iconSenderKeepsLoadedBytesAndServesThemWithoutAnotherLoad() {
         var loads = 0

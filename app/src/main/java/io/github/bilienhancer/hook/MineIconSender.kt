@@ -20,6 +20,9 @@ sealed class MineIconRequest(val key: String) {
 
     /** A host view that was already drawn into [bitmap]. */
     class Picture(key: String, val bitmap: Bitmap) : MineIconRequest(key)
+
+    /** An icon whose bytes the sender already holds in memory, so there is nothing to draw or fetch again. */
+    class Kept(key: String) : MineIconRequest(key)
 }
 
 /**
@@ -45,6 +48,14 @@ open class MineIconSender(
 
     /** False for a key that was tried in this process, or is on its way. */
     open fun needs(key: String): Boolean = synchronized(gate) { key !in sent && key !in pending }
+
+    /**
+     * Forgets that the keys outside [keys] were sent. The module app drops the icons its newest page no longer shows, so a
+     * key that comes back has to go out again.
+     */
+    open fun retain(keys: Set<String>) {
+        synchronized(gate) { sent.retainAll(keys) }
+    }
 
     open fun send(requests: List<MineIconRequest>) {
         val fresh = synchronized(gate) { requests.filter { it.key !in sent && pending.add(it.key) } }
@@ -144,6 +155,7 @@ internal object MineIconBytes {
             is MineIconRequest.Remote -> MineIconFetch.get(request.key)
             is MineIconRequest.Resource -> png(drawResource(context, request.resId))
             is MineIconRequest.Picture -> png(request.bitmap)
+            is MineIconRequest.Kept -> null
         }
 
     private fun drawResource(context: Context, resId: Int): Bitmap? {
