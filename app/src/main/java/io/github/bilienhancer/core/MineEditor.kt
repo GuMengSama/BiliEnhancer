@@ -4,21 +4,17 @@ package io.github.bilienhancer.core
  * One edit of the hidden set: what it was [before], what it is [after], and the [writes] that save it. [seq] numbers the
  * edits of one controller in the order they were sent.
  */
-class MineEditorChange(val before: Set<String>, val after: Set<String>, val enablesFeature: Boolean, val seq: Int = 0) {
-    val writes: List<Write> =
-        listOfNotNull(
-            Write.Text(Features.MINE_PURIFY_HIDDEN, MineTargets.encode(after)),
-            if (enablesFeature) Write.Flag(Features.MINE_PURIFY, true) else null,
-        )
+class MineEditorChange(val before: Set<String>, val after: Set<String>, val seq: Int = 0) {
+    val writes: List<Write> = listOf(Write.Text(Features.MINE_PURIFY_HIDDEN, MineTargets.encode(after)))
 }
 
 /**
- * The state behind a visual editor of the Mine page: the hidden set, the edit or preview view, and the writes each
+ * The state behind the editor of the Mine page: the hidden set, the edit or preview view, and the writes each
  * edit needs. An edit shows at once and every write carries the whole set, so the last write sent decides the config.
  * The controller keeps [saved], the set the config is known to hold. The caller reports each result in send order with
- * [textSaved], [textRefused], [flagSaved] or [flagRefused].
+ * [textSaved] or [textRefused].
  */
-class MineEditorController(snapshot: MineSnapshot, initial: Set<String>, private var featureOn: Boolean) {
+class MineEditorController(snapshot: MineSnapshot, initial: Set<String>) {
     /** The page the editor draws. It changes only through [useSnapshot], never the hidden set. */
     var snapshot: MineSnapshot = snapshot
         private set
@@ -36,8 +32,6 @@ class MineEditorController(snapshot: MineSnapshot, initial: Set<String>, private
 
     private var sent = 0
     private var savedSeq = 0
-    private var featureSaved = featureOn
-    private var flagSeq = 0
 
     /** Draws [next] from now on. A page captured later replaces the built-in one the editor started with. */
     fun useSnapshot(next: MineSnapshot) {
@@ -61,12 +55,8 @@ class MineEditorController(snapshot: MineSnapshot, initial: Set<String>, private
     private fun change(next: Set<String>): MineEditorChange? {
         val clean = MineTargets.parse(MineTargets.encode(next))
         if (clean == hidden) return null
-        val change = MineEditorChange(hidden, clean, enablesFeature = !featureOn && clean.isNotEmpty(), seq = ++sent)
+        val change = MineEditorChange(hidden, clean, seq = ++sent)
         hidden = clean
-        if (change.enablesFeature) {
-            featureOn = true
-            flagSeq = change.seq
-        }
         return change
     }
 
@@ -85,22 +75,5 @@ class MineEditorController(snapshot: MineSnapshot, initial: Set<String>, private
         if (change.seq != sent || hidden == saved) return false
         hidden = saved
         return true
-    }
-
-    /** The user switched the feature to [on] outside the editor, so edits ask for it from that state and no edit's flag result counts. */
-    fun featureSwitched(on: Boolean) {
-        featureOn = on
-        featureSaved = on
-        flagSeq = 0
-    }
-
-    /** The feature is on now, so no later edit asks for it. */
-    fun flagSaved(change: MineEditorChange) {
-        if (change.seq == flagSeq) featureSaved = true
-    }
-
-    /** The feature could not be turned on, so the next nonempty edit asks again, unless a newer switch is on its way. */
-    fun flagRefused(change: MineEditorChange) {
-        if (change.seq == flagSeq) featureOn = featureSaved
     }
 }

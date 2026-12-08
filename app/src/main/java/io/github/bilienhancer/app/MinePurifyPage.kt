@@ -24,8 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.bilienhancer.core.Feature
-import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.MinePurifyPreset
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineTargets
@@ -37,30 +35,23 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-
-private val minePurifyFeature: Feature
-    get() = checkNotNull(Features.byKey(Features.MINE_PURIFY))
 
 @Composable
 fun MinePurifyPage(
     link: Link,
     snapshot: MineSnapshot,
     onBack: () -> Unit,
-    onToggleFeature: (Boolean) -> Unit,
     onSaveHidden: (String) -> Unit,
 ) {
     val isConnected = link is Link.Connected
-    val featureEnabled = link.isOn(minePurifyFeature)
     val hiddenRaw = link.text(minePurifySetting)
     val hiddenTokens = remember(hiddenRaw) { MineTargets.parse(hiddenRaw) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
 
     fun applyHidden(next: Set<String>) {
         onSaveHidden(MineTargets.encode(next))
-        if (isConnected && !featureEnabled && next.isNotEmpty()) onToggleFeature(true)
     }
 
     fun toggleToken(token: String) {
@@ -69,15 +60,7 @@ fun MinePurifyPage(
         applyHidden(next)
     }
 
-    val hiddenCount = hiddenTokens.size
-    val switchSummary = when {
-        !isConnected -> "框架未连接，仅可预览"
-        !featureEnabled -> "开启后隐藏所选模块"
-        hiddenCount == 0 -> "未隐藏任何模块"
-        else -> "已隐藏 $hiddenCount 项 · 立即生效"
-    }
-
-    Scaffold(topBar = { PageBar(title = "我的页面可视化净化", onBack = onBack) }) { padding ->
+    Scaffold(topBar = { PageBar(title = "自定义「我的」页面", onBack = onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
             contentPadding = PaddingValues(
@@ -87,21 +70,17 @@ fun MinePurifyPage(
         ) {
             item("control") {
                 Card(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    SwitchPreference(
-                        checked = featureEnabled,
-                        onCheckedChange = onToggleFeature,
-                        title = "启用我的页面净化",
-                        summary = switchSummary,
-                        enabled = isConnected,
-                        startAction = { FeatureLeadingIcon(featureIcon(Features.MINE_PURIFY), enabled = isConnected) },
-                    )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         StatusDot(if (snapshot.isLive) Tone.Good.color() else Tone.Info.color())
                         Text(
-                            if (snapshot.isLive) "已同步哔哩哔哩真实页面" else "内置布局预览（打开一次哔哩哔哩「我的」页自动同步）",
+                            when {
+                                !isConnected -> "框架未连接，仅可预览"
+                                snapshot.isLive -> "已同步哔哩哔哩真实页面"
+                                else -> "内置布局预览（打开一次哔哩哔哩「我的」页自动同步）"
+                            },
                             fontSize = 12.5.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -131,7 +110,7 @@ fun MinePurifyPage(
                 }
             }
             item("canvas-title") {
-                SmallTitle(if (previewMode) "净化后效果预览" else "页面画布 · 点击模块切换隐藏")
+                SmallTitle(if (previewMode) "效果预览" else "页面画布 · 点击模块切换隐藏")
             }
             item("canvas") {
                 MineCanvas(

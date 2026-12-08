@@ -198,7 +198,7 @@ class InAppSettingsTest {
             assertEquals(sectionGroup.sections.map { it.title }, categoryRows.map { it.title })
             assertEquals(
                 sectionGroup.sections.map { section ->
-                    inAppCategorySummary(section.category, section.features.count { config.isEnabled(it.key) }, section.features.size)
+                    inAppCategorySummary(section.category, section.switchable.count { config.isEnabled(it.key) }, section.switchable.size)
                 },
                 categoryRows.map { it.summary },
             )
@@ -247,7 +247,7 @@ class InAppSettingsTest {
                 "bilienhancer:$suffix"
             }
             assertEquals(expectedKeys, groupRows.map { it.key })
-            for (feature in target.features) {
+            for (feature in target.switchable) {
                 val switch = row(page, feature.key) as SwitchPreferenceCompat
                 assertEquals(feature.title, switch.title)
                 assertEquals(feature.summary, switch.summary)
@@ -366,8 +366,8 @@ class InAppSettingsTest {
 
     @Test
     fun togglingASwitchUpdatesTheLiveIndexPageSummaryAndARefusedWriteRevertsIt() {
-        val startupTotal = section(Features.all, Category.STARTUP)!!.features.size
-        val homeTotal = section(Features.all, Category.HOME)!!.features.size
+        val startupTotal = section(Features.all, Category.STARTUP)!!.switchable.size
+        val homeTotal = section(Features.all, Category.HOME)!!.switchable.size
         val index = page(inApp = true)
         val startupIndexRow = row(index, "category:STARTUP")
         val homeIndexRow = row(index, "category:HOME")
@@ -394,6 +394,12 @@ class InAppSettingsTest {
         flush()
         assertTrue(splashSwitch.isChecked)
         assertEquals(inAppCategorySummary(Category.STARTUP, 1, startupTotal), startupIndexRow.summary)
+    }
+
+    @Test
+    fun aCategoryOfOnlyAlwaysOnFeaturesShowsItsPlainSummaryWithNoCount() {
+        val index = page(inApp = true)
+        assertEquals(Category.MINE.summary, row(index, "category:MINE").summary)
     }
 
     @Test
@@ -439,21 +445,18 @@ class InAppSettingsTest {
     }
 
     @Test
-    fun theMineCategoryPageShowsTheVisualRowEnabledWithTheFeatureOffAndOpensTheEditor() {
+    fun theMineCategoryPageHasNoSwitchAndItsRowIsEnabledAndOpensTheEditor() {
         texts[Features.MINE_PURIFY_HIDDEN] = "block:vip\nitem:bilibili://podcast"
         val page = page(inApp = true, category = Category.MINE.name)
-        val switch = row(page, Features.MINE_PURIFY) as SwitchPreferenceCompat
-        assertFalse(switch.isChecked)
+        assertTrue("the feature has no switch", groups(page).flatMap(::rows).none { it.key == "bilienhancer:${Features.MINE_PURIFY}" || it is SwitchPreferenceCompat })
         val visual = row(page, Features.MINE_PURIFY_HIDDEN)
-        assertEquals("可视化编辑「我的」页面", visual.title)
+        assertEquals("自定义「我的」页面", visual.title)
         assertEquals("已隐藏 2 项", visual.summary)
-        assertTrue("the editor opens whether or not the feature is on", visual.isEnabled)
+        assertTrue(visual.isEnabled)
         assertEquals(0, moduleApp.mineEditorOpened)
         visual.performClick()
         assertEquals(1, moduleApp.mineEditorOpened)
         assertEquals(0, moduleApp.opened)
-        switch.performClick()
-        assertTrue(visual.isEnabled)
     }
 
     private class FakeEditorSource(val shot: MineSnapshot?) : MineEditorSource {
@@ -568,17 +571,14 @@ class InAppSettingsTest {
     }
 
     @Test
-    fun anEditInTheHostEditorSavesAtOnceAndTurnsTheFeatureOn() {
+    fun anEditInTheHostEditorSavesAtOnceAndWritesOnlyTheHiddenSet() {
         val opened = ArrayList<MineEditorSession>()
         val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
         visual.performClick()
         var redraws = 0
         opened.single().redraw = { redraws++ }
         opened.single().toggle("item:bilibili://podcast")
-        assertEquals(
-            listOf(Write.Text(Features.MINE_PURIFY_HIDDEN, "item:bilibili://podcast"), Write.Flag(Features.MINE_PURIFY, true)),
-            sent.toList(),
-        )
+        assertEquals(listOf<Write>(Write.Text(Features.MINE_PURIFY_HIDDEN, "item:bilibili://podcast")), sent.toList())
         mainQueue.toList().forEach { it.run() }
         assertEquals(0, redraws)
         assertTrue(toasts.isEmpty())
@@ -696,34 +696,6 @@ class InAppSettingsTest {
         assertSame(opened[0].controller, opened[1].controller)
         assertTrue(opened[1].live)
         assertEquals(shot, opened[1].controller.snapshot)
-    }
-
-    @Test
-    fun aFeatureSwitchFlippedBetweenSheetsIsWhatTheNextEditStartsFrom() {
-        val opened = ArrayList<MineEditorSession>()
-        val app = editorInApp(FakeEditorSource(null), opened)
-        app.point.scan(testLoader)
-        val page = WatermarkSettingsPrefFragment().also {
-            it.activity = FakeActivity(inApp = true, category = Category.MINE.name)
-            xposed.call(create, it, null, null)
-        }
-        val switch = row(page, Features.MINE_PURIFY) as SwitchPreferenceCompat
-        val visual = row(page, Features.MINE_PURIFY_HIDDEN)
-        switch.performClick()
-        flush()
-        assertTrue(switch.isChecked)
-        visual.performClick()
-        opened[0].toggle(podcast)
-        assertEquals("the switch is already on, so the edit does not ask again", listOf(Write.Text(Features.MINE_PURIFY_HIDDEN, podcast)), sent.drop(1))
-        opened[0].close()
-        flush()
-        sent.clear()
-        switch.performClick()
-        flush()
-        assertFalse(switch.isChecked)
-        visual.performClick()
-        opened[1].toggle("item:bilibili://main/drawer/offline")
-        assertTrue("the switch is off, so the edit turns the feature on again", sent.contains(Write.Flag(Features.MINE_PURIFY, true)))
     }
 
     @Test

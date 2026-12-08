@@ -15,7 +15,7 @@ import org.junit.Test
 class ConfigProviderTest {
     private val level = IntSetting("level", "等级", 1..6, 3) { "Lv$it" }
     private val names = LinesSetting("names", "名称", "每行一个")
-    private val visual = VisualSetting("visual", "可视化") { it }
+    private val visual = VisualSetting("visual", "画布") { it }
     private val features = listOf(
         Feature("plain", "普通", "s", Category.HOME),
         Feature("tuned", "调节", "s", Category.COMMENTS, setting = level),

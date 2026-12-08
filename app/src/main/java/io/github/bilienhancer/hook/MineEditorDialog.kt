@@ -151,7 +151,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dpi(20), dpi(16), dpi(8), dpi(4))
         }
-        header.addView(label("「我的」页面可视化净化", 17f, p.text, bold = true).apply { setSingleLine() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        header.addView(label("自定义「我的」页面", 17f, p.text, bold = true).apply { setSingleLine() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         header.addView(
             label("完成", 15f, p.pink, bold = true).apply {
                 setPadding(dpi(14), dpi(8), dpi(14), dpi(8))

@@ -373,9 +373,9 @@ class MinePurifyTest {
     }
 
     @Test
-    fun theFeatureIsRegisteredOffByDefaultInTheMineCategoryAndHooksTheSectionsPoint() {
+    fun theFeatureIsRegisteredAlwaysOnInTheMineCategoryAndHooksTheSectionsPoint() {
         val feature = Features.byKey(Features.MINE_PURIFY)!!
-        assertFalse(feature.defaultOn)
+        assertTrue(feature.alwaysOn)
         assertEquals(Category.MINE, feature.category)
         assertSame(minePurifySetting, feature.setting)
         val rule = feature.rules.single() as Rule.Method

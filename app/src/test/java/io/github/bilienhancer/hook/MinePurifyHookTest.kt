@@ -109,7 +109,7 @@ class MinePurifyHookTest {
         assertNull(mine.liveTip)
         assertFalse(mine.sectionListV2.flatMap { it.itemList.orEmpty() }.any { it.uri == WALLET })
 
-        page.show("", on = false)
+        page.show("")
         assertEquals(listOf(HISTORY, WALLET), mine.sectionListV2[0].itemList.map { it.uri })
         assertEquals(listOf("bilibili://notice"), mine.sectionListV2[1].itemList.map { it.uri })
         assertSame(tip, mine.liveTip)
@@ -151,7 +151,7 @@ class MinePurifyHookTest {
 
         page.show(MineBlock.SCAN.token)
         assertEquals(View.GONE, scan.shown)
-        page.show("", on = false)
+        page.show("")
         assertEquals(View.VISIBLE, scan.shown)
         assertEquals(View.GONE, msg.shown)
     }
@@ -712,7 +712,7 @@ class MinePurifyHookTest {
             fragment.sections[0].itemList.map { it.uri },
         )
 
-        page.show("", on = false)
+        page.show("")
         page.open(null, fragment)
         assertEquals(listOf(HISTORY), fragment.sections[0].itemList.map { it.uri })
         assertTrue(fragment.sections[1].itemList.any { it.uri == SettingsPoints.MINE_ENTRY_URI })
@@ -769,9 +769,6 @@ class MinePurifyHookTest {
         assertEquals(ids.joinToString("\n"), 20, ids.size)
         assertEquals(ids.size, ids.toSet().size)
         assertEquals(1, ids.count { it == SettingsPoints.MINE_SECTIONS_UPDATE.id })
-        assertEquals(HookStatus.Off, mineStatus(runtime))
-
-        runtime.config.reload(flags(booleans = mapOf(Features.MINE_PURIFY to true)))
         val unhooked = mineStatus(runtime) as HookStatus.Unhooked
         assertEquals(listOf(SettingsPoints.MINE_SECTIONS_UPDATE.id), unhooked.points)
 
@@ -781,7 +778,6 @@ class MinePurifyHookTest {
         val live = runtime()
         live.config.reload(
             flags(
-                booleans = mapOf(Features.MINE_PURIFY to true),
                 strings = mapOf(Features.MINE_PURIFY_HIDDEN to MineBlock.VIP_BANNER.token),
             ),
         )
@@ -837,13 +833,8 @@ class MinePurifyHookTest {
 
         fun install() = entry.points.scanAll()
 
-        fun show(hidden: String, on: Boolean = true) {
-            config.reload(
-                flags(
-                    booleans = mapOf(Features.MINE_PURIFY to on),
-                    strings = mapOf(Features.MINE_PURIFY_HIDDEN to hidden),
-                ),
-            )
+        fun show(hidden: String) {
+            config.reload(flags(strings = mapOf(Features.MINE_PURIFY_HIDDEN to hidden)))
         }
 
         fun fragment(): HomeUserCenterFragment = HomeUserCenterFragment().apply { context = hostContext() }

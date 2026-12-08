@@ -14,6 +14,17 @@ class ConfigTest {
     )
 
     @Test
+    fun anAlwaysOnFeatureIsEnabledWhateverIsStored() {
+        val fixed = Feature("fixed", "t", "s", Category.MINE, alwaysOn = true)
+        val config = Config(listOf(fixed))
+        assertTrue(config.isEnabled("fixed"))
+        config.reload(flags("fixed" to false))
+        assertTrue(config.isEnabled("fixed"))
+        config.reload(flags())
+        assertTrue(config.isEnabled("fixed"))
+    }
+
+    @Test
     fun startsWithDefaults() {
         val config = Config(features)
         assertTrue(config.isEnabled("on"))
