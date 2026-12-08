@@ -1,6 +1,7 @@
 package tv.danmaku.bili.ui.main2.mine;
 
 import android.content.Context;
+import android.view.View;
 import com.bilibili.lib.homepage.mine.MenuGroup;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17,12 +18,17 @@ public class HomeUserCenterFragment {
     }
 
     public Context context;
+    public View view;
     public List<MenuGroup> sections = new ArrayList<>();
     public final List<String> registeredUris = new ArrayList<>();
     public final FakeAdapter adapter = new FakeAdapter();
 
     public Context getContext() {
         return context;
+    }
+
+    public View getView() {
+        return view;
     }
 
     public void Uf(AccountMine accountMine) {

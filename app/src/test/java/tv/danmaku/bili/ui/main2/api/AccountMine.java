@@ -5,6 +5,9 @@ import java.util.List;
 
 public class AccountMine {
     public List<MenuGroup> sectionListV2;
+    public Object liveTip;
+    public int showCreative;
+    public int showVideoup;
 
     public AccountMine() {}
 

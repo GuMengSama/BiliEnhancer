@@ -1,0 +1,70 @@
+package io.github.bilienhancer.hook
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.MineSnapshotCodec
+
+/**
+ * Publishes the host's live Mine page to the module app. Consecutive captures that describe the same page
+ * (ignoring [MineSnapshot.capturedAt]) are dropped so a refresh does not spam IPC.
+ */
+open class MineSnapshotSender(
+    private val log: Logger,
+    private val context: () -> Context?,
+    private val dispatch: (() -> Unit) -> Unit = { it() },
+) {
+    private val gate = Any()
+    private var lastFingerprint: String? = null
+
+    open fun send(snapshot: MineSnapshot) {
+        val payload = try {
+            MineSnapshotCodec.encode(snapshot)
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not encode", t)
+            return
+        }
+        val fingerprint = try {
+            MineSnapshotCodec.encode(snapshot.copy(capturedAt = 0L))
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not encode", t)
+            return
+        }
+        synchronized(gate) {
+            if (fingerprint == lastFingerprint) return
+            lastFingerprint = fingerprint
+        }
+        try {
+            dispatch { publish(payload) }
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
+        }
+    }
+
+    private fun publish(payload: String) {
+        val app = try {
+            context()
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
+            return
+        }
+        if (app == null) {
+            log.warn("mine snapshot: the host has no application yet")
+            return
+        }
+        try {
+            val extras = Bundle().apply { putString(Contract.EXTRA_MINE_SNAPSHOT, payload) }
+            app.contentResolver.call(
+                Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+                Contract.METHOD_PUBLISH_MINE_SNAPSHOT,
+                null,
+                extras,
+            )
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
+        }
+    }
+}

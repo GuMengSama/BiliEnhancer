@@ -27,6 +27,7 @@ class SettingsEntry(
     private val log: Logger,
     private val inApp: InAppSettings,
     private val moduleApp: ModuleApp,
+    private val minePurify: MinePurifyHook? = null,
     private val viewContext: (View) -> Context? = View::getContext,
     private val findView: (View, Int) -> View? = View::findViewById,
     private val appContext: () -> Context? = ReportSender.Companion::currentApplication,
@@ -72,6 +73,7 @@ class SettingsEntry(
             visibleField = menuItemClass.publicField("visible")
             localDefaultField = menuItemClass.publicField("localDefault")
             localShowField = menuItemClass.publicField("localShow")
+            minePurify?.bind(target, classLoader)
             registerItemMethod = (target.declaringClass.declaredMethods.asSequence() + target.declaringClass.methods.asSequence())
                 .distinct()
                 .singleOrNull { m ->
@@ -85,6 +87,7 @@ class SettingsEntry(
         override fun intercept(chain: XposedInterface.Chain): Any? {
             val fragment = chain.thisObject
             val accountMine = chain.getArg(0)
+            val dataActed = minePurify?.beforeSectionsUpdate(fragment, accountMine) ?: false
             var injectedBefore = false
             if (accountMine != null) {
                 try {
@@ -104,21 +107,31 @@ class SettingsEntry(
                 }
             }
             val result = chain.proceed()
+            var offline: List<Any>? = null
             if (!injectedBefore && fragment != null) {
                 try {
-                    val groups = findOfflineMenuGroups(fragment)
-                    if (groups != null) {
-                        var created: Any? = null
-                        val injection = MineMenuInjector.insertBeforePreference(
-                            hostMenu,
-                            groups,
-                            SettingsPoints.MINE_PREFERENCE_URI,
-                            SettingsPoints.MINE_ENTRY_URI,
-                        ) { newMenuItem(fragment).also { created = it } }
-                        if (injection == MineInjection.INSERTED && created != null) {
-                            registerItemMethod?.invoke(fragment, created, true)
-                            notifyAdapter(fragment)
-                        }
+                    offline = findOfflineMenuGroups(fragment)
+                } catch (t: Throwable) {
+                    warnOnce("could not inject offline mine menu entry", t)
+                }
+            }
+            try {
+                minePurify?.afterSectionsUpdate(fragment, dataActed, offline)
+            } catch (t: Throwable) {
+                warnOnce("could not inject offline mine menu entry", t)
+            }
+            if (offline != null) {
+                try {
+                    var created: Any? = null
+                    val injection = MineMenuInjector.insertBeforePreference(
+                        hostMenu,
+                        offline,
+                        SettingsPoints.MINE_PREFERENCE_URI,
+                        SettingsPoints.MINE_ENTRY_URI,
+                    ) { newMenuItem(fragment).also { created = it } }
+                    if (injection == MineInjection.INSERTED && created != null) {
+                        registerItemMethod?.invoke(fragment, created, true)
+                        notifyAdapter(fragment)
                     }
                 } catch (t: Throwable) {
                     warnOnce("could not inject offline mine menu entry", t)
