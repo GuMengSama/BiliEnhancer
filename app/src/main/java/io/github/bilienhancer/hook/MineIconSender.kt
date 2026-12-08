@@ -23,6 +23,12 @@ sealed class MineIconRequest(val key: String) {
 
     /** An icon whose bytes the sender already holds in memory, so there is nothing to draw or fetch again. */
     class Kept(key: String) : MineIconRequest(key)
+
+    /**
+     * An icon this host process has no source for, read back from what the module app stored. When it has none and
+     * [orFetch] is set, [key] is a URL to fetch instead.
+     */
+    class Stored(key: String, val orFetch: Boolean) : MineIconRequest(key)
 }
 
 /**
@@ -156,7 +162,16 @@ internal object MineIconBytes {
             is MineIconRequest.Resource -> png(drawResource(context, request.resId))
             is MineIconRequest.Picture -> png(request.bitmap)
             is MineIconRequest.Kept -> null
+            is MineIconRequest.Stored -> stored(context, request.key) ?: if (request.orFetch) MineIconFetch.get(request.key) else null
         }
+
+    private fun stored(context: Context, key: String): ByteArray? =
+        context.contentResolver.call(
+            Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+            Contract.METHOD_READ_MINE_ICON,
+            null,
+            Bundle().apply { putString(Contract.EXTRA_MINE_ICON_KEY, key) },
+        )?.getByteArray(Contract.EXTRA_MINE_ICON_BYTES)
 
     private fun drawResource(context: Context, resId: Int): Bitmap? {
         val drawable = context.getDrawable(resId) ?: return null

@@ -52,6 +52,12 @@ object Contract {
      */
     const val METHOD_READ_MINE_SNAPSHOT = "read_mine_snapshot"
 
+    /**
+     * Method on [REPORT_AUTHORITY] that reads back one stored Mine-page icon: [EXTRA_MINE_ICON_KEY] in, the bytes in the
+     * [EXTRA_MINE_ICON_BYTES] extra of its reply, or no reply when there is none. Only the host may call it.
+     */
+    const val METHOD_READ_MINE_ICON = "read_mine_icon"
+
     /** Method on [REPORT_AUTHORITY] that publishes one icon the host shows on the Mine page. */
     const val METHOD_PUBLISH_MINE_ICON = "publish_mine_icon"
 

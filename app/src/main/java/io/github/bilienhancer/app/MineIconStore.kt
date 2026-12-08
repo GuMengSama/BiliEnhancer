@@ -69,6 +69,9 @@ object MineIconStore {
         }
     }
 
+    /** The stored bytes of [key], null when none was sent. Reads a file, so keep it off the main thread. */
+    fun read(context: Context, key: String): ByteArray? = readFrom(File(context.filesDir, DIR), key)
+
     /** The icon if it is in memory. */
     fun cached(key: String): ImageBitmap? = cache.get(key)
 

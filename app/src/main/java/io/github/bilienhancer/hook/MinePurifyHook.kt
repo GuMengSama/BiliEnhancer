@@ -346,7 +346,7 @@ class MinePurifyHook(
             postMain(Runnable { onReady(null) })
             return
         }
-        val request = iconRequests[key] ?: MineIconRequest.Remote(key).takeIf { MineIcons.isRemote(key) }
+        val request = iconRequests[key] ?: MineIconRequest.Stored(key, orFetch = MineIcons.isRemote(key))
         sender.bytes(key, request) { bytes ->
             val bitmap = try {
                 bytes?.let(decode)

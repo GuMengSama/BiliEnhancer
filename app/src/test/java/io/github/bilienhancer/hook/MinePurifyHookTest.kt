@@ -339,8 +339,9 @@ class MinePurifyHookTest {
         posted.toList().forEach { it.run() }
 
         assertEquals(listOf("remote", "local", "unknown"), ready)
-        assertEquals("the bytes were already in memory", 2, loads.size)
-        assertEquals(2, decoded.size)
+        assertEquals("the page's bytes were already in memory, the unknown key is asked for once", 3, loads.size)
+        assertEquals("local:999", loads.last())
+        assertEquals(3, decoded.size)
     }
 
     @Test
@@ -527,13 +528,13 @@ class MinePurifyHookTest {
     }
 
     @Test
-    fun aRemoteIconOfAStoredPageLoadsInTheHostAndALocalOrTopOneHasNoSource() {
-        val loads = ArrayList<String>()
+    fun anIconOfAStoredPageIsReadBackFromTheModuleAppAndOnlyAUrlMayBeFetchedInstead() {
+        val requests = ArrayList<MineIconRequest>()
         val posted = ArrayList<Runnable>()
         val decoded = ArrayList<List<Byte>>()
         val iconSender = MineIconSender(
             RecordingLogger(), { hostContext() },
-            load = { request, _ -> loads += request.key; byteArrayOf(9) },
+            load = { request, _ -> requests += request; byteArrayOf(9) },
             deliver = { _, _, _ -> },
         )
         val log = RecordingLogger()
@@ -547,8 +548,9 @@ class MinePurifyHookTest {
         hook.icon("local:5") { ready += "local" }
         hook.icon("top:cast") { ready += "top" }
         posted.toList().forEach { it.run() }
-        assertEquals(listOf("https://i0.hdslb.com/a.png"), loads)
-        assertEquals(listOf(listOf<Byte>(9)), decoded)
+        assertEquals(listOf("https://i0.hdslb.com/a.png", "local:5", "top:cast"), requests.map { it.key })
+        assertEquals(listOf(true, false, false), requests.map { (it as MineIconRequest.Stored).orFetch })
+        assertEquals(3, decoded.size)
         assertEquals(listOf("remote", "local", "top"), ready)
     }
 

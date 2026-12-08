@@ -24,6 +24,7 @@ class ReportProvider : ContentProvider() {
             Contract.METHOD_PUBLISH_MINE_SNAPSHOT -> publishMineSnapshot(app, extras)
             Contract.METHOD_PUBLISH_MINE_ICON -> publishMineIcon(app, extras)
             Contract.METHOD_READ_MINE_SNAPSHOT -> readMineSnapshot(app)
+            Contract.METHOD_READ_MINE_ICON -> readMineIcon(app, extras)
             else -> null
         }
     }
@@ -79,6 +80,16 @@ class ReportProvider : ContentProvider() {
         }
         val snapshot = MineSnapshotStore.read(app) ?: return null
         return Bundle().apply { putString(Contract.EXTRA_MINE_SNAPSHOT, MineSnapshotCodec.encode(snapshot)) }
+    }
+
+    private fun readMineIcon(app: Context, extras: Bundle?): Bundle? {
+        if (!fromHost(app)) {
+            Log.w(Contract.LOG_TAG, "mine icon read refused: the caller is not ${Contract.HOST_PACKAGE}")
+            return null
+        }
+        val key = extras?.getString(Contract.EXTRA_MINE_ICON_KEY)?.takeIf { it.isNotEmpty() } ?: return null
+        val bytes = MineIconStore.read(app, key) ?: return null
+        return Bundle().apply { putByteArray(Contract.EXTRA_MINE_ICON_BYTES, bytes) }
     }
 
     private fun publishMineIcon(app: Context, extras: Bundle?): Bundle? {
