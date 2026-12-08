@@ -150,9 +150,9 @@ class SponsorBlockTest {
 
     @Test
     fun theUrlCarriesOnlyTheFirstFourHexDigitsOfTheSha256OfTheBvid() {
-        assertEquals("https://bsbsb.top/api/skipSegments/0000", SponsorBlock.url(TARGET))
-        assertEquals("https://bsbsb.top/api/skipSegments/f0f6", SponsorBlock.url("BV17x411w7KC"))
-        assertEquals("https://bsbsb.top/api/skipSegments/d1cc", SponsorBlock.url("BV1L9Uoa9EUx"))
+        assertEquals("https://bsb.prts.cc/api/skipSegments/0000", SponsorBlock.url(TARGET))
+        assertEquals("https://bsb.prts.cc/api/skipSegments/f0f6", SponsorBlock.url("BV17x411w7KC"))
+        assertEquals("https://bsb.prts.cc/api/skipSegments/d1cc", SponsorBlock.url("BV1L9Uoa9EUx"))
     }
 
     @Test
