@@ -50,6 +50,7 @@ class MinePurifyHook(
     private val iconSender: MineIconSender? = null,
     private val postMain: (Runnable) -> Unit = { task -> mainHandler.post(task) },
     private val decode: (ByteArray) -> Bitmap? = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) },
+    private val capture: (View) -> Bitmap? = { view -> drawn(view) },
 ) : MineEditorSource {
     private var ufMethod: Method? = null
     private var sectionListV2Field: Field? = null
@@ -346,17 +347,18 @@ class MinePurifyHook(
         }
     }
 
+    /** Blocks whose button could not be drawn, so a failure that repeats on every refresh is logged once. */
+    private val drawFailed: MutableSet<MineBlock> = Collections.synchronizedSet(HashSet())
+
     /** A top-bar button drawn as it shows now, or null while it is hidden or not laid out. Runs on the main thread. */
     private fun pictureOf(root: View, block: MineBlock): Bitmap? {
         val name = block.viewIdName ?: return null
         return try {
             val view = findViewByName(root, name) ?: return null
-            if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) return null
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
-            bitmap
+            if (view.visibility != View.VISIBLE) return null
+            capture(view)
         } catch (t: Throwable) {
-            log.warn("mine icon: could not draw ${block.id}", t)
+            if (drawFailed.add(block)) log.warn("mine icon: could not draw ${block.id}", t)
             null
         }
     }
@@ -731,6 +733,14 @@ class MinePurifyHook(
             } catch (_: Throwable) {
                 null
             }
+
+        /** [view] drawn as it shows now, or null before it has a size. */
+        fun drawn(view: View): Bitmap? {
+            if (view.width <= 0 || view.height <= 0) return null
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            return bitmap
+        }
 
         fun namedView(view: View, name: String): View? {
             val pkg = view.context?.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE

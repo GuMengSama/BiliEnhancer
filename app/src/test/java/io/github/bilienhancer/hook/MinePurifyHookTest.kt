@@ -396,7 +396,7 @@ class MinePurifyHookTest {
     }
 
     /** A hook on a real [MineIconSender] whose deliveries to the module app are recorded in [delivered]. */
-    private class IconRig(scan: View? = null) {
+    private class IconRig(scan: View? = null, capture: (View) -> android.graphics.Bitmap? = { null }) {
         val delivered = ArrayList<String>()
         val log = RecordingLogger()
         val iconSender = MineIconSender(
@@ -409,6 +409,7 @@ class MinePurifyHookTest {
             config, Router(listOf(minePurify), config, log), log, snapshotSender = null,
             findViewByName = { _, name -> if (name == MineBlock.SCAN.viewIdName) scan else null },
             iconSender = iconSender,
+            capture = capture,
         )
         val xposed = FakeXposed()
         private val moduleApp = ModuleApp(log)
@@ -456,6 +457,14 @@ class MinePurifyHookTest {
         scan.shown = View.VISIBLE
         rig.build()
         assertEquals(listOf(key, key), rig.delivered)
+    }
+
+    @Test
+    fun aTopBarButtonThatCannotBeDrawnIsLoggedOncePerBlockNotOnEveryRefresh() {
+        val scan = MineView(hostContext())
+        val rig = IconRig(scan, capture = { throw IllegalStateException("cannot draw") })
+        repeat(3) { rig.build("https://i0.hdslb.com/a$it.png") }
+        assertEquals(1, rig.log.warns.count { it.contains("could not draw") })
     }
 
     @Test
@@ -723,7 +732,7 @@ class MinePurifyHookTest {
         var n = 0
     }
 
-    private class MineView(context: Context, var shown: Int = View.VISIBLE) : View(context) {
+    private open class MineView(context: Context, var shown: Int = View.VISIBLE) : View(context) {
         val listeners = ArrayList<OnLayoutChangeListener>()
 
         override fun getVisibility(): Int = shown
