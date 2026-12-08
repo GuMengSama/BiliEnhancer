@@ -360,7 +360,7 @@ private fun GridSection(
             Row(Modifier.fillMaxWidth()) {
                 for (item in rowItems) {
                     Box(Modifier.weight(1f)) {
-                        GridTile(p, item) { item.token?.let { token -> if (connected && item.tappable) onToggleToken(token) } }
+                        GridTile(p, item, enabled = item.clickable(connected)) { item.token?.let(onToggleToken) }
                     }
                 }
                 repeat(MineLayout.GRID_COLUMNS - rowItems.size) { Spacer(Modifier.weight(1f)) }
@@ -370,10 +370,10 @@ private fun GridSection(
 }
 
 @Composable
-private fun GridTile(p: HostPalette, item: MineCanvasItem, onClick: () -> Unit) {
+private fun GridTile(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onClick: () -> Unit) {
     Hideable(
         item.marked,
-        Modifier.fillMaxWidth().height(64.dp).clickable(enabled = item.tappable, onClick = onClick),
+        Modifier.fillMaxWidth().height(64.dp).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -405,7 +405,7 @@ private fun ListSection(
     Column(Modifier.fillMaxWidth()) {
         SectionTitle(p, rows.title, hidden, connected, previewMode, onApplyHidden)
         for (item in rows.items) {
-            ListRow(p, item, enabled = connected) { item.token?.let(onToggleToken) }
+            ListRow(p, item, enabled = item.clickable(connected)) { item.token?.let(onToggleToken) }
         }
     }
 }
@@ -414,7 +414,7 @@ private fun ListSection(
 private fun ListRow(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onClick: () -> Unit) {
     Hideable(
         item.marked,
-        Modifier.fillMaxWidth().height(56.dp).clickable(enabled = enabled && item.tappable, onClick = onClick),
+        Modifier.fillMaxWidth().height(56.dp).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
