@@ -33,6 +33,7 @@ public class MenuGroup {
         public long id;
         public String title;
         public String uri;
+        public String icon;
         public int iconResId;
         public int visible;
         public boolean localDefault;
