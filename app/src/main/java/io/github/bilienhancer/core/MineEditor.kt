@@ -18,7 +18,11 @@ class MineEditorChange(val before: Set<String>, val after: Set<String>, val enab
  * The controller keeps [saved], the set the config is known to hold. The caller reports each result in send order with
  * [textSaved], [textRefused], [flagSaved] or [flagRefused].
  */
-class MineEditorController(val snapshot: MineSnapshot, initial: Set<String>, private var featureOn: Boolean) {
+class MineEditorController(snapshot: MineSnapshot, initial: Set<String>, private var featureOn: Boolean) {
+    /** The page the editor draws. It changes only through [useSnapshot], never the hidden set. */
+    var snapshot: MineSnapshot = snapshot
+        private set
+
     var hidden: Set<String> = MineTargets.parse(MineTargets.encode(initial))
         private set
 
@@ -34,6 +38,11 @@ class MineEditorController(val snapshot: MineSnapshot, initial: Set<String>, pri
     private var savedSeq = 0
     private var featureSaved = featureOn
     private var flagSeq = 0
+
+    /** Draws [next] from now on. A page captured later replaces the built-in one the editor started with. */
+    fun useSnapshot(next: MineSnapshot) {
+        snapshot = next
+    }
 
     fun blocks(): List<MineCanvasBlock> = MineLayout.of(snapshot, hidden, preview)
 
@@ -76,6 +85,13 @@ class MineEditorController(val snapshot: MineSnapshot, initial: Set<String>, pri
         if (change.seq != sent || hidden == saved) return false
         hidden = saved
         return true
+    }
+
+    /** The user switched the feature to [on] outside the editor, so edits ask for it from that state and no edit's flag result counts. */
+    fun featureSwitched(on: Boolean) {
+        featureOn = on
+        featureSaved = on
+        flagSeq = 0
     }
 
     /** The feature is on now, so no later edit asks for it. */

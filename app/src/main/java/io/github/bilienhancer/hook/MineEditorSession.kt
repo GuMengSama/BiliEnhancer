@@ -5,28 +5,36 @@ import io.github.bilienhancer.core.MineEditorController
 import io.github.bilienhancer.core.MineSectionTitle
 
 /**
- * One open in-host Mine page editor: the [controller] it edits, where its icons come from, and what saving an edit
- * does. [save] sends an edit's writes and calls its `redraw` when the save is refused and the edit was taken back;
- * [closed] runs once the editor is gone.
+ * One open in-host Mine page editor sheet. The [controller] belongs to the settings row and outlives the sheet, so a
+ * sheet only attaches to it: [save] sends an edit's writes, [redraw] is the sheet's way to draw the controller's current
+ * state again, and [closed] runs once the sheet is gone.
  */
 class MineEditorSession(
     val controller: MineEditorController,
     val source: MineEditorSource,
-    val live: Boolean,
-    private val save: (MineEditorChange, redraw: () -> Unit) -> Unit,
+    private val save: (MineEditorChange) -> Unit,
     private val closed: () -> Unit,
 ) {
-    fun toggle(token: String, redraw: () -> Unit) = apply(controller.toggle(token), redraw)
+    /** Draws the sheet again. Set by the sheet while it is open, a no-op before and after. */
+    var redraw: () -> Unit = {}
 
-    fun bulk(title: MineSectionTitle, redraw: () -> Unit) = apply(controller.bulk(title), redraw)
+    /** True when the editor draws the page the host built, false while it draws the built-in layout. */
+    val live: Boolean get() = controller.snapshot.isLive
 
-    fun minimal(redraw: () -> Unit) = apply(controller.minimal(), redraw)
+    fun toggle(token: String) = apply(controller.toggle(token))
 
-    fun restoreAll(redraw: () -> Unit) = apply(controller.restoreAll(), redraw)
+    fun bulk(title: MineSectionTitle) = apply(controller.bulk(title))
 
-    fun close() = closed()
+    fun minimal() = apply(controller.minimal())
 
-    private fun apply(change: MineEditorChange?, redraw: () -> Unit) {
-        if (change != null) save(change, redraw)
+    fun restoreAll() = apply(controller.restoreAll())
+
+    fun close() {
+        redraw = {}
+        closed()
+    }
+
+    private fun apply(change: MineEditorChange?) {
+        if (change != null) save(change)
     }
 }

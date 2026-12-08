@@ -128,6 +128,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             setGravity(Gravity.BOTTOM)
             setLayout(MATCH, (activity.resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt())
         }
+        session.redraw = ::render
         render()
         dialog.show()
     }
@@ -169,8 +170,8 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             button.setPadding(dpi(11), dpi(8), dpi(11), dpi(8))
             controls.addView(button, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dpi(8) })
         }
-        minimalButton.setOnClickListener { session.minimal(::render); render() }
-        restoreButton.setOnClickListener { session.restoreAll(::render); render() }
+        minimalButton.setOnClickListener { session.minimal(); render() }
+        restoreButton.setOnClickListener { session.restoreAll(); render() }
         sheet.addView(controls)
 
         if (!session.live) {
@@ -466,7 +467,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             row.addView(
                 label(if (title.allHidden) "全显" else "全藏", 12f, p.pink).apply {
                     setPadding(dpi(8), dpi(4), dpi(8), dpi(4))
-                    setOnClickListener { session.bulk(title, ::render); render() }
+                    setOnClickListener { session.bulk(title); render() }
                 },
             )
         }
@@ -486,7 +487,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
 
     private fun toggle(token: String) {
         if (controller.preview) return
-        session.toggle(token, ::render)
+        session.toggle(token)
         render()
     }
 

@@ -172,4 +172,24 @@ class MineEditorControllerTest {
         c.toggle(offline)
         assertEquals("已隐藏 1 项", c.summary)
     }
+
+    @Test
+    fun aNewSnapshotChangesWhatIsDrawnAndLeavesTheHiddenSetAlone() {
+        val c = controller(setOf(offline))
+        val captured = snapshot.copy(capturedAt = 7L, hasVipBanner = false)
+        c.useSnapshot(captured)
+        assertEquals(captured, c.snapshot)
+        assertEquals(setOf(offline), c.hidden)
+        assertEquals(MineLayout.of(captured, setOf(offline), preview = false), c.blocks())
+    }
+
+    @Test
+    fun aFeatureSwitchOutsideTheEditorDecidesWhetherTheNextEditTurnsItOn() {
+        val c = controller(featureOn = false)
+        c.toggle(offline)
+        c.featureSwitched(false)
+        assertTrue("an earlier edit's flag no longer counts", c.toggle(history)!!.enablesFeature)
+        c.featureSwitched(true)
+        assertFalse(c.toggle(offline)!!.enablesFeature)
+    }
 }
