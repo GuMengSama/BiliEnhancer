@@ -72,6 +72,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX
+    Features.REPLY_KEYWORD -> SettingsIcons.Filter
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.TRACE -> SettingsIcons.Terminal
     else -> SettingsIcons.Sliders
@@ -353,6 +354,16 @@ object SettingsIcons {
         lineTo(15f, 20f)
         moveTo(17f, 8f); lineTo(21f, 12f)
         moveTo(21f, 8f); lineTo(17f, 12f)
+    }
+
+    val Filter: ImageVector = outlineIcon("Filter") {
+        moveTo(22f, 3f)
+        lineTo(2f, 3f)
+        lineTo(10f, 12.46f)
+        lineTo(10f, 19f)
+        lineTo(14f, 21f)
+        lineTo(14f, 12.46f)
+        close()
     }
 
     val Terminal: ImageVector = outlineIcon("Terminal") {

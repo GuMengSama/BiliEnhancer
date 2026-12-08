@@ -2,7 +2,7 @@
 
 <img align="right" src=".github/logo.svg" width="160" alt="BiliEnhancer 图标">
 
-哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频和小窗播放，跳过恰饭片段，并按等级或用户名过滤评论。
+哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频和小窗播放，跳过恰饭片段，并按等级、用户名或关键词过滤评论。
 
 [![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![libxposed API 101+](https://img.shields.io/badge/libxposed%20API-101%2B-F57C00)](https://github.com/libxposed/api)
@@ -55,6 +55,7 @@
 | --- | --- |
 | 评论最低等级 | 只显示等级不低于门槛的用户发的评论和楼中楼回复。门槛可选 Lv1 到 Lv6，默认 Lv3。UP 主本人的评论和置顶评论始终显示，「查看对话」页不过滤。 |
 | 按用户名屏蔽评论 | 隐藏用户名包含所列关键词的用户发的评论和回复，置顶评论和 UP 主的评论也不例外。关键词一行一个，不分大小写。用 `/…/` 包起来的一行按正则表达式匹配。名单为空时不起作用。 |
+| 按关键词屏蔽评论 | 隐藏内容包含所列关键词的评论和回复，置顶评论和 UP 主的评论也不例外。写法同「按用户名屏蔽评论」：一行一个，不分大小写，`/…/` 按正则匹配。名单为空时不起作用。 |
 
 ### 我的
 

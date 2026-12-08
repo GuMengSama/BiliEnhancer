@@ -16,6 +16,7 @@ object Features {
     const val REPLY_AD = "reply_ad"
     const val REPLY_LEVEL = "reply_level"
     const val REPLY_BLOCK = "reply_block"
+    const val REPLY_KEYWORD = "reply_keyword"
     const val DYNAMIC_AD = "dynamic_ad"
     const val PAUSE_AD = "pause_ad"
     const val PLAYER_CARD = "player_card"
@@ -46,6 +47,7 @@ object Features {
         replyAd,
         replyLevel,
         replyBlock,
+        replyKeyword,
         dynamicAd,
         pauseAd,
         playerCard,

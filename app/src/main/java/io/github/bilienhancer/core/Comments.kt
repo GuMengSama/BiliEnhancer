@@ -23,7 +23,12 @@ private object DialogListFields {
 internal object CommentFields {
     const val REPLIES = 1
     const val MID = 5
+    const val CONTENT = 12
     const val MEMBER = 13
+}
+
+internal object ContentFields {
+    const val MESSAGE = 1
 }
 
 internal object MemberFields {
