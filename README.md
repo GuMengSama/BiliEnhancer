@@ -45,7 +45,7 @@
 
 | 功能 | 效果 |
 | --- | --- |
-| 跳过恰饭片段 | 恰饭片段来自 [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) 社区数据库，在进度条上显示为绿色，播放到时自动跳过。往回拖进片段则正常播放。 |
+| 跳过恰饭片段 | 恰饭片段来自 [小电视空降助手](https://github.com/BilibiliSponsorBlock/plugin) 的社区数据库，在进度条上显示为绿色，播放到时自动跳过。往回拖进片段则正常播放。 |
 | 解锁后台听视频 | 版权受限的视频也能在「更多」面板打开后台听视频，退到后台或锁屏后继续播放声音。 |
 | 解锁小窗播放 | 版权受限的视频也能进入小窗播放。进入小窗仍需要系统悬浮窗权限，投屏仍受版权限制。 |
 
@@ -120,13 +120,13 @@ BiliEnhancer 只使用 libxposed modern API，要求框架支持 API 101 及以�
    部分系统限制应用之间的包可见性，哔哩哔哩因此无法打开 BiliEnhancer。从桌面图标打开设置页。
 
 5. **恰饭片段没有被跳过。**
-   这个视频可能还没有人在 BilibiliSponsorBlock 上标注。`bsbsb.top` 无法访问时，进度条上不显示绿色色带，也不跳过任何片段，播放不受影响。
+   这个视频可能还没有人标注。`bsb.prts.cc` 无法访问时，进度条上不显示绿色色带，也不跳过任何片段，播放不受影响。
 
 ## 隐私
 
 BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网络权限。
 
-唯一的外发请求来自「跳过恰饭片段」。开启后，这个功能在哔哩哔哩进程中向 `bsbsb.top` 发送一个 GET 请求。请求路径里只有当前视频 BV 号 SHA-256 的前 4 位十六进制字符，不包含 BV 号本身、账号或 Cookie。与任何网络请求一样，服务器能看到你的 IP 地址和系统默认的 User-Agent。未开启这个功能时，BiliEnhancer 不发出任何请求。
+唯一的外发请求来自「跳过恰饭片段」。开启后，这个功能在哔哩哔哩进程中向 `bsb.prts.cc` 发送一个 GET 请求。请求路径里只有当前视频 BV 号 SHA-256 的前 4 位十六进制字符，不包含 BV 号本身、账号或 Cookie。与任何网络请求一样，服务器能看到你的 IP 地址和系统默认的 User-Agent。未开启这个功能时，BiliEnhancer 不发出任何请求。
 
 ## 从源码构建
 
@@ -194,7 +194,7 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 - [NPatch-Remote-API](https://github.com/7723mod/NPatch-Remote-API)：NPatch 本地模式下的配置通道。
 - [DexKit](https://github.com/LuckyPray/DexKit)：类名失效时定位 hook 点。
 - [miuix](https://github.com/compose-miuix-ui/miuix)：设置界面的组件库。
-- [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock)：恰饭片段的社区数据。
+- [小电视空降助手](https://github.com/BilibiliSponsorBlock/plugin)：恰饭片段的社区数据。
 - [LSPosed](https://github.com/LSPosed/LSPosed)、[Vector](https://github.com/JingMatrix/Vector) 和 [NPatch](https://github.com/7723mod/NPatch)：运行 BiliEnhancer 的框架。
 
 ## 声明

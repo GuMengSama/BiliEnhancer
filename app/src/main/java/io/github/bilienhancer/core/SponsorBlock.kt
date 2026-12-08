@@ -40,7 +40,7 @@ object Bvid {
 
 /** The BilibiliSponsorBlock community database. Only the first four hex digits of the video's hash leave the device. */
 object SponsorBlock {
-    const val SERVER = "https://bsbsb.top"
+    const val SERVER = "https://bsb.prts.cc"
 
     private const val SPONSOR = "sponsor"
     private const val SKIP = "skip"
