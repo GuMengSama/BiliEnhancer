@@ -67,6 +67,13 @@ class FeedAdTest {
     }
 
     @Test
+    fun aStaticFieldSerializedAsIsAdIsNotReadAsTheCardsFlag() {
+        val keep = organic()
+        assertEquals(listOf(keep), parse(listOf(keep)).items)
+        assertEquals(HookStatus.Active(0), status())
+    }
+
+    @Test
     fun aCardWhoseCardGotoOrGotoStartsWithAdIsDropped() {
         val keep = organic()
         val adAv = FeedCard("small_cover_v9", "ad_av", "av", null)

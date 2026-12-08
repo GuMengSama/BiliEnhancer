@@ -9,6 +9,9 @@ public final class AdInfo implements IAdInfo {
     @SerializedName("is_ad")
     private boolean j;
 
+    @SerializedName("is_ad")
+    public static final boolean DEFAULT_IS_AD = true;
+
     public AdInfo(boolean isAd, boolean isAdLoc) {
         this.j = isAd;
         this.a = isAdLoc;

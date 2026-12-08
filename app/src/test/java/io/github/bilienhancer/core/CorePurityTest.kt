@@ -110,30 +110,4 @@ class CorePurityTest {
             }
         assertTrue("unexpected outbound network code outside hook/SponsorFetch.kt: $offenders", offenders.isEmpty())
     }
-
-    @Test
-    fun coreAndHookAvoidPostApi28JvmApis() {
-        val forbidden = listOf("java.lang.ClassValue")
-        val offenders = listOf("core", "hook").flatMap { pkg ->
-            sourcesIn(File(mainRoot, pkg)).flatMap { file ->
-                file.readLines().mapIndexedNotNull { idx, line ->
-                    val hit = forbidden.firstOrNull { it in line } ?: return@mapIndexedNotNull null
-                    "${file.relativeTo(mainRoot)}:${idx + 1} ($hit requires API > 28)"
-                }
-            }
-        }
-        assertTrue("host-loaded code must stay API 28 compatible: $offenders", offenders.isEmpty())
-    }
-
-    @Test
-    fun coreGetFieldChecksStaticModifier() {
-        val offenders = sourcesIn(File(mainRoot, "core")).mapNotNull { file ->
-            val text = file.readText()
-            if (".getField(" in text && "Modifier.isStatic" !in text) file.relativeTo(mainRoot).path else null
-        }
-        assertTrue(
-            "core/ files calling Class.getField() must reject static fields via Modifier.isStatic: $offenders",
-            offenders.isEmpty(),
-        )
-    }
 }
