@@ -51,6 +51,7 @@ class MinePurifyHook(
     private val postMain: (Runnable) -> Unit = { task -> mainHandler.post(task) },
     private val decode: (ByteArray) -> Bitmap? = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) },
     private val capture: (View) -> Bitmap? = { view -> drawn(view) },
+    private val samePicture: (Bitmap, Bitmap) -> Boolean = { a, b -> a.sameAs(b) },
 ) : MineEditorSource {
     private var ufMethod: Method? = null
     private var sectionListV2Field: Field? = null
@@ -300,17 +301,23 @@ class MinePurifyHook(
 
     /**
      * Remembers how to load every icon of [snapshot] for the editor, and hands the ones the module app still lacks to
-     * the icon sender, which sends each key once while the page shows it. A top-bar picture is drawn only while its bytes are not in memory.
+     * the icon sender, which sends each key once while the page shows it. A top-bar button is drawn on every refresh and
+     * sent again when it looks different from last time, as the theme button does after a switch to night mode.
      */
     private fun publishIcons(root: View?, snapshot: MineSnapshot) {
         val known = LinkedHashMap<String, MineIconRequest>()
         iconSender?.retain(MineIcons.keysOf(snapshot))
         for (block in snapshot.topBar) {
             val key = MineIcons.topKey(block)
-            val request = if (iconSender?.cached(key) != null) {
-                MineIconRequest.Kept(key)
-            } else {
-                root?.let { pictureOf(it, block) }?.let { MineIconRequest.Picture(key, it) }
+            val drawn = root?.let { pictureOf(it, block) }
+            val kept = iconSender?.cached(key) != null
+            val request = when {
+                drawn == null -> if (kept) MineIconRequest.Kept(key) else null
+                kept && pictures[block]?.let { samePicture(it, drawn) } == true -> MineIconRequest.Kept(key)
+                else -> {
+                    if (pictures.put(block, drawn) != null) iconSender?.forget(key)
+                    MineIconRequest.Picture(key, drawn)
+                }
             }
             if (request != null) known[key] = request
         }
@@ -357,6 +364,9 @@ class MinePurifyHook(
             postMain(Runnable { onReady(bitmap) })
         }
     }
+
+    /** The last picture drawn of each top-bar button, to tell when one changed. Main thread only. */
+    private val pictures = HashMap<MineBlock, Bitmap>()
 
     /** Blocks whose button could not be drawn, so a failure that repeats on every refresh is logged once. */
     private val drawFailed: MutableSet<MineBlock> = Collections.synchronizedSet(HashSet())

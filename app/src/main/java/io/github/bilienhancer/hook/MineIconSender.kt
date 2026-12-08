@@ -63,6 +63,18 @@ open class MineIconSender(
         synchronized(gate) { sent.retainAll(keys) }
     }
 
+    /**
+     * Drops what this process sent or kept for [key], so the next request for it loads and goes out again: a top-bar
+     * button that now draws differently replaces the picture the module app has.
+     */
+    open fun forget(key: String) {
+        synchronized(gate) {
+            sent.remove(key)
+            pending.remove(key)
+            kept.remove(key)
+        }
+    }
+
     open fun send(requests: List<MineIconRequest>) {
         val fresh = synchronized(gate) { requests.filter { it.key !in sent && pending.add(it.key) } }
         if (fresh.isEmpty()) return
@@ -98,9 +110,12 @@ open class MineIconSender(
         }
     }
 
-    /** [request]'s bytes from memory or [load], kept when they are a usable icon. Null for anything else. */
+    /**
+     * [request]'s bytes from memory or [load], kept when they are a usable icon. Null for anything else. A picture is
+     * always encoded anew, since it may replace a different one kept under the same key.
+     */
     private fun loaded(request: MineIconRequest, app: Context): ByteArray? {
-        cached(request.key)?.let { return it }
+        if (request !is MineIconRequest.Picture) cached(request.key)?.let { return it }
         val bytes = load(request, app)
         if (bytes == null || bytes.isEmpty() || bytes.size > MineIcons.MAX_BYTES) return null
         synchronized(gate) { kept[request.key] = bytes }

@@ -397,7 +397,11 @@ class MinePurifyHookTest {
     }
 
     /** A hook on a real [MineIconSender] whose deliveries to the module app are recorded in [delivered]. */
-    private class IconRig(scan: View? = null, capture: (View) -> android.graphics.Bitmap? = { null }) {
+    private class IconRig(
+        scan: View? = null,
+        capture: (View) -> android.graphics.Bitmap? = { null },
+        samePicture: (android.graphics.Bitmap, android.graphics.Bitmap) -> Boolean = { _, _ -> false },
+    ) {
         val delivered = ArrayList<String>()
         val log = RecordingLogger()
         val iconSender = MineIconSender(
@@ -411,6 +415,7 @@ class MinePurifyHookTest {
             findViewByName = { _, name -> if (name == MineBlock.SCAN.viewIdName) scan else null },
             iconSender = iconSender,
             capture = capture,
+            samePicture = samePicture,
         )
         val xposed = FakeXposed()
         private val moduleApp = ModuleApp(log)
@@ -458,6 +463,33 @@ class MinePurifyHookTest {
         scan.shown = View.VISIBLE
         rig.build()
         assertEquals(listOf(key, key), rig.delivered)
+    }
+
+    @Test
+    fun aTopBarButtonThatNowDrawsDifferentlyIsSentAgainAndOneThatDrawsTheSameIsNot() {
+        var look = "moon"
+        val looks = java.util.IdentityHashMap<android.graphics.Bitmap, String>()
+        val rig = IconRig(
+            MineView(hostContext()),
+            capture = { picture().also { looks[it] = look } },
+            samePicture = { a, b -> looks[a] == looks[b] },
+        )
+        rig.build()
+        rig.build()
+        assertEquals(listOf("top:scan"), rig.delivered)
+        look = "sun"
+        rig.build()
+        assertEquals("the new look replaces the old one", listOf("top:scan", "top:scan"), rig.delivered)
+        rig.build()
+        assertEquals(listOf("top:scan", "top:scan"), rig.delivered)
+    }
+
+    /** A bitmap object to tell pictures apart by identity: the android.jar stub cannot make a real one. */
+    private fun picture(): android.graphics.Bitmap {
+        val field = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = field.get(null)
+        return unsafe.javaClass.getMethod("allocateInstance", Class::class.java)
+            .invoke(unsafe, android.graphics.Bitmap::class.java) as android.graphics.Bitmap
     }
 
     @Test
