@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
+import io.github.bilienhancer.core.MineSnapshot
 import androidx.preference.SwitchPreferenceCompat
 import com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment
 import io.github.bilienhancer.core.Category
@@ -452,6 +453,148 @@ class InAppSettingsTest {
         assertEquals(0, moduleApp.opened)
         switch.performClick()
         assertTrue(visual.isEnabled)
+    }
+
+    private class FakeEditorSource(val shot: MineSnapshot?) : MineEditorSource {
+        override fun snapshot() = shot
+
+        override fun icon(key: String, onReady: (android.graphics.Bitmap?) -> Unit) = onReady(null)
+    }
+
+    private fun editorInApp(source: MineEditorSource?, opened: MutableList<MineEditorSession>) = InAppSettings(
+        xposed, log, Features.all, config, { texts[it] }, writer, moduleApp, prompts,
+        newIntent = { RecordingIntent() },
+        mineEditor = source,
+        openEditor = { _, session -> opened += session },
+    )
+
+    private fun visualRow(app: InAppSettings): Preference {
+        app.point.scan(testLoader)
+        val page = WatermarkSettingsPrefFragment().also {
+            it.activity = FakeActivity(inApp = true, category = Category.MINE.name)
+            xposed.call(create, it, null, null)
+        }
+        return row(page, Features.MINE_PURIFY_HIDDEN)
+    }
+
+    @Test
+    fun withAnEditorSourceTheVisualRowOpensTheHostEditorNotTheModuleApp() {
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip"
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        assertEquals(0, moduleApp.mineEditorOpened)
+        val session = opened.single()
+        assertEquals(setOf("block:vip"), session.controller.hidden)
+        assertFalse("no snapshot yet, so the built-in layout stands in", session.live)
+        assertEquals(MineSnapshot.defaultTemplate(), session.controller.snapshot)
+    }
+
+    @Test
+    fun theEditorUsesTheCapturedSnapshotWhenThereIsOne() {
+        val shot = MineSnapshot.defaultTemplate().copy(capturedAt = 5L, hasVipBanner = false)
+        val opened = ArrayList<MineEditorSession>()
+        visualRow(editorInApp(FakeEditorSource(shot), opened)).performClick()
+        assertTrue(opened.single().live)
+        assertEquals(shot, opened.single().controller.snapshot)
+    }
+
+    @Test
+    fun anEditInTheHostEditorSavesAtOnceAndTurnsTheFeatureOn() {
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        var redraws = 0
+        opened.single().toggle("item:bilibili://podcast") { redraws++ }
+        assertEquals(
+            listOf(Write.Text(Features.MINE_PURIFY_HIDDEN, "item:bilibili://podcast"), Write.Flag(Features.MINE_PURIFY, true)),
+            sent.toList(),
+        )
+        mainQueue.toList().forEach { it.run() }
+        assertEquals(0, redraws)
+        assertTrue(toasts.isEmpty())
+        opened.single().close()
+        assertEquals("已隐藏 1 项", visual.summary)
+    }
+
+    @Test
+    fun aRefusedEditorSaveRollsTheEditBackRedrawsAndToasts() {
+        reply = PutResult(false, "被拒绝")
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        val session = opened.single()
+        var redraws = 0
+        session.toggle("item:bilibili://podcast") { redraws++ }
+        assertEquals(setOf("item:bilibili://podcast"), session.controller.hidden)
+        mainQueue.toList().forEach { it.run() }
+        assertTrue(session.controller.hidden.isEmpty())
+        assertEquals(1, redraws)
+        assertTrue(toasts.any { it.startsWith("保存失败") })
+        session.close()
+        assertEquals("未隐藏任何模块", visual.summary)
+    }
+
+    private val podcast = "item:bilibili://podcast"
+
+    @Test
+    fun aSaveRefusedAfterTheSheetClosedLeavesTheSummaryAndTheNextEditOnTheSavedSet() {
+        reply = PutResult(false, "被拒绝")
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        opened[0].toggle(podcast) {}
+        opened[0].close()
+        flush()
+        assertEquals("未隐藏任何模块", visual.summary)
+
+        reply = PutResult(true)
+        sent.clear()
+        visual.performClick()
+        assertTrue(opened[1].controller.hidden.isEmpty())
+        opened[1].toggle("item:bilibili://main/drawer/offline") {}
+        assertEquals(Write.Text(Features.MINE_PURIFY_HIDDEN, "item:bilibili://main/drawer/offline"), sent.first())
+    }
+
+    @Test
+    fun aSaveConfirmedAfterTheSheetClosedUpdatesTheSummary() {
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        opened[0].toggle(podcast) {}
+        opened[0].close()
+        assertEquals("未隐藏任何模块", visual.summary)
+        flush()
+        assertEquals("已隐藏 1 项", visual.summary)
+    }
+
+    @Test
+    fun twoRefusedEditsLeaveTheSheetAndTheSummaryOnTheConfig() {
+        reply = PutResult(false, "被拒绝")
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        val session = opened.single()
+        var redraws = 0
+        session.toggle(podcast) { redraws++ }
+        session.toggle("item:bilibili://main/drawer/offline") { redraws++ }
+        flush()
+        assertTrue(session.controller.hidden.isEmpty())
+        assertEquals(1, redraws)
+        session.close()
+        assertEquals("未隐藏任何模块", visual.summary)
+    }
+
+    @Test
+    fun aSecondTapWhileTheSheetIsOpenDoesNothingAndATapAfterItClosesOpensANewOne() {
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        visual.performClick()
+        visual.performClick()
+        assertEquals(1, opened.size)
+        opened.single().close()
+        visual.performClick()
+        assertEquals(2, opened.size)
     }
 
     @Test

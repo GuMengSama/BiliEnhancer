@@ -27,10 +27,6 @@ class HostRuntime(
     private val sender = ReportSender(log, ReportSender.Companion::currentApplication)
     private val dump = if (BuildConfig.DEBUG) ReplyDump { ReportSender.currentApplication()?.cacheDir } else null
     private val moduleApp = ModuleApp(log)
-    private val inApp = InAppSettings(
-        module, log, Features.all, config, remoteConfig::string,
-        ConfigWriter.forHost(log, ProviderChannel(ReportSender.Companion::currentApplication)), moduleApp,
-    )
     private val worker: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "BiliEnhancer-report").apply { isDaemon = true } }
     }
@@ -43,6 +39,11 @@ class HostRuntime(
         dispatch = { task -> worker.execute { task() } },
     )
     private val minePurify = MinePurifyHook(config, router, log, mineSnapshotSender, iconSender = mineIconSender)
+    private val inApp = InAppSettings(
+        module, log, Features.all, config, remoteConfig::string,
+        ConfigWriter.forHost(log, ProviderChannel(ReportSender.Companion::currentApplication)), moduleApp,
+        mineEditor = minePurify,
+    )
     private val settingsPoints: List<HookPoint> =
         SettingsEntry(module, log, inApp, moduleApp, minePurify = minePurify) { remoteConfig.connected }.points
     private val ownedPointIds: Set<String> = settingsPoints.mapTo(HashSet()) { it.id }

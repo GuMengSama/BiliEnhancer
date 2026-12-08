@@ -8,6 +8,10 @@ import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.MineEditorChange
+import io.github.bilienhancer.core.MineEditorController
+import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.MineTargets
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Row
 import io.github.bilienhancer.core.Section
@@ -26,7 +30,8 @@ import java.lang.reflect.Executable
  * BiliEnhancer's settings inside Bilibili. [open] starts Bilibili's own settings activity on a small page of
  * its (the carrier), and the [point] swaps that page's rows for either BiliEnhancer's category index or a single
  * category's sub-page when [Contract.EXTRA_CATEGORY] is set. The host cannot write the config, so a change goes to
- * the module app through [writer], and a refused write is taken back on the page.
+ * the module app through [writer], and a refused write is taken back on the page. The Mine page editor opens inside
+ * the host through [openEditor] when [mineEditor] is given, and in the module app otherwise.
  */
 class InAppSettings(
     private val xposed: XposedInterface,
@@ -38,6 +43,8 @@ class InAppSettings(
     private val moduleApp: ModuleApp,
     private val prompts: Prompts = AlertPrompts,
     private val newIntent: () -> Intent = ::Intent,
+    private val mineEditor: MineEditorSource? = null,
+    private val openEditor: (Activity, MineEditorSession) -> Unit = MineEditorDialog::show,
 ) {
     val point: HookPoint = CarrierPoint()
     private val indexPages = ArrayList<WeakReference<IndexPage>>()
@@ -170,7 +177,9 @@ class InAppSettings(
         private val numbers = HashMap<String, Int>()
         private val texts = HashMap<String, String>()
         private val settingRows = HashMap<String, Any>()
+        private val toggleRows = HashMap<String, Any>()
         private val afterAdd = ArrayList<() -> Unit>()
+        private var liveEditor: MineEditorSession? = null
 
         fun fill() {
             val group = w.category(screen, key("category:${section.category.name}"), null) to section.rows.map(::row)
@@ -188,6 +197,7 @@ class InAppSettings(
 
         private fun toggle(feature: Feature): Any {
             val node = w.switch(screen, key(feature.key), feature.title, feature.summary)
+            toggleRows[feature.key] = node
             w.onChange(node) { value -> guarded(false) { toggled(feature, node, value) } }
             afterAdd += { w.checked(node, config.isEnabled(feature.key)) }
             return node
@@ -238,12 +248,81 @@ class InAppSettings(
             return node
         }
 
-        /** A [VisualSetting] opens its editor in the module app. It stays enabled with the feature off, so the page can be prepared first. */
+        /** A [VisualSetting] opens its editor, in the host when it can. It stays enabled with the feature off, so the page can be prepared first. */
         private fun visual(row: Row.Visual): Any {
             val setting = row.setting
-            val node = w.plain(screen, key(setting.key), setting.title, setting.summary(text(setting.key).orEmpty()))
-            w.onClick(node) { guarded(Unit) { moduleApp.openMineEditor(activity) } }
+            texts[setting.key] = text(setting.key).orEmpty()
+            val node = w.plain(screen, key(setting.key), setting.title, setting.summary(texts.getValue(setting.key)))
+            w.onClick(node) { guarded(Unit) { editVisual(row, node) } }
             return node
+        }
+
+        private fun editVisual(row: Row.Visual, node: Any) {
+            val setting = row.setting
+            val source = mineEditor
+            if (source == null) {
+                moduleApp.openMineEditor(activity)
+                return
+            }
+            if (liveEditor != null) return
+            val snapshot = source.snapshot()
+            val controller = MineEditorController(
+                snapshot ?: MineSnapshot.defaultTemplate(),
+                MineTargets.parse(texts.getValue(setting.key)),
+                featureOn = config.isEnabled(row.feature.key),
+            )
+            lateinit var session: MineEditorSession
+            session = MineEditorSession(
+                controller, source, live = snapshot != null,
+                save = { change, redraw -> saveEdit(row, controller, node, change, redraw) },
+                closed = { if (liveEditor === session) liveEditor = null },
+            )
+            liveEditor = session
+            try {
+                openEditor(activity, session)
+            } catch (t: Throwable) {
+                liveEditor = null
+                throw t
+            }
+        }
+
+        /**
+         * An edit already shows in the editor. The row and [texts] follow only what the config is known to hold, so a
+         * result that lands after the editor closed still leaves them right. A refused write takes the edit back in the
+         * editor and says why.
+         */
+        private fun saveEdit(row: Row.Visual, controller: MineEditorController, node: Any, change: MineEditorChange, redraw: () -> Unit) {
+            val feature = row.feature
+            if (change.enablesFeature) featureShown(feature, true)
+            for (write in change.writes) {
+                writer.send(write) { result ->
+                    when {
+                        write is Write.Flag && result.saved -> controller.flagSaved(change)
+                        write is Write.Flag -> {
+                            controller.flagRefused(change)
+                            featureShown(feature, false)
+                        }
+                        result.saved -> {
+                            controller.textSaved(change)
+                            guarded(Unit) {
+                                val shown = MineTargets.encode(controller.saved)
+                                texts[row.setting.key] = shown
+                                w.summary(node, row.setting.summary(shown))
+                            }
+                        }
+                        else -> if (controller.textRefused(change)) guarded(Unit) { redraw() }
+                    }
+                    if (!result.saved) failed(result)
+                }
+            }
+        }
+
+        private fun featureShown(feature: Feature, on: Boolean) {
+            guarded(Unit) {
+                toggleRows[feature.key]?.let { w.checked(it, on) }
+                settingRows[feature.key]?.let { w.enabled(it, on) }
+                notifyFlagChanged(feature, on)
+            }
         }
 
         /** Shows [value] on [node] right away, then takes it back if the module app refuses [write]. */
