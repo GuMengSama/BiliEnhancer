@@ -36,6 +36,7 @@ fun Category.icon(): ImageVector = when (this) {
     Category.PLAYER -> SettingsIcons.PlaySquare
     Category.COMMENTS -> SettingsIcons.MessageSquare
     Category.DYNAMIC -> SettingsIcons.DynamicLines
+    Category.MINE -> SettingsIcons.User
 }
 
 @Composable
@@ -71,6 +72,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX
+    Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.TRACE -> SettingsIcons.Terminal
     else -> SettingsIcons.Sliders
 }
@@ -165,6 +167,18 @@ object SettingsIcons {
         moveTo(4f, 6f); lineTo(20f, 6f)
         moveTo(4f, 12f); lineTo(20f, 12f)
         moveTo(4f, 18f); lineTo(14f, 18f)
+    }
+
+    val VisualSetting: ImageVector = LayoutDashboard
+
+    val User: ImageVector = outlineIcon("User") {
+        circle(12f, 8f, 4f)
+        moveTo(4f, 21f)
+        lineTo(4f, 20f)
+        arcTo(4f, 4f, 0f, false, true, 8f, 16f)
+        lineTo(16f, 16f)
+        arcTo(4f, 4f, 0f, false, true, 20f, 20f)
+        lineTo(20f, 21f)
     }
 
     val DynamicLines: ImageVector = outlineIcon("DynamicLines") {

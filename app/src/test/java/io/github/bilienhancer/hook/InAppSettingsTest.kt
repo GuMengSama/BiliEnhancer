@@ -111,6 +111,7 @@ class InAppSettingsTest {
     private val moduleApp = object : ModuleApp(log) {
         var opened = 0
         var statusOpened = 0
+        var mineEditorOpened = 0
 
         override fun open(context: Context) {
             opened++
@@ -118,6 +119,10 @@ class InAppSettingsTest {
 
         override fun openStatus(context: Context) {
             statusOpened++
+        }
+
+        override fun openMineEditor(context: Context) {
+            mineEditorOpened++
         }
     }
     private val inApp = InAppSettings(
@@ -235,6 +240,7 @@ class InAppSettingsTest {
                     is Row.Toggle -> row.feature.key
                     is Row.Choice -> row.setting.key
                     is Row.Lines -> row.setting.key
+                    is Row.Visual -> row.setting.key
                 }
                 "bilienhancer:$suffix"
             }
@@ -417,6 +423,35 @@ class InAppSettingsTest {
         assertEquals(Contract.MODULE_PACKAGE, mainIntent.targetPackage)
         assertEquals(Contract.SETTINGS_ACTIVITY, mainIntent.targetClass)
         assertTrue(mainIntent.extras.isEmpty())
+    }
+
+    @Test
+    fun moduleAppOpenMineEditorSetsTheMineEditorExtraOnly() {
+        val app = ModuleApp(log, ::RecordingIntent)
+        val activity = FakeActivity(inApp = false)
+        app.openMineEditor(activity)
+        val intent = activity.started.single() as RecordingIntent
+        assertEquals(Contract.MODULE_PACKAGE, intent.targetPackage)
+        assertEquals(Contract.SETTINGS_ACTIVITY, intent.targetClass)
+        assertEquals(mapOf<String, Any>(Contract.EXTRA_OPEN_MINE_EDITOR to true), intent.extras)
+    }
+
+    @Test
+    fun theMineCategoryPageShowsTheVisualRowEnabledWithTheFeatureOffAndOpensTheEditor() {
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip\nitem:bilibili://podcast"
+        val page = page(inApp = true, category = Category.MINE.name)
+        val switch = row(page, Features.MINE_PURIFY) as SwitchPreferenceCompat
+        assertFalse(switch.isChecked)
+        val visual = row(page, Features.MINE_PURIFY_HIDDEN)
+        assertEquals("可视化编辑「我的」页面", visual.title)
+        assertEquals("已隐藏 2 项", visual.summary)
+        assertTrue("the editor opens whether or not the feature is on", visual.isEnabled)
+        assertEquals(0, moduleApp.mineEditorOpened)
+        visual.performClick()
+        assertEquals(1, moduleApp.mineEditorOpened)
+        assertEquals(0, moduleApp.opened)
+        switch.performClick()
+        assertTrue(visual.isEnabled)
     }
 
     @Test

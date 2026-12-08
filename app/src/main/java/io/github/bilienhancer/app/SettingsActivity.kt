@@ -20,6 +20,8 @@ import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
+import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.VisualSetting
 import java.util.UUID
 
 class SettingsActivity : ComponentActivity() {
@@ -31,6 +33,9 @@ class SettingsActivity : ComponentActivity() {
     private var statusStyle by mutableStateOf(StatusStyle.GLOW)
     private var openStatus by mutableStateOf(false)
     private var statusLaunchSeq by mutableStateOf(0)
+    private var mineSnapshot by mutableStateOf<MineSnapshot?>(null)
+    private var openMineEditor by mutableStateOf(false)
+    private var mineEditorLaunchSeq by mutableStateOf(0)
     private var started = false
     private var requested = false
     private var debugCommands = emptyList<String>()
@@ -44,6 +49,9 @@ class SettingsActivity : ComponentActivity() {
         report = ReportStore.read(this)
         rescan = rescan.answeredBy(report)
     }
+    private val onMineSnapshot = {
+        mineSnapshot = MineSnapshotStore.read(this)
+    }
     private val onTimeout = Runnable { rescan = rescan.timedOut() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +59,9 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         debugCommands = debugCommandsOf(intent)
         openStatus = intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false)
+        openMineEditor = intent.getBooleanExtra(Contract.EXTRA_OPEN_MINE_EDITOR, false)
         report = ReportStore.read(this)
+        mineSnapshot = MineSnapshotStore.read(this)
         ConfigChannel.addListener(onChannelChanged)
         statusStyle = StatusStyle.read(uiPrefs)
         setContent {
@@ -62,6 +72,10 @@ class SettingsActivity : ComponentActivity() {
                 statusStyle = statusStyle,
                 openStatus = openStatus,
                 statusLaunchSeq = statusLaunchSeq,
+                mineSnapshot = mineSnapshot,
+                openMineEditor = openMineEditor,
+                mineEditorLaunchSeq = mineEditorLaunchSeq,
+                onVisualSetting = ::saveVisualSetting,
                 onToggle = ::saveAndRequestReport,
                 onIntSetting = ::saveIntSetting,
                 onLinesSetting = ::saveLinesSetting,
@@ -77,9 +91,17 @@ class SettingsActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         debugCommands = debugCommandsOf(intent)
-        if (intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false)) {
-            openStatus = true
-            statusLaunchSeq++
+        when {
+            intent.getBooleanExtra(Contract.EXTRA_OPEN_MINE_EDITOR, false) -> {
+                openMineEditor = true
+                openStatus = false
+                mineEditorLaunchSeq++
+            }
+            intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false) -> {
+                openStatus = true
+                openMineEditor = false
+                statusLaunchSeq++
+            }
         }
         runDebugCommands()
     }
@@ -89,7 +111,9 @@ class SettingsActivity : ComponentActivity() {
         started = true
         ConfigChannel.start(this)
         ReportStore.addListener(onReport)
+        MineSnapshotStore.addListener(onMineSnapshot)
         report = ReportStore.read(this)
+        mineSnapshot = MineSnapshotStore.read(this)
         link = readLink()
         runDebugCommands()
         requestIfReady()
@@ -100,6 +124,7 @@ class SettingsActivity : ComponentActivity() {
         requested = false
         main.removeCallbacks(onTimeout)
         ReportStore.removeListener(onReport)
+        MineSnapshotStore.removeListener(onMineSnapshot)
         withdrawRequest()
         rescan = Rescan.Idle
         super.onStop()
@@ -120,7 +145,7 @@ class SettingsActivity : ComponentActivity() {
         }
         val settings = Features.all.mapNotNull { it.setting }
         val values = settings.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
-        val texts = settings.filterIsInstance<LinesSetting>().associate { it.key to storedText(prefs, it) }
+        val texts = settings.filter { it is LinesSetting || it is VisualSetting }.associate { it.key to storedText(prefs, it.key) }
         return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts)
     }
 
@@ -131,9 +156,9 @@ class SettingsActivity : ComponentActivity() {
             setting.default
         }
 
-    private fun storedText(prefs: SharedPreferences, setting: LinesSetting): String =
+    private fun storedText(prefs: SharedPreferences, key: String): String =
         try {
-            prefs.getString(setting.key, "").orEmpty()
+            prefs.getString(key, "").orEmpty()
         } catch (_: ClassCastException) {
             ""
         }
@@ -173,6 +198,11 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun saveLinesSetting(setting: LinesSetting, text: String) {
+        edit { it.putString(setting.key, text) }
+        link = readLink()
+    }
+
+    private fun saveVisualSetting(setting: VisualSetting, text: String) {
         edit { it.putString(setting.key, text) }
         link = readLink()
     }

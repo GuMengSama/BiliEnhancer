@@ -149,6 +149,24 @@ class ConfigTest {
         assertEquals(emptyList<String>(), names.value)
     }
 
+    private val visual = VisualSetting("visual", "t") { it }
+    private val visualFeature = Feature("visual_feature", "t", "s", Category.MINE, defaultOn = false, setting = visual)
+
+    @Test
+    fun aVisualSettingKeepsItsRawStringAndReportsChangesOnlyWhenItDiffers() {
+        val config = Config(listOf(visualFeature))
+        var calls = 0
+        config.subscribe { calls++ }
+        assertEquals("", visual.value)
+        assertTrue(config.reload(flags(strings = mapOf("visual" to " block:vip \n"))))
+        assertEquals(" block:vip \n", visual.value)
+        assertFalse(config.reload(flags(strings = mapOf("visual" to " block:vip \n"))))
+        assertEquals(1, calls)
+        assertTrue(config.reload(flags()))
+        assertEquals("", visual.value)
+        assertEquals(2, calls)
+    }
+
     @Test
     fun parseTrimsDropsBlanksAndDuplicatesAndKeepsOrder() {
         assertEquals(listOf("b", "a", "c d"), LinesSetting.parse("  b\r\n\n a \t\nb\n\u3000\nc d  \n"))

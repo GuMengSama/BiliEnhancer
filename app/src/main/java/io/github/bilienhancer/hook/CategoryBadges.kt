@@ -22,6 +22,7 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
         Category.PLAYER -> BadgeKind.PLAYER
         Category.COMMENTS -> BadgeKind.COMMENTS
         Category.DYNAMIC -> BadgeKind.DYNAMIC
+        Category.MINE -> BadgeKind.MINE
     }
     return createBadge(context, kind)
 }
@@ -36,6 +37,7 @@ private enum class BadgeKind {
     PLAYER,
     COMMENTS,
     DYNAMIC,
+    MINE,
     STATUS,
 }
 
@@ -45,7 +47,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
         BadgeKind.STARTUP, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
-        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.COMMENTS, BadgeKind.DYNAMIC ->
+        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
         BadgeKind.STATUS -> if (dark) 0xFF3ED598.toInt() else 0xFF1FA463.toInt()
     }
@@ -169,6 +171,19 @@ private class BadgeDrawable(
                 canvas.drawLine(4f, 7f, 20f, 7f, strokePaint)
                 canvas.drawLine(4f, 12f, 16f, 12f, strokePaint)
                 canvas.drawLine(4f, 17f, 20f, 17f, strokePaint)
+            }
+            BadgeKind.MINE -> {
+                canvas.drawCircle(12f, 8f, 4f, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(4f, 21f)
+                scratchPath.lineTo(4f, 20f)
+                rect.set(4f, 16f, 12f, 24f)
+                scratchPath.arcTo(rect, 180f, 90f, false)
+                scratchPath.lineTo(16f, 16f)
+                rect.set(12f, 16f, 20f, 24f)
+                scratchPath.arcTo(rect, 270f, 90f, false)
+                scratchPath.lineTo(20f, 21f)
+                canvas.drawPath(scratchPath, strokePaint)
             }
             BadgeKind.STATUS -> {
                 buildShieldPath(scratchPath)

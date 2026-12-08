@@ -12,9 +12,10 @@ open class ModuleApp(
     private val log: Logger,
     private val newIntent: () -> Intent = ::Intent,
 ) {
-    fun intent(openStatus: Boolean = false): Intent = newIntent().also {
+    fun intent(openStatus: Boolean = false, openMineEditor: Boolean = false): Intent = newIntent().also {
         it.setClassName(Contract.MODULE_PACKAGE, Contract.SETTINGS_ACTIVITY)
         if (openStatus) it.putExtra(Contract.EXTRA_OPEN_STATUS, true)
+        if (openMineEditor) it.putExtra(Contract.EXTRA_OPEN_MINE_EDITOR, true)
     }
 
     /** Some systems hide the module from the host. Then a toast says where to go instead. */
@@ -27,9 +28,14 @@ open class ModuleApp(
         launch(context, openStatus = true)
     }
 
-    private fun launch(context: Context, openStatus: Boolean) {
+    /** Opens the module's Mine page visual editor directly. */
+    open fun openMineEditor(context: Context) {
+        launch(context, openMineEditor = true)
+    }
+
+    private fun launch(context: Context, openStatus: Boolean = false, openMineEditor: Boolean = false) {
         try {
-            val intent = intent(openStatus)
+            val intent = intent(openStatus, openMineEditor)
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         } catch (t: Throwable) {

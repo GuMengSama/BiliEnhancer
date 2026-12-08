@@ -183,6 +183,7 @@ class InAppSettings(
                 is Row.Toggle -> toggle(row.feature)
                 is Row.Choice -> choice(row)
                 is Row.Lines -> lines(row)
+                is Row.Visual -> visual(row)
             }
 
         private fun toggle(feature: Feature): Any {
@@ -234,6 +235,14 @@ class InAppSettings(
                     }
                 }
             }
+            return node
+        }
+
+        /** A [VisualSetting] opens its editor in the module app. It stays enabled with the feature off, so the page can be prepared first. */
+        private fun visual(row: Row.Visual): Any {
+            val setting = row.setting
+            val node = w.plain(screen, key(setting.key), setting.title, setting.summary(text(setting.key).orEmpty()))
+            w.onClick(node) { guarded(Unit) { moduleApp.openMineEditor(activity) } }
             return node
         }
 
