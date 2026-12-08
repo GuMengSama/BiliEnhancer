@@ -180,6 +180,7 @@ class InAppSettings(
         private val toggleRows = HashMap<String, Any>()
         private val afterAdd = ArrayList<() -> Unit>()
         private var liveEditor: MineEditorSession? = null
+        private val editors = HashMap<String, MineEditorController>()
 
         fun fill() {
             val group = w.category(screen, key("category:${section.category.name}"), null) to section.rows.map(::row)
@@ -207,11 +208,13 @@ class InAppSettings(
             val on = value as? Boolean ?: return false
             settingRows[feature.key]?.let { w.enabled(it, on) }
             notifyFlagChanged(feature, on)
+            editors[feature.key]?.featureSwitched(on)
             writer.send(Write.Flag(feature.key, on)) { result ->
                 if (result.saved || w.isChecked(node) != on) return@send
                 w.checked(node, !on)
                 settingRows[feature.key]?.let { w.enabled(it, !on) }
                 notifyFlagChanged(feature, !on)
+                editors[feature.key]?.featureSwitched(!on)
                 failed(result)
             }
             return true
@@ -253,31 +256,38 @@ class InAppSettings(
             val setting = row.setting
             texts[setting.key] = text(setting.key).orEmpty()
             val node = w.plain(screen, key(setting.key), setting.title, setting.summary(texts.getValue(setting.key)))
+            mineEditor?.let { source ->
+                editors[row.feature.key] = MineEditorController(
+                    source.snapshot() ?: MineSnapshot.defaultTemplate(),
+                    MineTargets.parse(texts.getValue(setting.key)),
+                    featureOn = config.isEnabled(row.feature.key),
+                )
+            }
             w.onClick(node) { guarded(Unit) { editVisual(row, node) } }
             return node
         }
 
+        /**
+         * The row's controller keeps the edit state, so a sheet only attaches to it: it opens on what the controller holds now,
+         * and a result that lands while no sheet is open still updates the controller.
+         */
         private fun editVisual(row: Row.Visual, node: Any) {
-            val setting = row.setting
             val source = mineEditor
-            if (source == null) {
+            val controller = editors[row.feature.key]
+            if (source == null || controller == null) {
                 moduleApp.openMineEditor(activity)
                 return
             }
             if (liveEditor != null) return
-            val snapshot = source.snapshot()
-            val controller = MineEditorController(
-                snapshot ?: MineSnapshot.defaultTemplate(),
-                MineTargets.parse(texts.getValue(setting.key)),
-                featureOn = config.isEnabled(row.feature.key),
-            )
+            source.snapshot()?.let(controller::useSnapshot)
             lateinit var session: MineEditorSession
             session = MineEditorSession(
-                controller, source, live = snapshot != null,
-                save = { change, redraw -> saveEdit(row, controller, node, change, redraw) },
+                controller, source,
+                save = { change -> saveEdit(row, controller, node, change) },
                 closed = { if (liveEditor === session) liveEditor = null },
             )
             liveEditor = session
+            session.loadStored()
             try {
                 openEditor(activity, session)
             } catch (t: Throwable) {
@@ -289,9 +299,9 @@ class InAppSettings(
         /**
          * An edit already shows in the editor. The row and [texts] follow only what the config is known to hold, so a
          * result that lands after the editor closed still leaves them right. A refused write takes the edit back in the
-         * editor and says why.
+         * controller, draws the sheet that is open now if there is one, and says why.
          */
-        private fun saveEdit(row: Row.Visual, controller: MineEditorController, node: Any, change: MineEditorChange, redraw: () -> Unit) {
+        private fun saveEdit(row: Row.Visual, controller: MineEditorController, node: Any, change: MineEditorChange) {
             val feature = row.feature
             if (change.enablesFeature) featureShown(feature, true)
             for (write in change.writes) {
@@ -310,7 +320,7 @@ class InAppSettings(
                                 w.summary(node, row.setting.summary(shown))
                             }
                         }
-                        else -> if (controller.textRefused(change)) guarded(Unit) { redraw() }
+                        else -> if (controller.textRefused(change)) guarded(Unit) { liveEditor?.let { it.redraw() } }
                     }
                     if (!result.saved) failed(result)
                 }

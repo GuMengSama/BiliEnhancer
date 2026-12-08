@@ -9,7 +9,10 @@ data class MineCanvasItem(
     val token: String?,
     val marked: Boolean,
     val tappable: Boolean,
-)
+) {
+    /** Whether a tap on the tile or row toggles it: the module must reach the framework to save, and the item must be hideable. */
+    fun clickable(connected: Boolean): Boolean = connected && tappable
+}
 
 /** A section heading with its bulk toggle: [tokens] are the group's hideable tokens, [allHidden] says which way the toggle goes. */
 data class MineSectionTitle(val text: String, val tokens: Set<String>, val allHidden: Boolean) {

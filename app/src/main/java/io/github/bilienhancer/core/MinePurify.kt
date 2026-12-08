@@ -113,6 +113,17 @@ object MineIcons {
 
     fun isTop(key: String): Boolean = key.startsWith(TOP_PREFIX)
 
+    /** True for a key that is an image URL the host can fetch itself. */
+    fun isRemote(key: String): Boolean = key.startsWith("http://") || key.startsWith("https://")
+
+    /** Every key [snapshot] draws: its item icons and the picture of each top-bar button. */
+    fun keysOf(snapshot: MineSnapshot): Set<String> {
+        val keys = LinkedHashSet<String>()
+        snapshot.topBar.mapTo(keys, ::topKey)
+        snapshot.groups.forEach { group -> group.items.forEach { if (it.icon.isNotEmpty()) keys += it.icon } }
+        return keys
+    }
+
     fun localId(key: String): Long? = if (isLocal(key)) key.removePrefix(LOCAL_PREFIX).toLongOrNull() else null
 
     fun topBlock(key: String): MineBlock? = if (isTop(key)) MineBlock.byId(key.removePrefix(TOP_PREFIX)) else null
@@ -121,7 +132,7 @@ object MineIcons {
     fun itemKey(url: String?, iconResId: Int, itemId: Long): String {
         val clean = url?.trim().orEmpty().let { if (it.startsWith("//")) "https:$it" else it }
         return when {
-            clean.startsWith("http://") || clean.startsWith("https://") -> clean
+            isRemote(clean) -> clean
             iconResId != 0 && itemId != 0L -> localKey(itemId)
             else -> ""
         }

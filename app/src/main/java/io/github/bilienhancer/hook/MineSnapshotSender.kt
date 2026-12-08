@@ -44,6 +44,27 @@ open class MineSnapshotSender(
         }
     }
 
+    /**
+     * Hands [onReady] the snapshot the module app stored, or null when it has none or cannot be reached. The call to the
+     * module app runs through [dispatch], and [onReady] runs there too.
+     */
+    open fun stored(onReady: (MineSnapshot?) -> Unit) {
+        try {
+            dispatch { onReady(fetchStored()) }
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
+            onReady(null)
+        }
+    }
+
+    private fun fetchStored(): MineSnapshot? =
+        try {
+            context()?.let(::readStored)?.let(MineSnapshotCodec::decode)
+        } catch (t: Throwable) {
+            log.warn("mine snapshot: could not read the stored one", t)
+            null
+        }
+
     private fun publish(payload: String) {
         val app = try {
             context()
@@ -67,4 +88,13 @@ open class MineSnapshotSender(
             log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
         }
     }
+
+    /** The stored snapshot's text from the module app's provider, or null when it has none. */
+    protected open fun readStored(app: Context): String? =
+        app.contentResolver.call(
+            Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+            Contract.METHOD_READ_MINE_SNAPSHOT,
+            null,
+            null,
+        )?.getString(Contract.EXTRA_MINE_SNAPSHOT)
 }

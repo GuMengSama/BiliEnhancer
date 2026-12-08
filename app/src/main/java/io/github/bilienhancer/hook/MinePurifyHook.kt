@@ -50,6 +50,8 @@ class MinePurifyHook(
     private val iconSender: MineIconSender? = null,
     private val postMain: (Runnable) -> Unit = { task -> mainHandler.post(task) },
     private val decode: (ByteArray) -> Bitmap? = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) },
+    private val capture: (View) -> Bitmap? = { view -> drawn(view) },
+    private val samePicture: (Bitmap, Bitmap) -> Boolean = { a, b -> a.sameAs(b) },
 ) : MineEditorSource {
     private var ufMethod: Method? = null
     private var sectionListV2Field: Field? = null
@@ -299,14 +301,23 @@ class MinePurifyHook(
 
     /**
      * Remembers how to load every icon of [snapshot] for the editor, and hands the ones the module app still lacks to
-     * the icon sender, which sends each key once. A top-bar picture is drawn only while its bytes are not in memory.
+     * the icon sender, which sends each key once while the page shows it. A top-bar button is drawn on every refresh and
+     * sent again when it looks different from last time, as the theme button does after a switch to night mode.
      */
     private fun publishIcons(root: View?, snapshot: MineSnapshot) {
         val known = LinkedHashMap<String, MineIconRequest>()
+        iconSender?.retain(MineIcons.keysOf(snapshot))
         for (block in snapshot.topBar) {
             val key = MineIcons.topKey(block)
-            if (root == null || iconSender?.cached(key) != null) continue
-            pictureOf(root, block)?.let { known[key] = MineIconRequest.Picture(key, it) }
+            val drawn = root?.let { pictureOf(it, block) }
+            val request = if (drawn == null) {
+                MineIconRequest.Kept(key).takeIf { iconSender?.cached(key) != null }
+            } else {
+                val before = pictures.put(block, drawn)
+                if (before != null && !samePicture(before, drawn)) iconSender?.forget(key)
+                MineIconRequest.Picture(key, drawn)
+            }
+            if (request != null) known[key] = request
         }
         for (item in snapshot.groups.flatMap { it.items }) {
             val key = item.icon
@@ -324,13 +335,24 @@ class MinePurifyHook(
 
     override fun snapshot(): MineSnapshot? = latest
 
+    override fun stored(onReady: (MineSnapshot?) -> Unit) {
+        latest?.let { postMain(Runnable { onReady(it) }); return }
+        val sender = snapshotSender
+        if (sender == null) {
+            postMain(Runnable { onReady(null) })
+            return
+        }
+        sender.stored { page -> postMain(Runnable { onReady(page) }) }
+    }
+
     override fun icon(key: String, onReady: (Bitmap?) -> Unit) {
         val sender = iconSender
         if (sender == null) {
             postMain(Runnable { onReady(null) })
             return
         }
-        sender.bytes(key, iconRequests[key]) { bytes ->
+        val request = iconRequests[key] ?: MineIconRequest.Stored(key, orFetch = MineIcons.isRemote(key))
+        sender.bytes(key, request) { bytes ->
             val bitmap = try {
                 bytes?.let(decode)
             } catch (t: Throwable) {
@@ -341,17 +363,21 @@ class MinePurifyHook(
         }
     }
 
+    /** The last picture drawn of each top-bar button, to tell when one changed. Main thread only. */
+    private val pictures = HashMap<MineBlock, Bitmap>()
+
+    /** Blocks whose button could not be drawn, so a failure that repeats on every refresh is logged once. */
+    private val drawFailed: MutableSet<MineBlock> = Collections.synchronizedSet(HashSet())
+
     /** A top-bar button drawn as it shows now, or null while it is hidden or not laid out. Runs on the main thread. */
     private fun pictureOf(root: View, block: MineBlock): Bitmap? {
         val name = block.viewIdName ?: return null
         return try {
             val view = findViewByName(root, name) ?: return null
-            if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) return null
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
-            bitmap
+            if (view.visibility != View.VISIBLE) return null
+            capture(view)
         } catch (t: Throwable) {
-            log.warn("mine icon: could not draw ${block.id}", t)
+            if (drawFailed.add(block)) log.warn("mine icon: could not draw ${block.id}", t)
             null
         }
     }
@@ -726,6 +752,14 @@ class MinePurifyHook(
             } catch (_: Throwable) {
                 null
             }
+
+        /** [view] drawn as it shows now, or null before it has a size. */
+        fun drawn(view: View): Bitmap? {
+            if (view.width <= 0 || view.height <= 0) return null
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            return bitmap
+        }
 
         fun namedView(view: View, name: String): View? {
             val pkg = view.context?.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE

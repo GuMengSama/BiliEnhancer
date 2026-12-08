@@ -70,4 +70,34 @@ class MineIconsTest {
         assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", MineIcons.fileName(""))
         assertTrue(a.matches(Regex("[0-9a-f]{64}")))
     }
+
+    @Test
+    fun aSnapshotNamesTheKeysOfItsItemIconsAndItsTopBarButtons() {
+        val snapshot = MineSnapshot(
+            topBar = listOf(MineBlock.CAST, MineBlock.SCAN),
+            hasVipBanner = true,
+            hasLiveTip = false,
+            groups = listOf(
+                MineSnapshotGroup(
+                    "a", 1, 0, 0,
+                    items = listOf(
+                        MineSnapshotItem(1L, "x", "bilibili://x", icon = "https://x/a.png"),
+                        MineSnapshotItem(2L, "y", "bilibili://y", icon = "local:2"),
+                        MineSnapshotItem(3L, "z", "bilibili://z"),
+                    ),
+                ),
+            ),
+            capturedAt = 5L,
+        )
+        assertEquals(setOf("https://x/a.png", "local:2", "top:cast", "top:scan"), MineIcons.keysOf(snapshot))
+    }
+
+    @Test
+    fun onlyAnHttpUrlIsARemoteKey() {
+        assertTrue(MineIcons.isRemote("https://x/a.png"))
+        assertTrue(MineIcons.isRemote("http://x/a.png"))
+        assertFalse(MineIcons.isRemote("local:1"))
+        assertFalse(MineIcons.isRemote("top:cast"))
+        assertFalse(MineIcons.isRemote(""))
+    }
 }

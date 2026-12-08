@@ -20,6 +20,18 @@ sealed class MineIconRequest(val key: String) {
 
     /** A host view that was already drawn into [bitmap]. */
     class Picture(key: String, val bitmap: Bitmap) : MineIconRequest(key)
+
+    /**
+     * An icon whose bytes the sender already holds in memory, so there is nothing to draw or fetch again. Read back from
+     * the module app when memory let it go.
+     */
+    class Kept(key: String) : MineIconRequest(key)
+
+    /**
+     * An icon this host process has no source for, read back from what the module app stored. When it has none and
+     * [orFetch] is set, [key] is a URL to fetch instead.
+     */
+    class Stored(key: String, val orFetch: Boolean) : MineIconRequest(key)
 }
 
 /**
@@ -39,12 +51,38 @@ open class MineIconSender(
     private val sent = HashSet<String>()
     private val pending = HashSet<String>()
     private val warned = HashSet<String>()
+
+    /** The keys of the newest page, once [retain] named them: a send that finishes for a key outside it is not recorded. */
+    private var shown: Set<String>? = null
     private val kept = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > MAX_KEPT
     }
 
     /** False for a key that was tried in this process, or is on its way. */
     open fun needs(key: String): Boolean = synchronized(gate) { key !in sent && key !in pending }
+
+    /**
+     * Forgets that the keys outside [keys] were sent. The module app drops the icons its newest page no longer shows, so a
+     * key that comes back has to go out again.
+     */
+    open fun retain(keys: Set<String>) {
+        synchronized(gate) {
+            shown = keys
+            sent.retainAll(keys)
+        }
+    }
+
+    /**
+     * Drops what this process sent or kept for [key], so the next request for it loads and goes out again: a top-bar
+     * button that now draws differently replaces the picture the module app has.
+     */
+    open fun forget(key: String) {
+        synchronized(gate) {
+            sent.remove(key)
+            pending.remove(key)
+            kept.remove(key)
+        }
+    }
 
     open fun send(requests: List<MineIconRequest>) {
         val fresh = synchronized(gate) { requests.filter { it.key !in sent && pending.add(it.key) } }
@@ -81,9 +119,12 @@ open class MineIconSender(
         }
     }
 
-    /** [request]'s bytes from memory or [load], kept when they are a usable icon. Null for anything else. */
+    /**
+     * [request]'s bytes from memory or [load], kept when they are a usable icon. Null for anything else. A picture is
+     * always encoded anew, since it may replace a different one kept under the same key.
+     */
     private fun loaded(request: MineIconRequest, app: Context): ByteArray? {
-        cached(request.key)?.let { return it }
+        if (request !is MineIconRequest.Picture) cached(request.key)?.let { return it }
         val bytes = load(request, app)
         if (bytes == null || bytes.isEmpty() || bytes.size > MineIcons.MAX_BYTES) return null
         synchronized(gate) { kept[request.key] = bytes }
@@ -108,7 +149,7 @@ open class MineIconSender(
         } finally {
             synchronized(gate) {
                 pending.remove(request.key)
-                if (tried) sent.add(request.key)
+                if (tried && shown?.contains(request.key) != false) sent.add(request.key)
             }
         }
     }
@@ -144,7 +185,17 @@ internal object MineIconBytes {
             is MineIconRequest.Remote -> MineIconFetch.get(request.key)
             is MineIconRequest.Resource -> png(drawResource(context, request.resId))
             is MineIconRequest.Picture -> png(request.bitmap)
+            is MineIconRequest.Kept -> stored(context, request.key)
+            is MineIconRequest.Stored -> stored(context, request.key) ?: if (request.orFetch) MineIconFetch.get(request.key) else null
         }
+
+    private fun stored(context: Context, key: String): ByteArray? =
+        context.contentResolver.call(
+            Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+            Contract.METHOD_READ_MINE_ICON,
+            null,
+            Bundle().apply { putString(Contract.EXTRA_MINE_ICON_KEY, key) },
+        )?.getByteArray(Contract.EXTRA_MINE_ICON_BYTES)
 
     private fun drawResource(context: Context, resId: Int): Bitmap? {
         val drawable = context.getDrawable(resId) ?: return null

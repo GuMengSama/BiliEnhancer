@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -114,6 +116,10 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private val minimalButton = label("一键极简", 13f, p.text)
     private val restoreButton = label("全部恢复", 13f, p.text)
 
+    private val unsyncedHint = label("未同步当前页面，先打开一次「我的」页可显示真实内容", 12f, p.secondary).apply {
+        setPadding(dpi(20), dpi(6), dpi(20), dpi(2))
+    }
+
     private val icons = HashMap<String, Bitmap?>()
     private val requested = HashSet<String>()
     private val waiting = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
@@ -128,6 +134,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             setGravity(Gravity.BOTTOM)
             setLayout(MATCH, (activity.resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt())
         }
+        session.redraw = ::render
         render()
         dialog.show()
     }
@@ -169,15 +176,11 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             button.setPadding(dpi(11), dpi(8), dpi(11), dpi(8))
             controls.addView(button, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dpi(8) })
         }
-        minimalButton.setOnClickListener { session.minimal(::render); render() }
-        restoreButton.setOnClickListener { session.restoreAll(::render); render() }
+        minimalButton.setOnClickListener { session.minimal(); render() }
+        restoreButton.setOnClickListener { session.restoreAll(); render() }
         sheet.addView(controls)
 
-        if (!session.live) {
-            sheet.addView(
-                label("未同步当前页面，先打开一次「我的」页可显示真实内容", 12f, p.secondary).apply { setPadding(dpi(20), dpi(6), dpi(20), dpi(2)) },
-            )
-        }
+        sheet.addView(unsyncedHint)
 
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -208,6 +211,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         canvas.setPadding(0, 0, 0, dpi(12))
         for (block in controller.blocks()) canvas.addView(view(block), LinearLayout.LayoutParams(MATCH, WRAP))
         styleControls()
+        unsyncedHint.visibility = if (session.unsynced) View.VISIBLE else View.GONE
     }
 
     private fun styleControls() {
@@ -242,7 +246,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             setPadding(0, dpi(8), 0, 0)
         }
         for (button in bar.buttons) {
-            val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked) { toggle(button.token) }
+            val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle, tint = p.text), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked) { toggle(button.token) }
             row.addView(cell, LinearLayout.LayoutParams(dpi(42), dpi(42)))
         }
         return row
@@ -466,7 +470,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             row.addView(
                 label(if (title.allHidden) "全显" else "全藏", 12f, p.pink).apply {
                     setPadding(dpi(8), dpi(4), dpi(8), dpi(4))
-                    setOnClickListener { session.bulk(title, ::render); render() }
+                    setOnClickListener { session.bulk(title); render() }
                 },
             )
         }
@@ -486,7 +490,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
 
     private fun toggle(token: String) {
         if (controller.preview) return
-        session.toggle(token, ::render)
+        session.toggle(token)
         render()
     }
 
@@ -515,13 +519,19 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     /**
      * A picture for [key] that fills its cell, with a plain ring of [placeholderDp] until it loads. When there is no picture
      * and [fallback] is given, the cell shows that text instead, so a button the host never drew can still be told apart.
+     * A [tint] repaints the picture in that one color, for the single-color line icons of the top bar, which the host drew
+     * in its own theme and which could vanish on this sheet's background.
      */
-    private fun icon(key: String, placeholderDp: Int, ring: Int, fallback: String? = null): View {
+    private fun icon(key: String, placeholderDp: Int, ring: Int, fallback: String? = null, tint: Int? = null): View {
         val image = ImageView(activity)
-        val bitmap = icons[key]
-        if (bitmap != null) {
+        fun show(bitmap: Bitmap) {
             image.scaleType = ImageView.ScaleType.FIT_CENTER
             image.setImageBitmap(bitmap)
+            if (tint != null) image.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
+        }
+        val bitmap = icons[key]
+        if (bitmap != null) {
+            show(bitmap)
             return image
         }
         val missing = key.isEmpty() || (key in icons)
@@ -539,8 +549,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         cell?.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
         waiting.getOrPut(key) { ArrayList() }.add { loaded ->
             if (loaded != null) {
-                image.scaleType = ImageView.ScaleType.FIT_CENTER
-                image.setImageBitmap(loaded)
+                show(loaded)
             } else if (cell != null && fallback != null) {
                 cell.removeAllViews()
                 cell.addView(fallbackLabel(fallback), FrameLayout.LayoutParams(MATCH, MATCH))

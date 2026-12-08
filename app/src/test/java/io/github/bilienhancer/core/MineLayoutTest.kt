@@ -185,4 +185,14 @@ class MineLayoutTest {
         assertFalse(item.tappable)
         assertFalse(item.marked)
     }
+
+    @Test
+    fun anItemIsClickableOnlyWhenTheFrameworkIsConnectedAndTheItemCanBeHidden() {
+        val hideable = MineCanvasItem("历史记录", "", "item:bilibili://main/drawer/history", marked = false, tappable = true)
+        val fixed = hideable.copy(tappable = false)
+        assertTrue(hideable.clickable(connected = true))
+        assertFalse("a disconnected module cannot save, so no ripple", hideable.clickable(connected = false))
+        assertFalse(fixed.clickable(connected = true))
+        assertFalse(fixed.clickable(connected = false))
+    }
 }
