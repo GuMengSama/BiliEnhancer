@@ -133,12 +133,12 @@ class InAppSettings(
         fun fill() {
             val groups = sectionGroups(features).map { sectionGroup ->
                 val categoryNodes = sectionGroup.sections.map { section ->
-                    val enabledCount = section.features.count { flags[it.key] == true }
+                    val enabledCount = section.switchable.count { flags[it.key] == true }
                     val row = w.plain(
                         screen,
                         key("category:${section.category.name}"),
                         section.title,
-                        inAppCategorySummary(section.category, enabledCount, section.features.size),
+                        inAppCategorySummary(section.category, enabledCount, section.switchable.size),
                     )
                     guarded(Unit) { w.icon(row, categoryBadge(activity, section.category)) }
                     w.onClick(row) { guarded(Unit) { open(activity, section.category) } }
@@ -155,8 +155,8 @@ class InAppSettings(
             if (activity.isDestroyed) return
             flags[feature.key] = on
             val (section, row) = categoryRows[feature.category] ?: return
-            val enabledCount = section.features.count { flags[it.key] == true }
-            w.summary(row, inAppCategorySummary(section.category, enabledCount, section.features.size))
+            val enabledCount = section.switchable.count { flags[it.key] == true }
+            w.summary(row, inAppCategorySummary(section.category, enabledCount, section.switchable.size))
         }
 
         private fun statusRow(): Any {
@@ -177,7 +177,6 @@ class InAppSettings(
         private val numbers = HashMap<String, Int>()
         private val texts = HashMap<String, String>()
         private val settingRows = HashMap<String, Any>()
-        private val toggleRows = HashMap<String, Any>()
         private val afterAdd = ArrayList<() -> Unit>()
         private var liveEditor: MineEditorSession? = null
         private val editors = HashMap<String, MineEditorController>()
@@ -198,7 +197,6 @@ class InAppSettings(
 
         private fun toggle(feature: Feature): Any {
             val node = w.switch(screen, key(feature.key), feature.title, feature.summary)
-            toggleRows[feature.key] = node
             w.onChange(node) { value -> guarded(false) { toggled(feature, node, value) } }
             afterAdd += { w.checked(node, config.isEnabled(feature.key)) }
             return node
@@ -208,13 +206,11 @@ class InAppSettings(
             val on = value as? Boolean ?: return false
             settingRows[feature.key]?.let { w.enabled(it, on) }
             notifyFlagChanged(feature, on)
-            editors[feature.key]?.featureSwitched(on)
             writer.send(Write.Flag(feature.key, on)) { result ->
                 if (result.saved || w.isChecked(node) != on) return@send
                 w.checked(node, !on)
                 settingRows[feature.key]?.let { w.enabled(it, !on) }
                 notifyFlagChanged(feature, !on)
-                editors[feature.key]?.featureSwitched(!on)
                 failed(result)
             }
             return true
@@ -251,7 +247,7 @@ class InAppSettings(
             return node
         }
 
-        /** A [VisualSetting] opens its editor, in the host when it can. It stays enabled with the feature off, so the page can be prepared first. */
+        /** A [VisualSetting] opens its editor, in the host when it can. */
         private fun visual(row: Row.Visual): Any {
             val setting = row.setting
             texts[setting.key] = text(setting.key).orEmpty()
@@ -260,7 +256,6 @@ class InAppSettings(
                 editors[row.feature.key] = MineEditorController(
                     source.snapshot() ?: MineSnapshot.defaultTemplate(),
                     MineTargets.parse(texts.getValue(setting.key)),
-                    featureOn = config.isEnabled(row.feature.key),
                 )
             }
             w.onClick(node) { guarded(Unit) { editVisual(row, node) } }
@@ -302,16 +297,9 @@ class InAppSettings(
          * controller, draws the sheet that is open now if there is one, and says why.
          */
         private fun saveEdit(row: Row.Visual, controller: MineEditorController, node: Any, change: MineEditorChange) {
-            val feature = row.feature
-            if (change.enablesFeature) featureShown(feature, true)
             for (write in change.writes) {
                 writer.send(write) { result ->
                     when {
-                        write is Write.Flag && result.saved -> controller.flagSaved(change)
-                        write is Write.Flag -> {
-                            controller.flagRefused(change)
-                            featureShown(feature, false)
-                        }
                         result.saved -> {
                             controller.textSaved(change)
                             guarded(Unit) {
@@ -324,14 +312,6 @@ class InAppSettings(
                     }
                     if (!result.saved) failed(result)
                 }
-            }
-        }
-
-        private fun featureShown(feature: Feature, on: Boolean) {
-            guarded(Unit) {
-                toggleRows[feature.key]?.let { w.checked(it, on) }
-                settingRows[feature.key]?.let { w.enabled(it, on) }
-                notifyFlagChanged(feature, on)
             }
         }
 

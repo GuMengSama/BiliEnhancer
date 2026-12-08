@@ -116,7 +116,7 @@ sealed interface Link {
     fun text(setting: VisualSetting): String
 
     data object Disconnected : Link {
-        override fun isOn(feature: Feature) = feature.defaultOn
+        override fun isOn(feature: Feature) = feature.alwaysOn || feature.defaultOn
 
         override fun value(setting: IntSetting) = setting.default
 
@@ -132,7 +132,7 @@ sealed interface Link {
         val values: Map<String, Int> = emptyMap(),
         val texts: Map<String, String> = emptyMap(),
     ) : Link {
-        override fun isOn(feature: Feature) = on[feature.key] ?: feature.defaultOn
+        override fun isOn(feature: Feature) = feature.alwaysOn || (on[feature.key] ?: feature.defaultOn)
 
         override fun value(setting: IntSetting) = values[setting.key] ?: setting.default
 
@@ -220,7 +220,6 @@ fun SettingsScreen(
     LaunchedEffect(mineEditorLaunchSeq) {
         if (mineEditorLaunchSeq > 0 && openMineEditor) page = Page.MineEditor
     }
-    val mineFeature = remember { Features.byKey(Features.MINE_PURIFY)!! }
     val mainList = rememberLazyListState()
     val diagnostics = report?.diagnostics
     val state = ModuleState.of(link, diagnostics)
@@ -285,7 +284,6 @@ fun SettingsScreen(
                     link = link,
                     snapshot = mineSnapshot ?: MineSnapshot.defaultTemplate(),
                     onBack = if (directMineEditor) onExit else { { page = Page.CategoryPage(Category.MINE) } },
-                    onToggleFeature = { onToggle(mineFeature, it) },
                     onSaveHidden = { onVisualSetting(minePurifySetting, it) },
                 )
             }
@@ -387,7 +385,7 @@ private fun MainPage(
                 item("group-${sectionGroup.group}") {
                     Card(Modifier.padding(horizontal = 12.dp)) {
                         for (section in sectionGroup.sections) {
-                            val enabledCount = if (link is Link.Connected) section.features.count { link.isOn(it) } else null
+                            val enabledCount = if (link is Link.Connected) section.switchable.count { link.isOn(it) } else null
                             val brokenCount = section.features.count { it.key in broken }
                             val accent = section.category.accentColor()
                             ArrowPreference(
@@ -476,6 +474,11 @@ private fun CategoryDetailPage(
                                 title = row.setting.title,
                                 summary = row.setting.summary(link.text(row.setting)),
                                 startAction = { FeatureLeadingIcon(SettingsIcons.VisualSetting, enabled = link is Link.Connected) },
+                                bottomAction = if (row.feature.key in broken) {
+                                    { BrokenLine() }
+                                } else {
+                                    null
+                                },
                                 enabled = link is Link.Connected,
                                 onClick = onOpenMineEditor,
                             )

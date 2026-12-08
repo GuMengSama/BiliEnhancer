@@ -12,14 +12,14 @@ fun interface FlagSource {
 
 /**
  * Enabled feature keys, kept as one volatile snapshot so hot paths do a volatile read and a hash lookup,
- * never a prefs lookup. Key is [Feature.key], value is a boolean, default is [Feature.defaultOn].
+ * never a prefs lookup. Key is [Feature.key], value is a boolean, default is [Feature.defaultOn]. A [Feature.alwaysOn] feature is in the set whatever is stored.
  * Each feature's [Setting] is read the same way into its `value`, key [Setting.key]: an [IntSetting] falls back to
  * [IntSetting.default], a [LinesSetting] keeps the lines [LinesSetting.parse] finds in the stored text, a [VisualSetting] keeps the stored text.
  */
 class Config(private val features: List<Feature>) {
     private val settings = features.mapNotNull { it.setting }
 
-    @Volatile private var enabled: Set<String> = features.filter { it.defaultOn }.mapTo(HashSet()) { it.key }
+    @Volatile private var enabled: Set<String> = features.filter { it.alwaysOn || it.defaultOn }.mapTo(HashSet()) { it.key }
 
     /** Where the current values came from, for diagnostics. */
     @Volatile var source: String = "defaults"
@@ -39,7 +39,7 @@ class Config(private val features: List<Feature>) {
      */
     @Synchronized
     fun reload(flags: FlagSource, origin: String = "remote"): Boolean {
-        val next = features.filter { flags.getBoolean(it.key, it.defaultOn) }.mapTo(HashSet()) { it.key }
+        val next = features.filter { it.alwaysOn || flags.getBoolean(it.key, it.defaultOn) }.mapTo(HashSet()) { it.key }
         val reads = settings.map { read(it, flags) }
         source = origin
         if (next == enabled && reads.none { it.changed }) return false

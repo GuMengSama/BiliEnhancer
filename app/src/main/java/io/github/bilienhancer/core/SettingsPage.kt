@@ -6,7 +6,11 @@ data class Section(val category: Category, val rows: List<Row>) {
 
     val summary: String get() = category.summary
 
-    val features: List<Feature> get() = rows.mapNotNull { (it as? Row.Toggle)?.feature }
+    /** The features with a switch, which the category's enabled count is over. An [Feature.alwaysOn] feature has none. */
+    val switchable: List<Feature> get() = rows.mapNotNull { (it as? Row.Toggle)?.feature }
+
+    /** Every feature with a row here, switch or not. */
+    val features: List<Feature> get() = rows.map { it.feature }.distinct()
 }
 
 sealed interface Row {
@@ -33,12 +37,12 @@ data class SectionGroup(val group: CategoryGroup, val sections: List<Section>) {
 /** One category's section in order, or null when [features] has none in [category]. */
 fun section(features: List<Feature>, category: Category): Section? {
     val rows = features.filter { it.category == category }.flatMap { feature ->
-        listOf(Row.Toggle(feature)) + listOfNotNull(feature.setting?.let { rowOf(feature, it) })
+        listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn }) + listOfNotNull(feature.setting?.let { rowOf(feature, it) })
     }
     return Section(category, rows).takeIf { rows.isNotEmpty() }
 }
 
-/** The categories in order, empty ones left out. Each feature's switch is followed by the row of its setting. */
+/** The categories in order, empty ones left out. Each feature's switch, if it has one, is followed by the row of its setting. */
 fun sections(features: List<Feature>): List<Section> =
     Category.entries.mapNotNull { section(features, it) }
 

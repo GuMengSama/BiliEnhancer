@@ -13,8 +13,8 @@ class SettingsPageTest {
     private val leveled = Feature("leveled", "分级", "s", Category.COMMENTS, setting = level)
     private val named = Feature("named", "名称", "s", Category.PLAYER, setting = names)
     private val popup = Feature("popup", "弹窗", "s", Category.STARTUP)
-    private val visual = VisualSetting("visual", "可视化") { "摘要:$it" }
-    private val visualized = Feature("visualized", "可视", "s", Category.MINE, setting = visual)
+    private val visual = VisualSetting("visual", "画布") { "摘要:$it" }
+    private val visualized = Feature("visualized", "画布页", "s", Category.MINE, setting = visual)
     private val features = listOf(plain, leveled, named, popup)
 
     @Test
@@ -40,6 +40,16 @@ class SettingsPageTest {
         assertNull(Write.parse(features + visualized, "visual", 3))
         assertNull(Write.parse(features + visualized, "visual", null))
         assertEquals("摘要:x", visual.summary("x"))
+    }
+
+    @Test
+    fun anAlwaysOnFeatureHasNoSwitchRowAndIsLeftOutOfTheSwitchableCount() {
+        val fixed = Feature("fixed", "固定", "s", Category.MINE, alwaysOn = true, setting = visual)
+        val mine = section(listOf(fixed), Category.MINE)!!
+        assertEquals(listOf<Row>(Row.Visual(fixed, visual)), mine.rows)
+        assertEquals(emptyList<Feature>(), mine.switchable)
+        assertEquals(listOf(fixed), mine.features)
+        assertEquals(Category.MINE.summary, inAppCategorySummary(Category.MINE, 0, mine.switchable.size))
     }
 
     @Test
@@ -94,7 +104,7 @@ class SettingsPageTest {
     @Test
     fun theRealRegistryHasOneSwitchPerFeatureAndARowPerSetting() {
         val rows = sections(Features.all).flatMap { it.rows }
-        assertEquals(Features.all.map { it.key }.sorted(), rows.filterIsInstance<Row.Toggle>().map { it.feature.key }.sorted())
+        assertEquals(Features.all.filterNot { it.alwaysOn }.map { it.key }.sorted(), rows.filterIsInstance<Row.Toggle>().map { it.feature.key }.sorted())
         assertEquals(Features.all.count { it.setting != null }, rows.count { it !is Row.Toggle })
     }
 

@@ -463,14 +463,14 @@ fun minePurifySummary(raw: String): String {
     return if (count == 0) "未隐藏任何模块" else "已隐藏 $count 项"
 }
 
-val minePurifySetting = VisualSetting(Features.MINE_PURIFY_HIDDEN, "可视化编辑「我的」页面", ::minePurifySummary)
+val minePurifySetting = VisualSetting(Features.MINE_PURIFY_HIDDEN, "自定义「我的」页面", ::minePurifySummary)
 
 internal val minePurify = Feature(
     key = Features.MINE_PURIFY,
-    title = "我的页面净化",
-    summary = "可视化隐藏顶部按钮、大会员卡片、创作推广与服务菜单项。",
+    title = "自定义「我的」页面",
+    summary = "隐藏顶部按钮、大会员卡片、创作推广与服务菜单项。",
     category = Category.MINE,
-    defaultOn = false,
+    alwaysOn = true,
     rules = listOf(
         Rule.Method(SettingsPoints.MINE_SECTIONS_UPDATE) {
             if (MineTargets.parse(minePurifySetting.value).isNotEmpty()) Outcome.Watched else Outcome.Proceed

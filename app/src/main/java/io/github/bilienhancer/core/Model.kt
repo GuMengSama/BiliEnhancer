@@ -17,7 +17,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 后台与小窗", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名屏蔽", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
-    MINE("我的", "可视化净化 · 工具栏 · 会员卡 · 服务菜单", CategoryGroup.PAGE),
+    MINE("我的", "自定义 · 工具栏 · 会员卡 · 服务菜单", CategoryGroup.PAGE),
 }
 
 /** [id] is the stable name used in logs and diagnostics. */
@@ -174,6 +174,8 @@ class Feature(
     val defaultOn: Boolean = false,
     val rules: List<Rule> = emptyList(),
     val setting: Setting? = null,
+    /** Active with no switch: whatever the stored flag says, the feature is on, and its [setting] decides what it does. */
+    val alwaysOn: Boolean = false,
 )
 
 enum class Locator { NAME, FINGERPRINT }

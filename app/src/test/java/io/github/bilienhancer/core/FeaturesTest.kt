@@ -32,12 +32,13 @@ class FeaturesTest {
     }
 
     @Test
-    fun everyFeatureIsOffByDefault() {
+    fun everyFeatureWithASwitchIsOffByDefaultAndAnAlwaysOnOneIsOn() {
         val config = Config(Features.all)
         for (feature in Features.all) {
             assertFalse(feature.key, feature.defaultOn)
-            assertFalse(feature.key, config.isEnabled(feature.key))
+            assertEquals(feature.key, feature.alwaysOn, config.isEnabled(feature.key))
         }
+        assertEquals(listOf(Features.MINE_PURIFY), Features.all.filter { it.alwaysOn }.map { it.key })
     }
 
     @Test
