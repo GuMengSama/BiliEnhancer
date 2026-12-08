@@ -70,6 +70,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.UPDATE_CHECK -> SettingsIcons.Download
     Features.BACKGROUND_PLAY -> SettingsIcons.Headphones
     Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
+    Features.SCREEN_CAST -> SettingsIcons.Cast
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX
     Features.REPLY_KEYWORD -> SettingsIcons.Filter
@@ -333,6 +334,22 @@ object SettingsIcons {
     val PictureInPicture: ImageVector = outlineIcon("PictureInPicture") {
         roundedRect(2.5f, 4f, 19f, 16f, 2f)
         roundedRect(12f, 12f, 7f, 5f, 1f)
+    }
+
+    val Cast: ImageVector = outlineIcon("Cast") {
+        moveTo(2f, 8f)
+        lineTo(2f, 6f)
+        arcTo(2f, 2f, 0f, false, true, 4f, 4f)
+        lineTo(20f, 4f)
+        arcTo(2f, 2f, 0f, false, true, 22f, 6f)
+        lineTo(22f, 18f)
+        arcTo(2f, 2f, 0f, false, true, 20f, 20f)
+        lineTo(14f, 20f)
+        moveTo(2f, 12f)
+        arcTo(8f, 8f, 0f, false, true, 10f, 20f)
+        moveTo(2f, 16f)
+        arcTo(4f, 4f, 0f, false, true, 6f, 20f)
+        circle(2.5f, 19.5f, 0.6f)
     }
 
     val Award: ImageVector = outlineIcon("Award") {

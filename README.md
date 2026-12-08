@@ -2,7 +2,7 @@
 
 <img align="right" src=".github/logo.svg" width="160" alt="BiliEnhancer 图标">
 
-哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频和小窗播放，跳过恰饭片段，并按等级、用户名或关键词过滤评论。
+哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频、小窗播放和投屏，跳过恰饭片段，并按等级、用户名或关键词过滤评论。
 
 [![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![libxposed API 101+](https://img.shields.io/badge/libxposed%20API-101%2B-F57C00)](https://github.com/libxposed/api)
@@ -47,7 +47,8 @@
 | --- | --- |
 | 跳过恰饭片段 | 恰饭片段来自 [小电视空降助手](https://github.com/BilibiliSponsorBlock/plugin) 的社区数据库，在进度条上显示为绿色，播放到时自动跳过。往回拖进片段则正常播放。 |
 | 解锁后台听视频 | 版权受限的视频也能在「更多」面板打开后台听视频，退到后台或锁屏后继续播放声音。 |
-| 解锁小窗播放 | 版权受限的视频也能进入小窗播放。进入小窗仍需要系统悬浮窗权限，投屏仍受版权限制。 |
+| 解锁小窗播放 | 版权受限的视频也能进入小窗播放。进入小窗仍需要系统悬浮窗权限。 |
+| 解锁投屏 | 解除版权视频的投屏入口和设备搜索拦截限制。部分版权视频在第三方 DLNA 投屏取流时仍可能受服务端限制。 |
 
 ### 评论
 

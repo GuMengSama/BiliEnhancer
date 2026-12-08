@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BiliEnhancer</string>
-    <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件，解锁后台听视频和小窗播放，跳过恰饭片段，按等级或用户名过滤评论。在框架里启用本模块，作用域选择哔哩哔哩。</string>
+    <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件，解锁后台听视频、小窗播放和投屏，跳过恰饭片段，按等级或用户名过滤评论。在框架里启用本模块，作用域选择哔哩哔哩。</string>
 
     <string name="state_inactive">未激活</string>
     <string name="state_waiting">已激活</string>

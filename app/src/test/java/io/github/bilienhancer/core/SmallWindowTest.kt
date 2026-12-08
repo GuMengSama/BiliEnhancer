@@ -16,8 +16,6 @@ private const val BASE_TITLE = 2
 private const val BASE_OPTION = 5
 private const val VERTICAL = 4L
 private const val OTHER_KEY = 3L
-private const val CAST_CONF = 2L
-private const val CAST_ROW = 22L
 
 class SmallWindowTest : PlayeruniteTest() {
     private val playView = edit(smallWindow, "PlayViewUnite")
@@ -70,7 +68,7 @@ class SmallWindowTest : PlayeruniteTest() {
         assertEquals(others(before).size, others(after).size)
         others(before).zip(others(after)).forEachIndexed { index, (e, a) -> assertArrayEquals("entry $index", e, a) }
         assertRestricted(after, Playerunite.ConfType.BACKGROUNDPLAY, 190006L)
-        assertRestricted(after, CAST_CONF, 190002L)
+        assertRestricted(after, Playerunite.ConfType.CASTCONF, 190002L)
     }
 
     @Test
@@ -164,7 +162,7 @@ class SmallWindowTest : PlayeruniteTest() {
     fun theBackgroundAndCastRowsKeepTheirCopyrightMark() {
         val after = halfChannels(fixture(halfChannelsDir, "copyright.bin"))
         val disabled = rows(after).filter(::hasControl)
-        assertEquals(setOf(Playerunite.SettingType.BACKGROUND_PLAY, CAST_ROW), disabled.map(::type).toSet())
+        assertEquals(setOf(Playerunite.SettingType.BACKGROUND_PLAY, Playerunite.SettingType.CAST), disabled.map(::type).toSet())
         assertEquals(2, disabled.size)
         val background = row(after, Playerunite.SettingType.BACKGROUND_PLAY)
         assertEquals("后台听视频", background.message(Playerunite.SettingItem.BASE)!!.string(BASE_TITLE))
@@ -269,7 +267,7 @@ class SmallWindowTest : PlayeruniteTest() {
             assertEquals(1, arcConfs(view).count { key(it) == type })
             assertArrayEquals(supported(), arcConf(view, type).toByteArray())
         }
-        assertRestricted(view, CAST_CONF, 190002L)
+        assertRestricted(view, Playerunite.ConfType.CASTCONF, 190002L)
         val background = row(channels, Playerunite.SettingType.BACKGROUND_PLAY)
         assertEquals(Playerunite.SettingItemStyle.SWITCH, background.varint(Playerunite.SettingItem.STYLE))
         assertFalse(background.has(Playerunite.SettingItem.MORE))
@@ -277,7 +275,7 @@ class SmallWindowTest : PlayeruniteTest() {
         val small = row(channels, Playerunite.SettingType.SMALL_WINDOW)
         assertEquals(VERTICAL, small.varint(Playerunite.SettingItem.STYLE))
         assertFalse(hasControl(small))
-        assertEquals(listOf(CAST_ROW), rows(channels).filter(::hasControl).map(::type))
+        assertEquals(listOf(Playerunite.SettingType.CAST), rows(channels).filter(::hasControl).map(::type))
         assertEquals(HookStatus.Active(2), status(router, Features.BACKGROUND_PLAY))
         assertEquals(HookStatus.Active(2), status(router, Features.SMALL_WINDOW))
     }

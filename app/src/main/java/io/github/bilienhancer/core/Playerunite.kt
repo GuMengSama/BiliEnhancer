@@ -21,6 +21,7 @@ internal object Playerunite {
     }
 
     object ConfType {
+        const val CASTCONF = 2L
         const val BACKGROUNDPLAY = 9L
         const val SMALLWINDOW = 23L
     }
@@ -47,6 +48,7 @@ internal object Playerunite {
     object SettingType {
         const val BACKGROUND_PLAY = 9L
         const val SMALL_WINDOW = 4L
+        const val CAST = 22L
     }
 
     object SettingItemStyle {

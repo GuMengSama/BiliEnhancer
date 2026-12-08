@@ -16,7 +16,8 @@ Captured 2026-12-04 on the `Pixel_8` AVD, same test account:
   av1415480). Its 更多 panel showed 后台听视频 as 版权受限, and the video paused when the app went to the background
   with 后台听视频 on. `PlayArcConf` entry 9 (BACKGROUNDPLAY) was `disabled` with 应版权方要求，该视频暂不支持.
   The same files carry entry 23 (SMALLWINDOW) `disabled` with 版权受限 and a `control` on the 小窗播放 row (type 4),
-  which `SmallWindowTest` uses.
+  which `SmallWindowTest` uses, and entry 2 (CASTCONF) `disabled` with 版权受限 and a `control` on the 投屏 row
+  (type 22), which `ScreenCastTest` uses.
 - `*Player_PlayViewUnite/plain.bin`, `*Player_PlayHalfChannels/plain.bin`: BV1771CzSEso, whose 后台听视频 switch
   worked and whose audio kept playing in the background.
 - The two `PlayViewUnite` files keep only field 2 (`play_arc_conf`). The rest of the reply held stream URLs that carry

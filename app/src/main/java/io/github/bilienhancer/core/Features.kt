@@ -23,6 +23,7 @@ object Features {
     const val SPONSOR_SKIP = "sponsor_skip"
     const val BACKGROUND_PLAY = "background_play"
     const val SMALL_WINDOW = "small_window"
+    const val SCREEN_CAST = "screen_cast"
     const val MINE_PURIFY = "mine_purify"
     const val MINE_PURIFY_HIDDEN = "mine_purify_hidden"
 
@@ -54,6 +55,7 @@ object Features {
         sponsorSkip,
         backgroundPlay,
         smallWindow,
+        screenCast,
         minePurify,
     )
 
