@@ -220,6 +220,121 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun snapshotItemsCarryTheirIconKey() {
+        val sender = RecordingMineSender(pageLog)
+        val page = Page(sender = sender)
+        page.hook.start()
+        page.install()
+        val remote = item("历史记录", HISTORY, 383L).also { it.icon = "//i0.hdslb.com/history.png"; it.iconResId = 5 }
+        val local = item("我的钱包", WALLET, 390L).also { it.iconResId = 6 }
+        val bare = item("联系客服", SUPPORT, 395L)
+        val unnumbered = item("无编号", "bilibili://x").also { it.iconResId = 7 }
+        page.open(account(group(remote, local, bare, unnumbered)))
+        val items = sender.snapshots.single().groups.single().items
+        assertEquals(
+            listOf("https://i0.hdslb.com/history.png", "local:390", "", ""),
+            items.take(4).map { it.icon },
+        )
+    }
+
+    @Test
+    fun iconsGoToTheIconSenderOnceAndTopBarsWaitForALaidOutView() {
+        val requested = ArrayList<List<MineIconRequest>>()
+        val iconSender = object : MineIconSender(pageLog, { null }) {
+            override fun needs(key: String) = true
+
+            override fun send(requests: List<MineIconRequest>) {
+                requested += requests
+            }
+        }
+        val scan = MineView(hostContext(), View.VISIBLE)
+        val sender = RecordingMineSender(pageLog)
+        val log = RecordingLogger()
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(
+            config, Router(listOf(minePurify), config, log), log, sender,
+            findViewByName = { _, name -> if (name == MineBlock.SCAN.viewIdName) scan else null },
+            iconSender = iconSender,
+        )
+        val xposed = FakeXposed()
+        val moduleApp = ModuleApp(log)
+        val inApp = InAppSettings(
+            xposed, log, listOf(minePurify), config, { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+        )
+        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
+        val fragment = HomeUserCenterFragment().apply {
+            context = hostContext()
+            view = MineView(hostContext())
+        }
+        val remote = item("历史记录", HISTORY, 383L).also { it.icon = "https://i0.hdslb.com/history.png" }
+        val local = item("我的钱包", WALLET, 390L).also { it.iconResId = 6 }
+        xposed.call(uf, fragment, account(group(remote, local)))
+
+        val all = requested.flatten()
+        assertEquals(
+            listOf("https://i0.hdslb.com/history.png" to MineIconRequest.Remote::class.java, "local:390" to MineIconRequest.Resource::class.java),
+            all.map { it.key to it.javaClass },
+        )
+        assertEquals(6, (all[1] as MineIconRequest.Resource).resId)
+    }
+
+    @Test
+    fun iconSenderTriesEachKeyOncePerProcessEvenWhenItFails() {
+        val log = RecordingLogger()
+        var attempts = 0
+        val delivered = ArrayList<String>()
+        val sender = MineIconSender(
+            log,
+            { hostContext() },
+            load = { request, _ -> attempts++; if (request.key.endsWith("bad.png")) null else byteArrayOf(1, 2, 3) },
+            deliver = { _, key, _ -> delivered += key },
+        )
+        val good = MineIconRequest.Remote("https://x/a.png")
+        val bad = MineIconRequest.Remote("https://x/bad.png")
+
+        repeat(3) { sender.send(listOf(good, bad)) }
+
+        assertEquals(listOf("https://x/a.png"), delivered)
+        assertEquals(2, attempts)
+        assertFalse(sender.needs("https://x/a.png"))
+        assertFalse(sender.needs("https://x/bad.png"))
+        assertEquals(1, log.warns.size)
+    }
+
+    @Test
+    fun iconSenderDropsOversizedBytesAndSurvivesAThrowingLoader() {
+        val log = RecordingLogger()
+        val delivered = ArrayList<String>()
+        val sender = MineIconSender(
+            log,
+            { hostContext() },
+            load = { request, _ ->
+                when (request.key) {
+                    "big" -> ByteArray(io.github.bilienhancer.core.MineIcons.MAX_BYTES + 1)
+                    "boom" -> throw IllegalStateException("no network")
+                    else -> byteArrayOf(9)
+                }
+            },
+            deliver = { _, key, _ -> delivered += key },
+        )
+        sender.send(listOf("big", "boom", "ok").map { MineIconRequest.Resource(it, 1) })
+        assertEquals(listOf("ok"), delivered)
+        assertFalse(sender.needs("big"))
+        assertFalse(sender.needs("boom"))
+        assertEquals(2, log.warns.size)
+    }
+
+    @Test
+    fun iconSenderSendsNothingWithoutAHostApplication() {
+        var loads = 0
+        val sender = MineIconSender(RecordingLogger(), { null }, load = { _, _ -> loads++; byteArrayOf(1) }, deliver = { _, _, _ -> })
+        sender.send(listOf(MineIconRequest.Remote("https://x/a.png")))
+        assertEquals(0, loads)
+        assertTrue(sender.needs("https://x/a.png"))
+    }
+
+    @Test
     fun aMissingRootFallsBackToTheOrdinaryTopBarAndStillPublishes() {
         val sender = RecordingMineSender(pageLog)
         val page = Page(sender = sender)

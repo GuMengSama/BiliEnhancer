@@ -1,6 +1,8 @@
 package io.github.bilienhancer.hook
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Config
@@ -10,6 +12,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineBlock
 import io.github.bilienhancer.core.MineBlockGroup
 import io.github.bilienhancer.core.MineGroupAdapter
+import io.github.bilienhancer.core.MineIcons
 import io.github.bilienhancer.core.MinePurifier
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineSnapshotGroup
@@ -41,6 +44,7 @@ class MinePurifyHook(
     private val postOnView: (View, Runnable) -> Boolean = { view, runnable -> view.post(runnable) },
     private val now: () -> Long = System::currentTimeMillis,
     private val replaySections: ((Any, Any?) -> Unit)? = null,
+    private val iconSender: MineIconSender? = null,
 ) {
     private var ufMethod: Method? = null
     private var sectionListV2Field: Field? = null
@@ -60,7 +64,11 @@ class MinePurifyHook(
     private var idField: Field? = null
     private var itemTitleField: Field? = null
     private var uriField: Field? = null
+    private var iconField: Field? = null
+    private var iconResIdField: Field? = null
 
+    /** The host drawable of each `local:` key seen in the last snapshot. */
+    private val localIcons = HashMap<String, Int>()
     private val rawHolds = ArrayList<RawHold>()
     private var offlineRaw: RawMineData? = null
     private val naturalVisibility: MutableMap<View, Int> = Collections.synchronizedMap(WeakHashMap())
@@ -112,6 +120,8 @@ class MinePurifyHook(
             idField = item.optionalField("id")
             itemTitleField = item.optionalField("title")
             uriField = item.optionalField("uri")
+            iconField = item.optionalField("icon")
+            iconResIdField = item.optionalField("iconResId")
         } catch (t: Throwable) {
             log.warn("mine purify: could not bind mine classes", t)
         }
@@ -264,25 +274,89 @@ class MinePurifyHook(
     private fun publishSnapshot(fragment: Any?, accountMine: Any, raw: RawMineData) {
         val sender = snapshotSender ?: return
         try {
-            sender.send(snapshotOf(fragment, accountMine, raw))
+            val root = rootOf(fragment)
+            val snapshot = snapshotOf(root, accountMine, raw)
+            sender.send(snapshot)
+            publishIcons(root, snapshot)
         } catch (t: Throwable) {
             log.warn("mine snapshot: could not capture", t)
         }
     }
 
-    private fun snapshotOf(fragment: Any?, accountMine: Any, raw: RawMineData): MineSnapshot {
-        val root = if (fragment == null) null else try {
+    private fun rootOf(fragment: Any?): View? =
+        if (fragment == null) null else try {
             viewOf(fragment)
         } catch (_: Throwable) {
             null
         }
+
+    /** Hands the icons of [snapshot] to the icon sender. It sends each key once, so a repeat call costs nothing. */
+    private fun publishIcons(root: View?, snapshot: MineSnapshot) {
+        val sender = iconSender ?: return
+        val requests = ArrayList<MineIconRequest>()
+        for (block in snapshot.topBar) {
+            val key = MineIcons.topKey(block)
+            if (root == null || !sender.needs(key)) continue
+            pictureOf(root, block)?.let { requests += MineIconRequest.Picture(key, it) }
+        }
+        for (item in snapshot.groups.flatMap { it.items }) {
+            val key = item.icon
+            when {
+                key.isEmpty() || !sender.needs(key) -> Unit
+                MineIcons.isLocal(key) -> localIcons[key]?.let { requests += MineIconRequest.Resource(key, it) }
+                else -> requests += MineIconRequest.Remote(key)
+            }
+        }
+        if (requests.isNotEmpty()) sender.send(requests)
+    }
+
+    /** A top-bar button drawn as it shows now, or null while it is hidden or not laid out. Runs on the main thread. */
+    private fun pictureOf(root: View, block: MineBlock): Bitmap? {
+        val name = block.viewIdName ?: return null
+        return try {
+            val view = findViewByName(root, name) ?: return null
+            if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) return null
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            bitmap
+        } catch (t: Throwable) {
+            log.warn("mine icon: could not draw ${block.id}", t)
+            null
+        }
+    }
+
+    private fun snapshotOf(root: View?, accountMine: Any, raw: RawMineData): MineSnapshot {
+        localIcons.clear()
         return MineSnapshot(
             topBar = topBar(root),
             hasVipBanner = hasVipBanner(root),
             hasLiveTip = liveTipPresent(raw.liveTip),
-            groups = snapshotGroups(accountMine, raw),
+            groups = withSettingIcon(root, snapshotGroups(accountMine, raw)),
             capturedAt = now().coerceAtLeast(0L),
         )
+    }
+
+    /** The host draws 设置 and BiliEnhancer's entry with its setting drawable; protected rows without an icon get that one. */
+    private fun withSettingIcon(root: View?, groups: List<MineSnapshotGroup>): List<MineSnapshotGroup> {
+        val resId = try {
+            root?.context?.let { it.resources.getIdentifier(SettingsPoints.MINE_ENTRY_ICON_RES, "drawable", it.packageName) } ?: 0
+        } catch (_: Throwable) {
+            0
+        }
+        if (resId == 0) return groups
+        return groups.map { group ->
+            group.copy(
+                items = group.items.map { item ->
+                    if (!item.protected || item.icon.isNotEmpty() || item.id == 0L) {
+                        item
+                    } else {
+                        val key = MineIcons.localKey(item.id)
+                        localIcons[key] = resId
+                        item.copy(icon = key)
+                    }
+                },
+            )
+        }
     }
 
     private fun topBar(root: View?): List<MineBlock> {
@@ -367,11 +441,16 @@ class MinePurifyHook(
     private fun snapshotItems(rawGroup: RawGroup): List<MineSnapshotItem> =
         rawGroup.items.orEmpty().map { item ->
             val uri = readString(uriField, item)
+            val id = readLong(item)
+            val iconResId = readIntOrNull(iconResIdField, item) ?: 0
+            val icon = MineIcons.itemKey(readString(iconField, item), iconResId, id)
+            if (MineIcons.isLocal(icon)) localIcons[icon] = iconResId
             MineSnapshotItem(
-                id = readLong(item),
+                id = id,
                 title = readString(itemTitleField, item),
                 uri = uri,
                 protected = MineTargets.isProtectedUri(uri),
+                icon = icon,
             )
         }
 

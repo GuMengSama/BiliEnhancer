@@ -4,12 +4,14 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.util.Log
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.DiagnosticsCodec
+import io.github.bilienhancer.core.MineIcons
 import io.github.bilienhancer.core.MineSnapshotCodec
 
 class ReportProvider : ContentProvider() {
@@ -20,6 +22,7 @@ class ReportProvider : ContentProvider() {
         return when (method) {
             Contract.METHOD_PUBLISH -> publishReport(app, extras)
             Contract.METHOD_PUBLISH_MINE_SNAPSHOT -> publishMineSnapshot(app, extras)
+            Contract.METHOD_PUBLISH_MINE_ICON -> publishMineIcon(app, extras)
             else -> null
         }
     }
@@ -67,8 +70,34 @@ class ReportProvider : ContentProvider() {
         return null
     }
 
+    private fun publishMineIcon(app: Context, extras: Bundle?): Bundle? {
+        if (!fromHost(app)) {
+            Log.w(Contract.LOG_TAG, "mine icon refused: the caller is not ${Contract.HOST_PACKAGE}")
+            return null
+        }
+        val key = extras?.getString(Contract.EXTRA_MINE_ICON_KEY)
+        val bytes = extras?.getByteArray(Contract.EXTRA_MINE_ICON_BYTES)
+        if (key.isNullOrEmpty() || bytes == null || bytes.isEmpty() || bytes.size > MineIcons.MAX_BYTES || !isImage(bytes)) {
+            Log.w(Contract.LOG_TAG, "mine icon refused: not a valid icon")
+            return null
+        }
+        MineIconStore.put(app, key, bytes)
+        return null
+    }
+
+    /** True when [bytes] decode to a picture no larger than [MAX_ICON_SIDE] on a side. Reads the header only. */
+    private fun isImage(bytes: ByteArray): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return bounds.outWidth in 1..MAX_ICON_SIDE && bounds.outHeight in 1..MAX_ICON_SIDE
+    }
+
     private fun fromHost(context: Context): Boolean =
         context.packageManager.getPackagesForUid(Binder.getCallingUid())?.contains(Contract.HOST_PACKAGE) == true
+
+    private companion object {
+        const val MAX_ICON_SIDE = 1024
+    }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
 

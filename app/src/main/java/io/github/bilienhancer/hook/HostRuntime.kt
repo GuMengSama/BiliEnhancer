@@ -37,7 +37,12 @@ class HostRuntime(
     private val mineSnapshotSender = MineSnapshotSender(log, ReportSender.Companion::currentApplication) { task ->
         worker.execute { task() }
     }
-    private val minePurify = MinePurifyHook(config, router, log, mineSnapshotSender)
+    private val mineIconSender = MineIconSender(
+        log,
+        ReportSender.Companion::currentApplication,
+        dispatch = { task -> worker.execute { task() } },
+    )
+    private val minePurify = MinePurifyHook(config, router, log, mineSnapshotSender, iconSender = mineIconSender)
     private val settingsPoints: List<HookPoint> =
         SettingsEntry(module, log, inApp, moduleApp, minePurify = minePurify) { remoteConfig.connected }.points
     private val ownedPointIds: Set<String> = settingsPoints.mapTo(HashSet()) { it.id }

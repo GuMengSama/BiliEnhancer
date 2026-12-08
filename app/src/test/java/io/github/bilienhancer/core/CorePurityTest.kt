@@ -90,7 +90,7 @@ class CorePurityTest {
     }
 
     @Test
-    fun onlySponsorFetchMakesOutboundNetworkCalls() {
+    fun onlyTheFetchFilesMakeOutboundNetworkCalls() {
         val networkTokens = listOf(
             "HttpURLConnection",
             "URLConnection",
@@ -100,14 +100,15 @@ class CorePurityTest {
             "io.ktor.",
             ".openConnection(",
         )
+        val fetchFiles = setOf("hook/SponsorFetch.kt", "hook/MineIconFetch.kt")
         val offenders = sourcesIn(mainRoot)
-            .filterNot { it.relativeTo(mainRoot).invariantSeparatorsPath == "hook/SponsorFetch.kt" }
+            .filterNot { it.relativeTo(mainRoot).invariantSeparatorsPath in fetchFiles }
             .flatMap { file ->
                 file.readLines().mapIndexedNotNull { idx, line ->
                     val hit = networkTokens.firstOrNull { it in line } ?: return@mapIndexedNotNull null
                     "${file.relativeTo(mainRoot)}:${idx + 1} ($hit)"
                 }
             }
-        assertTrue("unexpected outbound network code outside hook/SponsorFetch.kt: $offenders", offenders.isEmpty())
+        assertTrue("unexpected outbound network code outside $fetchFiles: $offenders", offenders.isEmpty())
     }
 }
