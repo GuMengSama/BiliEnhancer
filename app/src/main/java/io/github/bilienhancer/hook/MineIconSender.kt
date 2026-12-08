@@ -21,7 +21,10 @@ sealed class MineIconRequest(val key: String) {
     /** A host view that was already drawn into [bitmap]. */
     class Picture(key: String, val bitmap: Bitmap) : MineIconRequest(key)
 
-    /** An icon whose bytes the sender already holds in memory, so there is nothing to draw or fetch again. */
+    /**
+     * An icon whose bytes the sender already holds in memory, so there is nothing to draw or fetch again. Read back from
+     * the module app when memory let it go.
+     */
     class Kept(key: String) : MineIconRequest(key)
 
     /**
@@ -48,6 +51,9 @@ open class MineIconSender(
     private val sent = HashSet<String>()
     private val pending = HashSet<String>()
     private val warned = HashSet<String>()
+
+    /** The keys of the newest page, once [retain] named them: a send that finishes for a key outside it is not recorded. */
+    private var shown: Set<String>? = null
     private val kept = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > MAX_KEPT
     }
@@ -60,7 +66,10 @@ open class MineIconSender(
      * key that comes back has to go out again.
      */
     open fun retain(keys: Set<String>) {
-        synchronized(gate) { sent.retainAll(keys) }
+        synchronized(gate) {
+            shown = keys
+            sent.retainAll(keys)
+        }
     }
 
     /**
@@ -140,7 +149,7 @@ open class MineIconSender(
         } finally {
             synchronized(gate) {
                 pending.remove(request.key)
-                if (tried) sent.add(request.key)
+                if (tried && shown?.contains(request.key) != false) sent.add(request.key)
             }
         }
     }
@@ -176,7 +185,7 @@ internal object MineIconBytes {
             is MineIconRequest.Remote -> MineIconFetch.get(request.key)
             is MineIconRequest.Resource -> png(drawResource(context, request.resId))
             is MineIconRequest.Picture -> png(request.bitmap)
-            is MineIconRequest.Kept -> null
+            is MineIconRequest.Kept -> stored(context, request.key)
             is MineIconRequest.Stored -> stored(context, request.key) ?: if (request.orFetch) MineIconFetch.get(request.key) else null
         }
 

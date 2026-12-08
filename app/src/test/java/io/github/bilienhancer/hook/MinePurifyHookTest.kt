@@ -587,6 +587,27 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun anIconAPageDroppedWhileItWasStillOnItsWayIsSentAgainWhenItReturns() {
+        val queue = ArrayList<() -> Unit>()
+        val delivered = ArrayList<String>()
+        val sender = MineIconSender(
+            RecordingLogger(), { hostContext() },
+            dispatch = { queue += it },
+            load = { _, _ -> byteArrayOf(1) },
+            deliver = { _, key, _ -> delivered += key },
+        )
+        val key = "https://i0.hdslb.com/promo.png"
+        sender.retain(setOf(key))
+        sender.send(listOf(MineIconRequest.Remote(key)))
+        sender.retain(emptySet())
+        queue.toList().also { queue.clear() }.forEach { it() }
+        sender.retain(setOf(key))
+        sender.send(listOf(MineIconRequest.Remote(key)))
+        queue.forEach { it() }
+        assertEquals("the module app dropped it with the second page, so it goes out again", listOf(key, key), delivered)
+    }
+
+    @Test
     fun iconSenderKeepsLoadedBytesAndServesThemWithoutAnotherLoad() {
         var loads = 0
         val sender = MineIconSender(RecordingLogger(), { hostContext() }, load = { _, _ -> loads++; byteArrayOf(7, 8) }, deliver = { _, _, _ -> })

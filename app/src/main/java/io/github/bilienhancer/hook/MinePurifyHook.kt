@@ -310,14 +310,12 @@ class MinePurifyHook(
         for (block in snapshot.topBar) {
             val key = MineIcons.topKey(block)
             val drawn = root?.let { pictureOf(it, block) }
-            val kept = iconSender?.cached(key) != null
-            val request = when {
-                drawn == null -> if (kept) MineIconRequest.Kept(key) else null
-                kept && pictures[block]?.let { samePicture(it, drawn) } == true -> MineIconRequest.Kept(key)
-                else -> {
-                    if (pictures.put(block, drawn) != null) iconSender?.forget(key)
-                    MineIconRequest.Picture(key, drawn)
-                }
+            val request = if (drawn == null) {
+                MineIconRequest.Kept(key).takeIf { iconSender?.cached(key) != null }
+            } else {
+                val before = pictures.put(block, drawn)
+                if (before != null && !samePicture(before, drawn)) iconSender?.forget(key)
+                MineIconRequest.Picture(key, drawn)
             }
             if (request != null) known[key] = request
         }
