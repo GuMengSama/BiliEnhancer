@@ -310,6 +310,16 @@ object SettingsIcons {
         lineTo(20f, 17f)
     }
 
+    val Upload: ImageVector = outlineIcon("Upload") {
+        moveTo(12f, 15f); lineTo(12f, 3f)
+        moveTo(7f, 8f); lineTo(12f, 3f); lineTo(17f, 8f)
+        moveTo(4f, 17f); lineTo(4f, 19.5f)
+        arcTo(1.5f, 1.5f, 0f, false, false, 5.5f, 21f)
+        lineTo(18.5f, 21f)
+        arcTo(1.5f, 1.5f, 0f, false, false, 20f, 19.5f)
+        lineTo(20f, 17f)
+    }
+
     val Headphones: ImageVector = outlineIcon("Headphones") {
         moveTo(3f, 18f)
         lineTo(3f, 12f)
