@@ -67,6 +67,7 @@ class ReportProvider : ContentProvider() {
             return null
         }
         MineSnapshotStore.put(app, snapshot)
+        MineIconStore.prune(app, snapshot)
         return null
     }
 

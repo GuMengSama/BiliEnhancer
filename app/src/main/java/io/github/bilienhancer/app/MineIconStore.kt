@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.MineIcons
+import io.github.bilienhancer.core.MineSnapshot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,10 +36,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 object MineIconStore {
     private const val TAG = Contract.LOG_TAG
     private const val DIR = "mine_icons"
-    private const val CACHE_ENTRIES = 96
+    private const val CACHE_BYTES = 8 * 1024 * 1024
+    private val STORED_NAME = Regex("[0-9a-f]{64}")
 
     private val main = Handler(Looper.getMainLooper())
-    private val cache = LruCache<String, ImageBitmap>(CACHE_ENTRIES)
+    private val cache = IconCache<ImageBitmap>(CACHE_BYTES) { it.asAndroidBitmap().byteCount }
     private val versionState = mutableIntStateOf(0)
 
     val version: Int get() = versionState.intValue
@@ -50,8 +52,21 @@ object MineIconStore {
             Log.w(TAG, "mine icon not stored", t)
             return
         }
-        cache.remove(key)
+        // After the write, not before: a load that read the old file before it was replaced must fail its generation check.
+        cache.invalidate(key)
         main.post { versionState.intValue++ }
+    }
+
+    /**
+     * Deletes the icon files a stored live [snapshot] no longer draws. Runs on the caller's thread, which is the
+     * provider's binder thread, never the main thread.
+     */
+    fun prune(context: Context, snapshot: MineSnapshot) {
+        try {
+            pruneTo(File(context.filesDir, DIR), snapshot)
+        } catch (t: Throwable) {
+            Log.w(TAG, "mine icons not pruned", t)
+        }
     }
 
     /** The icon if it is in memory. */
@@ -60,10 +75,20 @@ object MineIconStore {
     /** The icon from memory or disk, null when none was sent for [key]. Reads a file, so keep it off the main thread. */
     fun load(context: Context, key: String): ImageBitmap? {
         cache.get(key)?.let { return it }
+        val generation = cache.generation(key)
         val bytes = readFrom(File(context.filesDir, DIR), key) ?: return null
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: return null
-        cache.put(key, bitmap)
+        cache.putIfCurrent(key, generation, bitmap)
         return bitmap
+    }
+
+    /** Deletes the icon files of keys [snapshot] does not draw. A built-in layout prunes nothing. Unfinished writes and foreign files stay. */
+    internal fun pruneTo(dir: File, snapshot: MineSnapshot) {
+        if (!snapshot.isLive) return
+        val keep = MineIcons.keysOf(snapshot).mapTo(HashSet()) { MineIcons.fileName(it) }
+        for (file in dir.listFiles().orEmpty()) {
+            if (file.isFile && STORED_NAME.matches(file.name) && file.name !in keep) file.delete()
+        }
     }
 
     internal fun readFrom(dir: File, key: String): ByteArray? =
