@@ -84,8 +84,53 @@ object MineTargets {
         tokens.map { it.trim() }.filter { isValidToken(it) && !isProtectedToken(it) }.distinct().joinToString("\n")
 }
 
-data class MineSnapshotItem(val id: Long, val title: String, val uri: String, val protected: Boolean = false) {
+/** [icon] is a [MineIcons] key, or "" when the host showed no icon for the item. */
+data class MineSnapshotItem(
+    val id: Long,
+    val title: String,
+    val uri: String,
+    val protected: Boolean = false,
+    val icon: String = "",
+) {
     val token: String? get() = MineTargets.itemToken(uri, id)
+}
+
+/**
+ * Keys of the icons the host sends to the module app. A key is the host's remote icon URL, `local:<item id>` for an
+ * icon that ships inside the host, or `top:<block id>` for a top-bar button.
+ */
+object MineIcons {
+    const val MAX_BYTES = 256 * 1024
+
+    private const val LOCAL_PREFIX = "local:"
+    private const val TOP_PREFIX = "top:"
+
+    fun topKey(block: MineBlock): String = "$TOP_PREFIX${block.id}"
+
+    fun localKey(itemId: Long): String = "$LOCAL_PREFIX$itemId"
+
+    fun isLocal(key: String): Boolean = key.startsWith(LOCAL_PREFIX)
+
+    fun isTop(key: String): Boolean = key.startsWith(TOP_PREFIX)
+
+    fun localId(key: String): Long? = if (isLocal(key)) key.removePrefix(LOCAL_PREFIX).toLongOrNull() else null
+
+    fun topBlock(key: String): MineBlock? = if (isTop(key)) MineBlock.byId(key.removePrefix(TOP_PREFIX)) else null
+
+    /** The key of a host item: its remote [url] (`//x` read as https) when that is http or https, else `local:<id>` for a nonzero [iconResId] on an item with an id, else "". */
+    fun itemKey(url: String?, iconResId: Int, itemId: Long): String {
+        val clean = url?.trim().orEmpty().let { if (it.startsWith("//")) "https:$it" else it }
+        return when {
+            clean.startsWith("http://") || clean.startsWith("https://") -> clean
+            iconResId != 0 && itemId != 0L -> localKey(itemId)
+            else -> ""
+        }
+    }
+
+    /** A file name for [key]: the SHA-256 of its text, in hex. */
+    fun fileName(key: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 }
 
 data class MineSnapshotGroup(
@@ -208,6 +253,7 @@ object MineSnapshotCodec {
                                                     put("title", item.title)
                                                     put("uri", item.uri)
                                                     put("p", item.protected)
+                                                    if (item.icon.isNotEmpty()) put("icon", item.icon)
                                                 },
                                             )
                                         }
@@ -260,6 +306,7 @@ object MineSnapshotCodec {
                     title = item.optString("title", ""),
                     uri = item.optString("uri", ""),
                     protected = item.optBoolean("p", false) || MineTargets.isProtectedUri(item.optString("uri", "")),
+                    icon = item.optString("icon", ""),
                 )
             },
         )

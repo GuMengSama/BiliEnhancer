@@ -46,6 +46,15 @@ object Contract {
     /** `String` extra of a [METHOD_PUBLISH_MINE_SNAPSHOT] call: a [MineSnapshot] made by [MineSnapshotCodec.encode]. */
     const val EXTRA_MINE_SNAPSHOT = "mine_snapshot"
 
+    /** Method on [REPORT_AUTHORITY] that publishes one icon the host shows on the Mine page. */
+    const val METHOD_PUBLISH_MINE_ICON = "publish_mine_icon"
+
+    /** `String` extra of a [METHOD_PUBLISH_MINE_ICON] call: the [MineIcons] key. */
+    const val EXTRA_MINE_ICON_KEY = "mine_icon_key"
+
+    /** `ByteArray` extra of a [METHOD_PUBLISH_MINE_ICON] call: the encoded image, at most [MineIcons.MAX_BYTES]. */
+    const val EXTRA_MINE_ICON_BYTES = "mine_icon_bytes"
+
     /** `ArrayList<String>` made by [DiagnosticsCodec.encode]. */
     const val EXTRA_LINES = "lines"
 
