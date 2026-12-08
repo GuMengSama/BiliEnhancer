@@ -35,11 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.MineBlock
-import io.github.bilienhancer.core.MineIcons
+import io.github.bilienhancer.core.MineCanvasBlock
+import io.github.bilienhancer.core.MineCanvasItem
+import io.github.bilienhancer.core.MineLayout
+import io.github.bilienhancer.core.MineSectionTitle
 import io.github.bilienhancer.core.MineSnapshot
-import io.github.bilienhancer.core.MineSnapshotGroup
-import io.github.bilienhancer.core.MineSnapshotItem
-import io.github.bilienhancer.core.MineTargets
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -107,22 +107,17 @@ fun MineCanvas(
             .background(p.surface)
             .padding(bottom = 12.dp),
     ) {
-        TopBar(p, snapshot, hidden, previewMode, connected, onToggleToken)
-        HostHeader(p)
-        if (snapshot.hasVipBanner) {
-            val isHidden = MineBlock.VIP_BANNER.token in hidden
-            if (!previewMode || !isHidden) {
-                VipBanner(p, isHidden && !previewMode, connected) { onToggleToken(MineBlock.VIP_BANNER.token) }
+        for (block in MineLayout.of(snapshot, hidden, previewMode)) {
+            when (block) {
+                is MineCanvasBlock.TopBar -> TopBar(p, block, connected, onToggleToken)
+                MineCanvasBlock.Header -> HostHeader(p)
+                is MineCanvasBlock.VipBanner -> VipBanner(p, block.marked, connected) { onToggleToken(block.token) }
+                is MineCanvasBlock.LiveTip -> LiveTip(p, block.marked, connected) { onToggleToken(block.token) }
+                is MineCanvasBlock.CreatorBanner -> CreatorBanner(p, block, connected) { onToggleToken(block.token) }
+                is MineCanvasBlock.Card -> SpecialCard(p, block, connected) { onToggleToken(block.token) }
+                is MineCanvasBlock.Grid -> GridSection(p, block, hidden, previewMode, connected, onToggleToken, onApplyHidden)
+                is MineCanvasBlock.Rows -> ListSection(p, block, hidden, previewMode, connected, onToggleToken, onApplyHidden)
             }
-        }
-        if (snapshot.hasLiveTip) {
-            val isHidden = MineBlock.LIVE_TIP.token in hidden
-            if (!previewMode || !isHidden) {
-                LiveTip(p, isHidden && !previewMode, connected) { onToggleToken(MineBlock.LIVE_TIP.token) }
-            }
-        }
-        for (group in snapshot.groups) {
-            GroupSection(p, group, hidden, previewMode, connected, onToggleToken, onApplyHidden)
         }
     }
 }
@@ -155,25 +150,15 @@ private fun Hideable(
 private fun strike(marked: Boolean): TextDecoration? = if (marked) TextDecoration.LineThrough else null
 
 @Composable
-private fun TopBar(
-    p: HostPalette,
-    snapshot: MineSnapshot,
-    hidden: Set<String>,
-    previewMode: Boolean,
-    enabled: Boolean,
-    onToggle: (String) -> Unit,
-) {
+private fun TopBar(p: HostPalette, bar: MineCanvasBlock.TopBar, enabled: Boolean, onToggle: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-        for (block in snapshot.topBar) {
-            val token = block.token
-            val isHidden = token in hidden
-            if (previewMode && isHidden) continue
+        for (button in bar.buttons) {
             Hideable(
-                marked = isHidden && !previewMode,
-                modifier = Modifier.size(42.dp).clickable(enabled = enabled) { onToggle(token) },
+                marked = button.marked,
+                modifier = Modifier.size(42.dp).clickable(enabled = enabled) { onToggle(button.token) },
                 contentAlignment = Alignment.Center,
             ) {
-                HostIcon(MineIcons.topKey(block), 42.dp, topBarFallback(block), p.text, fallbackSize = 24.dp)
+                HostIcon(button.icon, 42.dp, topBarFallback(button.block), p.text, fallbackSize = 24.dp)
             }
         }
     }
@@ -274,46 +259,8 @@ private fun LiveTip(p: HostPalette, marked: Boolean, enabled: Boolean, onClick: 
 }
 
 @Composable
-private fun GroupSection(
-    p: HostPalette,
-    group: MineSnapshotGroup,
-    hidden: Set<String>,
-    previewMode: Boolean,
-    connected: Boolean,
-    onToggleToken: (String) -> Unit,
-    onApplyHidden: (Set<String>) -> Unit,
-) {
-    when {
-        group.moduleType == 1 && group.items.isEmpty() -> {
-            val token = MineBlock.CREATOR.token
-            val isHidden = token in hidden
-            if (previewMode && isHidden) return
-            CreatorBanner(p, group, isHidden && !previewMode, connected) { onToggleToken(token) }
-        }
-        group.gwType == 1 -> {
-            val token = MineBlock.COMPOSE.token
-            val isHidden = token in hidden
-            if (previewMode && isHidden) return
-            SpecialCard(p, group, "推荐更新卡片", isHidden && !previewMode, connected) { onToggleToken(token) }
-        }
-        group.moduleType == 3 -> {
-            val token = MineBlock.NOTICE.token
-            val isHidden = token in hidden
-            if (previewMode && isHidden) return
-            SpecialCard(p, group, "运营通知卡片", isHidden && !previewMode, connected) { onToggleToken(token) }
-        }
-        (group.style == 1 || group.style == 3) && group.items.isNotEmpty() -> {
-            if (previewMode && group.moduleType == 1 && MineBlock.CREATOR.token in hidden) return
-            val hideable = group.items.filter { !isProtectedItem(it) }
-            if (previewMode && hideable.isNotEmpty() && hideable.all { it.token in hidden }) return
-            GridSection(p, group, hidden, previewMode, connected, onToggleToken, onApplyHidden)
-        }
-        group.style == 2 -> ListSection(p, group, hidden, previewMode, connected, onToggleToken, onApplyHidden)
-    }
-}
-
-@Composable
-private fun CreatorBanner(p: HostPalette, group: MineSnapshotGroup, marked: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun CreatorBanner(p: HostPalette, banner: MineCanvasBlock.CreatorBanner, enabled: Boolean, onClick: () -> Unit) {
+    val marked = banner.marked
     val shape = RoundedCornerShape(8.dp)
     Hideable(marked, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(shape).clickable(enabled = enabled, onClick = onClick)) {
         Row(
@@ -334,7 +281,7 @@ private fun CreatorBanner(p: HostPalette, group: MineSnapshotGroup, marked: Bool
                         color = Color.White,
                     )
                     Text(
-                        group.bannerTitle.ifBlank { "发布你的第一个视频" },
+                        banner.title,
                         Modifier.padding(start = 6.dp),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -344,24 +291,24 @@ private fun CreatorBanner(p: HostPalette, group: MineSnapshotGroup, marked: Bool
                         textDecoration = strike(marked),
                     )
                 }
-                if (group.bannerSubtitle.isNotBlank()) {
-                    Text(group.bannerSubtitle, fontSize = 13.sp, color = p.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (banner.subtitle.isNotBlank()) {
+                    Text(banner.subtitle, fontSize = 13.sp, color = p.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            PinkPill(p, group.buttonText.ifBlank { "有奖发布" }, 15.sp, SettingsIcons.Upload)
+            PinkPill(p, banner.buttonText, 15.sp, SettingsIcons.Upload)
         }
     }
 }
 
 @Composable
-private fun SpecialCard(p: HostPalette, group: MineSnapshotGroup, fallbackTitle: String, marked: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val title = group.bannerTitle.ifBlank { group.title.ifBlank { fallbackTitle } }
+private fun SpecialCard(p: HostPalette, card: MineCanvasBlock.Card, enabled: Boolean, onClick: () -> Unit) {
+    val marked = card.marked
     Hideable(
         marked,
         Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
     ) {
         Text(
-            title,
+            card.title,
             Modifier.fillMaxWidth().background(p.chip).padding(14.dp),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
@@ -374,27 +321,21 @@ private fun SpecialCard(p: HostPalette, group: MineSnapshotGroup, fallbackTitle:
 @Composable
 private fun SectionTitle(
     p: HostPalette,
-    group: MineSnapshotGroup,
+    title: MineSectionTitle?,
     hidden: Set<String>,
     connected: Boolean,
     previewMode: Boolean,
     onApplyHidden: (Set<String>) -> Unit,
 ) {
-    if (group.title.isBlank()) return
-    val hideableTokens = hideableTokensInGroup(group)
-    val allHidden = hideableTokens.isNotEmpty() && hideableTokens.all { it in hidden }
+    if (title == null) return
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(group.title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
-        if (!previewMode && connected && hideableTokens.isNotEmpty()) {
+        Text(title.text, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
+        if (!previewMode && connected && title.bulk) {
             Text(
-                if (allHidden) "全显" else "全藏",
+                if (title.allHidden) "全显" else "全藏",
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        val next = hidden.toMutableSet()
-                        if (allHidden) next -= hideableTokens else next += hideableTokens
-                        onApplyHidden(next)
-                    }
+                    .clickable { onApplyHidden(title.toggled(hidden)) }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 fontSize = 12.sp,
                 color = p.pink,
@@ -406,38 +347,33 @@ private fun SectionTitle(
 @Composable
 private fun GridSection(
     p: HostPalette,
-    group: MineSnapshotGroup,
+    grid: MineCanvasBlock.Grid,
     hidden: Set<String>,
     previewMode: Boolean,
     connected: Boolean,
     onToggleToken: (String) -> Unit,
     onApplyHidden: (Set<String>) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = if (group.title.isBlank()) 8.dp else 0.dp)) {
-        SectionTitle(p, group, hidden, connected, previewMode, onApplyHidden)
-        val shown = if (previewMode) group.items.filter { isProtectedItem(it) || it.token?.let { token -> token in hidden } != true } else group.items
-        for (rowItems in shown.chunked(4)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (grid.title == null) 8.dp else 0.dp)) {
+        SectionTitle(p, grid.title, hidden, connected, previewMode, onApplyHidden)
+        for (rowItems in grid.rows) {
             Row(Modifier.fillMaxWidth()) {
                 for (item in rowItems) {
-                    val token = item.token
-                    val marked = !previewMode && token != null && token in hidden
-                    val tappable = connected && token != null && !isProtectedItem(item)
                     Box(Modifier.weight(1f)) {
-                        GridTile(p, item, marked) { if (tappable && token != null) onToggleToken(token) }
+                        GridTile(p, item) { item.token?.let { token -> if (connected && item.tappable) onToggleToken(token) } }
                     }
                 }
-                repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                repeat(MineLayout.GRID_COLUMNS - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun GridTile(p: HostPalette, item: MineSnapshotItem, marked: Boolean, onClick: () -> Unit) {
-    val clickable = !isProtectedItem(item)
+private fun GridTile(p: HostPalette, item: MineCanvasItem, onClick: () -> Unit) {
     Hideable(
-        marked,
-        Modifier.fillMaxWidth().height(64.dp).clickable(enabled = clickable, onClick = onClick),
+        item.marked,
+        Modifier.fillMaxWidth().height(64.dp).clickable(enabled = item.tappable, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -449,7 +385,7 @@ private fun GridTile(p: HostPalette, item: MineSnapshotItem, marked: Boolean, on
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                textDecoration = strike(marked),
+                textDecoration = strike(item.marked),
                 color = p.text,
             )
         }
@@ -459,7 +395,7 @@ private fun GridTile(p: HostPalette, item: MineSnapshotItem, marked: Boolean, on
 @Composable
 private fun ListSection(
     p: HostPalette,
-    group: MineSnapshotGroup,
+    rows: MineCanvasBlock.Rows,
     hidden: Set<String>,
     previewMode: Boolean,
     connected: Boolean,
@@ -467,23 +403,18 @@ private fun ListSection(
     onApplyHidden: (Set<String>) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        SectionTitle(p, group, hidden, connected, previewMode, onApplyHidden)
-        for (item in group.items) {
-            val token = item.token
-            val isHidden = token != null && token in hidden
-            if (previewMode && isHidden && !isProtectedItem(item)) continue
-            ListRow(p, item, marked = isHidden && !previewMode && !isProtectedItem(item), enabled = connected && token != null) {
-                if (token != null) onToggleToken(token)
-            }
+        SectionTitle(p, rows.title, hidden, connected, previewMode, onApplyHidden)
+        for (item in rows.items) {
+            ListRow(p, item, enabled = connected) { item.token?.let(onToggleToken) }
         }
     }
 }
 
 @Composable
-private fun ListRow(p: HostPalette, item: MineSnapshotItem, marked: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ListRow(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onClick: () -> Unit) {
     Hideable(
-        marked,
-        Modifier.fillMaxWidth().height(56.dp).clickable(enabled = enabled && !isProtectedItem(item), onClick = onClick),
+        item.marked,
+        Modifier.fillMaxWidth().height(56.dp).clickable(enabled = enabled && item.tappable, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -494,23 +425,13 @@ private fun ListRow(p: HostPalette, item: MineSnapshotItem, marked: Boolean, ena
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textDecoration = strike(marked),
+                textDecoration = strike(item.marked),
                 color = p.text,
             )
             Chevron(p, 18)
         }
     }
 }
-
-private fun hideableTokensInGroup(group: MineSnapshotGroup): Set<String> {
-    if (group.moduleType == 1 && group.items.isEmpty()) return setOf(MineBlock.CREATOR.token)
-    return group.items.mapNotNull { item ->
-        if (isProtectedItem(item)) null else item.token
-    }.toSet()
-}
-
-private fun isProtectedItem(item: MineSnapshotItem): Boolean =
-    item.protected || MineTargets.isProtectedUri(item.uri)
 
 private fun topBarFallback(block: MineBlock): ImageVector = when (block) {
     MineBlock.CAST -> SettingsIcons.PictureInPicture
