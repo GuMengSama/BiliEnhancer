@@ -330,13 +330,24 @@ class MinePurifyHook(
 
     override fun snapshot(): MineSnapshot? = latest
 
+    override fun stored(onReady: (MineSnapshot?) -> Unit) {
+        latest?.let { postMain(Runnable { onReady(it) }); return }
+        val sender = snapshotSender
+        if (sender == null) {
+            postMain(Runnable { onReady(null) })
+            return
+        }
+        sender.stored { page -> postMain(Runnable { onReady(page) }) }
+    }
+
     override fun icon(key: String, onReady: (Bitmap?) -> Unit) {
         val sender = iconSender
         if (sender == null) {
             postMain(Runnable { onReady(null) })
             return
         }
-        sender.bytes(key, iconRequests[key]) { bytes ->
+        val request = iconRequests[key] ?: MineIconRequest.Remote(key).takeIf { MineIcons.isRemote(key) }
+        sender.bytes(key, request) { bytes ->
             val bitmap = try {
                 bytes?.let(decode)
             } catch (t: Throwable) {

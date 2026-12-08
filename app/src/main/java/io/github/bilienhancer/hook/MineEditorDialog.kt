@@ -116,6 +116,10 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private val minimalButton = label("一键极简", 13f, p.text)
     private val restoreButton = label("全部恢复", 13f, p.text)
 
+    private val unsyncedHint = label("未同步当前页面，先打开一次「我的」页可显示真实内容", 12f, p.secondary).apply {
+        setPadding(dpi(20), dpi(6), dpi(20), dpi(2))
+    }
+
     private val icons = HashMap<String, Bitmap?>()
     private val requested = HashSet<String>()
     private val waiting = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
@@ -176,11 +180,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         restoreButton.setOnClickListener { session.restoreAll(); render() }
         sheet.addView(controls)
 
-        if (!session.live) {
-            sheet.addView(
-                label("未同步当前页面，先打开一次「我的」页可显示真实内容", 12f, p.secondary).apply { setPadding(dpi(20), dpi(6), dpi(20), dpi(2)) },
-            )
-        }
+        sheet.addView(unsyncedHint)
 
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -211,6 +211,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         canvas.setPadding(0, 0, 0, dpi(12))
         for (block in controller.blocks()) canvas.addView(view(block), LinearLayout.LayoutParams(MATCH, WRAP))
         styleControls()
+        unsyncedHint.visibility = if (session.unsynced) View.VISIBLE else View.GONE
     }
 
     private fun styleControls() {

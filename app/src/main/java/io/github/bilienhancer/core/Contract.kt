@@ -46,6 +46,12 @@ object Contract {
     /** `String` extra of a [METHOD_PUBLISH_MINE_SNAPSHOT] call: a [MineSnapshot] made by [MineSnapshotCodec.encode]. */
     const val EXTRA_MINE_SNAPSHOT = "mine_snapshot"
 
+    /**
+     * Method on [REPORT_AUTHORITY] that returns the Mine snapshot the module app stored last, in the same
+     * [EXTRA_MINE_SNAPSHOT] extra of its reply, or no reply when it has none. Only the host may call it.
+     */
+    const val METHOD_READ_MINE_SNAPSHOT = "read_mine_snapshot"
+
     /** Method on [REPORT_AUTHORITY] that publishes one icon the host shows on the Mine page. */
     const val METHOD_PUBLISH_MINE_ICON = "publish_mine_icon"
 

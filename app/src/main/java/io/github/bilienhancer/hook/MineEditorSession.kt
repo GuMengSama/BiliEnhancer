@@ -21,6 +21,27 @@ class MineEditorSession(
     /** True when the editor draws the page the host built, false while it draws the built-in layout. */
     val live: Boolean get() = controller.snapshot.isLive
 
+    /** True while the module app is being asked for the page it stored. */
+    var loading: Boolean = false
+        private set
+
+    /** True when the sheet draws the built-in layout and no stored page is on its way. */
+    val unsynced: Boolean get() = !live && !loading
+
+    /**
+     * Asks for the page the module app stored when this process has not built the page yet. The built-in layout shows
+     * until it arrives, and the controller keeps the page for the next sheet even when this one is closed by then.
+     */
+    fun loadStored() {
+        if (live || loading) return
+        loading = true
+        source.stored { page ->
+            loading = false
+            if (page != null && !live) controller.useSnapshot(page)
+            redraw()
+        }
+    }
+
     fun toggle(token: String) = apply(controller.toggle(token))
 
     fun bulk(title: MineSectionTitle) = apply(controller.bulk(title))

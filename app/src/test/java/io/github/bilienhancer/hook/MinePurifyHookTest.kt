@@ -334,7 +334,7 @@ class MinePurifyHookTest {
         val ready = ArrayList<String>()
         hook.icon("https://i0.hdslb.com/history.png") { ready += "remote" }
         hook.icon("local:390") { ready += "local" }
-        hook.icon("https://i0.hdslb.com/unknown.png") { ready += "unknown" }
+        hook.icon("local:999") { ready += "unknown" }
         assertEquals("nothing is delivered before the main thread runs it", emptyList<String>(), ready)
         posted.toList().forEach { it.run() }
 
@@ -465,6 +465,91 @@ class MinePurifyHookTest {
         val rig = IconRig(scan, capture = { throw IllegalStateException("cannot draw") })
         repeat(3) { rig.build("https://i0.hdslb.com/a$it.png") }
         assertEquals(1, rig.log.warns.count { it.contains("could not draw") })
+    }
+
+    private class StoredSender(private val reply: MineSnapshot?) : MineSnapshotSender(RecordingLogger(), { null }) {
+        var asks = 0
+
+        override fun stored(onReady: (MineSnapshot?) -> Unit) {
+            asks++
+            onReady(reply)
+        }
+    }
+
+    @Test
+    fun theEditorSourceAsksTheModuleAppForItsStoredPageOnlyWhenItHasNoneInMemory() {
+        val storedPage = MineSnapshot.defaultTemplate().copy(capturedAt = 3L)
+        val sender = StoredSender(storedPage)
+        val posted = ArrayList<Runnable>()
+        val log = RecordingLogger()
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = sender, postMain = { posted += it })
+        val got = ArrayList<MineSnapshot?>()
+        hook.stored { got += it }
+        assertTrue("delivered on the main thread, not before", got.isEmpty())
+        posted.toList().forEach { it.run() }
+        assertEquals(listOf<MineSnapshot?>(storedPage), got)
+        assertEquals(1, sender.asks)
+    }
+
+    @Test
+    fun theEditorSourceServesThePageInMemoryWithoutAskingTheModuleApp() {
+        val sender = StoredSender(MineSnapshot.defaultTemplate().copy(capturedAt = 3L))
+        val posted = ArrayList<Runnable>()
+        val log = RecordingLogger()
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = sender, postMain = { posted += it })
+        val xposed = FakeXposed()
+        val moduleApp = ModuleApp(log)
+        val inApp = InAppSettings(
+            xposed, log, listOf(minePurify), config, { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+        )
+        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
+        xposed.call(uf, HomeUserCenterFragment().apply { context = hostContext() }, account(group(item("历史记录", HISTORY, 383L))))
+        val got = ArrayList<MineSnapshot?>()
+        hook.stored { got += it }
+        posted.toList().forEach { it.run() }
+        assertEquals(hook.snapshot(), got.single())
+        assertEquals(0, sender.asks)
+    }
+
+    @Test
+    fun theEditorSourceWithoutASenderHasNoStoredPage() {
+        val posted = ArrayList<Runnable>()
+        val log = RecordingLogger()
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = null, postMain = { posted += it })
+        val got = ArrayList<MineSnapshot?>(listOf(MineSnapshot.defaultTemplate()))
+        hook.stored { got[0] = it }
+        posted.toList().forEach { it.run() }
+        assertNull(got.single())
+    }
+
+    @Test
+    fun aRemoteIconOfAStoredPageLoadsInTheHostAndALocalOrTopOneHasNoSource() {
+        val loads = ArrayList<String>()
+        val posted = ArrayList<Runnable>()
+        val decoded = ArrayList<List<Byte>>()
+        val iconSender = MineIconSender(
+            RecordingLogger(), { hostContext() },
+            load = { request, _ -> loads += request.key; byteArrayOf(9) },
+            deliver = { _, _, _ -> },
+        )
+        val log = RecordingLogger()
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(
+            config, Router(listOf(minePurify), config, log), log, snapshotSender = null, iconSender = iconSender,
+            postMain = { posted += it }, decode = { decoded += it.toList(); null },
+        )
+        val ready = ArrayList<String>()
+        hook.icon("https://i0.hdslb.com/a.png") { ready += "remote" }
+        hook.icon("local:5") { ready += "local" }
+        hook.icon("top:cast") { ready += "top" }
+        posted.toList().forEach { it.run() }
+        assertEquals(listOf("https://i0.hdslb.com/a.png"), loads)
+        assertEquals(listOf(listOf<Byte>(9)), decoded)
+        assertEquals(listOf("remote", "local", "top"), ready)
     }
 
     @Test

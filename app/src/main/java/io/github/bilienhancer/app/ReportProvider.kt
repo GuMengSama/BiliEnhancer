@@ -23,6 +23,7 @@ class ReportProvider : ContentProvider() {
             Contract.METHOD_PUBLISH -> publishReport(app, extras)
             Contract.METHOD_PUBLISH_MINE_SNAPSHOT -> publishMineSnapshot(app, extras)
             Contract.METHOD_PUBLISH_MINE_ICON -> publishMineIcon(app, extras)
+            Contract.METHOD_READ_MINE_SNAPSHOT -> readMineSnapshot(app)
             else -> null
         }
     }
@@ -69,6 +70,15 @@ class ReportProvider : ContentProvider() {
         MineSnapshotStore.put(app, snapshot)
         MineIconStore.prune(app, snapshot)
         return null
+    }
+
+    private fun readMineSnapshot(app: Context): Bundle? {
+        if (!fromHost(app)) {
+            Log.w(Contract.LOG_TAG, "mine snapshot read refused: the caller is not ${Contract.HOST_PACKAGE}")
+            return null
+        }
+        val snapshot = MineSnapshotStore.read(app) ?: return null
+        return Bundle().apply { putString(Contract.EXTRA_MINE_SNAPSHOT, MineSnapshotCodec.encode(snapshot)) }
     }
 
     private fun publishMineIcon(app: Context, extras: Bundle?): Bundle? {

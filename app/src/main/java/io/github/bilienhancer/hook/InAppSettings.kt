@@ -287,6 +287,7 @@ class InAppSettings(
                 closed = { if (liveEditor === session) liveEditor = null },
             )
             liveEditor = session
+            session.loadStored()
             try {
                 openEditor(activity, session)
             } catch (t: Throwable) {

@@ -457,7 +457,14 @@ class InAppSettingsTest {
     }
 
     private class FakeEditorSource(val shot: MineSnapshot?) : MineEditorSource {
+        /** Asks for the module app's stored page that are not answered yet. */
+        val storedAsks = ArrayList<(MineSnapshot?) -> Unit>()
+
         override fun snapshot() = shot
+
+        override fun stored(onReady: (MineSnapshot?) -> Unit) {
+            storedAsks += onReady
+        }
 
         override fun icon(key: String, onReady: (android.graphics.Bitmap?) -> Unit) = onReady(null)
     }
@@ -498,6 +505,66 @@ class InAppSettingsTest {
         visualRow(editorInApp(FakeEditorSource(shot), opened)).performClick()
         assertTrue(opened.single().live)
         assertEquals(shot, opened.single().controller.snapshot)
+    }
+
+    private val storedPage = MineSnapshot.defaultTemplate().copy(capturedAt = 8L, hasVipBanner = false)
+
+    @Test
+    fun withNoPageInThisProcessTheSheetAsksTheModuleAppAndShowsTheStoredPageWhenItArrives() {
+        val source = FakeEditorSource(null)
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(source, opened))
+        visual.performClick()
+        val session = opened.single()
+        var redraws = 0
+        session.redraw = { redraws++ }
+        assertEquals("the template shows while the module app answers", MineSnapshot.defaultTemplate(), session.controller.snapshot)
+        assertFalse(session.live)
+        assertFalse("no unsynced hint while waiting", session.unsynced)
+        assertEquals(1, source.storedAsks.size)
+
+        source.storedAsks.single()(storedPage)
+        assertEquals(storedPage, session.controller.snapshot)
+        assertTrue(session.live)
+        assertFalse(session.unsynced)
+        assertEquals(1, redraws)
+    }
+
+    @Test
+    fun whenTheModuleAppHasNoStoredPageTheTemplateStaysAndTheHintShows() {
+        val source = FakeEditorSource(null)
+        val opened = ArrayList<MineEditorSession>()
+        visualRow(editorInApp(source, opened)).performClick()
+        val session = opened.single()
+        var redraws = 0
+        session.redraw = { redraws++ }
+        source.storedAsks.single()(null)
+        assertEquals(MineSnapshot.defaultTemplate(), session.controller.snapshot)
+        assertFalse(session.live)
+        assertTrue(session.unsynced)
+        assertEquals(1, redraws)
+    }
+
+    @Test
+    fun aPageInThisProcessIsNotAskedForTheModuleAppsStoredOne() {
+        val source = FakeEditorSource(MineSnapshot.defaultTemplate().copy(capturedAt = 5L))
+        val opened = ArrayList<MineEditorSession>()
+        visualRow(editorInApp(source, opened)).performClick()
+        assertTrue(source.storedAsks.isEmpty())
+        assertFalse(opened.single().unsynced)
+    }
+
+    @Test
+    fun aStoredPageArrivingAfterTheSheetClosedIsKeptForTheNextOneWhichDoesNotAskAgain() {
+        val source = FakeEditorSource(null)
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(source, opened))
+        visual.performClick()
+        opened[0].close()
+        source.storedAsks.single()(storedPage)
+        visual.performClick()
+        assertEquals(storedPage, opened[1].controller.snapshot)
+        assertEquals(1, source.storedAsks.size)
     }
 
     @Test
@@ -614,6 +681,8 @@ class InAppSettingsTest {
         var shot: MineSnapshot? = null
         val source = object : MineEditorSource {
             override fun snapshot() = shot
+
+            override fun stored(onReady: (MineSnapshot?) -> Unit) = onReady(null)
 
             override fun icon(key: String, onReady: (android.graphics.Bitmap?) -> Unit) = onReady(null)
         }
