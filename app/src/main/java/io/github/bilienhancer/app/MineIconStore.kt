@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,10 +85,19 @@ object MineIconStore {
 
 /**
  * The icon the host sent for [key], else [fallback] at [fallbackSize]. A stored icon keeps its own colors, the fallback
- * takes [tint].
+ * takes [tint]. A [pictureTint] repaints the stored icon in that one color instead, for the single-color line icons of the
+ * top bar, which the host drew in its own theme.
  */
 @Composable
-fun HostIcon(key: String, size: Dp, fallback: ImageVector, tint: Color, modifier: Modifier = Modifier, fallbackSize: Dp = size) {
+fun HostIcon(
+    key: String,
+    size: Dp,
+    fallback: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    fallbackSize: Dp = size,
+    pictureTint: Color? = null,
+) {
     val context = LocalContext.current.applicationContext
     val version = MineIconStore.version
     val bitmap by produceState(initialValue = MineIconStore.cached(key), key, version) {
@@ -95,7 +105,13 @@ fun HostIcon(key: String, size: Dp, fallback: ImageVector, tint: Color, modifier
     }
     val shown = bitmap
     if (shown != null) {
-        Image(shown, contentDescription = null, modifier.size(size), contentScale = ContentScale.Fit)
+        Image(
+            shown,
+            contentDescription = null,
+            modifier.size(size),
+            contentScale = ContentScale.Fit,
+            colorFilter = pictureTint?.let { ColorFilter.tint(it) },
+        )
     } else {
         Icon(fallback, contentDescription = null, modifier.size(fallbackSize), tint = tint)
     }

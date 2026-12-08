@@ -158,7 +158,7 @@ private fun TopBar(p: HostPalette, bar: MineCanvasBlock.TopBar, enabled: Boolean
                 modifier = Modifier.size(42.dp).clickable(enabled = enabled) { onToggle(button.token) },
                 contentAlignment = Alignment.Center,
             ) {
-                HostIcon(button.icon, 42.dp, topBarFallback(button.block), p.text, fallbackSize = 24.dp)
+                HostIcon(button.icon, 42.dp, topBarFallback(button.block), p.text, fallbackSize = 24.dp, pictureTint = p.text)
             }
         }
     }

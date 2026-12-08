@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -243,7 +245,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             setPadding(0, dpi(8), 0, 0)
         }
         for (button in bar.buttons) {
-            val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked) { toggle(button.token) }
+            val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle, tint = p.text), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked) { toggle(button.token) }
             row.addView(cell, LinearLayout.LayoutParams(dpi(42), dpi(42)))
         }
         return row
@@ -516,13 +518,19 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     /**
      * A picture for [key] that fills its cell, with a plain ring of [placeholderDp] until it loads. When there is no picture
      * and [fallback] is given, the cell shows that text instead, so a button the host never drew can still be told apart.
+     * A [tint] repaints the picture in that one color, for the single-color line icons of the top bar, which the host drew
+     * in its own theme and which could vanish on this sheet's background.
      */
-    private fun icon(key: String, placeholderDp: Int, ring: Int, fallback: String? = null): View {
+    private fun icon(key: String, placeholderDp: Int, ring: Int, fallback: String? = null, tint: Int? = null): View {
         val image = ImageView(activity)
-        val bitmap = icons[key]
-        if (bitmap != null) {
+        fun show(bitmap: Bitmap) {
             image.scaleType = ImageView.ScaleType.FIT_CENTER
             image.setImageBitmap(bitmap)
+            if (tint != null) image.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
+        }
+        val bitmap = icons[key]
+        if (bitmap != null) {
+            show(bitmap)
             return image
         }
         val missing = key.isEmpty() || (key in icons)
@@ -540,8 +548,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         cell?.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
         waiting.getOrPut(key) { ArrayList() }.add { loaded ->
             if (loaded != null) {
-                image.scaleType = ImageView.ScaleType.FIT_CENTER
-                image.setImageBitmap(loaded)
+                show(loaded)
             } else if (cell != null && fallback != null) {
                 cell.removeAllViews()
                 cell.addView(fallbackLabel(fallback), FrameLayout.LayoutParams(MATCH, MATCH))
