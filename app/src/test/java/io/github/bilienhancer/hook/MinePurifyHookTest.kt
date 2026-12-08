@@ -280,6 +280,99 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun theEditorSourceHasNoSnapshotUntilThePageBuildsThenServesTheLatestOne() {
+        val log = RecordingLogger()
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = null)
+        assertNull(hook.snapshot())
+        val xposed = FakeXposed()
+        val moduleApp = ModuleApp(log)
+        val inApp = InAppSettings(
+            xposed, log, listOf(minePurify), config, { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+        )
+        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
+        val fragment = HomeUserCenterFragment().apply { context = hostContext() }
+        xposed.call(uf, fragment, account(group(item("历史记录", HISTORY, 383L))))
+        assertEquals(listOf("历史记录"), hook.snapshot()!!.groups.flatMap { g -> g.items.map { it.title } }.take(1))
+        xposed.call(uf, fragment, account(group(item("我的钱包", WALLET, 390L))))
+        assertEquals("我的钱包", hook.snapshot()!!.groups.first().items.first().title)
+    }
+
+    @Test
+    fun theEditorSourceLoadsEveryIconOfThePageOnceEvenWhenTheModuleAppAlreadyGotIt() {
+        val log = RecordingLogger()
+        val loads = ArrayList<String>()
+        val decoded = ArrayList<List<Byte>>()
+        val posted = ArrayList<Runnable>()
+        val iconSender = MineIconSender(
+            log,
+            { hostContext() },
+            load = { request, _ -> loads += request.key; byteArrayOf(request.key.length.toByte()) },
+            deliver = { _, _, _ -> },
+        )
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(
+            config, Router(listOf(minePurify), config, log), log, snapshotSender = null,
+            iconSender = iconSender,
+            postMain = { posted += it },
+            decode = { decoded += it.toList(); null },
+        )
+        val xposed = FakeXposed()
+        val moduleApp = ModuleApp(log)
+        val inApp = InAppSettings(
+            xposed, log, listOf(minePurify), config, { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+        )
+        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
+        val fragment = HomeUserCenterFragment().apply { context = hostContext(); view = MineView(hostContext()) }
+        val remote = item("历史记录", HISTORY, 383L).also { it.icon = "https://i0.hdslb.com/history.png" }
+        val local = item("我的钱包", WALLET, 390L).also { it.iconResId = 6 }
+        xposed.call(uf, fragment, account(group(remote, local)))
+        assertEquals(listOf("https://i0.hdslb.com/history.png", "local:390"), loads)
+
+        val ready = ArrayList<String>()
+        hook.icon("https://i0.hdslb.com/history.png") { ready += "remote" }
+        hook.icon("local:390") { ready += "local" }
+        hook.icon("https://i0.hdslb.com/unknown.png") { ready += "unknown" }
+        assertEquals("nothing is delivered before the main thread runs it", emptyList<String>(), ready)
+        posted.toList().forEach { it.run() }
+
+        assertEquals(listOf("remote", "local", "unknown"), ready)
+        assertEquals("the bytes were already in memory", 2, loads.size)
+        assertEquals(2, decoded.size)
+    }
+
+    @Test
+    fun anIconTheModuleAppHasNotAskedForYetLoadsOnDemandForTheEditor() {
+        val log = RecordingLogger()
+        val loads = ArrayList<String>()
+        val iconSender = object : MineIconSender(log, { hostContext() }, load = { request, _ -> loads += request.key; byteArrayOf(1) }, deliver = { _, _, _ -> }) {
+            override fun needs(key: String) = false
+        }
+        val config = Config(listOf(minePurify))
+        val hook = MinePurifyHook(
+            config, Router(listOf(minePurify), config, log), log, snapshotSender = null,
+            iconSender = iconSender, postMain = { it.run() }, decode = { null },
+        )
+        val xposed = FakeXposed()
+        val moduleApp = ModuleApp(log)
+        val inApp = InAppSettings(
+            xposed, log, listOf(minePurify), config, { null },
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+        )
+        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
+        val fragment = HomeUserCenterFragment().apply { context = hostContext() }
+        xposed.call(uf, fragment, account(group(item("历史记录", HISTORY, 383L).also { it.icon = "https://i0.hdslb.com/history.png" })))
+        assertEquals("the sender was told nothing is needed", emptyList<String>(), loads)
+
+        var calls = 0
+        repeat(2) { hook.icon("https://i0.hdslb.com/history.png") { calls++ } }
+        assertEquals(2, calls)
+        assertEquals(listOf("https://i0.hdslb.com/history.png"), loads)
+    }
+
+    @Test
     fun iconSenderTriesEachKeyOncePerProcessEvenWhenItFails() {
         val log = RecordingLogger()
         var attempts = 0
@@ -300,6 +393,51 @@ class MinePurifyHookTest {
         assertFalse(sender.needs("https://x/a.png"))
         assertFalse(sender.needs("https://x/bad.png"))
         assertEquals(1, log.warns.size)
+    }
+
+    @Test
+    fun iconSenderKeepsLoadedBytesAndServesThemWithoutAnotherLoad() {
+        var loads = 0
+        val sender = MineIconSender(RecordingLogger(), { hostContext() }, load = { _, _ -> loads++; byteArrayOf(7, 8) }, deliver = { _, _, _ -> })
+        val request = MineIconRequest.Remote("https://x/a.png")
+        sender.send(listOf(request))
+        assertEquals(1, loads)
+        assertEquals(listOf<Byte>(7, 8), sender.cached("https://x/a.png")!!.toList())
+
+        val served = ArrayList<List<Byte>?>()
+        repeat(2) { sender.bytes("https://x/a.png", request) { served += it?.toList() } }
+        assertEquals(listOf(listOf<Byte>(7, 8), listOf<Byte>(7, 8)), served)
+        assertEquals(1, loads)
+    }
+
+    @Test
+    fun iconSenderLoadsAKeyNotLoadedYetOnDemandAndDoesNotRefetchItWhenSending() {
+        var loads = 0
+        val delivered = ArrayList<String>()
+        val sender = MineIconSender(RecordingLogger(), { hostContext() }, load = { _, _ -> loads++; byteArrayOf(5) }, deliver = { _, key, _ -> delivered += key })
+        val request = MineIconRequest.Remote("https://x/b.png")
+        var got: List<Byte>? = null
+        sender.bytes(request.key, request) { got = it?.toList() }
+        assertEquals(listOf<Byte>(5), got)
+        sender.send(listOf(request))
+        assertEquals(1, loads)
+        assertEquals(listOf("https://x/b.png"), delivered)
+    }
+
+    @Test
+    fun iconSenderGivesNullForAKeyWithNoSourceOrNoBytesAndKeepsAtMostSixtyFour() {
+        val sender = MineIconSender(RecordingLogger(), { hostContext() }, load = { request, _ -> if (request.key == "none") null else byteArrayOf(1) }, deliver = { _, _, _ -> })
+        var result: ByteArray? = byteArrayOf(0)
+        sender.bytes("top:scan", null) { result = it }
+        assertNull(result)
+        sender.bytes("none", MineIconRequest.Remote("none")) { result = it }
+        assertNull(result)
+        assertNull(sender.cached("none"))
+        repeat(70) { sender.bytes("k$it", MineIconRequest.Remote("k$it")) { } }
+        assertNull(sender.cached("k0"))
+        assertNull(sender.cached("k5"))
+        assertTrue(sender.cached("k69") != null)
+        assertEquals(64, (0 until 70).count { sender.cached("k$it") != null })
     }
 
     @Test

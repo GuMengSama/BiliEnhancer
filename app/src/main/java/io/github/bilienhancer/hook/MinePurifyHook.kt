@@ -2,7 +2,10 @@ package io.github.bilienhancer.hook
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Config
@@ -45,7 +48,9 @@ class MinePurifyHook(
     private val now: () -> Long = System::currentTimeMillis,
     private val replaySections: ((Any, Any?) -> Unit)? = null,
     private val iconSender: MineIconSender? = null,
-) {
+    private val postMain: (Runnable) -> Unit = { task -> mainHandler.post(task) },
+    private val decode: (ByteArray) -> Bitmap? = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) },
+) : MineEditorSource {
     private var ufMethod: Method? = null
     private var sectionListV2Field: Field? = null
     private var liveTipField: Field? = null
@@ -69,6 +74,8 @@ class MinePurifyHook(
 
     /** The host drawable of each `local:` key seen in the last snapshot. */
     private val localIcons = HashMap<String, Int>()
+    @Volatile private var latest: MineSnapshot? = null
+    @Volatile private var iconRequests: Map<String, MineIconRequest> = emptyMap()
     private val rawHolds = ArrayList<RawHold>()
     private var offlineRaw: RawMineData? = null
     private val naturalVisibility: MutableMap<View, Int> = Collections.synchronizedMap(WeakHashMap())
@@ -272,11 +279,11 @@ class MinePurifyHook(
     }
 
     private fun publishSnapshot(fragment: Any?, accountMine: Any, raw: RawMineData) {
-        val sender = snapshotSender ?: return
         try {
             val root = rootOf(fragment)
             val snapshot = snapshotOf(root, accountMine, raw)
-            sender.send(snapshot)
+            latest = snapshot
+            snapshotSender?.send(snapshot)
             publishIcons(root, snapshot)
         } catch (t: Throwable) {
             log.warn("mine snapshot: could not capture", t)
@@ -290,24 +297,48 @@ class MinePurifyHook(
             null
         }
 
-    /** Hands the icons of [snapshot] to the icon sender. It sends each key once, so a repeat call costs nothing. */
+    /**
+     * Remembers how to load every icon of [snapshot] for the editor, and hands the ones the module app still lacks to
+     * the icon sender, which sends each key once. A top-bar picture is drawn only while its bytes are not in memory.
+     */
     private fun publishIcons(root: View?, snapshot: MineSnapshot) {
-        val sender = iconSender ?: return
-        val requests = ArrayList<MineIconRequest>()
+        val known = LinkedHashMap<String, MineIconRequest>()
         for (block in snapshot.topBar) {
             val key = MineIcons.topKey(block)
-            if (root == null || !sender.needs(key)) continue
-            pictureOf(root, block)?.let { requests += MineIconRequest.Picture(key, it) }
+            if (root == null || iconSender?.cached(key) != null) continue
+            pictureOf(root, block)?.let { known[key] = MineIconRequest.Picture(key, it) }
         }
         for (item in snapshot.groups.flatMap { it.items }) {
             val key = item.icon
             when {
-                key.isEmpty() || !sender.needs(key) -> Unit
-                MineIcons.isLocal(key) -> localIcons[key]?.let { requests += MineIconRequest.Resource(key, it) }
-                else -> requests += MineIconRequest.Remote(key)
+                key.isEmpty() -> Unit
+                MineIcons.isLocal(key) -> localIcons[key]?.let { known[key] = MineIconRequest.Resource(key, it) }
+                else -> known[key] = MineIconRequest.Remote(key)
             }
         }
+        iconRequests = known
+        val sender = iconSender ?: return
+        val requests = known.values.filter { sender.needs(it.key) }
         if (requests.isNotEmpty()) sender.send(requests)
+    }
+
+    override fun snapshot(): MineSnapshot? = latest
+
+    override fun icon(key: String, onReady: (Bitmap?) -> Unit) {
+        val sender = iconSender
+        if (sender == null) {
+            postMain(Runnable { onReady(null) })
+            return
+        }
+        sender.bytes(key, iconRequests[key]) { bytes ->
+            val bitmap = try {
+                bytes?.let(decode)
+            } catch (t: Throwable) {
+                log.warn("mine icon: could not decode $key", t)
+                null
+            }
+            postMain(Runnable { onReady(bitmap) })
+        }
     }
 
     /** A top-bar button drawn as it shows now, or null while it is hidden or not laid out. Runs on the main thread. */
@@ -684,6 +715,7 @@ class MinePurifyHook(
 
     private companion object {
         const val MAX_RAW = 8
+        val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
         const val ENTRY_TITLE = "BiliEnhancer"
         const val PREFERENCE_TITLE = "设置"
         const val PREFERENCE_ID = 10L

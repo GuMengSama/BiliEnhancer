@@ -25,7 +25,8 @@ sealed class MineIconRequest(val key: String) {
 /**
  * Sends the icons of the host's Mine page to the module app, which has no network of its own. Each key is tried once per
  * host process, so an icon that fails (offline, 404, too big) does not refetch on every page refresh; a key is tried
- * again only when the host had no application yet. All slow work runs through [dispatch].
+ * again only when the host had no application yet. All slow work runs through [dispatch]. The bytes of the most recent
+ * icons that loaded stay in memory, so the in-host editor draws them without a second load.
  */
 open class MineIconSender(
     private val log: Logger,
@@ -38,6 +39,9 @@ open class MineIconSender(
     private val sent = HashSet<String>()
     private val pending = HashSet<String>()
     private val warned = HashSet<String>()
+    private val kept = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > MAX_KEPT
+    }
 
     /** False for a key that was tried in this process, or is on its way. */
     open fun needs(key: String): Boolean = synchronized(gate) { key !in sent && key !in pending }
@@ -53,14 +57,47 @@ open class MineIconSender(
         }
     }
 
+    /** The bytes of [key] that loaded earlier in this process, or null. */
+    open fun cached(key: String): ByteArray? = synchronized(gate) { kept[key] }
+
+    /**
+     * Hands [onReady] the bytes of [key]: from memory when they loaded before, else loaded from [request] (null when the
+     * key has no source yet). Always on [dispatch], never on the caller's thread, and null when nothing loads.
+     */
+    open fun bytes(key: String, request: MineIconRequest?, onReady: (ByteArray?) -> Unit) {
+        try {
+            dispatch {
+                val bytes = try {
+                    cached(key) ?: request?.let { context()?.let { app -> loaded(it, app) } }
+                } catch (t: Throwable) {
+                    warnOnce(key, "mine icon: could not load $key", t)
+                    null
+                }
+                onReady(bytes)
+            }
+        } catch (t: Throwable) {
+            warnOnce(key, "mine icon: could not start", t)
+            onReady(null)
+        }
+    }
+
+    /** [request]'s bytes from memory or [load], kept when they are a usable icon. Null for anything else. */
+    private fun loaded(request: MineIconRequest, app: Context): ByteArray? {
+        cached(request.key)?.let { return it }
+        val bytes = load(request, app)
+        if (bytes == null || bytes.isEmpty() || bytes.size > MineIcons.MAX_BYTES) return null
+        synchronized(gate) { kept[request.key] = bytes }
+        return bytes
+    }
+
     private fun sendOne(request: MineIconRequest) {
         var tried = false
         try {
             val app = context()
             if (app != null) {
                 tried = true
-                val bytes = load(request, app)
-                if (bytes != null && bytes.isNotEmpty() && bytes.size <= MineIcons.MAX_BYTES) {
+                val bytes = loaded(request, app)
+                if (bytes != null) {
                     deliver(app, request.key, bytes)
                 } else {
                     warnOnce(request.key, "mine icon: nothing to send for ${request.key}", null)
@@ -81,6 +118,8 @@ open class MineIconSender(
     }
 
     private companion object {
+        const val MAX_KEPT = 64
+
         fun publish(app: Context, key: String, bytes: ByteArray) {
             val extras = Bundle().apply {
                 putString(Contract.EXTRA_MINE_ICON_KEY, key)
