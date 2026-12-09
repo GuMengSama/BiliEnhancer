@@ -20,6 +20,7 @@ object Features {
     const val REPLY_KEYWORD = "reply_keyword"
     const val DYNAMIC_AD = "dynamic_ad"
     const val PAUSE_AD = "pause_ad"
+    const val REWARD_AD = "reward_ad"
     const val PLAYER_CARD = "player_card"
     const val SPONSOR_SKIP = "sponsor_skip"
     const val BACKGROUND_PLAY = "background_play"
@@ -55,6 +56,7 @@ object Features {
         replyKeyword,
         dynamicAd,
         pauseAd,
+        rewardAd,
         playerCard,
         sponsorSkip,
         backgroundPlay,

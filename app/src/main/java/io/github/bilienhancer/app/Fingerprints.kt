@@ -81,6 +81,14 @@ object Fingerprints {
                 returnType("java.lang.Object")
             }
         }
+        // attach reads the saved mute flag and the mini-program ad keys; saveInstanceState writes the flag but no mp_ key.
+        put(point("com.bilibili.ad.reward.RewardAdDisplay", "attach", "android.os.Bundle")) {
+            matcher {
+                usingStrings("reward_ad_display_muted", "mp_position_id")
+                paramTypes("android.os.Bundle")
+                returnType("void")
+            }
+        }
         // MallPlayerSeekWidget3 is a copy of this class with the same logs, but not the stretch message.
         put(point(SEEK_WIDGET, "bindPlayerContainer", PLAYER_CONTAINER)) {
             matcher {

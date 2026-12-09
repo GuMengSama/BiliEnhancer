@@ -38,6 +38,7 @@ class MethodPoint(
         when (val outcome = router.decide(target, Call(chain.args, returnType, params, loader, owner, chain.thisObject))) {
             is Outcome.Return -> outcome.value
             is Outcome.Rewrite -> chain.proceed(outcome.args.toTypedArray())
+            is Outcome.After -> chain.proceed().also { outcome.action() }
             Outcome.Proceed, Outcome.Watched -> chain.proceed()
         }
 }

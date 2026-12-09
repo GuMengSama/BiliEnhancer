@@ -88,7 +88,8 @@ class Router(features: List<Feature>, private val config: Config, private val lo
 
     /**
      * Asks the enabled features whether the call to [ref] runs, runs with other arguments or is answered. The first
-     * [Outcome.Return] or [Outcome.Rewrite] wins, and a rule that answers [Outcome.Watched] counts a hit and leaves
+     * [Outcome.Return], [Outcome.Rewrite] or [Outcome.After] wins; an action of [Outcome.After] that throws fails its
+     * feature and stays out of the host. A rule that answers [Outcome.Watched] counts a hit and leaves
      * the decision to the rules after it. A rule that throws, answers a constructor with [Outcome.Return],
      * answers with a value the method cannot return, or rewrites to arguments it cannot take fails its feature, and
      * the call proceeds. Besides the rules that watched, only the rule that wins counts as a hit.
@@ -110,6 +111,17 @@ class Router(features: List<Feature>, private val config: Config, private val lo
                         check(fits(outcome.value, call.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${call.returnType.name}" }
                     }
                     is Outcome.Rewrite -> checkRewrite(outcome.args, call.params)
+                    is Outcome.After -> {
+                        hit(entry)
+                        val key = entry.feature.key
+                        return Outcome.After {
+                            try {
+                                outcome.action()
+                            } catch (t: Throwable) {
+                                fail(key, t)
+                            }
+                        }
+                    }
                 }
                 hit(entry)
                 return outcome

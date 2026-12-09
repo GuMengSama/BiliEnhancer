@@ -64,6 +64,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.REPLY_AD -> SettingsIcons.MessageSquare
     Features.DYNAMIC_AD -> SettingsIcons.Rss
     Features.PAUSE_AD -> SettingsIcons.PauseCircle
+    Features.REWARD_AD -> SettingsIcons.Gift
     Features.PLAYER_CARD -> SettingsIcons.Layers
     Features.SPONSOR_SKIP -> SettingsIcons.FastForward
     Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
@@ -371,6 +372,24 @@ object SettingsIcons {
         moveTo(8.2f, 10.7f); lineTo(15.8f, 6.3f)
         moveTo(8.2f, 13.3f); lineTo(15.8f, 17.7f)
         moveTo(3f, 3f); lineTo(21f, 21f)
+    }
+
+    val Gift: ImageVector = outlineIcon("Gift") {
+        roundedRect(3f, 8f, 18f, 4f, 1f)
+        moveTo(12f, 8f)
+        lineTo(12f, 21f)
+        moveTo(19f, 12f)
+        lineTo(19f, 19f)
+        arcTo(2f, 2f, 0f, false, true, 17f, 21f)
+        lineTo(7f, 21f)
+        arcTo(2f, 2f, 0f, false, true, 5f, 19f)
+        lineTo(5f, 12f)
+        moveTo(12f, 8f)
+        arcTo(4.8f, 8f, 0f, false, false, 7.5f, 3f)
+        arcTo(2.5f, 2.5f, 0f, false, false, 7.5f, 8f)
+        moveTo(12f, 8f)
+        arcTo(4.8f, 8f, 0f, false, true, 16.5f, 3f)
+        arcTo(2.5f, 2.5f, 0f, false, true, 16.5f, 8f)
     }
 
     val Award: ImageVector = outlineIcon("Award") {

@@ -62,6 +62,9 @@ sealed interface Outcome {
 
     /** The rule acted beside the call, which runs unchanged. It counts as a hit, and later rules still decide. */
     data object Watched : Outcome
+
+    /** Run the host method unchanged, then [action], unless the method threw. */
+    data class After(val action: () -> Unit) : Outcome
 }
 
 /** Host versionCodes a rule applies to, from [since] up to but not including [until]. Null leaves that end open. */
@@ -195,6 +198,8 @@ class Feature(
     val setting: Setting? = null,
     /** Active with no switch: whatever the stored flag says, the feature is on, and its [setting] decides what it does. */
     val alwaysOn: Boolean = false,
+    /** Its method rules also hook Bilibili's [Contract.WEB_PROCESS], where mini-games run. */
+    val webProcess: Boolean = false,
 )
 
 enum class Locator { NAME, FINGERPRINT }

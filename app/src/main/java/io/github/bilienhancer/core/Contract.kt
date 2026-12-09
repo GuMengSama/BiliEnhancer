@@ -6,6 +6,9 @@ object Contract {
 
     const val HOST_PACKAGE = "tv.danmaku.bili"
 
+    /** Bilibili's process for mini-games, mini-apps and the reward ads they show. */
+    const val WEB_PROCESS = "$HOST_PACKAGE:web"
+
     /** Logcat tag of both processes. */
     const val LOG_TAG = "BiliEnhancer"
 

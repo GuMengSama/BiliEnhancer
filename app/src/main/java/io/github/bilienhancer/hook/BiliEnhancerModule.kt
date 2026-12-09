@@ -13,17 +13,23 @@ class BiliEnhancerModule : XposedModule() {
 
     // Held for the process lifetime: remote preferences keep their change listener weakly.
     private var runtime: HostRuntime? = null
+    private var webRuntime: WebRuntime? = null
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         processName = param.processName
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
-        if (param.packageName != Contract.HOST_PACKAGE || processName != Contract.HOST_PACKAGE) return
+        if (param.packageName != Contract.HOST_PACKAGE) return
+        if (processName != Contract.HOST_PACKAGE && processName != Contract.WEB_PROCESS) return
         if (!started.compareAndSet(false, true)) return
         try {
             val app = param.applicationInfo
-            runtime = HostRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader).also { it.start() }
+            if (processName == Contract.WEB_PROCESS) {
+                webRuntime = WebRuntime(this, app.sourceDir, app.hostVersionCode(), param.classLoader).also { it.start() }
+            } else {
+                runtime = HostRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader).also { it.start() }
+            }
         } catch (t: Throwable) {
             Log.e(AndroidLogger.TAG, "startup failed", t)
         }
