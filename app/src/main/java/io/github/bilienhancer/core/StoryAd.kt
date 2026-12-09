@@ -11,8 +11,14 @@ private const val SPACE_AD_DATA = "com.bilibili.story.feed.api.SpaceAdData"
 private val AD_GOTOS = setOf("vertical_ad_av", "vertical_ad_live", "vertical_ad_picture")
 private val KEPT_CART_GOTOS = setOf("ogv")
 
-/** What a story card shows of itself that decides its [StoryKind]: the two goto fields and its bottom-left cart entry. */
-internal class StoryFacts(val goto: String?, val cardGoto: String?, val cartGoto: String?)
+/**
+ * What a story card shows of itself that decides whether it stays: the two goto fields, its bottom-left cart entry,
+ * and whether it is the video the person opened. Opening a vertical video, from a link or a feed card, loads page
+ * `display_id` 1 with that video at `idx` 1; later pages count `display_id` up and restart `idx` at 1.
+ */
+internal class StoryFacts(val goto: String?, val cardGoto: String?, val cartGoto: String?, displayId: Int?, idx: Int?) {
+    val opened = displayId == 1 && idx == 1
+}
 
 /**
  * The content types a person can have removed from the vertical-video feed, each identified by a field the feed
@@ -39,9 +45,10 @@ private val storyFilterTypes = MultiChoiceSetting(
 
 private fun isAdCard(facts: StoryFacts) = facts.goto in AD_GOTOS || facts.cardGoto in AD_GOTOS
 
-/** Ads always go. A card of a type the person selected goes too. */
+/** Ads always go. A card of a type the person selected goes too, unless it is the video they opened. */
 private fun shouldDrop(facts: StoryFacts): Boolean {
     if (isAdCard(facts)) return true
+    if (facts.opened) return false
     val selected = storyFilterTypes.value
     return selected.isNotEmpty() && StoryKind.entries.any { it.key in selected && it.matches(facts) }
 }
@@ -64,7 +71,13 @@ private fun purifyStoryFeedJson(data: JSONObject) {
             continue
         }
         val cart = item.optJSONObject("story_cart_icon")
-        val facts = StoryFacts(item.optString("goto"), item.optString("card_goto"), cart?.optString("goto"))
+        val facts = StoryFacts(
+            item.optString("goto"),
+            item.optString("card_goto"),
+            cart?.optString("goto"),
+            item.optInt("display_id"),
+            item.optInt("idx"),
+        )
         if (shouldDrop(facts)) {
             changed = true
             continue
@@ -123,6 +136,8 @@ private fun purifyStoryRest(body: Any): Any {
             findMethod(item, "getGoto")?.invoke(item) as? String,
             findMethod(item, "getCardGoto")?.invoke(item) as? String,
             cartGoto,
+            (findMethod(item, "getDisplayId")?.invoke(item) as? Number)?.toInt(),
+            (findMethod(item, "getIdx")?.invoke(item) as? Number)?.toInt(),
         )
         if (shouldDrop(facts)) {
             dropped = true

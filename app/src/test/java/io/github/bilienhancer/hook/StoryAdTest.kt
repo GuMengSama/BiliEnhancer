@@ -163,7 +163,11 @@ class StoryAdTest {
         private val cardGotoValue: String = gotoValue,
         private var adInfo: Any? = null,
         private var cartIconInfo: FakeCartIcon? = null,
+        private val displayId: Int = 0,
+        private val idx: Int = 0,
     ) {
+        fun getDisplayId(): Int = displayId
+        fun getIdx(): Int = idx
         fun getGoto(): String = gotoValue
         fun getCardGoto(): String = cardGotoValue
         fun getAdInfo(): Any? = adInfo
@@ -277,19 +281,16 @@ class StoryAdTest {
         )
     }
 
-    private fun pageItems(page: String): JSONArray = JSONObject(resourceText(page)).getJSONObject("data").getJSONArray("items")
+    private fun itemsOf(text: String): JSONArray = JSONObject(text).getJSONObject("data").getJSONArray("items")
 
     private fun params(items: JSONArray): List<String> = (0 until items.length()).map { items.getJSONObject(it).getString("param") }
 
-    /** Params of the cards the kotlinx-serialization story feed shows from [page]. */
-    private fun shownByKx(page: String): List<String> {
-        val out = JSONObject(decode(envelopeOf(mainFeedType), resourceText(page)))
-        return params(out.getJSONObject("data").getJSONArray("items"))
-    }
+    /** Params of the cards the kotlinx-serialization story feed shows from the page [text]. */
+    private fun shownByKx(text: String): List<String> = params(itemsOf(decode(envelopeOf(mainFeedType), text)))
 
-    /** Params of the cards the retrofit story feed shows from [page], built from the same captured items. */
-    private fun shownByRest(page: String): List<String> {
-        val items = pageItems(page)
+    /** Params of the cards the retrofit story feed shows from the page [text], built from the same items. */
+    private fun shownByRest(text: String): List<String> {
+        val items = itemsOf(text)
         val cards = (0 until items.length()).map { i ->
             val item = items.getJSONObject(i)
             FakeStoryItem(
@@ -298,6 +299,8 @@ class StoryAdTest {
                 cardGotoValue = item.getString("card_goto"),
                 adInfo = item.opt("ad_info"),
                 cartIconInfo = item.optJSONObject("story_cart_icon")?.let { FakeCartIcon(it.getString("goto")) },
+                displayId = item.optInt("display_id"),
+                idx = item.optInt("idx"),
             )
         }
         val response = FakeStoryResponse(FakeStoryData(cards.toMutableList()))
@@ -305,9 +308,56 @@ class StoryAdTest {
         return out.getData()!!.getItems().map { it.id }
     }
 
-    private fun assertShown(expected: List<String>, page: String) {
-        assertEquals("kotlinx feed of $page", expected, shownByKx(page))
-        assertEquals("retrofit feed of $page", expected, shownByRest(page))
+    private fun assertShownText(expected: List<String>, text: String, what: String) {
+        assertEquals("kotlinx feed of $what", expected, shownByKx(text))
+        assertEquals("retrofit feed of $what", expected, shownByRest(text))
+    }
+
+    private fun assertShown(expected: List<String>, page: String) = assertShownText(expected, resourceText(page), page)
+
+    private fun assertShown(expected: List<String>, page: JSONObject) = assertShownText(expected, page.toString(), "a built page")
+
+    /**
+     * A story page as the host sends it when a person opens a vertical video, from a bilibili://story/<aid> link or
+     * a tap on a home-feed card: page `display_id` 1 starts with the opened video at `idx` 1 (seen on 9.21.0,
+     * 2026-12-09). Later pages count `display_id` up and restart `idx` at 1.
+     */
+    private fun storyPage(displayId: Int, vararg cards: JSONObject) = JSONObject().put(
+        "data",
+        JSONObject().put(
+            "items",
+            JSONArray().apply {
+                cards.forEachIndexed { i, card -> put(card.put("display_id", displayId).put("idx", i + 1)) }
+            },
+        ),
+    )
+
+    @Test
+    fun theVideoThePersonOpenedStaysEvenWhenItsTypeIsPicked() {
+        pick("shopping", "live")
+        val opened = storyPage(
+            1,
+            itemJson("opened_shop", "vertical_av", cartGoto = "cart"),
+            itemJson("next_shop", "vertical_av", cartGoto = "cart"),
+            itemJson("organic", "vertical_av"),
+            itemJson("live", "vertical_live"),
+        )
+        assertShown(listOf("opened_shop", "organic"), opened)
+        val openedLive = storyPage(1, itemJson("opened_live", "vertical_live"), itemJson("organic", "vertical_av"))
+        assertShown(listOf("opened_live", "organic"), openedLive)
+    }
+
+    @Test
+    fun theFirstCardOfALaterPageIsNotTreatedAsOpened() {
+        pick("shopping")
+        val later = storyPage(2, itemJson("shop", "vertical_av", cartGoto = "cart"), itemJson("organic", "vertical_av"))
+        assertShown(listOf("organic"), later)
+    }
+
+    @Test
+    fun anOpenedAdStillLeaves() {
+        val opened = storyPage(1, itemJson("ad", "vertical_ad_av"), itemJson("organic", "vertical_av"))
+        assertShown(listOf("organic"), opened)
     }
 
     @Test
@@ -351,7 +401,7 @@ class StoryAdTest {
         pick("live", "shopping", on = false)
         val live = resourceText(livePage)
         assertSame(live, decode(envelopeOf(mainFeedType), live))
-        assertEquals(params(pageItems(livePage)), shownByRest(livePage))
+        assertEquals(params(itemsOf(live)), shownByRest(live))
     }
 
     @Test
