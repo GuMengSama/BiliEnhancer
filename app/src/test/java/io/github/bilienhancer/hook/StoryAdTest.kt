@@ -5,6 +5,8 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.flags
+import io.github.bilienhancer.core.resourceText
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
@@ -15,6 +17,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
 
@@ -149,8 +152,9 @@ class StoryAdTest {
         assertSame(wrappedPayload, decode(envelopeOf(subFeedType), wrappedPayload))
     }
 
+    /** The host names this getter after the field, `entryGoto`, though the wire name is `goto`. */
     class FakeCartIcon(private val gotoValue: String) {
-        fun getGoto(): String = gotoValue
+        fun getEntryGoto(): String = gotoValue
     }
 
     class FakeStoryItem(
@@ -159,7 +163,11 @@ class StoryAdTest {
         private val cardGotoValue: String = gotoValue,
         private var adInfo: Any? = null,
         private var cartIconInfo: FakeCartIcon? = null,
+        private val displayId: Int = 0,
+        private val idx: Int = 0,
     ) {
+        fun getDisplayId(): Int = displayId
+        fun getIdx(): Int = idx
         fun getGoto(): String = gotoValue
         fun getCardGoto(): String = cardGotoValue
         fun getAdInfo(): Any? = adInfo
@@ -200,7 +208,7 @@ class StoryAdTest {
         assertNull(items[1].getAdInfo())
         assertNull(items[1].getCartIconInfo())
         assertNull(items[2].getAdInfo())
-        assertEquals("ogv", items[2].getCartIconInfo()?.getGoto())
+        assertEquals("ogv", items[2].getCartIconInfo()?.getEntryGoto())
     }
 
     @Test
@@ -251,5 +259,159 @@ class StoryAdTest {
             mapOf(kx.id to kx.status, rest.id to rest.status),
         ).first { it.key == Features.STORY_AD }.status
         assertEquals(HookStatus.Active(2), status)
+    }
+
+    // Pages of the vertical-video feed as Bilibili 9.21.0 sent them, cut down to the fields a rule reads, see
+    // story/README.md. Each test says what a person who picked a set of types sees: the cards that survive.
+
+    private val adPage = "story/ad-page.json"
+    private val livePage = "story/live-page.json"
+    private val shoppingPage = "story/shopping-page.json"
+
+    @Before
+    fun noTypesPicked() = pick()
+
+    /** The story feed switch on, with exactly [types] picked in 同时移除的内容类型. */
+    private fun pick(vararg types: String, on: Boolean = true) {
+        rig.config.reload(
+            flags(
+                booleans = mapOf(Features.STORY_AD to on),
+                strings = mapOf("story_filter_types" to types.joinToString(",")),
+            ),
+        )
+    }
+
+    private fun itemsOf(text: String): JSONArray = JSONObject(text).getJSONObject("data").getJSONArray("items")
+
+    private fun params(items: JSONArray): List<String> = (0 until items.length()).map { items.getJSONObject(it).getString("param") }
+
+    /** Params of the cards the kotlinx-serialization story feed shows from the page [text]. */
+    private fun shownByKx(text: String): List<String> = params(itemsOf(decode(envelopeOf(mainFeedType), text)))
+
+    /** Params of the cards the retrofit story feed shows from the page [text], built from the same items. */
+    private fun shownByRest(text: String): List<String> {
+        val items = itemsOf(text)
+        val cards = (0 until items.length()).map { i ->
+            val item = items.getJSONObject(i)
+            FakeStoryItem(
+                id = item.getString("param"),
+                gotoValue = item.getString("goto"),
+                cardGotoValue = item.getString("card_goto"),
+                adInfo = item.opt("ad_info"),
+                cartIconInfo = item.optJSONObject("story_cart_icon")?.let { FakeCartIcon(it.getString("goto")) },
+                displayId = item.optInt("display_id"),
+                idx = item.optInt("idx"),
+            )
+        }
+        val response = FakeStoryResponse(FakeStoryData(cards.toMutableList()))
+        val out = restCall("/x/v2/feed/index/story", response).body as FakeStoryResponse
+        return out.getData()!!.getItems().map { it.id }
+    }
+
+    private fun assertShownText(expected: List<String>, text: String, what: String) {
+        assertEquals("kotlinx feed of $what", expected, shownByKx(text))
+        assertEquals("retrofit feed of $what", expected, shownByRest(text))
+    }
+
+    private fun assertShown(expected: List<String>, page: String) = assertShownText(expected, resourceText(page), page)
+
+    private fun assertShown(expected: List<String>, page: JSONObject) = assertShownText(expected, page.toString(), "a built page")
+
+    /**
+     * A story page as the host sends it when a person opens a vertical video, from a bilibili://story/<aid> link or
+     * a tap on a home-feed card: page `display_id` 1 starts with the opened video at `idx` 1 (seen on 9.21.0,
+     * 2026-12-09). Later pages count `display_id` up and restart `idx` at 1.
+     */
+    private fun storyPage(displayId: Int, vararg cards: JSONObject) = JSONObject().put(
+        "data",
+        JSONObject().put(
+            "items",
+            JSONArray().apply {
+                cards.forEachIndexed { i, card -> put(card.put("display_id", displayId).put("idx", i + 1)) }
+            },
+        ),
+    )
+
+    @Test
+    fun theVideoThePersonOpenedStaysEvenWhenItsTypeIsPicked() {
+        pick("shopping", "live")
+        val opened = storyPage(
+            1,
+            itemJson("opened_shop", "vertical_av", cartGoto = "cart"),
+            itemJson("next_shop", "vertical_av", cartGoto = "cart"),
+            itemJson("organic", "vertical_av"),
+            itemJson("live", "vertical_live"),
+        )
+        assertShown(listOf("opened_shop", "organic"), opened)
+        val openedLive = storyPage(1, itemJson("opened_live", "vertical_live"), itemJson("organic", "vertical_av"))
+        assertShown(listOf("opened_live", "organic"), openedLive)
+    }
+
+    @Test
+    fun theFirstCardOfALaterPageIsNotTreatedAsOpened() {
+        pick("shopping")
+        val later = storyPage(2, itemJson("shop", "vertical_av", cartGoto = "cart"), itemJson("organic", "vertical_av"))
+        assertShown(listOf("organic"), later)
+    }
+
+    @Test
+    fun anOpenedAdStillLeaves() {
+        val opened = storyPage(1, itemJson("ad", "vertical_ad_av"), itemJson("organic", "vertical_av"))
+        assertShown(listOf("organic"), opened)
+    }
+
+    @Test
+    fun withNoTypePickedOnlyAdsLeaveAndLiveAndShoppingVideosStay() {
+        assertShown(listOf("117755521013781", "23558742", "117750555088326", "117620112103229"), livePage)
+        assertShown(listOf("117709165560746", "117728023157402", "117563807766583"), shoppingPage)
+        assertShown(listOf("117753021205166", "117732553003306", "117632544017630", "117732402010584"), adPage)
+    }
+
+    @Test
+    fun pickingLiveRemovesTheLiveRoomCardAndNothingElse() {
+        pick("live")
+        assertShown(listOf("117755521013781", "117750555088326", "117620112103229"), livePage)
+        assertShown(listOf("117709165560746", "117728023157402", "117563807766583"), shoppingPage)
+        assertShown(listOf("117753021205166", "117732553003306", "117632544017630", "117732402010584"), adPage)
+    }
+
+    @Test
+    fun pickingShoppingRemovesVideosWithAShoppingCartButKeepsMusicAndSpotlightCartVideos() {
+        pick("shopping")
+        assertShown(listOf("117728023157402"), shoppingPage)
+        assertShown(listOf("117753021205166", "117732553003306", "117632544017630", "117732402010584"), adPage)
+        assertShown(listOf("117755521013781", "23558742", "117750555088326", "117620112103229"), livePage)
+    }
+
+    @Test
+    fun pickingBothRemovesBothAndTheOrderOfTheRestIsKept() {
+        pick("shopping", "live")
+        assertShown(listOf("117755521013781", "117750555088326", "117620112103229"), livePage)
+        assertShown(listOf("117728023157402"), shoppingPage)
+    }
+
+    @Test
+    fun anUnknownTypeInTheStoredSelectionPicksNothing() {
+        pick("short_drama", "ogv")
+        assertShown(listOf("117755521013781", "23558742", "117750555088326", "117620112103229"), livePage)
+    }
+
+    @Test
+    fun withTheSwitchOffNothingLeavesWhateverTypesArePicked() {
+        pick("live", "shopping", on = false)
+        val live = resourceText(livePage)
+        assertSame(live, decode(envelopeOf(mainFeedType), live))
+        assertEquals(params(itemsOf(live)), shownByRest(live))
+    }
+
+    @Test
+    fun theRemainingCardsLoseTheirAdInfoAndPromoCartsWhateverIsPicked() {
+        pick("live")
+        val out = JSONObject(decode(envelopeOf(mainFeedType), resourceText(adPage))).getJSONObject("data").getJSONArray("items")
+        for (i in 0 until out.length()) {
+            val item = out.getJSONObject(i)
+            assertFalse("${item.getString("param")} keeps ad_info", item.has("ad_info"))
+            assertFalse("${item.getString("param")} keeps its cart", item.has("story_cart_icon"))
+        }
     }
 }

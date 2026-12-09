@@ -11,6 +11,48 @@ private const val SPACE_AD_DATA = "com.bilibili.story.feed.api.SpaceAdData"
 private val AD_GOTOS = setOf("vertical_ad_av", "vertical_ad_live", "vertical_ad_picture")
 private val KEPT_CART_GOTOS = setOf("ogv")
 
+/**
+ * What a story card shows of itself that decides whether it stays: the two goto fields, its bottom-left cart entry,
+ * and whether it is the video the person opened. Opening a vertical video, from a link or a feed card, loads page
+ * `display_id` 1 with that video at `idx` 1; later pages count `display_id` up and restart `idx` at 1.
+ */
+internal class StoryFacts(val goto: String?, val cardGoto: String?, val cartGoto: String?, displayId: Int?, idx: Int?) {
+    val opened = displayId == 1 && idx == 1
+}
+
+/**
+ * The content types a person can have removed from the vertical-video feed, each identified by a field the feed
+ * itself sends. Organic live cards carry goto and card_goto `vertical_live`. A shopping video is an ordinary
+ * `vertical_av` card whose cart entry (`story_cart_icon`) has goto `cart`.
+ */
+internal enum class StoryKind(val key: String, val label: String) {
+    LIVE("live", "直播") {
+        override fun matches(facts: StoryFacts) = facts.goto == "vertical_live" || facts.cardGoto == "vertical_live"
+    },
+    SHOPPING("shopping", "带货") {
+        override fun matches(facts: StoryFacts) = facts.cartGoto == "cart"
+    },
+    ;
+
+    abstract fun matches(facts: StoryFacts): Boolean
+}
+
+private val storyFilterTypes = MultiChoiceSetting(
+    "story_filter_types",
+    "同时移除的内容类型",
+    StoryKind.entries.map { ChoiceOption(it.key, it.label) },
+)
+
+private fun isAdCard(facts: StoryFacts) = facts.goto in AD_GOTOS || facts.cardGoto in AD_GOTOS
+
+/** Ads always go. A card of a type the person selected goes too, unless it is the video they opened. */
+private fun shouldDrop(facts: StoryFacts): Boolean {
+    if (isAdCard(facts)) return true
+    if (facts.opened) return false
+    val selected = storyFilterTypes.value
+    return selected.isNotEmpty() && StoryKind.entries.any { it.key in selected && it.matches(facts) }
+}
+
 private val LEGACY_REST_PATHS = listOf(
     "/x/v2/feed/index/story",
     "/x/v2/feed/index/dynamic/story",
@@ -28,7 +70,15 @@ private fun purifyStoryFeedJson(data: JSONObject) {
             kept.put(item)
             continue
         }
-        if (item.optString("goto") in AD_GOTOS || item.optString("card_goto") in AD_GOTOS) {
+        val cart = item.optJSONObject("story_cart_icon")
+        val facts = StoryFacts(
+            item.optString("goto"),
+            item.optString("card_goto"),
+            cart?.optString("goto"),
+            item.optInt("display_id"),
+            item.optInt("idx"),
+        )
+        if (shouldDrop(facts)) {
             changed = true
             continue
         }
@@ -36,7 +86,6 @@ private fun purifyStoryFeedJson(data: JSONObject) {
             item.remove("ad_info")
             changed = true
         }
-        val cart = item.optJSONObject("story_cart_icon")
         if (cart != null && cart.optString("goto") !in KEPT_CART_GOTOS) {
             item.remove("story_cart_icon")
             changed = true
@@ -81,16 +130,21 @@ private fun purifyStoryRest(body: Any): Any {
             kept.add(null)
             continue
         }
-        val goto = findMethod(item, "getGoto")?.invoke(item) as? String
-        val cardGoto = findMethod(item, "getCardGoto")?.invoke(item) as? String
-        if (goto in AD_GOTOS || cardGoto in AD_GOTOS) {
+        val cartIcon = findMethod(item, "getCartIconInfo")?.invoke(item)
+        val cartGoto = cartIcon?.let { findMethod(it, "getEntryGoto")?.invoke(it) as? String }
+        val facts = StoryFacts(
+            findMethod(item, "getGoto")?.invoke(item) as? String,
+            findMethod(item, "getCardGoto")?.invoke(item) as? String,
+            cartGoto,
+            (findMethod(item, "getDisplayId")?.invoke(item) as? Number)?.toInt(),
+            (findMethod(item, "getIdx")?.invoke(item) as? Number)?.toInt(),
+        )
+        if (shouldDrop(facts)) {
             dropped = true
             continue
         }
         findNullableSetter(item, "setAdInfo")?.invoke(item, null)
-        val cartIcon = findMethod(item, "getCartIconInfo")?.invoke(item)
         if (cartIcon != null) {
-            val cartGoto = findMethod(cartIcon, "getGoto")?.invoke(cartIcon) as? String
             if (cartGoto !in KEPT_CART_GOTOS) {
                 findNullableSetter(item, "setCartIconInfo")?.invoke(item, null)
             }
@@ -106,9 +160,10 @@ private fun purifyStoryRest(body: Any): Any {
 internal val storyAd = Feature(
     key = Features.STORY_AD,
     title = "屏蔽竖屏视频广告",
-    summary = "移除竖屏视频流的广告卡片与左下角带货、推广入口。",
+    summary = "移除竖屏视频流的广告卡片与左下角带货、推广入口，可另选直播、带货内容一并移除。",
     category = Category.PLAYER,
     defaultOn = false,
+    setting = storyFilterTypes,
     rules = listOf(
         Rule.Kx(MAIN_FEED_DATA, edit = ::purifyStoryFeedJson),
         Rule.Kx(SUB_FEED_DATA, edit = ::purifyStoryFeedJson),
