@@ -108,6 +108,7 @@ class FeaturesTest {
         val settings = Features.all.mapNotNull { it.setting }
         assertTrue(settings.any { it is IntSetting })
         assertTrue(settings.any { it is LinesSetting })
+        assertTrue(settings.any { it is MultiChoiceSetting })
         val taken = Features.all.map { it.key } + listOf(
             Contract.KEY_REPORT_REQUEST, Contract.KEY_SIMULATE_RENAME, Contract.KEY_LOCATIONS,
         )

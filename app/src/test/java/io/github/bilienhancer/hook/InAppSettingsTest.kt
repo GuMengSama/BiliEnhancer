@@ -375,6 +375,26 @@ class InAppSettingsTest {
     }
 
     @Test
+    fun theStoryTypesRowSitsUnderItsSwitchAndSavesThePickedTypes() {
+        texts["story_filter_types"] = "live"
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        val types = row(page, "story_filter_types")
+        assertFalse(types.isEnabled)
+        (row(page, Features.STORY_AD) as SwitchPreferenceCompat).performClick()
+        flush()
+        sent.clear()
+        assertTrue(types.isEnabled)
+        assertEquals("已选 1 项：直播", types.summary)
+
+        answers.add(booleanArrayOf(true, true))
+        types.performClick()
+        assertEquals(listOf("同时移除的内容类型|直播,带货|true,false"), shown)
+        flush()
+        assertEquals(listOf<Write>(Write.Text("story_filter_types", "live,shopping")), sent)
+        assertEquals("已选 2 项：直播、带货", types.summary)
+    }
+
+    @Test
     fun togglingASwitchUpdatesTheLiveIndexPageSummaryAndARefusedWriteRevertsIt() {
         val startupTotal = section(Features.all, Category.STARTUP)!!.switchable.size
         val homeTotal = section(Features.all, Category.HOME)!!.switchable.size
