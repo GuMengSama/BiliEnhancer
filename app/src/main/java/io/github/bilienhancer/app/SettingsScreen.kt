@@ -10,6 +10,15 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +73,9 @@ import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Diagnostics
+import io.github.bilienhancer.core.EntriesView
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
@@ -291,7 +303,7 @@ fun SettingsScreen(
     }
 }
 
-/** Shows the entries of a [LinesSetting] and opens a dialog to type them, one per line. */
+/** Shows the entries of a [LinesSetting] and opens a dialog to add them one at a time and remove any of them. */
 @Composable
 private fun LinesPreference(
     setting: LinesSetting,
@@ -302,6 +314,9 @@ private fun LinesPreference(
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val lines = LinesSetting.parse(text)
     val invalid = invalidMessage(setting, text)
     ArrowPreference(
@@ -310,25 +325,109 @@ private fun LinesPreference(
         startAction = startAction,
         enabled = enabled,
         onClick = {
-            draft = text
+            draft = LinesSetting.text(lines)
+            typed = ""
+            refused = false
+            expanded = false
             editing = true
         },
     )
     OverlayDialog(show = editing, title = setting.title, summary = setting.hint, onDismissRequest = { editing = false }) {
-        TextField(value = draft, onValueChange = { draft = it }, singleLine = false, maxLines = EDITOR_LINES)
-        invalidMessage(setting, draft)?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error) }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val entries = LinesSetting.parse(draft)
+        val add = {
+            if (setting.rejects(typed)) {
+                refused = true
+            } else if (typed.isNotBlank() && !LinesSetting.contains(entries, typed.trim())) {
+                draft = LinesSetting.text(LinesSetting.added(entries, typed))
+                typed = ""
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = typed,
+                onValueChange = {
+                    typed = it
+                    refused = false
+                },
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.lines_new),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+            )
+            val exists = LinesSetting.contains(entries, typed.trim())
+            TextButton(
+                stringResource(if (exists) R.string.lines_exists else R.string.lines_add),
+                add,
+                enabled = typed.isNotBlank() && !exists,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+        if (refused) Text(stringResource(R.string.lines_rejected), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+        val view = EntriesView(entries, typed, expanded)
+        val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+        when {
+            entries.isEmpty() -> Text(stringResource(R.string.lines_none), Modifier.padding(vertical = 16.dp), fontSize = 14.sp, color = summaryColor)
+            view.filtering -> Text(stringResource(R.string.lines_matched, view.total, view.shown.size), Modifier.padding(top = 10.dp), fontSize = 12.sp, color = summaryColor)
+            else -> Text(stringResource(R.string.lines_total, view.total), Modifier.padding(top = 10.dp), fontSize = 12.sp, color = summaryColor)
+        }
+        if (view.filtering && view.shown.isEmpty()) {
+            Text(stringResource(R.string.lines_no_match), Modifier.padding(vertical = 12.dp), fontSize = 14.sp, color = summaryColor)
+        } else if (view.shown.isNotEmpty()) {
+            FlowRow(
+                Modifier.padding(top = 10.dp).heightIn(max = CHIPS_MAX_HEIGHT).verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (entry in view.shown) {
+                    EntryChip(entry, view.matchStart(entry), view.query.length, broken = setting.rejects(entry)) { draft = LinesSetting.text(entries - entry) }
+                }
+            }
+        }
+        if (view.toggles) {
+            Text(
+                if (expanded) stringResource(R.string.lines_collapse) else stringResource(R.string.lines_expand, view.total),
+                Modifier.padding(top = 10.dp).clickable { expanded = !expanded },
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.primary,
+            )
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
             TextButton(
                 stringResource(R.string.save),
                 {
                     editing = false
-                    onSave(draft)
+                    onSave(LinesSetting.text(LinesSetting.added(entries, typed).takeUnless { setting.rejects(typed) } ?: entries))
                 },
                 Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
+    }
+}
+
+/**
+ * One entry with a cross that removes it, the [matchLength] characters from [matchStart] highlighted when it is not -1.
+ * A [broken] one, a regex that does not compile, is drawn in the error color.
+ */
+@Composable
+private fun EntryChip(entry: String, matchStart: Int, matchLength: Int, broken: Boolean, onRemove: () -> Unit) {
+    val color = if (broken) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface
+    val highlight = SpanStyle(color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    val label = buildAnnotatedString {
+        append(entry)
+        if (matchStart >= 0) addStyle(highlight, matchStart, matchStart + matchLength)
+    }
+    Row(
+        Modifier
+            .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
+            .clickable(onClick = onRemove)
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 14.sp, color = color)
+        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lines_remove, entry), Modifier.padding(start = 4.dp).size(16.dp), tint = color.copy(alpha = 0.6f))
     }
 }
 
@@ -339,7 +438,7 @@ private fun invalidMessage(setting: LinesSetting, text: String): String? =
 
 private const val PREVIEW_ENTRIES = 3
 private const val PREVIEW_CHARS = 24
-private const val EDITOR_LINES = 8
+private val CHIPS_MAX_HEIGHT = 240.dp
 
 /** The first few entries joined by 、, cut with … when there are more or the text runs long. */
 private fun entriesPreview(lines: List<String>): String {

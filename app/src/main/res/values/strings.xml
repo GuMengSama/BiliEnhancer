@@ -33,6 +33,16 @@
     <string name="lines_none">未添加</string>
     <string name="lines_count">%d 个：</string>
     <string name="lines_invalid">第 %s 行正则无效</string>
+    <string name="lines_new">添加一项</string>
+    <string name="lines_add">添加</string>
+    <string name="lines_rejected">正则表达式无效，未添加</string>
+    <string name="lines_remove">删除 %s</string>
+    <string name="lines_exists">已存在</string>
+    <string name="lines_total">共 %d 个</string>
+    <string name="lines_matched">共 %1$d 个 · 匹配 %2$d 个</string>
+    <string name="lines_no_match">没有匹配的项</string>
+    <string name="lines_expand">展开全部 %d 个</string>
+    <string name="lines_collapse">收起</string>
 
     <string name="hooks_title">Hook 点</string>
     <string name="bilibili">哔哩哔哩</string>

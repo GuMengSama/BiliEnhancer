@@ -1,0 +1,219 @@
+package io.github.bilienhancer.hook
+
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import io.github.bilienhancer.core.EntriesView
+import io.github.bilienhancer.core.LinesSetting
+
+/**
+ * A field and an 添加 button over the entries, each a chip that a tap removes. With the field empty the newest
+ * [EntriesView.COLLAPSED_ENTRIES] show, with a toggle for the rest; typing filters all of them. Nothing is saved until 保存.
+ */
+internal class ListEditor(private val context: Context, entries: List<String>, private val rejects: (String) -> Boolean) {
+    private var entries = entries
+    private var expanded = false
+    private val density = context.resources.displayMetrics.density
+    private val refusal = TextView(context).apply {
+        text = "正则表达式无效，未添加"
+        setTextColor(ERROR)
+        visibility = View.GONE
+    }
+    private val addButton = Button(context).apply {
+        text = ADD
+        setOnClickListener { add() }
+    }
+    private val field = EditText(context).apply {
+        hint = "添加一项"
+        inputType = InputType.TYPE_CLASS_TEXT
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        isSingleLine = true
+        setOnEditorActionListener { _, action, event ->
+            (action == EditorInfo.IME_ACTION_DONE || event?.keyCode == KeyEvent.KEYCODE_ENTER).also { if (it) add() }
+        }
+        doOnTextChanged {
+            refusal.visibility = View.GONE
+            redraw()
+        }
+    }
+    private val status = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        alpha = 0.6f
+    }
+    private val chips = ChipFlow(context, dp(8))
+    private val toggle = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextColor(ACCENT)
+        setPadding(0, dp(10), 0, dp(4))
+        setOnClickListener {
+            expanded = !expanded
+            redraw()
+        }
+    }
+
+    private fun dp(value: Int) = (value * density).toInt()
+
+    private fun add() {
+        val typed = field.text.toString()
+        if (rejects(typed)) {
+            refusal.visibility = View.VISIBLE
+            return
+        }
+        if (typed.isBlank() || LinesSetting.contains(entries, typed.trim())) return
+        entries = LinesSetting.added(entries, typed)
+        field.setText("")
+    }
+
+    private fun redraw() {
+        val view = EntriesView(entries, field.text.toString(), expanded)
+        addButton.text = if (view.exists) EXISTS else ADD
+        addButton.isEnabled = view.filtering && !view.exists
+        status.text = when {
+            entries.isEmpty() -> "未添加"
+            view.filtering && view.shown.isEmpty() -> "共 ${view.total} 个 · 没有匹配的项"
+            view.filtering -> "共 ${view.total} 个 · 匹配 ${view.shown.size} 个"
+            else -> "共 ${view.total} 个"
+        }
+        chips.removeAllViews()
+        for (entry in view.shown) chips.addView(chip(entry, view.matchStart(entry), view.query.length))
+        toggle.visibility = if (view.toggles) View.VISIBLE else View.GONE
+        toggle.text = if (expanded) "收起" else "展开全部 ${view.total} 个"
+    }
+
+    private fun chip(entry: String, matchStart: Int, matchLength: Int) = TextView(context).apply {
+        text = SpannableString("$entry  ✕").apply {
+            if (matchStart >= 0) {
+                setSpan(ForegroundColorSpan(ACCENT), matchStart, matchStart + matchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), matchStart, matchStart + matchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        if (rejects(entry)) setTextColor(ERROR)
+        setPadding(dp(12), dp(6), dp(10), dp(6))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(CHIP)
+        }
+        contentDescription = "删除 $entry"
+        setOnClickListener {
+            entries = entries - entry
+            redraw()
+        }
+    }
+
+    fun show(title: String, hint: String, onSave: (List<String>) -> Unit) {
+        val input = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(addButton)
+        }
+        val scroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(CHIPS_MAX_HEIGHT_DP), MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            setPadding(0, dp(8), 0, 0)
+            addView(chips)
+        }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(input)
+            addView(refusal)
+            addView(status)
+            addView(scroll)
+            addView(toggle)
+        }
+        redraw()
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setMessage(hint)
+            .setView(box)
+            .setPositiveButton("保存") { _, _ ->
+                val typed = field.text.toString()
+                onSave(if (rejects(typed)) entries else LinesSetting.added(entries, typed))
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private companion object {
+        const val CHIPS_MAX_HEIGHT_DP = 240
+        const val ADD = "添加"
+        const val EXISTS = "已存在"
+        val ERROR = Color.rgb(0xE5, 0x39, 0x35)
+        val ACCENT = Color.rgb(0xFB, 0x72, 0x99)
+        val CHIP = Color.argb(0x24, 0x80, 0x80, 0x80)
+    }
+}
+
+/** Lays its children out left to right, starting a new line when one does not fit, [gap] apart both ways. */
+private class ChipFlow(context: Context, private val gap: Int) : ViewGroup(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        var x = 0
+        var y = 0
+        var line = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+            if (x > 0 && x + child.measuredWidth > width) {
+                x = 0
+                y += line + gap
+                line = 0
+            }
+            x += child.measuredWidth + gap
+            line = maxOf(line, child.measuredHeight)
+        }
+        setMeasuredDimension(width, y + line)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val width = r - l
+        var x = 0
+        var y = 0
+        var line = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (x > 0 && x + child.measuredWidth > width) {
+                x = 0
+                y += line + gap
+                line = 0
+            }
+            child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+            x += child.measuredWidth + gap
+            line = maxOf(line, child.measuredHeight)
+        }
+    }
+}
+
+private fun EditText.doOnTextChanged(action: () -> Unit) {
+    addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = action()
+
+        override fun afterTextChanged(s: Editable?) = Unit
+    })
+}

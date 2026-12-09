@@ -121,3 +121,70 @@ class ReplyKeywordTest {
         assertEquals(Features.all.indexOf(replyBlock) + 1, Features.all.indexOf(replyKeyword))
     }
 }
+
+class LinesEntriesTest {
+    @Test
+    fun anEntryIsAddedTrimmedAtTheEndOnceAndABlankOneIsNot() {
+        assertEquals(listOf("a", "b"), LinesSetting.added(listOf("a"), "  b "))
+        assertEquals(listOf("a"), LinesSetting.added(listOf("a"), "a"))
+        assertEquals(listOf("Spam"), LinesSetting.added(listOf("Spam"), "sPAM"))
+        assertEquals(listOf("a"), LinesSetting.added(listOf("a"), "  "))
+    }
+
+    @Test
+    fun theEntriesAreStoredOnePerLineAndParseBack() {
+        val text = LinesSetting.text(listOf("甲", "/a.b/"))
+        assertEquals("甲\n/a.b/", text)
+        assertEquals(listOf("甲", "/a.b/"), LinesSetting.parse(text))
+    }
+
+    @Test
+    fun theKeywordListRejectsOnlyABrokenRegex() {
+        val setting = replyKeyword.setting as LinesSetting
+        assertTrue(setting.rejects(" /(/ "))
+        assertFalse(setting.rejects("/a+/"))
+        assertFalse(setting.rejects("("))
+    }
+}
+
+class EntriesViewTest {
+    private val entries = (1..20).map { "词$it" } + "Spam"
+
+    @Test
+    fun collapsedShowsTheTwelveNewestFirstAndOffersTheToggle() {
+        val view = EntriesView(entries, "", expanded = false)
+        assertEquals(listOf("Spam") + (20 downTo 10).map { "词$it" }, view.shown)
+        assertEquals(21, view.total)
+        assertTrue(view.toggles)
+        assertFalse(view.filtering)
+    }
+
+    @Test
+    fun expandedShowsAllNewestFirst() {
+        assertEquals(entries.reversed(), EntriesView(entries, "  ", expanded = true).shown)
+    }
+
+    @Test
+    fun typingFiltersEveryEntryIgnoringCollapseAndHidesTheToggle() {
+        val view = EntriesView(entries, " 词1 ", expanded = false)
+        assertEquals(listOf("词19", "词18", "词17", "词16", "词15", "词14", "词13", "词12", "词11", "词10", "词1"), view.shown)
+        assertFalse(view.toggles)
+        assertTrue(view.filtering)
+        assertEquals("词1", view.query)
+    }
+
+    @Test
+    fun anExactEntryExistsAndTheMatchIsFoundIgnoringCase() {
+        val view = EntriesView(entries, "spam", expanded = false)
+        assertEquals(listOf("Spam"), view.shown)
+        assertTrue(view.exists)
+        assertFalse(EntriesView(entries, "spa", expanded = false).exists)
+        assertEquals(1, EntriesView(listOf("aSPAMb"), "spam", expanded = false).matchStart("aSPAMb"))
+        assertEquals(-1, EntriesView(entries, "", expanded = false).matchStart("Spam"))
+    }
+
+    @Test
+    fun aShortListHasNoToggle() {
+        assertFalse(EntriesView(entries.take(12), "", expanded = false).toggles)
+    }
+}

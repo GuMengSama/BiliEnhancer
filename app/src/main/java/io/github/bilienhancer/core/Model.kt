@@ -148,8 +148,26 @@ class LinesSetting(override val key: String, override val title: String, val hin
     fun invalidLines(text: String): List<Int> =
         text.lines().mapIndexedNotNull { i, line -> (i + 1).takeIf { line.trim().let { it.isNotEmpty() && invalid(it) } } }
 
+    /** Whether the editor turns [entry] away when it is added: a regex that does not compile. */
+    fun rejects(entry: String): Boolean = invalid(entry.trim())
+
     companion object {
         fun parse(text: String?): List<String> = text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+        /**
+         * [entries] with [typed], trimmed, at the end. The same list when it is blank or already there in any case:
+         * matching ignores case, so a second spelling would block nothing more.
+         */
+        fun added(entries: List<String>, typed: String): List<String> {
+            val entry = typed.trim()
+            return if (entry.isEmpty() || contains(entries, entry)) entries else entries + entry
+        }
+
+        /** Whether [entry] is in [entries], ignoring case. */
+        fun contains(entries: List<String>, entry: String): Boolean = entries.any { it.equals(entry, ignoreCase = true) }
+
+        /** The stored text of [entries], one per line. */
+        fun text(entries: List<String>): String = entries.joinToString("\n")
     }
 }
 

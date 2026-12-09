@@ -99,9 +99,11 @@ class InAppSettingsTest {
             onPick(answers.removeFirst() as Int)
         }
 
-        override fun edit(context: Context, title: String, hint: String, text: String, onSave: (String) -> Unit) {
-            shown += "$title|$hint|$text"
-            onSave(answers.removeFirst() as String)
+        @Suppress("UNCHECKED_CAST")
+        override fun editList(context: Context, title: String, hint: String, entries: List<String>, rejects: (String) -> Boolean, onSave: (List<String>) -> Unit) {
+            shown += "$title|$hint|${entries.joinToString(",")}"
+            rejected += listOf("ok", "/(/").filter(rejects)
+            onSave(answers.removeFirst() as List<String>)
         }
 
         override fun toast(context: Context, text: String) {
@@ -109,6 +111,7 @@ class InAppSettingsTest {
         }
     }
     private val shown = ArrayList<String>()
+    private val rejected = ArrayList<String>()
 
     private val moduleApp = object : ModuleApp(log) {
         var opened = 0
@@ -342,12 +345,13 @@ class InAppSettingsTest {
         val page = page(inApp = true, category = Category.COMMENTS.name)
         val names = row(page, "reply_block_names")
         assertEquals("2 个", names.summary)
-        answers.add("甲\n乙\n/(/")
+        answers.add(listOf("乙", "丙"))
         names.performClick()
-        assertTrue(shown.single().endsWith("|甲\n乙"))
-        assertEquals("3 个，第 3 行正则无效", names.summary)
+        assertTrue(shown.single().endsWith("|甲,乙"))
+        assertEquals(listOf("/(/"), rejected)
+        assertEquals("2 个", names.summary)
         flush()
-        assertEquals(listOf<Write>(Write.Text("reply_block_names", "甲\n乙\n/(/")), sent)
+        assertEquals(listOf<Write>(Write.Text("reply_block_names", "乙\n丙")), sent)
     }
 
     @Test
@@ -356,7 +360,7 @@ class InAppSettingsTest {
         val names = row(page, "reply_block_names")
         assertEquals("未设置", names.summary)
         reply = PutResult(false, "框架未连接")
-        answers.add("丙")
+        answers.add(listOf("丙"))
         names.performClick()
         assertEquals("1 个", names.summary)
         flush()

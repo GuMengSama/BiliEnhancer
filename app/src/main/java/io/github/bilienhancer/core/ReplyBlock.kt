@@ -57,13 +57,13 @@ private class BlockList(key: String, title: String, hint: String, private val te
 private val blockedNames = BlockList(
     "reply_block_names",
     "屏蔽的用户名",
-    "每行一个关键词，用户名包含它即屏蔽；用 /…/ 包起来的一行按正则表达式匹配",
+    "用户名包含任一关键词即屏蔽，不分大小写；用 /…/ 包起来的一项按正则表达式匹配",
 ) { it.message(CommentFields.MEMBER)?.string(MemberFields.NAME) }
 
 private val blockedWords = BlockList(
     "reply_block_words",
     "屏蔽的关键词",
-    "每行一个关键词，评论内容包含它即屏蔽；用 /…/ 包起来的一行按正则表达式匹配",
+    "评论内容包含任一关键词即屏蔽，不分大小写；用 /…/ 包起来的一项按正则表达式匹配",
 ) { it.message(CommentFields.CONTENT)?.string(ContentFields.MESSAGE) }
 
 internal val replyBlock = Feature(

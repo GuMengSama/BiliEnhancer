@@ -7,6 +7,7 @@ import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
+import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineEditorChange
 import io.github.bilienhancer.core.MineEditorController
@@ -239,8 +240,9 @@ class InAppSettings(
             val node = settingRow(row.feature, setting.key, setting.title, linesSummary(setting, texts[setting.key]))
             w.onClick(node) {
                 guarded(Unit) {
-                    prompts.edit(activity, setting.title, setting.hint, texts.getValue(setting.key)) { typed ->
-                        save(Write.Text(setting.key, typed), typed, node, texts) { linesSummary(setting, it) }
+                    prompts.editList(activity, setting.title, setting.hint, LinesSetting.parse(texts.getValue(setting.key)), setting::rejects) { entries ->
+                        val text = LinesSetting.text(entries)
+                        save(Write.Text(setting.key, text), text, node, texts) { linesSummary(setting, it) }
                     }
                 }
             }
