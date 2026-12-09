@@ -347,6 +347,36 @@ class ProtoMessageTest {
     }
 
     @Test
+    fun setStringReplacesEveryOccurrenceWithOneAtTheEndAndKeepsTheRest() {
+        val input = proto { string(1, "old"); varint(2, 9); string(1, "newer"); fixed32(1, 7); string(3, "keep") }
+        val edited = ProtoMessage.edit(input) { it.setString(1, "12345播放") }
+        assertArrayEquals(proto { varint(2, 9); string(3, "keep"); string(1, "12345播放") }, edited)
+        val reread = ProtoMessage.parse(edited)
+        assertEquals("12345播放", reread.string(1))
+        assertEquals("keep", reread.string(3))
+    }
+
+    @Test
+    fun setStringAddsAFieldThatIsMissingAndReplacesOneOfAnotherWireType() {
+        assertArrayEquals(proto { string(2, "abc") }, ProtoMessage.build { it.setString(2, "abc") })
+        assertArrayEquals(proto { string(2, "") }, ProtoMessage.build { it.setString(2, "") })
+        val edited = ProtoMessage.edit(proto { varint(2, 42) }) { it.setString(2, "精确") }
+        assertArrayEquals(proto { string(2, "精确") }, edited)
+    }
+
+    @Test
+    fun setStringOnTheOnlyOccurrenceAlreadyHoldingTheValueReturnsTheSameArray() {
+        val input = proto { varint(2, 1); string(1, "12345") }
+        assertSame(input, ProtoMessage.edit(input) { it.setString(1, "12345") })
+        assertNotSame(input, ProtoMessage.edit(input) { it.setString(1, "12346") })
+        assertNotSame(input, ProtoMessage.edit(input) { it.setString(1, "1234") })
+        val twice = proto { string(1, "12345"); string(1, "12345") }
+        assertArrayEquals(proto { string(1, "12345") }, ProtoMessage.edit(twice) { it.setString(1, "12345") })
+        val nested = proto { message(3) { string(1, "播放") } }
+        assertSame(nested, ProtoMessage.edit(nested) { it.message(3)!!.setString(1, "播放") })
+    }
+
+    @Test
     fun addMessageAppendsALengthDelimitedFieldAfterTheExistingOnes() {
         val body = item(1, 3)
         val input = proto { message(3, item(2, 1)); varint(4, 1) }

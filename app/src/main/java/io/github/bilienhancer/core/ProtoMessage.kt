@@ -59,6 +59,18 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
         edited = true
     }
 
+    /** Drops every occurrence of [number] and appends one UTF-8 string holding [value]. Nothing changes when that already is the only occurrence. */
+    fun setString(number: Int, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val only = fields.singleOrNull { it.number == number }
+        if (only != null && only.wire == LEN && only.end - only.payloadStart == bytes.size &&
+            bytes.indices.all { only.data[only.payloadStart + it] == bytes[it] }
+        ) return
+        fields.removeAll { it.number == number }
+        fields.add(written(number, LEN) { writeVarint(it, bytes.size.toLong()); it.write(bytes) })
+        edited = true
+    }
+
     /** Appends [number] as a length-delimited field whose bytes are [body]. */
     fun addMessage(number: Int, body: ByteArray) {
         fields.add(written(number, LEN) { writeVarint(it, body.size.toLong()); it.write(body) })
