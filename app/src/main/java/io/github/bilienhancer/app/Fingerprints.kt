@@ -140,6 +140,29 @@ object Fingerprints {
                 "android.os.Bundle",
             )
         }
+        put(point(IJK_P2P, "getInstance", "android.content.Context", "java.lang.String", "$IJK_P2P\$OnlineConfigProvider")) {
+            matcher {
+                declaredClass { usingStrings("P2P construct failed, context null !!", "ks-sh-tracker-02.biliapi.net") }
+                paramTypes("android.content.Context", "java.lang.String", null)
+                modifiers(Modifier.STATIC)
+            }
+        }
+        put(point(LIVE_P2P_TYPE, "create", "int")) {
+            matcher {
+                declaredClass { usingStrings("P2PType{ from:") }
+                paramTypes("int")
+                modifiers(Modifier.STATIC)
+                usingNumbers(8192, 4096)
+            }
+        }
+        put(point(LIVE_P2P_TYPE, "createTo", "int")) {
+            matcher {
+                declaredClass { usingStrings("P2PType{ from:") }
+                paramTypes("int")
+                modifiers(Modifier.STATIC)
+                usingNumbers(13, 14)
+            }
+        }
     }
 
     private const val UPDATE_HELPER = "tv.danmaku.bili.update.api.UpdateHelper"
@@ -152,6 +175,8 @@ object Fingerprints {
     private const val SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
     private const val FUNCTION_WIDGET = "tv.danmaku.biliplayerv2.widget.AbsFunctionWidget"
     private const val PLAYER_CONTAINER = "tv.danmaku.biliplayerv2.PlayerContainer"
+    private const val IJK_P2P = "tv.danmaku.ijk.media.player.P2P"
+    private const val LIVE_P2P_TYPE = "com.bilibili.bililive.playercore.p2p.P2PType"
 
     private fun point(className: String, name: String, vararg params: String) = MethodRef(className, name, params.toList()).id
 

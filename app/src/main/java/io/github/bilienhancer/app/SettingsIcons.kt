@@ -71,6 +71,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.BACKGROUND_PLAY -> SettingsIcons.Headphones
     Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
     Features.SCREEN_CAST -> SettingsIcons.Cast
+    Features.BLOCK_P2P -> SettingsIcons.ShareOff
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX
     Features.REPLY_KEYWORD -> SettingsIcons.Filter
@@ -350,6 +351,15 @@ object SettingsIcons {
         moveTo(2f, 16f)
         arcTo(4f, 4f, 0f, false, true, 6f, 20f)
         circle(2.5f, 19.5f, 0.6f)
+    }
+
+    val ShareOff: ImageVector = outlineIcon("ShareOff") {
+        circle(18f, 5f, 2.5f)
+        circle(6f, 12f, 2.5f)
+        circle(18f, 19f, 2.5f)
+        moveTo(8.2f, 10.7f); lineTo(15.8f, 6.3f)
+        moveTo(8.2f, 13.3f); lineTo(15.8f, 17.7f)
+        moveTo(3f, 3f); lineTo(21f, 21f)
     }
 
     val Award: ImageVector = outlineIcon("Award") {
