@@ -71,7 +71,11 @@ class FeaturesTest {
         val teenPoint = (teen.rules.single() as Rule.Method).target.id
         assertEquals(listOf(teen), Features.using(teenPoint))
         assertEquals(
-            listOf(Features.byKey(Features.SPLASH_AD)!!, Features.byKey(Features.HIDE_GAME_CENTER)!!),
+            listOf(
+                Features.byKey(Features.SPLASH_AD)!!,
+                Features.byKey(Features.HIDE_GAME_CENTER)!!,
+                Features.byKey(Features.STORY_AD)!!,
+            ),
             Features.using(AdapterKind.KX.id),
         )
         assertEquals(emptyList<Feature>(), Features.using("not.a.Point.m()"))

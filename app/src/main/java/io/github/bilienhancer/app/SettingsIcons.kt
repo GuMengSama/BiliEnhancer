@@ -59,6 +59,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.POPULAR_AD -> SettingsIcons.TrendingUp
     Features.SEARCH_AD -> SettingsIcons.Search
     Features.VIEW_AD -> SettingsIcons.PlaySquare
+    Features.STORY_AD -> SettingsIcons.PlayPortrait
     Features.RELATE_AD -> SettingsIcons.ListVideo
     Features.REPLY_AD -> SettingsIcons.MessageSquare
     Features.DYNAMIC_AD -> SettingsIcons.Rss
@@ -232,6 +233,14 @@ object SettingsIcons {
         roundedRect(3f, 3f, 18f, 18f, 2.5f)
         moveTo(10f, 8.5f)
         lineTo(16f, 12f)
+        lineTo(10f, 15.5f)
+        close()
+    }
+
+    val PlayPortrait: ImageVector = outlineIcon("PlayPortrait") {
+        roundedRect(5.5f, 2.5f, 13f, 19f, 2.5f)
+        moveTo(10f, 8.5f)
+        lineTo(15.5f, 12f)
         lineTo(10f, 15.5f)
         close()
     }
