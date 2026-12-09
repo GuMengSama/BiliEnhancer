@@ -30,6 +30,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun Category.icon(): ImageVector = when (this) {
     Category.STARTUP -> SettingsIcons.Power
+    Category.DISPLAY -> SettingsIcons.Hash
     Category.DEBUG -> SettingsIcons.Terminal
     Category.HOME -> SettingsIcons.Home
     Category.SEARCH -> SettingsIcons.Search
@@ -76,6 +77,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.REPLY_BLOCK -> SettingsIcons.UserX
     Features.REPLY_KEYWORD -> SettingsIcons.Filter
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
+    Features.FULL_NUMBER -> SettingsIcons.Hash
     Features.TRACE -> SettingsIcons.Terminal
     else -> SettingsIcons.Sliders
 }
@@ -399,6 +401,13 @@ object SettingsIcons {
         lineTo(4f, 5f)
         moveTo(12f, 19f)
         lineTo(20f, 19f)
+    }
+
+    val Hash: ImageVector = outlineIcon("Hash") {
+        moveTo(4f, 9f); lineTo(20f, 9f)
+        moveTo(4f, 15f); lineTo(20f, 15f)
+        moveTo(10f, 3f); lineTo(8f, 21f)
+        moveTo(16f, 3f); lineTo(14f, 21f)
     }
 }
 

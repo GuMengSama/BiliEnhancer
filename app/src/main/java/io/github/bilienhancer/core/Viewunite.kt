@@ -4,8 +4,26 @@ internal object Viewunite {
     const val SERVICE = "bilibili.app.viewunite.v1.View"
 
     object ViewReply {
+        const val ARC = 2
         const val TAB = 5
         const val CM = 7
+    }
+
+    object Arc {
+        const val STAT = 4
+    }
+
+    object Stat {
+        const val VT = 1
+        const val DANMAKU = 2
+    }
+
+    object StatInfo {
+        const val VALUE = 1
+        const val TEXT = 2
+        const val PURE_TEXT = 3
+        const val ICON = 4
+        const val PLAYTIME_ICON = "playtime-square-line@500"
     }
 
     object Tab {
@@ -27,7 +45,21 @@ internal object Viewunite {
 
     object Module {
         const val TYPE = 1
+        const val UGC_SEASON = 16
         const val RELATES = 22
+    }
+
+    object UgcSeasons {
+        const val SECTION = 5
+    }
+
+    object UgcSection {
+        const val EPISODES = 4
+    }
+
+    object UgcEpisode {
+        const val VT = 8
+        const val DANMAKU = 9
     }
 
     object ModuleType {
@@ -47,8 +79,23 @@ internal object Viewunite {
 
     object RelateCard {
         const val RELATE_CARD_TYPE = 1
+        const val AV = 2
+        const val BANGUMI_AV = 8
         const val CM_STOCK = 11
         const val BASIC_INFO = 12
+        const val BANGUMI_UGC = 13
+    }
+
+    object RelateAvCard {
+        const val STAT = 4
+    }
+
+    object RelateBangumiAvCard {
+        const val STAT = 2
+    }
+
+    object RelateBangumiUgcCard {
+        const val STAT = 2
     }
 
     object RelateCardType {

@@ -163,6 +163,23 @@ object Fingerprints {
                 usingNumbers(13, 14)
             }
         }
+        put(point(LOCALIZATION_NUMBER_FORMAT, "a", LOCALIZATION_NUMBER_FORMAT_RULE, "long", "int", "boolean")) {
+            matcher {
+                declaredClass { usingStrings("localization.number_format_rule", "Failed to load number format rule from config: ") }
+                paramTypes(null, "long", "int", "boolean")
+                returnType("java.lang.String")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        put(point(LEGACY_NUMBER_FORMAT, "format", "long", "java.lang.String")) {
+            matcher {
+                declaredClass { usingStrings("一万名外", "%d时%d分%d秒") }
+                usingNumbers(99999500, 100000000)
+                paramTypes("long", "java.lang.String")
+                returnType("java.lang.String")
+                modifiers(Modifier.STATIC)
+            }
+        }
     }
 
     private const val UPDATE_HELPER = "tv.danmaku.bili.update.api.UpdateHelper"
@@ -177,6 +194,9 @@ object Fingerprints {
     private const val PLAYER_CONTAINER = "tv.danmaku.biliplayerv2.PlayerContainer"
     private const val IJK_P2P = "tv.danmaku.ijk.media.player.P2P"
     private const val LIVE_P2P_TYPE = "com.bilibili.bililive.playercore.p2p.P2PType"
+    private const val LOCALIZATION_NUMBER_FORMAT = "kntr.base.localization.g"
+    private const val LOCALIZATION_NUMBER_FORMAT_RULE = "kntr.base.localization.h"
+    private const val LEGACY_NUMBER_FORMAT = "com.bilibili.base.util.NumberFormat"
 
     private fun point(className: String, name: String, vararg params: String) = MethodRef(className, name, params.toList()).id
 

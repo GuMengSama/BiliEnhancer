@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 internal fun categoryBadge(context: Context, category: Category): Drawable {
     val kind = when (category) {
         Category.STARTUP -> BadgeKind.STARTUP
+        Category.DISPLAY -> BadgeKind.DISPLAY
         Category.DEBUG -> BadgeKind.DEBUG
         Category.HOME -> BadgeKind.HOME
         Category.SEARCH -> BadgeKind.SEARCH
@@ -31,6 +32,7 @@ internal fun statusBadge(context: Context): Drawable = createBadge(context, Badg
 
 private enum class BadgeKind {
     STARTUP,
+    DISPLAY,
     DEBUG,
     HOME,
     SEARCH,
@@ -46,7 +48,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val density = res?.displayMetrics?.density?.takeIf { it > 0f } ?: 1f
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
-        BadgeKind.STARTUP, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
+        BadgeKind.STARTUP, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
         BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
         BadgeKind.STATUS -> if (dark) 0xFF3ED598.toInt() else 0xFF1FA463.toInt()
@@ -109,6 +111,12 @@ private class BadgeDrawable(
                 canvas.drawLine(12f, 3f, 12f, 12f, strokePaint)
                 rect.set(4f, 4.5f, 20f, 20.5f)
                 canvas.drawArc(rect, -45f, 270f, false, strokePaint)
+            }
+            BadgeKind.DISPLAY -> {
+                canvas.drawLine(4f, 9f, 20f, 9f, strokePaint)
+                canvas.drawLine(4f, 15f, 20f, 15f, strokePaint)
+                canvas.drawLine(10f, 3f, 8f, 21f, strokePaint)
+                canvas.drawLine(16f, 3f, 14f, 21f, strokePaint)
             }
             BadgeKind.DEBUG -> {
                 scratchPath.reset()

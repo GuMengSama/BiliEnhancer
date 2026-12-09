@@ -11,6 +11,7 @@ enum class CategoryGroup(val title: String) {
 /** [title] heads the category's sub-page and index row, [summary] lists its highlights, and [group] places it on the index page. */
 enum class Category(val title: String, val summary: String, val group: CategoryGroup) {
     STARTUP("启动与更新", "开屏广告 · 青少年提醒 · 检查更新", CategoryGroup.GENERAL),
+    DISPLAY("显示", "完整数字显示", CategoryGroup.GENERAL),
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
