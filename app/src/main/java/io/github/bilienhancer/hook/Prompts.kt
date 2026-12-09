@@ -9,6 +9,9 @@ interface Prompts {
     /** Lets the person pick one of [labels], [checked] marked. [onPick] gets its index. */
     fun pick(context: Context, title: String, labels: List<String>, checked: Int, onPick: (Int) -> Unit)
 
+    /** Lets the person toggle any of [labels], starting from [checked]. [onSave] gets the new selection. */
+    fun pickMulti(context: Context, title: String, labels: List<String>, checked: BooleanArray, onSave: (BooleanArray) -> Unit)
+
     /**
      * Lets the person add entries to [entries] one at a time and remove any of them. An entry [rejects] is not added.
      * [onSave] gets the list.
@@ -27,6 +30,16 @@ object AlertPrompts : Prompts {
                 dialog.dismiss()
                 onPick(which)
             }
+            .setNegativeButton(CANCEL, null)
+            .show()
+    }
+
+    override fun pickMulti(context: Context, title: String, labels: List<String>, checked: BooleanArray, onSave: (BooleanArray) -> Unit) {
+        val copy = checked.copyOf()
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setMultiChoiceItems(labels.toTypedArray(), copy) { _, which, isChecked -> copy[which] = isChecked }
+            .setPositiveButton(SAVE) { _, _ -> onSave(copy) }
             .setNegativeButton(CANCEL, null)
             .show()
     }

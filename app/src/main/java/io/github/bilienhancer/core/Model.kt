@@ -175,6 +175,34 @@ class LinesSetting(override val key: String, override val title: String, val hin
     }
 }
 
+/** One selectable option of a [MultiChoiceSetting]. */
+data class ChoiceOption(val key: String, val label: String)
+
+/** A multi-select setting backed by comma-separated option keys under [key]. */
+class MultiChoiceSetting(
+    override val key: String,
+    override val title: String,
+    val options: List<ChoiceOption>,
+) : Setting {
+    init {
+        require(options.isNotEmpty()) { "options must not be empty" }
+        require(options.all { it.key.isNotBlank() && ',' !in it.key }) { "option keys must be non-blank and must not contain ','" }
+        require(options.map { it.key }.toSet().size == options.size) { "option keys must be unique" }
+    }
+
+    @Volatile var value: Set<String> = emptySet()
+        internal set
+
+    fun parse(text: String?): Set<String> {
+        if (text.isNullOrBlank()) return LinkedHashSet()
+        val raw = text.split(',').mapTo(HashSet()) { it.trim() }
+        return options.mapNotNullTo(LinkedHashSet()) { option -> option.key.takeIf { it in raw } }
+    }
+
+    fun encode(selected: Set<String>): String =
+        options.mapNotNull { option -> option.key.takeIf { it in selected } }.joinToString(",")
+}
+
 /**
  * A visual configuration entry backed by a raw string under [key].
  * [summary] turns the stored string into a short label; the UI opens a dedicated visual editor for it.

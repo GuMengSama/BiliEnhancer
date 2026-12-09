@@ -176,6 +176,17 @@ object SettingsIcons {
         moveTo(4f, 18f); lineTo(14f, 18f)
     }
 
+    val ListChecks: ImageVector = outlineIcon("ListChecks") {
+        moveTo(3f, 6f); lineTo(4.8f, 7.8f); lineTo(8f, 4.5f)
+        moveTo(11.5f, 6.5f); lineTo(20.5f, 6.5f)
+        moveTo(3f, 12.5f); lineTo(4.8f, 14.3f); lineTo(8f, 11f)
+        moveTo(11.5f, 13f); lineTo(20.5f, 13f)
+        moveTo(3f, 19f); lineTo(4.8f, 20.8f); lineTo(8f, 17.5f)
+        moveTo(11.5f, 19.5f); lineTo(20.5f, 19.5f)
+    }
+
+    val MultiChoiceSetting: ImageVector = ListChecks
+
     val VisualSetting: ImageVector = LayoutDashboard
 
     val User: ImageVector = outlineIcon("User") {

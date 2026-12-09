@@ -99,6 +99,11 @@ class InAppSettingsTest {
             onPick(answers.removeFirst() as Int)
         }
 
+        override fun pickMulti(context: Context, title: String, labels: List<String>, checked: BooleanArray, onSave: (BooleanArray) -> Unit) {
+            shown += "$title|${labels.joinToString(",")}|${checked.joinToString(",")}"
+            onSave(answers.removeFirst() as BooleanArray)
+        }
+
         @Suppress("UNCHECKED_CAST")
         override fun editList(context: Context, title: String, hint: String, entries: List<String>, rejects: (String) -> Boolean, onSave: (List<String>) -> Unit) {
             shown += "$title|$hint|${entries.joinToString(",")}"
@@ -245,6 +250,7 @@ class InAppSettingsTest {
                     is Row.Toggle -> row.feature.key
                     is Row.Choice -> row.setting.key
                     is Row.Lines -> row.setting.key
+                    is Row.MultiChoice -> row.setting.key
                     is Row.Visual -> row.setting.key
                 }
                 "bilienhancer:$suffix"

@@ -21,6 +21,7 @@ import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
+import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
 import io.github.libxposed.api.XposedInterface
@@ -193,6 +194,7 @@ class InAppSettings(
                 is Row.Toggle -> toggle(row.feature)
                 is Row.Choice -> choice(row)
                 is Row.Lines -> lines(row)
+                is Row.MultiChoice -> multiChoice(row)
                 is Row.Visual -> visual(row)
             }
 
@@ -243,6 +245,25 @@ class InAppSettings(
                     prompts.editList(activity, setting.title, setting.hint, LinesSetting.parse(texts.getValue(setting.key)), setting::rejects) { entries ->
                         val text = LinesSetting.text(entries)
                         save(Write.Text(setting.key, text), text, node, texts) { linesSummary(setting, it) }
+                    }
+                }
+            }
+            return node
+        }
+
+        private fun multiChoice(row: Row.MultiChoice): Any {
+            val setting = row.setting
+            texts[setting.key] = text(setting.key).orEmpty()
+            val node = settingRow(row.feature, setting.key, setting.title, multiChoiceSummary(setting, texts[setting.key]))
+            w.onClick(node) {
+                guarded(Unit) {
+                    val selected = setting.parse(texts.getValue(setting.key))
+                    val labels = setting.options.map { it.label }
+                    val checked = BooleanArray(setting.options.size) { setting.options[it].key in selected }
+                    prompts.pickMulti(activity, setting.title, labels, checked) { next ->
+                        val picked = setting.options.indices.filter { next[it] }.mapTo(LinkedHashSet()) { setting.options[it].key }
+                        val encoded = setting.encode(picked)
+                        save(Write.Text(setting.key, encoded), encoded, node, texts) { multiChoiceSummary(setting, it) }
                     }
                 }
             }

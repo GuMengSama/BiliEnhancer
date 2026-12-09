@@ -81,12 +81,14 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
+import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.minePurifySetting
+import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
@@ -106,6 +108,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -124,6 +127,9 @@ sealed interface Link {
     /** The text as typed, which [LinesSetting.parse] turns into entries. */
     fun text(setting: LinesSetting): String
 
+    /** The raw string a [MultiChoiceSetting] stores. */
+    fun text(setting: MultiChoiceSetting): String
+
     /** The raw string a [VisualSetting] stores, which its own editor reads. */
     fun text(setting: VisualSetting): String
 
@@ -133,6 +139,8 @@ sealed interface Link {
         override fun value(setting: IntSetting) = setting.default
 
         override fun text(setting: LinesSetting) = ""
+
+        override fun text(setting: MultiChoiceSetting) = ""
 
         override fun text(setting: VisualSetting) = ""
     }
@@ -149,6 +157,8 @@ sealed interface Link {
         override fun value(setting: IntSetting) = values[setting.key] ?: setting.default
 
         override fun text(setting: LinesSetting) = texts[setting.key].orEmpty()
+
+        override fun text(setting: MultiChoiceSetting) = texts[setting.key].orEmpty()
 
         override fun text(setting: VisualSetting) = texts[setting.key].orEmpty()
     }
@@ -212,6 +222,7 @@ fun SettingsScreen(
     openStatus: Boolean = false,
     statusLaunchSeq: Int = 0,
     mineSnapshot: MineSnapshot? = null,
+    onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit = { _, _ -> },
     onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
     openMineEditor: Boolean = false,
     mineEditorLaunchSeq: Int = 0,
@@ -289,6 +300,7 @@ fun SettingsScreen(
                         onToggle = onToggle,
                         onIntSetting = onIntSetting,
                         onLinesSetting = onLinesSetting,
+                        onMultiChoiceSetting = onMultiChoiceSetting,
                         onOpenMineEditor = { page = Page.MineEditor },
                     )
                 }
@@ -451,6 +463,55 @@ private fun entriesPreview(lines: List<String>): String {
 }
 
 @Composable
+private fun MultiChoicePreference(
+    setting: MultiChoiceSetting,
+    text: String,
+    enabled: Boolean,
+    onSave: (String) -> Unit,
+    startAction: (@Composable () -> Unit)? = null,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    ArrowPreference(
+        title = setting.title,
+        summary = multiChoiceSummary(setting, text),
+        startAction = startAction,
+        enabled = enabled,
+        onClick = {
+            draft = setting.encode(setting.parse(text))
+            editing = true
+        },
+    )
+    OverlayDialog(show = editing, title = setting.title, onDismissRequest = { editing = false }) {
+        val selected = setting.parse(draft)
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+            for (option in setting.options) {
+                CheckboxPreference(
+                    title = option.label,
+                    checked = option.key in selected,
+                    onCheckedChange = { checked ->
+                        val next = if (checked) selected + option.key else selected - option.key
+                        draft = setting.encode(next)
+                    },
+                )
+            }
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
+            TextButton(
+                stringResource(R.string.save),
+                {
+                    editing = false
+                    onSave(setting.encode(selected))
+                },
+                Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    }
+}
+
+@Composable
 private fun MainPage(
     link: Link,
     diagnostics: Diagnostics?,
@@ -530,6 +591,7 @@ private fun CategoryDetailPage(
     onToggle: (Feature, Boolean) -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
     onLinesSetting: (LinesSetting, String) -> Unit,
+    onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit,
     onOpenMineEditor: () -> Unit,
 ) {
     Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
@@ -568,6 +630,13 @@ private fun CategoryDetailPage(
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSave = { onLinesSetting(row.setting, it) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.LinesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.MultiChoice -> MultiChoicePreference(
+                                setting = row.setting,
+                                text = link.text(row.setting),
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSave = { onMultiChoiceSetting(row.setting, it) },
+                                startAction = { FeatureLeadingIcon(SettingsIcons.MultiChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
                             is SettingRow.Visual -> ArrowPreference(
                                 title = row.setting.title,

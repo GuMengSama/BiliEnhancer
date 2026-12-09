@@ -74,6 +74,7 @@ class ConfigTest {
     fun resetSetting() {
         setting.value = setting.default
         names.value = emptyList()
+        choices.value = emptySet()
     }
 
     @Test
@@ -175,6 +176,40 @@ class ConfigTest {
         assertEquals(1, calls)
         assertTrue(config.reload(flags()))
         assertEquals("", visual.value)
+        assertEquals(2, calls)
+    }
+
+    private val choices = MultiChoiceSetting(
+        "choices",
+        "多选",
+        listOf(ChoiceOption("a", "甲"), ChoiceOption("b", "乙"), ChoiceOption("c", "丙")),
+    )
+    private val multiFeature = Feature("multi_feature", "t", "s", Category.HOME, defaultOn = false, setting = choices)
+
+    @Test
+    fun aMultiChoiceSettingParsesEncodesAndReloadsInOptionOrder() {
+        assertThrows(IllegalArgumentException::class.java) { MultiChoiceSetting("k", "t", emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { MultiChoiceSetting("k", "t", listOf(ChoiceOption("a,b", "x"))) }
+        assertThrows(IllegalArgumentException::class.java) { MultiChoiceSetting("k", "t", listOf(ChoiceOption(" ", "x"))) }
+        assertThrows(IllegalArgumentException::class.java) { MultiChoiceSetting("k", "t", listOf(ChoiceOption("a", "1"), ChoiceOption("a", "2"))) }
+
+        assertEquals(listOf("a", "c"), choices.parse(" c , unknown , a , a ").toList())
+        assertEquals(emptySet<String>(), choices.parse(null))
+        assertEquals(emptySet<String>(), choices.parse("  , unknown "))
+        assertEquals("a,c", choices.encode(setOf("c", "unknown", "a")))
+        assertEquals("", choices.encode(emptySet()))
+
+        val config = Config(listOf(multiFeature))
+        var calls = 0
+        config.subscribe { calls++ }
+        assertEquals(emptySet<String>(), choices.value)
+        assertTrue(config.reload(flags(strings = mapOf("choices" to "c, a"))))
+        assertEquals(listOf("a", "c"), choices.value.toList())
+        assertEquals(1, calls)
+        assertFalse("reordered or unknown keys do not trigger reload", config.reload(flags(strings = mapOf("choices" to " a , c , bogus "))))
+        assertEquals(1, calls)
+        assertTrue(config.reload(flags()))
+        assertEquals(emptySet<String>(), choices.value)
         assertEquals(2, calls)
     }
 
