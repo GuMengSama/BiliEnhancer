@@ -10,4 +10,8 @@ public interface BasePegasusData {
     String getCardType();
 
     String getGoTo();
+
+    String getTitle();
+
+    String getUri();
 }

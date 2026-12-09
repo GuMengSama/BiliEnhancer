@@ -8,16 +8,18 @@ private const val RESPONSE = "com.bilibili.pegasus.data.base.PegasusResponse"
 
 private const val R8_FEED_CONFIG = "n120"
 private const val INTEREST_CHOOSE = "com.bilibili.pegasus.data.interestchoose.InterestChoose"
-private const val BASE_DATA = "com.bilibili.pegasus.data.base.BasePegasusData"
+internal const val PEGASUS_BASE_DATA = "com.bilibili.pegasus.data.base.BasePegasusData"
 private const val AD_INFO_API = "com.bilibili.adcommon.data.IAdInfo"
 private const val SERIALIZED_NAME = "com.google.gson.annotations.SerializedName"
 
-private val BANNER_CARDS = setOf("banner_v8", "banner_single_v8")
+internal val PEGASUS_RESPONSE_CTOR = MethodRef(RESPONSE, "<init>", listOf("java.util.List", R8_FEED_CONFIG, INTEREST_CHOOSE))
+
+internal val PEGASUS_BANNER_CARDS = setOf("banner_v8", "banner_single_v8")
 
 private const val AD_PREFIX = "ad"
 private const val AD_AV = "av_ad"
 
-private object SerialName {
+internal object PegasusSerialName {
     const val IS_AD = "is_ad"
     const val BANNER_ITEM = "banner_item"
     const val TYPE = "type"
@@ -33,15 +35,26 @@ private fun fieldsBySerialName(type: Class<*>): Map<String, Field> =
 
 private val serializedFields = ConcurrentHashMap<Class<*>, Map<String, Field>>()
 
-private fun serialized(owner: Any, name: String): Field =
+internal fun pegasusSerialized(owner: Any, name: String): Field =
     serializedFields.computeIfAbsent(owner.javaClass, ::fieldsBySerialName)[name]
         ?: error("${owner.javaClass.name} has no field serialized as $name")
 
-private enum class Banners { UNTOUCHED, STRIPPED, EMPTIED }
+internal enum class Banners { UNTOUCHED, STRIPPED, EMPTIED }
+
+internal fun stripBannerItems(card: Any, drop: (Any) -> Boolean): Banners {
+    val field = pegasusSerialized(card, PegasusSerialName.BANNER_ITEM)
+    val banners = field.get(card) as? List<*> ?: return Banners.UNTOUCHED
+    val organic = banners.filterNot { it != null && drop(it) }
+    return when {
+        organic.size == banners.size -> Banners.UNTOUCHED
+        organic.isEmpty() -> Banners.EMPTIED
+        else -> Banners.STRIPPED.also { field.set(card, organic) }
+    }
+}
 
 private class FeedHost(loader: ClassLoader) {
     private val adInfoApi = Class.forName(AD_INFO_API, false, loader)
-    private val data = Class.forName(BASE_DATA, false, loader)
+    private val data = Class.forName(PEGASUS_BASE_DATA, false, loader)
     private val cardType = data.getMethod("getCardType")
     private val cardGoto = data.getMethod("getCardGoto")
     private val goTo = data.getMethod("getGoTo")
@@ -53,24 +66,16 @@ private class FeedHost(loader: ClassLoader) {
         return isAdGoto(cardGoto.invoke(item)) || isAdGoto(goTo.invoke(item)) || flaggedAd(adInfo.invoke(item))
     }
 
-    fun isBanner(item: Any): Boolean = data.isInstance(item) && cardType.invoke(item) in BANNER_CARDS
+    fun isBanner(item: Any): Boolean = data.isInstance(item) && cardType.invoke(item) in PEGASUS_BANNER_CARDS
 
-    fun stripAdBanners(card: Any): Banners {
-        val field = serialized(card, SerialName.BANNER_ITEM)
-        val banners = field.get(card) as? List<*> ?: return Banners.UNTOUCHED
-        val organic = banners.filterNot { it != null && isAdBanner(it) }
-        return when {
-            organic.size == banners.size -> Banners.UNTOUCHED
-            organic.isEmpty() -> Banners.EMPTIED
-            else -> Banners.STRIPPED.also { field.set(card, organic) }
-        }
-    }
+    fun stripAdBanners(card: Any): Banners = stripBannerItems(card, ::isAdBanner)
 
     private fun isAdGoto(value: Any?): Boolean = value is String && (value.startsWith(AD_PREFIX) || value == AD_AV)
 
-    private fun flaggedAd(info: Any?): Boolean = info != null && serialized(info, SerialName.IS_AD).getBoolean(info)
+    private fun flaggedAd(info: Any?): Boolean = info != null && pegasusSerialized(info, PegasusSerialName.IS_AD).getBoolean(info)
 
-    private fun isAdBanner(banner: Any): Boolean = (serialized(banner, SerialName.TYPE).get(banner) as? String)?.startsWith(AD_PREFIX) == true
+    private fun isAdBanner(banner: Any): Boolean =
+        (pegasusSerialized(banner, PegasusSerialName.TYPE).get(banner) as? String)?.startsWith(AD_PREFIX) == true
 }
 
 private fun dropAds(call: Call): Outcome {
@@ -103,6 +108,6 @@ internal val feedAd = Feature(
     category = Category.HOME,
     defaultOn = false,
     rules = listOf(
-        Rule.Method(MethodRef(RESPONSE, "<init>", listOf("java.util.List", R8_FEED_CONFIG, INTEREST_CHOOSE)), decide = ::dropAds),
+        Rule.Method(PEGASUS_RESPONSE_CTOR, decide = ::dropAds),
     ),
 )

@@ -9,6 +9,8 @@ object Features {
     const val HOME_POPUP = "home_popup"
     const val HIDE_GAME_CENTER = "hide_game_center"
     const val FEED_AD = "feed_ad"
+    const val FEED_FILTER = "feed_filter"
+    const val FEED_KEYWORD = "feed_keyword"
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
     const val VIEW_AD = "view_ad"
@@ -45,6 +47,8 @@ object Features {
         homePopup,
         hideGameCenter,
         feedAd,
+        feedFilter,
+        feedKeyword,
         popularAd,
         searchAd,
         viewAd,

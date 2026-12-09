@@ -1,39 +1,9 @@
 package io.github.bilienhancer.core
 
-/** One parsed line: whether [text] is one the line blocks. */
-private fun interface TextMatcher {
-    fun matches(text: String): Boolean
-}
-
-/**
- * A line wrapped in slashes, with something between them, is a regex searched in the text, case-insensitively. Any
- * other line is a keyword the text contains. Null for a regex that does not compile.
- */
-private fun matcherOf(line: String): TextMatcher? {
-    if (line.length < 3 || !line.startsWith('/') || !line.endsWith('/')) return TextMatcher { it.contains(line, ignoreCase = true) }
-    val regex = try {
-        Regex(line.substring(1, line.length - 1), RegexOption.IGNORE_CASE)
-    } catch (_: IllegalArgumentException) {
-        return null
-    }
-    return TextMatcher { regex.containsMatchIn(it) }
-}
-
-private class Compiled(val source: List<String>, val matchers: List<TextMatcher>)
-
 /** A list of keywords and `/…/` regexes, and the comment text they are matched against. */
 private class BlockList(key: String, title: String, hint: String, private val textOf: (ProtoMessage) -> String?) {
     val setting = LinesSetting(key, title, hint, invalid = { matcherOf(it) == null })
-
-    /** The last list [setting] held, compiled. [Config] replaces the list on a change, so its identity says when to recompile. */
-    @Volatile private var compiled = Compiled(emptyList(), emptyList())
-
-    private fun matchers(): List<TextMatcher> {
-        val lines = setting.value
-        val last = compiled
-        if (last.source === lines) return last.matchers
-        return Compiled(lines, lines.mapNotNull(::matcherOf)).also { compiled = it }.matchers
-    }
+    private val compiled = CompiledMatchers(setting)
 
     /** A comment whose text is missing has nothing to judge and stays. */
     private fun filter(matchers: List<TextMatcher>) = CommentFilter { comment, _ ->
@@ -43,7 +13,7 @@ private class BlockList(key: String, title: String, hint: String, private val te
 
     /** Reads the lines at call time. With no usable line [bytes] pass through unparsed. */
     private fun apply(bytes: ByteArray, walk: (ByteArray, CommentFilter) -> ByteArray): ByteArray {
-        val matchers = matchers()
+        val matchers = compiled.matchers()
         return if (matchers.isEmpty()) bytes else walk(bytes, filter(matchers))
     }
 

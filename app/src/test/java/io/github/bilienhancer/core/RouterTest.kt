@@ -529,14 +529,44 @@ class RouterTest {
     }
 
     @Test
-    fun theFirstAnswerWinsWhetherItReturnsOrRewrites() {
-        val rewrite = Feature("rewrite", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.Rewrite(listOf("b")) }))
-        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.Return("c") }))
-        val r = Router(listOf(rewrite, answer), Config(listOf(rewrite, answer)), log)
-        assertEquals(Outcome.Rewrite(listOf("b")), r.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
+    fun rewritesChainThroughSubsequentRulesAndShortCircuitOnReturn() {
+        val seen = ArrayList<Any?>()
+        val first = Feature("first", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) {
+            seen.add(it.args.single())
+            Outcome.Rewrite(listOf("${it.args.single()}_1"))
+        }))
+        val proceed = Feature("proceed", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) {
+            seen.add(it.args.single())
+            Outcome.Proceed
+        }))
+        val second = Feature("second", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) {
+            seen.add(it.args.single())
+            Outcome.Rewrite(listOf("${it.args.single()}_2"))
+        }))
+        val r = Router(listOf(first, proceed, second), Config(listOf(first, proceed, second)), log)
+        assertEquals(Outcome.Rewrite(listOf("a_1_2")), r.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
+        assertEquals(listOf<Any?>("a", "a_1", "a_1"), seen)
         val status = r.featureStatuses(installedPoints(stringRef)).associate { it.key to it.status }
-        assertEquals(HookStatus.Active(1), status["rewrite"])
-        assertEquals(HookStatus.Active(0), status["answer"])
+        assertEquals(HookStatus.Active(1), status["first"])
+        assertEquals(HookStatus.Active(0), status["proceed"])
+        assertEquals(HookStatus.Active(1), status["second"])
+
+        val throwing = Feature("boom", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { error("kaput") }))
+        val after = Feature("after", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.After {} }))
+        val rFail = Router(listOf(first, throwing, after), Config(listOf(first, throwing, after)), log)
+        assertEquals(Outcome.Rewrite(listOf("a_1")), rFail.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
+        val failStatus = rFail.featureStatuses(installedPoints(stringRef)).associate { it.key to it.status }
+        assertEquals(HookStatus.Active(1), failStatus["first"])
+        assertTrue(failStatus["boom"].toString(), failStatus["boom"] is HookStatus.Failed)
+        assertTrue(failStatus["after"].toString(), failStatus["after"] is HookStatus.Failed)
+
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.Return("${it.args.single()}_ret") }))
+        val rReturnAfterRewrite = Router(listOf(first, answer, second), Config(listOf(first, answer, second)), log)
+        assertEquals(Outcome.Return("a_1_ret"), rReturnAfterRewrite.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
+        val retStatus = rReturnAfterRewrite.featureStatuses(installedPoints(stringRef)).associate { it.key to it.status }
+        assertEquals(HookStatus.Active(1), retStatus["first"])
+        assertEquals(HookStatus.Active(1), retStatus["answer"])
+        assertEquals(HookStatus.Active(0), retStatus["second"])
     }
 
     @Test

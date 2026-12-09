@@ -99,6 +99,11 @@ class InAppSettingsTest {
             onPick(answers.removeFirst() as Int)
         }
 
+        override fun pickMulti(context: Context, title: String, labels: List<String>, checked: BooleanArray, onSave: (BooleanArray) -> Unit) {
+            shown += "$title|${labels.joinToString(",")}|${checked.joinToString(",")}"
+            onSave(answers.removeFirst() as BooleanArray)
+        }
+
         @Suppress("UNCHECKED_CAST")
         override fun editList(context: Context, title: String, hint: String, entries: List<String>, rejects: (String) -> Boolean, onSave: (List<String>) -> Unit) {
             shown += "$title|$hint|${entries.joinToString(",")}"
@@ -245,6 +250,7 @@ class InAppSettingsTest {
                     is Row.Toggle -> row.feature.key
                     is Row.Choice -> row.setting.key
                     is Row.Lines -> row.setting.key
+                    is Row.MultiChoice -> row.setting.key
                     is Row.Visual -> row.setting.key
                 }
                 "bilienhancer:$suffix"
@@ -366,6 +372,42 @@ class InAppSettingsTest {
         flush()
         assertEquals("未设置", names.summary)
         assertEquals(1, toasts.size)
+    }
+
+    @Test
+    fun aMultiChoiceRowShowsSummarySavesEncodedKeysAndRollsBackWhenRefused() {
+        texts["feed_filter_types"] = "live,bangumi"
+        val page = page(inApp = true, category = Category.HOME.name)
+        val types = row(page, "feed_filter_types")
+        assertFalse(types.isEnabled)
+        val toggle = row(page, Features.FEED_FILTER) as SwitchPreferenceCompat
+        toggle.performClick()
+        flush()
+        sent.clear()
+        assertTrue(types.isEnabled)
+        assertEquals("已选 2 项：直播、番剧", types.summary)
+
+        answers.add(booleanArrayOf(true, false, true, false, false, false, false))
+        types.performClick()
+        assertEquals(listOf("过滤的卡片类型|图文,游戏推广,直播,课堂,番剧,竖屏,大屏|false,false,true,false,true,false,false"), shown)
+        assertEquals("已选 2 项：图文、直播", types.summary)
+        flush()
+        assertEquals(listOf<Write>(Write.Text("feed_filter_types", "picture,live")), sent)
+        assertTrue(toasts.isEmpty())
+
+        sent.clear()
+        answers.add(booleanArrayOf(true, false, true, false, false, false, false))
+        types.performClick()
+        flush()
+        assertTrue("unchanged selection sends no write", sent.isEmpty())
+
+        reply = PutResult(false, "框架未连接")
+        answers.add(booleanArrayOf(false, false, false, false, false, false, false))
+        types.performClick()
+        assertEquals("未选择", types.summary)
+        flush()
+        assertEquals("已选 2 项：图文、直播", types.summary)
+        assertEquals(listOf("保存失败：框架未连接"), toasts)
     }
 
     @Test

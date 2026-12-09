@@ -56,6 +56,8 @@ fun appearanceAccentColor(): Color =
 fun featureIcon(key: String): ImageVector = when (key) {
     Features.SPLASH_AD -> SettingsIcons.Smartphone
     Features.FEED_AD -> SettingsIcons.Home
+    Features.FEED_FILTER -> SettingsIcons.LayoutGrid
+    Features.FEED_KEYWORD -> SettingsIcons.TextSearch
     Features.POPULAR_AD -> SettingsIcons.TrendingUp
     Features.SEARCH_AD -> SettingsIcons.Search
     Features.VIEW_AD -> SettingsIcons.PlaySquare
@@ -175,6 +177,17 @@ object SettingsIcons {
         moveTo(4f, 12f); lineTo(20f, 12f)
         moveTo(4f, 18f); lineTo(14f, 18f)
     }
+
+    val ListChecks: ImageVector = outlineIcon("ListChecks") {
+        moveTo(3f, 6f); lineTo(4.8f, 7.8f); lineTo(8f, 4.5f)
+        moveTo(11.5f, 6.5f); lineTo(20.5f, 6.5f)
+        moveTo(3f, 12.5f); lineTo(4.8f, 14.3f); lineTo(8f, 11f)
+        moveTo(11.5f, 13f); lineTo(20.5f, 13f)
+        moveTo(3f, 19f); lineTo(4.8f, 20.8f); lineTo(8f, 17.5f)
+        moveTo(11.5f, 19.5f); lineTo(20.5f, 19.5f)
+    }
+
+    val MultiChoiceSetting: ImageVector = ListChecks
 
     val VisualSetting: ImageVector = LayoutDashboard
 
@@ -429,6 +442,21 @@ object SettingsIcons {
         lineTo(4f, 5f)
         moveTo(12f, 19f)
         lineTo(20f, 19f)
+    }
+
+    val LayoutGrid: ImageVector = outlineIcon("LayoutGrid") {
+        roundedRect(3f, 3f, 7.5f, 7.5f, 1.5f)
+        roundedRect(13.5f, 3f, 7.5f, 7.5f, 1.5f)
+        roundedRect(3f, 13.5f, 7.5f, 7.5f, 1.5f)
+        roundedRect(13.5f, 13.5f, 7.5f, 7.5f, 1.5f)
+    }
+
+    val TextSearch: ImageVector = outlineIcon("TextSearch") {
+        moveTo(4f, 6f); lineTo(20f, 6f)
+        moveTo(4f, 12f); lineTo(11f, 12f)
+        moveTo(4f, 18f); lineTo(10f, 18f)
+        circle(16.5f, 15.5f, 3.5f)
+        moveTo(21f, 20f); lineTo(19f, 18f)
     }
 
     val Hash: ImageVector = outlineIcon("Hash") {

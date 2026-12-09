@@ -25,6 +25,9 @@ sealed interface Row {
     /** A [LinesSetting], typed one entry per line. */
     data class Lines(override val feature: Feature, val setting: LinesSetting) : Row
 
+    /** A [MultiChoiceSetting], toggled from its options. */
+    data class MultiChoice(override val feature: Feature, val setting: MultiChoiceSetting) : Row
+
     /** A [VisualSetting], edited on its own page. */
     data class Visual(override val feature: Feature, val setting: VisualSetting) : Row
 }
@@ -67,8 +70,19 @@ private fun rowOf(feature: Feature, setting: Setting): Row =
     when (setting) {
         is IntSetting -> Row.Choice(feature, setting)
         is LinesSetting -> Row.Lines(feature, setting)
+        is MultiChoiceSetting -> Row.MultiChoice(feature, setting)
         is VisualSetting -> Row.Visual(feature, setting)
     }
+
+/** "未选择" or "已选 N 项：前 3 项…". */
+fun multiChoiceSummary(setting: MultiChoiceSetting, text: String?): String {
+    val selected = setting.parse(text)
+    if (selected.isEmpty()) return "未选择"
+    val labels = setting.options.mapNotNull { option -> option.label.takeIf { option.key in selected } }
+    val head = labels.take(3).joinToString("、")
+    val suffix = if (labels.size > 3) "…" else ""
+    return "已选 ${labels.size} 项：$head$suffix"
+}
 
 /** "未设置" or "3 个", then "，第 2、5 行正则无效" when [text] has lines the setting rejects. */
 fun linesSummary(setting: LinesSetting, text: String?): String {
@@ -95,6 +109,7 @@ sealed interface Write {
             return when (setting) {
                 is IntSetting -> (value as? Int)?.takeIf { it in setting.values }?.let { Number(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }
+                is MultiChoiceSetting -> (value as? String)?.let { Text(key, it) }
                 is VisualSetting -> (value as? String)?.let { Text(key, it) }
             }
         }

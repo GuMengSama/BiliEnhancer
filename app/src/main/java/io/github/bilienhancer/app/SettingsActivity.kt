@@ -21,6 +21,7 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.VisualSetting
 import java.util.UUID
 
@@ -79,6 +80,7 @@ class SettingsActivity : ComponentActivity() {
                 onToggle = ::saveAndRequestReport,
                 onIntSetting = ::saveIntSetting,
                 onLinesSetting = ::saveLinesSetting,
+                onMultiChoiceSetting = ::saveMultiChoiceSetting,
                 onRescan = ::requestReport,
                 onSimulateRename = ::setSimulatedRename,
                 onStatusStyle = ::saveStatusStyle,
@@ -145,7 +147,7 @@ class SettingsActivity : ComponentActivity() {
         }
         val settings = Features.all.mapNotNull { it.setting }
         val values = settings.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
-        val texts = settings.filter { it is LinesSetting || it is VisualSetting }.associate { it.key to storedText(prefs, it.key) }
+        val texts = settings.filter { it is LinesSetting || it is VisualSetting || it is MultiChoiceSetting }.associate { it.key to storedText(prefs, it.key) }
         return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts)
     }
 
@@ -198,6 +200,11 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun saveLinesSetting(setting: LinesSetting, text: String) {
+        edit { it.putString(setting.key, text) }
+        link = readLink()
+    }
+
+    private fun saveMultiChoiceSetting(setting: MultiChoiceSetting, text: String) {
         edit { it.putString(setting.key, text) }
         link = readLink()
     }

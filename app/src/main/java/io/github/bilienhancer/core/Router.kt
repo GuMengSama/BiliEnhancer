@@ -88,19 +88,22 @@ class Router(features: List<Feature>, private val config: Config, private val lo
 
     /**
      * Asks the enabled features whether the call to [ref] runs, runs with other arguments or is answered. The first
-     * [Outcome.Return], [Outcome.Rewrite] or [Outcome.After] wins; an action of [Outcome.After] that throws fails its
-     * feature and stays out of the host. A rule that answers [Outcome.Watched] counts a hit and leaves
-     * the decision to the rules after it. A rule that throws, answers a constructor with [Outcome.Return],
-     * answers with a value the method cannot return, or rewrites to arguments it cannot take fails its feature, and
-     * the call proceeds. Besides the rules that watched, only the rule that wins counts as a hit.
+     * [Outcome.Return] or [Outcome.After] wins; an action of [Outcome.After] that throws fails its feature and stays
+     * out of the host. An [Outcome.Rewrite] validates, counts a hit, and chains its rewritten arguments to later
+     * rules on [ref]; an [Outcome.After] after a rewrite fails its feature without dropping the earlier rewrite. A
+     * rule that answers [Outcome.Watched] counts a hit and leaves the decision to the rules after it. A rule that
+     * throws, answers a constructor with [Outcome.Return], answers with a value the method cannot return, or rewrites
+     * to arguments it cannot take fails its feature, preserving any earlier rewrite while letting later rules decide.
+     * Besides the rules that watched or rewrote, only the rule that wins counts as a hit.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
+        var current = call
+        var rewritten = false
         for (entry in entries) {
             if (!usable(entry)) continue
             try {
-                val outcome = entry.rule.decide(call)
-                when (outcome) {
+                when (val outcome = entry.rule.decide(current)) {
                     Outcome.Proceed -> continue
                     Outcome.Watched -> {
                         hit(entry)
@@ -108,10 +111,18 @@ class Router(features: List<Feature>, private val config: Config, private val lo
                     }
                     is Outcome.Return -> {
                         check(!ref.isConstructor) { "answered a constructor, which would leave the object unbuilt" }
-                        check(fits(outcome.value, call.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${call.returnType.name}" }
+                        check(fits(outcome.value, current.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${current.returnType.name}" }
+                        hit(entry)
+                        return outcome
                     }
-                    is Outcome.Rewrite -> checkRewrite(outcome.args, call.params)
+                    is Outcome.Rewrite -> {
+                        checkRewrite(outcome.args, current.params)
+                        hit(entry)
+                        current = Call(outcome.args, current.returnType, current.params, current.loader, current.owner, current.receiver)
+                        rewritten = true
+                    }
                     is Outcome.After -> {
+                        check(!rewritten) { "cannot mix Outcome.After after Outcome.Rewrite" }
                         hit(entry)
                         val key = entry.feature.key
                         return Outcome.After {
@@ -123,13 +134,11 @@ class Router(features: List<Feature>, private val config: Config, private val lo
                         }
                     }
                 }
-                hit(entry)
-                return outcome
             } catch (t: Throwable) {
                 fail(entry.feature.key, t)
             }
         }
-        return Outcome.Proceed
+        return if (rewritten) Outcome.Rewrite(current.args) else Outcome.Proceed
     }
 
     /** With trace on, logs [route] the first time it shows up since trace was turned on. */

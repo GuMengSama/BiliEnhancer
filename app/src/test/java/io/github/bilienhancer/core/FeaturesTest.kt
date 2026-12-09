@@ -62,7 +62,8 @@ class FeaturesTest {
     @Test
     fun noTwoFeaturesHookTheSameHostMethod() {
         val targets = Features.all.flatMap { f -> f.rules.filterIsInstance<Rule.Method>().map { it.target } }
-        assertEquals(targets.toSet().size, targets.size)
+        val duplicates = targets.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        assertEquals(setOf(PEGASUS_RESPONSE_CTOR), duplicates)
     }
 
     @Test
@@ -108,6 +109,7 @@ class FeaturesTest {
         val settings = Features.all.mapNotNull { it.setting }
         assertTrue(settings.any { it is IntSetting })
         assertTrue(settings.any { it is LinesSetting })
+        assertTrue(settings.any { it is MultiChoiceSetting })
         val taken = Features.all.map { it.key } + listOf(
             Contract.KEY_REPORT_REQUEST, Contract.KEY_SIMULATE_RENAME, Contract.KEY_LOCATIONS,
         )
