@@ -90,7 +90,7 @@ private fun purifyStoryRest(body: Any): Any {
         findNullableSetter(item, "setAdInfo")?.invoke(item, null)
         val cartIcon = findMethod(item, "getCartIconInfo")?.invoke(item)
         if (cartIcon != null) {
-            val cartGoto = findMethod(cartIcon, "getGoto")?.invoke(cartIcon) as? String
+            val cartGoto = findMethod(cartIcon, "getEntryGoto")?.invoke(cartIcon) as? String
             if (cartGoto !in KEPT_CART_GOTOS) {
                 findNullableSetter(item, "setCartIconInfo")?.invoke(item, null)
             }

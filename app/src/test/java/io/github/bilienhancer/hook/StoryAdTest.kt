@@ -149,8 +149,9 @@ class StoryAdTest {
         assertSame(wrappedPayload, decode(envelopeOf(subFeedType), wrappedPayload))
     }
 
+    /** The host names this getter after the field, `entryGoto`, though the wire name is `goto`. */
     class FakeCartIcon(private val gotoValue: String) {
-        fun getGoto(): String = gotoValue
+        fun getEntryGoto(): String = gotoValue
     }
 
     class FakeStoryItem(
@@ -200,7 +201,7 @@ class StoryAdTest {
         assertNull(items[1].getAdInfo())
         assertNull(items[1].getCartIconInfo())
         assertNull(items[2].getAdInfo())
-        assertEquals("ogv", items[2].getCartIconInfo()?.getGoto())
+        assertEquals("ogv", items[2].getCartIconInfo()?.getEntryGoto())
     }
 
     @Test
