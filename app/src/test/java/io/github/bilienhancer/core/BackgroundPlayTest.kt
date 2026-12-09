@@ -20,14 +20,18 @@ class BackgroundPlayTest : PlayeruniteTest() {
     private val playView = edit(backgroundPlay, "PlayViewUnite")
     private val halfChannels = edit(backgroundPlay, "PlayHalfChannels")
 
+    private val unlockedTypes = listOf(Playerunite.ConfType.BACKGROUNDPLAY, Playerunite.ConfType.LISTEN)
+
     private fun assertBackgroundPlayIsPlainlySupported(reply: ByteArray) {
-        val background = arcConfs(reply).filter { key(it) == Playerunite.ConfType.BACKGROUNDPLAY }
-        assertEquals(1, background.size)
-        assertArrayEquals(supported(), background.single().message(Playerunite.ArcConfsEntry.VALUE)!!.toByteArray())
+        for (type in unlockedTypes) {
+            val entries = arcConfs(reply).filter { key(it) == type }
+            assertEquals("conf type $type", 1, entries.size)
+            assertArrayEquals("conf type $type", supported(), entries.single().message(Playerunite.ArcConfsEntry.VALUE)!!.toByteArray())
+        }
     }
 
     private fun others(reply: ByteArray): List<ByteArray> =
-        arcConfs(reply).filter { key(it) != Playerunite.ConfType.BACKGROUNDPLAY }.map { it.toByteArray() }
+        arcConfs(reply).filter { key(it) !in unlockedTypes }.map { it.toByteArray() }
 
     @Test
     fun isOffByDefaultInTheMiscCategoryAndRoutesBothPlayerReplies() {
@@ -42,25 +46,30 @@ class BackgroundPlayTest : PlayeruniteTest() {
     }
 
     @Test
-    fun theCopyrightRestrictedReplyEndsWithOneSupportedBackgroundEntryAndEveryOtherEntryUntouched() {
+    fun theCopyrightRestrictedReplyEndsWithOneSupportedBackgroundAndListenEntryAndEveryOtherEntryUntouched() {
         val before = fixture(playViewDir, "copyright.bin")
-        val original = arcConfs(before).first { key(it) == Playerunite.ConfType.BACKGROUNDPLAY }
-        assertEquals(1L, original.message(Playerunite.ArcConfsEntry.VALUE)!!.varint(DISABLED))
-        assertEquals(190006L, original.message(Playerunite.ArcConfsEntry.VALUE)!!.message(EXTRA_CONTENT)!!.varint(2))
+        val originalBackground = arcConf(before, Playerunite.ConfType.BACKGROUNDPLAY)
+        assertEquals(1L, originalBackground.varint(DISABLED))
+        assertEquals(190006L, originalBackground.message(EXTRA_CONTENT)!!.varint(2))
+        val originalListen = arcConf(before, Playerunite.ConfType.LISTEN)
+        assertEquals(1L, originalListen.varint(DISABLED))
+        assertEquals(190009L, originalListen.message(EXTRA_CONTENT)!!.varint(2))
 
         val after = playView(before)
 
         assertBackgroundPlayIsPlainlySupported(after)
         assertEquals(others(before).size, others(after).size)
         others(before).zip(others(after)).forEachIndexed { index, (e, a) -> assertArrayEquals("entry $index", e, a) }
-        val conf = arcConfs(after).single { key(it) == Playerunite.ConfType.BACKGROUNDPLAY }.message(Playerunite.ArcConfsEntry.VALUE)!!
-        assertFalse(conf.has(DISABLED))
-        assertFalse(conf.has(EXTRA_CONTENT))
-        assertFalse(conf.has(UNSUPPORT_SCENE))
+        for (type in unlockedTypes) {
+            val conf = arcConf(after, type)
+            assertFalse("conf type $type", conf.has(DISABLED))
+            assertFalse("conf type $type", conf.has(EXTRA_CONTENT))
+            assertFalse("conf type $type", conf.has(UNSUPPORT_SCENE))
+        }
     }
 
     @Test
-    fun theNormalReplyStillHasExactlyOneSupportedBackgroundEntryAndTheRestUntouched() {
+    fun theNormalReplyStillHasExactlyOneSupportedBackgroundAndListenEntryAndTheRestUntouched() {
         val before = fixture(playViewDir, "plain.bin")
 
         val after = playView(before)
@@ -79,7 +88,7 @@ class BackgroundPlayTest : PlayeruniteTest() {
     }
 
     @Test
-    fun aPlayArcConfWithNoBackgroundEntryGainsOne() {
+    fun aPlayArcConfWithNoBackgroundOrListenEntriesGainsBoth() {
         val keep = entry(OTHER_KEY, proto { varint(Playerunite.ArcConf.IS_SUPPORT, 1) })
         val before = proto {
             varint(1, 5)
@@ -97,17 +106,21 @@ class BackgroundPlayTest : PlayeruniteTest() {
     }
 
     @Test
-    fun everyBackgroundEntryIsReplacedNotJustTheFirst() {
+    fun everyBackgroundAndListenEntryIsReplacedNotJustTheFirst() {
+        val restricted = proto { varint(DISABLED, 1) }
+        val keep = entry(OTHER_KEY, supported())
         val before = proto {
             message(Playerunite.PlayViewUniteReply.PLAY_ARC_CONF) {
-                message(Playerunite.PlayArcConf.ARC_CONFS, entry(Playerunite.ConfType.BACKGROUNDPLAY, proto { varint(DISABLED, 1) }))
-                message(Playerunite.PlayArcConf.ARC_CONFS, entry(OTHER_KEY, supported()))
-                message(Playerunite.PlayArcConf.ARC_CONFS, entry(Playerunite.ConfType.BACKGROUNDPLAY, proto { varint(DISABLED, 1) }))
+                message(Playerunite.PlayArcConf.ARC_CONFS, entry(Playerunite.ConfType.BACKGROUNDPLAY, restricted))
+                message(Playerunite.PlayArcConf.ARC_CONFS, entry(Playerunite.ConfType.LISTEN, restricted))
+                message(Playerunite.PlayArcConf.ARC_CONFS, keep)
+                message(Playerunite.PlayArcConf.ARC_CONFS, entry(Playerunite.ConfType.BACKGROUNDPLAY, restricted))
+                message(Playerunite.PlayArcConf.ARC_CONFS, entry(Playerunite.ConfType.LISTEN, restricted))
             }
         }
         val after = playView(before)
         assertBackgroundPlayIsPlainlySupported(after)
-        assertEquals(1, others(after).size)
+        assertArrayEquals(keep, others(after).single())
     }
 
     private fun backgroundRow(reply: ByteArray) = row(reply, Playerunite.SettingType.BACKGROUND_PLAY)

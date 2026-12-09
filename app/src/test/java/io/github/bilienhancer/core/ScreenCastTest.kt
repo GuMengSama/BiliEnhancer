@@ -331,7 +331,12 @@ class ScreenCastTest : PlayeruniteTest() {
         val view = router.applyMoss(route("PlayViewUnite"), fixture(playViewDir, "copyright.bin"))
         val channels = router.applyMoss(route("PlayHalfChannels"), fixture(halfChannelsDir, "copyright.bin"))
 
-        for (type in listOf(Playerunite.ConfType.BACKGROUNDPLAY, Playerunite.ConfType.SMALLWINDOW, Playerunite.ConfType.CASTCONF)) {
+        for (type in listOf(
+            Playerunite.ConfType.BACKGROUNDPLAY,
+            Playerunite.ConfType.LISTEN,
+            Playerunite.ConfType.SMALLWINDOW,
+            Playerunite.ConfType.CASTCONF,
+        )) {
             assertEquals(1, arcConfs(view).count { key(it) == type })
             assertArrayEquals(supported(), arcConf(view, type).toByteArray())
         }

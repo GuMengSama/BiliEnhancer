@@ -24,6 +24,7 @@ internal object Playerunite {
         const val CASTCONF = 2L
         const val BACKGROUNDPLAY = 9L
         const val SMALLWINDOW = 23L
+        const val LISTEN = 36L
     }
 
     object PlayHalfChannelsReply {
@@ -56,17 +57,23 @@ internal object Playerunite {
     }
 }
 
-/** The `PlayViewUnite` edit that leaves [type] in `play_arc_conf` as a bare `is_support`, which the client reads as playable and not disabled. */
-internal fun supportArcConf(type: Long): (ByteArray) -> ByteArray {
-    val supported = ProtoMessage.build { entry ->
-        entry.setVarint(Playerunite.ArcConfsEntry.KEY, type)
-        entry.addMessage(Playerunite.ArcConfsEntry.VALUE, ProtoMessage.build { it.setVarint(Playerunite.ArcConf.IS_SUPPORT, 1) })
+/** The `PlayViewUnite` edit that leaves each of [types] in `play_arc_conf` as a bare `is_support`, which the client reads as playable and not disabled. */
+internal fun supportArcConf(vararg types: Long): (ByteArray) -> ByteArray {
+    val typeSet = types.toSet()
+    val supportedValue = ProtoMessage.build { it.setVarint(Playerunite.ArcConf.IS_SUPPORT, 1) }
+    val supported = typeSet.map { type ->
+        ProtoMessage.build { entry ->
+            entry.setVarint(Playerunite.ArcConfsEntry.KEY, type)
+            entry.addMessage(Playerunite.ArcConfsEntry.VALUE, supportedValue)
+        }
     }
     return { bytes ->
         ProtoMessage.edit(bytes) { reply ->
             reply.message(Playerunite.PlayViewUniteReply.PLAY_ARC_CONF)?.let { conf ->
-                conf.removeIf(Playerunite.PlayArcConf.ARC_CONFS) { it.varint(Playerunite.ArcConfsEntry.KEY) == type }
-                conf.addMessage(Playerunite.PlayArcConf.ARC_CONFS, supported)
+                conf.removeIf(Playerunite.PlayArcConf.ARC_CONFS) { it.varint(Playerunite.ArcConfsEntry.KEY) in typeSet }
+                for (entry in supported) {
+                    conf.addMessage(Playerunite.PlayArcConf.ARC_CONFS, entry)
+                }
             }
         }
     }
