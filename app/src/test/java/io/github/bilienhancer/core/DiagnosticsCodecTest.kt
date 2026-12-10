@@ -27,6 +27,7 @@ class DiagnosticsCodecTest {
             FeatureReport("pop", HookStatus.Failed("IllegalStateException: boom\r\n%25 \t end")),
             FeatureReport("later", HookStatus.NotApplicable),
         ),
+        started = 1_796_891_962_124,
     )
 
     @Test

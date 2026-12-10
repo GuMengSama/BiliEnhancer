@@ -210,7 +210,7 @@ private fun Summary(state: ModuleState, report: StoredReport, rescan: Rescan) {
                 fontSize = 14.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            DiagnosticsText.rescan(context, rescan)?.let {
+            DiagnosticsText.rescan(context, rescan, report)?.let {
                 Text(it, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }

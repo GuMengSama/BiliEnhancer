@@ -11,6 +11,9 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 data class StoredReport(val diagnostics: Diagnostics, val receivedAt: Long) {
+    /** True when the host that sent this started before [time]: a module updated since cannot reach it until it restarts. */
+    fun predates(time: Long): Boolean = diagnostics.started?.let { it < time } == true
+
     fun encode(): String = (listOf(receivedAt.toString()) + DiagnosticsCodec.encode(diagnostics)).joinToString("\n")
 
     companion object {

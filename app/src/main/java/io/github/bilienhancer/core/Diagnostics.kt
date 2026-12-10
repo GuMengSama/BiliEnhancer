@@ -4,6 +4,7 @@ data class PointReport(val id: String, val status: PointStatus, val calls: Long)
 
 data class FeatureReport(val key: String, val status: HookStatus)
 
+/** [started] is when the host process started, in epoch milliseconds, null when the report does not say. */
 data class Diagnostics(
     val process: String,
     val host: String?,
@@ -12,6 +13,7 @@ data class Diagnostics(
     val answers: String?,
     val points: List<PointReport>,
     val features: List<FeatureReport>,
+    val started: Long? = null,
 )
 
 /**
@@ -30,6 +32,7 @@ object DiagnosticsCodec {
         add(Fields.line("info", "apk", diagnostics.apk.orEmpty()))
         add(Fields.line("info", "config", diagnostics.config))
         add(Fields.line("info", "answers", diagnostics.answers.orEmpty()))
+        add(Fields.line("info", "started", diagnostics.started?.toString().orEmpty()))
         for (p in diagnostics.points) {
             val (state, reason, by) = when (val s = p.status) {
                 PointStatus.Pending -> Triple("pending", "", "")
@@ -58,6 +61,7 @@ object DiagnosticsCodec {
         var apk: String? = null
         var config = ""
         var answers: String? = null
+        var started: Long? = null
         val points = ArrayList<PointReport>()
         val features = ArrayList<FeatureReport>()
         for (raw in lines.asSequence().drop(1).take(MAX_LINES)) {
@@ -70,6 +74,7 @@ object DiagnosticsCodec {
                     "apk" -> apk = p[2].ifEmpty { null }
                     "config" -> config = p[2]
                     "answers" -> answers = p[2].ifEmpty { null }
+                    "started" -> started = p[2].toLongOrNull()
                 }
                 "point" -> if (p.size == 6) {
                     val calls = p[4].toLongOrNull() ?: continue
@@ -96,6 +101,6 @@ object DiagnosticsCodec {
                 }
             }
         }
-        return Diagnostics(process, host, apk, config, answers, points, features)
+        return Diagnostics(process, host, apk, config, answers, points, features, started)
     }
 }

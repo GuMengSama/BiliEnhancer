@@ -1,5 +1,7 @@
 package io.github.bilienhancer.hook
 
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.core.Config
@@ -21,6 +23,7 @@ class HostRuntime(
     private val classLoader: ClassLoader,
 ) {
     private val log = AndroidLogger(module)
+    private val started = System.currentTimeMillis() - (SystemClock.uptimeMillis() - Process.getStartUptimeMillis())
     internal val config = Config(Features.all)
     internal val router = Router(Features.all, config, log, hostVersionCode)
     private val remoteConfig = RemoteConfig(module, config, log, ::onRemoteChange)
@@ -117,5 +120,6 @@ class HostRuntime(
         answers = answers,
         points = points.map { it.report() },
         features = router.featureStatuses(points.associate { it.id to it.status }),
+        started = started,
     )
 }

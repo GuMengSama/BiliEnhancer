@@ -53,6 +53,7 @@
     <string name="hooks_updated">更新于 %s</string>
     <string name="rescan_action">重新扫描</string>
     <string name="rescan_waiting">正在等待哔哩哔哩回应…</string>
+    <string name="rescan_no_answer_updated">哔哩哔哩没有回应：模块更新后它还没重启，收不到请求。重启哔哩哔哩后会自动上报。</string>
     <string name="rescan_no_answer">哔哩哔哩没有回应：它可能没有运行，或在后台被系统冻结。切到哔哩哔哩后会自动上报。</string>
 
     <string name="point_installed">已装上 · 触发 %d 次</string>

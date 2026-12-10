@@ -60,4 +60,12 @@ class StoredReportTest {
         assertEquals(listOf(diagnostics.points[1]), decoded.diagnostics.points)
         assertEquals(diagnostics.features, decoded.diagnostics.features)
     }
+
+    @Test
+    fun aReportPredatesAModuleUpdateOnlyWhenItsHostStartedBeforeIt() {
+        val from = { started: Long? -> StoredReport(diagnostics.copy(started = started), 0) }
+        assertEquals(true, from(100).predates(200))
+        assertEquals(false, from(300).predates(200))
+        assertEquals(false, from(null).predates(200))
+    }
 }
