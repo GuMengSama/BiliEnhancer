@@ -68,6 +68,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.PAUSE_AD -> SettingsIcons.PauseCircle
     Features.REWARD_AD -> SettingsIcons.Gift
     Features.PLAYER_CARD -> SettingsIcons.Layers
+    Features.YST_PASTER -> SettingsIcons.TvOff
     Features.SPONSOR_SKIP -> SettingsIcons.FastForward
     Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
     Features.TEEN_POPUP -> SettingsIcons.ShieldCheck
@@ -307,6 +308,13 @@ object SettingsIcons {
         moveTo(3f, 16.5f)
         lineTo(12f, 21f)
         lineTo(21f, 16.5f)
+    }
+
+    val TvOff: ImageVector = outlineIcon("TvOff") {
+        roundedRect(3f, 7f, 18f, 13f, 2.5f)
+        moveTo(8f, 3.5f); lineTo(11f, 7f)
+        moveTo(16f, 3.5f); lineTo(13f, 7f)
+        moveTo(3f, 3f); lineTo(21f, 21f)
     }
 
     val FastForward: ImageVector = outlineIcon("FastForward") {

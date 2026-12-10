@@ -23,3 +23,10 @@ Captured 2026-12-04 on the `Pixel_8` AVD, same test account:
   worked and whose audio kept playing in the background.
 - The two `PlayViewUnite` files keep only field 2 (`play_arc_conf`). The rest of the reply held stream URLs that carry
   the account's mid, the buvid and the emulator's IP address.
+
+Captured 2026-12-09:
+
+- `*DM_DmView/yst.bin`: BV1pfKp6XE8V (av116952093695524, cid 40132938141), unauthenticated gRPC `DM/DmView` reply
+  carrying `activity_meta` id `10011` (云视听小电视同步播出贴片).
+- `*DM_DmView/effect.bin`: av117687220968906, carrying `activity_meta` id `20028` (弹幕特效包).
+- `*DM_DmView/plain.bin`: av117748676040072, no `activity_meta`.
