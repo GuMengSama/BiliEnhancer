@@ -2,6 +2,7 @@ package io.github.bilienhancer.app
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
+import io.github.bilienhancer.core.AppEntry
+import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
@@ -22,7 +25,10 @@ import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MultiChoiceSetting
+import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.VisualSetting
+import io.github.bilienhancer.core.isInstalled
 import java.util.UUID
 
 class SettingsActivity : ComponentActivity() {
@@ -30,13 +36,9 @@ class SettingsActivity : ComponentActivity() {
     private var link by mutableStateOf(readLink())
     private var report by mutableStateOf<StoredReport?>(null)
     private var rescan by mutableStateOf<Rescan>(Rescan.Idle)
-    private val uiPrefs by lazy { getSharedPreferences(StatusStyle.PREFS, MODE_PRIVATE) }
-    private var statusStyle by mutableStateOf(StatusStyle.GLOW)
-    private var openStatus by mutableStateOf(false)
-    private var statusLaunchSeq by mutableStateOf(0)
+    private var entry by mutableStateOf(AppEntry.HOME)
+    private var entrySeq by mutableStateOf(0)
     private var mineSnapshot by mutableStateOf<MineSnapshot?>(null)
-    private var openMineEditor by mutableStateOf(false)
-    private var mineEditorLaunchSeq by mutableStateOf(0)
     private var started = false
     private var requested = false
     private var debugCommands = emptyList<String>()
@@ -59,23 +61,18 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         debugCommands = debugCommandsOf(intent)
-        openStatus = intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false)
-        openMineEditor = intent.getBooleanExtra(Contract.EXTRA_OPEN_MINE_EDITOR, false)
+        entry = AppEntry.of(intent.getStringExtra(Contract.EXTRA_ENTRY))
         report = ReportStore.read(this)
         mineSnapshot = MineSnapshotStore.read(this)
         ConfigChannel.addListener(onChannelChanged)
-        statusStyle = StatusStyle.read(uiPrefs)
         setContent {
             SettingsScreen(
                 link = link,
                 report = report,
                 rescan = rescan,
-                statusStyle = statusStyle,
-                openStatus = openStatus,
-                statusLaunchSeq = statusLaunchSeq,
+                entry = entry,
+                entrySeq = entrySeq,
                 mineSnapshot = mineSnapshot,
-                openMineEditor = openMineEditor,
-                mineEditorLaunchSeq = mineEditorLaunchSeq,
                 onVisualSetting = ::saveVisualSetting,
                 onToggle = ::saveAndRequestReport,
                 onIntSetting = ::saveIntSetting,
@@ -83,7 +80,6 @@ class SettingsActivity : ComponentActivity() {
                 onMultiChoiceSetting = ::saveMultiChoiceSetting,
                 onRescan = ::requestReport,
                 onSimulateRename = ::setSimulatedRename,
-                onStatusStyle = ::saveStatusStyle,
                 onExit = ::finish,
             )
         }
@@ -93,18 +89,8 @@ class SettingsActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         debugCommands = debugCommandsOf(intent)
-        when {
-            intent.getBooleanExtra(Contract.EXTRA_OPEN_MINE_EDITOR, false) -> {
-                openMineEditor = true
-                openStatus = false
-                mineEditorLaunchSeq++
-            }
-            intent.getBooleanExtra(Contract.EXTRA_OPEN_STATUS, false) -> {
-                openStatus = true
-                openMineEditor = false
-                statusLaunchSeq++
-            }
-        }
+        entry = AppEntry.of(intent.getStringExtra(Contract.EXTRA_ENTRY))
+        entrySeq++
         runDebugCommands()
     }
 
@@ -146,7 +132,7 @@ class SettingsActivity : ComponentActivity() {
             emptySet()
         }
         val settings = Features.all.mapNotNull { it.setting }
-        val values = settings.filterIsInstance<IntSetting>().associate { it.key to storedValue(prefs, it) }
+        val values = (settings.filterIsInstance<IntSetting>() + Appearance.all).associate { it.key to storedValue(prefs, it) }
         val texts = settings.filter { it is LinesSetting || it is VisualSetting || it is MultiChoiceSetting }.associate { it.key to storedText(prefs, it.key) }
         return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts)
     }
@@ -195,8 +181,25 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun saveIntSetting(setting: IntSetting, value: Int) {
-        edit { it.putInt(setting.key, value) }
+        val saved = edit { it.putInt(setting.key, value) }
         link = readLink()
+        if (saved && setting === Appearance.SETTINGS_STYLE && SettingsStyle.of(value) == SettingsStyle.HOST && !openHostSettings()) {
+            Toast.makeText(this, R.string.settings_style_host_applies, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Swaps this page for the in-host one when Bilibili opened it and the in-host page is live. */
+    private fun openHostSettings(): Boolean {
+        if (entry != AppEntry.SETTINGS) return false
+        if (report?.diagnostics?.points?.any { it.id == SettingsPoints.CARRIER_CREATE.id && it.status.isInstalled } != true) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SettingsPoints.HOST_SETTINGS_LINK)).setPackage(Contract.HOST_PACKAGE))
+            finish()
+            true
+        } catch (t: Throwable) {
+            Log.w(Contract.LOG_TAG, "could not open in-host settings", t)
+            false
+        }
     }
 
     private fun saveLinesSetting(setting: LinesSetting, text: String) {
@@ -218,11 +221,6 @@ class SettingsActivity : ComponentActivity() {
         val current = (link as? Link.Connected)?.simulatedRename.orEmpty()
         edit { it.putStringSet(Contract.KEY_SIMULATE_RENAME, if (on) current + pointId else current - pointId) }
         link = readLink()
-    }
-
-    private fun saveStatusStyle(style: StatusStyle) {
-        StatusStyle.write(uiPrefs, style)
-        statusStyle = style
     }
 
     private fun edit(change: (SharedPreferences.Editor) -> Unit): Boolean {

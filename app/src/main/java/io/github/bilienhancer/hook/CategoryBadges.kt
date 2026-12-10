@@ -28,7 +28,8 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
     return createBadge(context, kind)
 }
 
-internal fun statusBadge(context: Context): Drawable = createBadge(context, BadgeKind.STATUS)
+internal fun settingsStyleBadge(context: Context): Drawable = createBadge(context, BadgeKind.SETTINGS_STYLE)
+
 
 private enum class BadgeKind {
     STARTUP,
@@ -40,7 +41,7 @@ private enum class BadgeKind {
     COMMENTS,
     DYNAMIC,
     MINE,
-    STATUS,
+    SETTINGS_STYLE,
 }
 
 private fun createBadge(context: Context, kind: BadgeKind): Drawable {
@@ -51,7 +52,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
         BadgeKind.STARTUP, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
         BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
-        BadgeKind.STATUS -> if (dark) 0xFF3ED598.toInt() else 0xFF1FA463.toInt()
+        BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
     }
     val bgAlpha = if (dark) 46 else 31
     return BadgeDrawable(kind, accent, bgAlpha, density)
@@ -193,28 +194,14 @@ private class BadgeDrawable(
                 scratchPath.lineTo(20f, 21f)
                 canvas.drawPath(scratchPath, strokePaint)
             }
-            BadgeKind.STATUS -> {
-                buildShieldPath(scratchPath)
-                canvas.drawPath(scratchPath, strokePaint)
-                scratchPath.reset()
-                scratchPath.moveTo(9f, 12f)
-                scratchPath.lineTo(11f, 14f)
-                scratchPath.lineTo(15.5f, 9.5f)
-                canvas.drawPath(scratchPath, strokePaint)
+            BadgeKind.SETTINGS_STYLE -> {
+                canvas.drawCircle(12f, 12f, 9f, strokePaint)
+                canvas.drawCircle(8.5f, 8f, 1f, strokePaint)
+                canvas.drawCircle(13.5f, 6.5f, 1f, strokePaint)
+                canvas.drawCircle(16.5f, 10.5f, 1f, strokePaint)
+                canvas.drawCircle(7f, 13f, 1f, strokePaint)
             }
         }
-    }
-
-    private fun buildShieldPath(path: Path) {
-        path.reset()
-        path.moveTo(12f, 21f)
-        path.quadTo(19f, 17.5f, 19f, 11.5f)
-        path.lineTo(19f, 5.5f)
-        path.lineTo(12f, 3f)
-        path.lineTo(5f, 5.5f)
-        path.lineTo(5f, 11.5f)
-        path.quadTo(5f, 17.5f, 12f, 21f)
-        path.close()
     }
 
     override fun setAlpha(alpha: Int) {

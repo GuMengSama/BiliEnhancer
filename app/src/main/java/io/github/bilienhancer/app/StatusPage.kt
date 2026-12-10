@@ -44,11 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
+import io.github.bilienhancer.core.Broken
 import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.Cause
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.PointReport
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.broken
 import io.github.bilienhancer.core.isInstalled
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -65,7 +68,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/** 运行状态: everything the last report says, the broken features first, in words for the user. */
+/** 运行状态: the last report in words for the user: broken features first, then enabled features, and only the hook points that failed. */
 @Composable
 internal fun StatusPage(
     link: Link,
@@ -77,12 +80,12 @@ internal fun StatusPage(
 ) {
     val context = LocalContext.current
     val d = report.diagnostics
-    val broken = remember(report) { ModuleState.broken(d) }
+    val broken = remember(report) { d.broken() }
     val statuses = remember(report) { d.features.associate { it.key to it.status } }
-    val points = remember(report) {
-        val (installed, notInstalled) = d.points.partition { it.status.isInstalled }
-        notInstalled + installed
+    val enabled = remember(report) {
+        Category.entries.flatMap { c -> Features.all.filter { it.category == c } }.filter { statuses[it.key] != HookStatus.Off }
     }
+    val points = d.points
     Scaffold(topBar = { PageBar(stringResource(R.string.status_page_title), onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
@@ -103,10 +106,10 @@ internal fun StatusPage(
                 item("broken-title") { SmallTitle(stringResource(R.string.broken_title)) }
                 items(broken, key = { "broken-${it.feature.key}" }) { BrokenCard(it) }
             }
-            item("features-title") { SmallTitle(stringResource(R.string.features_title)) }
-            item("features") {
+            if (enabled.isNotEmpty()) item("features-title") { SmallTitle(stringResource(R.string.features_title)) }
+            if (enabled.isNotEmpty()) item("features") {
                 Card(Modifier.padding(horizontal = 12.dp)) {
-                    Category.entries.flatMap { c -> Features.all.filter { it.category == c } }.forEachIndexed { i, feature ->
+                    enabled.forEachIndexed { i, feature ->
                         val status = statuses[feature.key]
                         val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
                         val value = when (status) {
@@ -158,14 +161,19 @@ internal fun StatusPage(
 }
 
 @Composable
+internal fun BackButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
 internal fun PageBar(title: String, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.background).statusBarsPadding().padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = MiuixTheme.colorScheme.onSurface)
-        }
+        BackButton(onBack)
         Text(title, Modifier.padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
     }
 }
@@ -269,19 +277,22 @@ private fun Disclosure(text: String, open: Boolean, modifier: Modifier = Modifie
 @Composable
 private fun PointsCard(points: List<PointReport>) {
     val context = LocalContext.current
+    val faulty = remember(points) { points.filterNot { it.status.isInstalled } }
     var open by rememberSaveable { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Card(Modifier.padding(horizontal = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.fillMaxWidth().clickable(enabled = faulty.isNotEmpty()) { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(DiagnosticsText.points(context, points), Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = summary)
+            if (faulty.isNotEmpty()) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = summary)
+            }
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open && faulty.isNotEmpty()) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
-                for (point in points) {
+                for (point in faulty) {
                     HorizontalDivider()
                     Row(Modifier.padding(vertical = 8.dp)) {
                         Box(Modifier.padding(top = 5.dp)) { StatusDot(point.status.tone().color()) }

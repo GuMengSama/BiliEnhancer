@@ -16,10 +16,10 @@ fun interface FlagSource {
  * Each feature's [Setting] is read the same way into its `value`, key [Setting.key]: an [IntSetting] falls back to
  * [IntSetting.default], a [LinesSetting] keeps the lines [LinesSetting.parse] finds in the stored text, a
  * [MultiChoiceSetting] keeps the option keys [MultiChoiceSetting.parse] finds in the stored text, and a
- * [VisualSetting] keeps the stored text.
+ * [VisualSetting] keeps the stored text. The [Appearance] settings are read with them.
  */
 class Config(private val features: List<Feature>) {
-    private val settings = features.mapNotNull { it.setting }
+    private val settings = features.mapNotNull { it.setting } + Appearance.all
 
     @Volatile private var enabled: Set<String> = features.filter { it.alwaysOn || it.defaultOn }.mapTo(HashSet()) { it.key }
 

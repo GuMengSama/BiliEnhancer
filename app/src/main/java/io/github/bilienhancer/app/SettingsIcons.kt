@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,9 +42,12 @@ fun Category.icon(): ImageVector = when (this) {
 }
 
 @Composable
-fun Category.accentColor(): Color {
+fun Category.accentColor(): Color = group.accentColor()
+
+@Composable
+fun CategoryGroup.accentColor(): Color {
     val dark = isSystemInDarkTheme()
-    return when (group) {
+    return when (this) {
         CategoryGroup.GENERAL -> if (dark) Color(0xFF66A3FF) else Color(0xFF2E6FD9)
         CategoryGroup.PAGE -> if (dark) Color(0xFFFF75A0) else Color(0xFFD93870)
     }
@@ -482,16 +486,84 @@ object SettingsIcons {
         moveTo(10f, 3f); lineTo(8f, 21f)
         moveTo(16f, 3f); lineTo(14f, 21f)
     }
+
+    val Palette: ImageVector = outlineIcon("Palette") {
+        circle(13.5f, 6.5f, 1f)
+        circle(17.5f, 10.5f, 1f)
+        circle(8.5f, 7.5f, 1f)
+        circle(6.5f, 12.5f, 1f)
+        moveTo(12f, 2f)
+        arcTo(10f, 10f, 0f, false, false, 12f, 22f)
+        curveTo(13f, 22f, 14f, 21.2f, 14f, 20f)
+        curveTo(14f, 19.5f, 13.8f, 19f, 13.5f, 18.7f)
+        curveTo(13.2f, 18.3f, 13f, 17.9f, 13f, 17.4f)
+        curveTo(13f, 16.3f, 13.9f, 15.4f, 15f, 15.4f)
+        lineTo(17.4f, 15.4f)
+        arcTo(5.6f, 5.6f, 0f, false, false, 22f, 10f)
+        curveTo(22f, 5.6f, 17.5f, 2f, 12f, 2f)
+        close()
+    }
+
+    val Zap: ImageVector = outlineIcon("Zap") {
+        moveTo(13f, 2f)
+        lineTo(3f, 14f)
+        lineTo(12f, 14f)
+        lineTo(11f, 22f)
+        lineTo(21f, 10f)
+        lineTo(12f, 10f)
+        close()
+    }
+
+    val Gear: ImageVector = outlineIconOfPaths(
+        "Gear",
+        "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+        "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+    )
+
+    val RotateCw: ImageVector = outlineIcon("RotateCw") {
+        moveTo(21f, 12f)
+        arcTo(9f, 9f, 0f, true, true, 18f, 5.3f)
+        lineTo(21f, 8f)
+        moveTo(21f, 3f); lineTo(21f, 8f); lineTo(16f, 8f)
+    }
+
+    val TriangleAlert: ImageVector = outlineIcon("TriangleAlert") {
+        moveTo(12f, 9f); lineTo(12f, 13f)
+        moveTo(12f, 17f); lineTo(12.01f, 17f)
+        moveTo(10.3f, 3.9f)
+        lineTo(1.8f, 18f)
+        arcTo(2f, 2f, 0f, false, false, 3.5f, 21f)
+        lineTo(20.5f, 21f)
+        arcTo(2f, 2f, 0f, false, false, 22.2f, 18f)
+        lineTo(13.7f, 3.9f)
+        arcTo(2f, 2f, 0f, false, false, 10.3f, 3.9f)
+        close()
+    }
+
+    val GitBranch: ImageVector = outlineIcon("GitBranch") {
+        circle(6f, 6f, 2f)
+        circle(6f, 18f, 2f)
+        circle(18f, 8f, 2f)
+        moveTo(6f, 8f); lineTo(6f, 16f)
+        moveTo(18f, 10f)
+        curveTo(18f, 14f, 12f, 13f, 8f, 17f)
+    }
+
+    val Bug: ImageVector = outlineIcon("Bug") {
+        roundedRect(8f, 6f, 8f, 14f, 4f)
+        moveTo(19f, 7f); lineTo(16f, 9f)
+        moveTo(5f, 7f); lineTo(8f, 9f)
+        moveTo(19f, 19f); lineTo(16f, 17f)
+        moveTo(5f, 19f); lineTo(8f, 17f)
+        moveTo(20f, 13f); lineTo(16f, 13f)
+        moveTo(4f, 13f); lineTo(8f, 13f)
+        moveTo(10f, 4f); lineTo(11f, 6f)
+        moveTo(14f, 4f); lineTo(13f, 6f)
+    }
 }
 
 private fun outlineIcon(name: String, draw: PathBuilder.() -> Unit): ImageVector =
-    ImageVector.Builder(
-        name = name,
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
+    outlineBuilder(name).apply {
         path(
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -500,6 +572,22 @@ private fun outlineIcon(name: String, draw: PathBuilder.() -> Unit): ImageVector
             pathBuilder = draw,
         )
     }.build()
+
+private fun outlineIconOfPaths(name: String, vararg svgPaths: String): ImageVector =
+    outlineBuilder(name).apply {
+        for (d in svgPaths) {
+            addPath(
+                addPathNodes(d),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }.build()
+
+private fun outlineBuilder(name: String) =
+    ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
 
 private fun PathBuilder.shieldPath() {
     moveTo(12f, 21f)

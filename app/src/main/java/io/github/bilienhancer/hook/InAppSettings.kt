@@ -3,10 +3,13 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Drawable
+import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
+import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineEditorChange
@@ -17,6 +20,7 @@ import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Row
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.inAppCategorySummary
@@ -33,7 +37,8 @@ import java.lang.reflect.Executable
  * its (the carrier), and the [point] swaps that page's rows for either BiliEnhancer's category index or a single
  * category's sub-page when [Contract.EXTRA_CATEGORY] is set. The host cannot write the config, so a change goes to
  * the module app through [writer], and a refused write is taken back on the page. The Mine page editor opens inside
- * the host through [openEditor] when [mineEditor] is given, and in the module app otherwise.
+ * the host through [openEditor] when [mineEditor] is given, and in the module app otherwise. The index page ends with the
+ * [Appearance] settings, and choosing [SettingsStyle.APP] there moves to the module app's settings.
  */
 class InAppSettings(
     private val xposed: XposedInterface,
@@ -127,8 +132,8 @@ class InAppSettings(
         }
     }
 
-    /** Category index page: one row per non-empty category with live enabled counts, plus the status entry. */
-    private inner class IndexPage(private val w: HostWidgets, private val activity: Activity, private val screen: Any) {
+    /** Category index page: one row per non-empty category with live enabled counts, then the [Appearance] rows. */
+    private inner class IndexPage(w: HostWidgets, activity: Activity, screen: Any) : Page(w, activity, screen) {
         private val flags: MutableMap<String, Boolean> = features.associateTo(HashMap()) { it.key to config.isEnabled(it.key) }
         private val categoryRows = HashMap<Category, Pair<Section, Any>>()
 
@@ -148,7 +153,7 @@ class InAppSettings(
                     row
                 }
                 w.category(screen, key("group:${sectionGroup.group.name}"), sectionGroup.title) to categoryNodes
-            } + listOf(w.category(screen, key("category:status"), null) to listOf(statusRow()))
+            } + listOf(w.category(screen, key("group:appearance"), APPEARANCE_TITLE) to listOf(styleRow()))
             render(w, screen, groups)
             registerIndexPage(this)
         }
@@ -161,22 +166,26 @@ class InAppSettings(
             w.summary(row, inAppCategorySummary(section.category, enabledCount, section.switchable.size))
         }
 
-        private fun statusRow(): Any {
-            val node = w.plain(screen, key("status"), STATUS_TITLE, STATUS_SUMMARY)
-            guarded(Unit) { w.icon(node, statusBadge(activity)) }
-            w.onClick(node) { guarded(Unit) { moduleApp.openStatus(activity) } }
+        private fun styleRow(): Any =
+            appearanceRow(Appearance.SETTINGS_STYLE, settingsStyleBadge(activity)) { value ->
+                if (SettingsStyle.of(value) == SettingsStyle.APP && moduleApp.openSettings(activity)) activity.finish()
+            }
+
+        private fun appearanceRow(setting: IntSetting, badge: Drawable, saved: (Int) -> Unit = {}): Any {
+            val node = w.plain(screen, key(setting.key), setting.title, setting.label(setting.value))
+            guarded(Unit) { w.icon(node, badge) }
+            pickOnClick(node, setting, saved)
             return node
         }
     }
 
     /** One category's sub-page. It shows what it last saved, so a row follows a change before the config does. */
     private inner class CategoryPage(
-        private val w: HostWidgets,
-        private val activity: Activity,
-        private val screen: Any,
+        w: HostWidgets,
+        activity: Activity,
+        screen: Any,
         private val section: Section,
-    ) {
-        private val numbers = HashMap<String, Int>()
+    ) : Page(w, activity, screen) {
         private val texts = HashMap<String, String>()
         private val settingRows = HashMap<String, Any>()
         private val afterAdd = ArrayList<() -> Unit>()
@@ -223,20 +232,10 @@ class InAppSettings(
             return true
         }
 
-        /** One place for an [IntSetting] row, so a kind of choice other than one value from a range is one more branch here. */
         private fun choice(row: Row.Choice): Any {
             val setting = row.setting
-            numbers[setting.key] = setting.value
             val node = settingRow(row.feature, setting.key, setting.title, setting.label(setting.value))
-            w.onClick(node) {
-                guarded(Unit) {
-                    val labels = setting.values.map(setting.label)
-                    prompts.pick(activity, setting.title, labels, numbers.getValue(setting.key) - setting.values.first) { index ->
-                        val value = setting.values.first + index
-                        save(Write.Number(setting.key, value), value, node, numbers) { setting.label(it) }
-                    }
-                }
-            }
+            pickOnClick(node, setting)
             return node
         }
 
@@ -342,28 +341,58 @@ class InAppSettings(
             }
         }
 
-        /** Shows [value] on [node] right away, then takes it back if the module app refuses [write]. */
-        private fun <T : Any> save(write: Write, value: T, node: Any, shown: MutableMap<String, T>, summary: (T) -> String) {
-            val before = shown.getValue(write.key)
-            if (value == before) return
-            shown[write.key] = value
-            w.summary(node, summary(value))
-            writer.send(write) { result ->
-                if (result.saved || shown[write.key] != value) return@send
-                shown[write.key] = before
-                w.summary(node, summary(before))
-                failed(result)
-            }
-        }
-
         private fun settingRow(feature: Feature, name: String, title: String, summary: String): Any {
             val node = w.plain(screen, key(name), title, summary)
             w.enabled(node, config.isEnabled(feature.key))
             settingRows[feature.key] = node
             return node
         }
+    }
 
-        private fun failed(result: PutResult) {
+    /** What both pages share: the widgets they draw with, and saving a change the module app may refuse. */
+    private abstract inner class Page(protected val w: HostWidgets, protected val activity: Activity, protected val screen: Any) {
+        private val numbers = HashMap<String, Int>()
+
+        /** Makes [node], the row of [setting], offer its labels when clicked and save the pick. [saved] runs once the module app has kept it. */
+        protected fun pickOnClick(node: Any, setting: IntSetting, saved: (Int) -> Unit = {}) {
+            numbers[setting.key] = setting.value
+            w.onClick(node) {
+                guarded(Unit) {
+                    val labels = setting.values.map(setting.label)
+                    prompts.pick(activity, setting.title, labels, numbers.getValue(setting.key) - setting.values.first) { index ->
+                        val value = setting.values.first + index
+                        save(Write.Number(setting.key, value), value, node, numbers, onSaved = { saved(value) }) { setting.label(it) }
+                    }
+                }
+            }
+        }
+
+        /** Shows [value] on [node] right away, then takes it back if the module app refuses [write]. */
+        protected fun <T : Any> save(
+            write: Write,
+            value: T,
+            node: Any,
+            shown: MutableMap<String, T>,
+            onSaved: () -> Unit = {},
+            summary: (T) -> String,
+        ) {
+            val before = shown.getValue(write.key)
+            if (value == before) return
+            shown[write.key] = value
+            w.summary(node, summary(value))
+            writer.send(write) { result ->
+                if (shown[write.key] != value) return@send
+                if (result.saved) {
+                    guarded(Unit) { onSaved() }
+                    return@send
+                }
+                shown[write.key] = before
+                w.summary(node, summary(before))
+                failed(result)
+            }
+        }
+
+        protected fun failed(result: PutResult) {
             guarded(Unit) { prompts.toast(activity, "保存失败：${result.reason ?: "未知原因"}") }
         }
     }
@@ -387,7 +416,6 @@ class InAppSettings(
         const val KEY_PREFIX = "bilienhancer:"
         const val RESTART_SUFFIX = "（重启生效）"
         const val RESTART_TOAST = "重启哔哩哔哩后生效"
-        const val STATUS_TITLE = "运行状态"
-        const val STATUS_SUMMARY = "查看各功能在当前版本是否生效"
+        const val APPEARANCE_TITLE = "外观"
     }
 }

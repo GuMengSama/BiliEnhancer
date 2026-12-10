@@ -102,10 +102,12 @@ sealed interface Write {
     data class Text(override val key: String, val text: String) : Write
 
     companion object {
-        /** Null for a key no feature or setting owns, for a [value] of the wrong type, and for an int outside [IntSetting.values]. */
+        /** Null for a key no feature or [Appearance] setting owns, for a [value] of the wrong type, and for an int outside [IntSetting.values]. */
         fun parse(features: List<Feature>, key: String, value: Any?): Write? {
             if (features.any { it.key == key }) return (value as? Boolean)?.let { Flag(key, it) }
-            val setting = features.firstNotNullOfOrNull { f -> f.setting?.takeIf { it.key == key } } ?: return null
+            val setting = features.firstNotNullOfOrNull { f -> f.setting?.takeIf { it.key == key } }
+                ?: Appearance.all.firstOrNull { it.key == key }
+                ?: return null
             return when (setting) {
                 is IntSetting -> (value as? Int)?.takeIf { it in setting.values }?.let { Number(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }

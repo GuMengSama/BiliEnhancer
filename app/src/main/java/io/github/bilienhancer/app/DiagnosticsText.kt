@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.AdapterKind
+import io.github.bilienhancer.core.Cause
 import io.github.bilienhancer.core.DiagnosticsCodec
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointNames

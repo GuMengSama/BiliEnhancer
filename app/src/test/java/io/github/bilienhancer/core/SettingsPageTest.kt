@@ -133,6 +133,17 @@ class SettingsPageTest {
     }
 
     @Test
+    fun parsesTheAppearanceKeysWithoutAnyFeatureOwningThem() {
+        assertEquals(Write.Number("settings_style", 1), Write.parse(features, "settings_style", 1))
+        assertEquals(Write.Number("status_card", 0), Write.parse(emptyList(), "status_card", 0))
+        assertNull(Write.parse(features, "settings_style", 2))
+        assertNull(Write.parse(features, "settings_style", -1))
+        assertNull(Write.parse(features, "status_card", 2))
+        assertNull(Write.parse(features, "status_card", "1"))
+        assertNull(Write.parse(features, "status_card", true))
+    }
+
+    @Test
     fun refusesAnUnknownKey() {
         assertNull(Write.parse(features, "other", true))
         assertNull(Write.parse(features, "report_request", "nonce"))

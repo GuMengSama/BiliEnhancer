@@ -75,6 +75,7 @@ class ConfigTest {
         setting.value = setting.default
         names.value = emptyList()
         choices.value = emptySet()
+        Appearance.all.forEach { it.value = it.default }
     }
 
     @Test
@@ -118,6 +119,29 @@ class ConfigTest {
         config.reload(flags(ints = mapOf("level" to 5)))
         config.reload(FlagSource { _, default -> default })
         assertEquals(3, setting.value)
+    }
+
+    @Test
+    fun theAppearanceSettingsAreReadByEveryConfigWhateverItsFeatures() {
+        val config = Config(emptyList())
+        assertEquals(SettingsStyle.HOST, Appearance.settingsStyle)
+        assertTrue(config.reload(flags(ints = mapOf("settings_style" to 1, "status_card" to 1))))
+        assertEquals(SettingsStyle.APP, Appearance.settingsStyle)
+        assertEquals(StatusCardStyle.BENTO, StatusCardStyle.of(Appearance.STATUS_CARD.value))
+        assertFalse(config.reload(flags(ints = mapOf("settings_style" to 1, "status_card" to 1))))
+        assertTrue(config.reload(flags()))
+        assertEquals(SettingsStyle.HOST, Appearance.settingsStyle)
+    }
+
+    @Test
+    fun anAppearanceValueOutsideItsRangeFallsBackToTheDefault() {
+        val config = Config(emptyList())
+        config.reload(flags(ints = mapOf("settings_style" to 1)))
+        for (bad in intArrayOf(-1, 2, Int.MAX_VALUE)) {
+            assertTrue("$bad", config.reload(flags(ints = mapOf("settings_style" to bad))))
+            assertEquals("$bad", SettingsStyle.HOST, Appearance.settingsStyle)
+            config.reload(flags(ints = mapOf("settings_style" to 1)))
+        }
     }
 
     @Test

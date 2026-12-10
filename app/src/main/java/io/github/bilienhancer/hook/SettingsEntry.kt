@@ -3,12 +3,14 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.content.Context
 import android.view.View
+import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineInjection
 import io.github.bilienhancer.core.MineMenu
 import io.github.bilienhancer.core.MineMenuInjector
 import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.isInstalled
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
@@ -20,7 +22,7 @@ import java.lang.reflect.Modifier
 /**
  * Adds BiliEnhancer settings entries inside Bilibili: a "BiliEnhancer" item above "设置" on the Mine tab
  * (`HomeUserCenterFragment` + `BLRouter`), and a long-press listener on the home top-left avatar. Each opens
- * [InAppSettings] when live, or [ModuleApp] otherwise.
+ * [InAppSettings] when the settings style is [SettingsStyle.HOST] and it is live, or the settings of [ModuleApp] otherwise.
  */
 class SettingsEntry(
     private val xposed: XposedInterface,
@@ -31,6 +33,7 @@ class SettingsEntry(
     private val viewContext: (View) -> Context? = View::getContext,
     private val findView: (View, Int) -> View? = View::findViewById,
     private val appContext: () -> Context? = ReportSender.Companion::currentApplication,
+    private val settingsStyle: () -> SettingsStyle = { Appearance.settingsStyle },
     /** Whether the config is live: only then does the in-app page show true values and save. */
     private val connected: () -> Boolean,
 ) {
@@ -229,11 +232,15 @@ class SettingsEntry(
             } catch (_: Throwable) {
                 null
             }
-            if (uri != SettingsPoints.MINE_ENTRY_URI) return chain.proceed()
+            val style = when (uri) {
+                SettingsPoints.MINE_ENTRY_URI -> settingsStyle()
+                SettingsPoints.HOST_SETTINGS_LINK -> SettingsStyle.HOST
+                else -> return chain.proceed()
+            }
             val context = (chain.getArg(1) as? Context) ?: appContext()
             if (context != null) {
                 try {
-                    open(context)
+                    open(context, style)
                 } catch (t: Throwable) {
                     warnOnce("could not open settings from mine menu", t)
                 }
@@ -291,9 +298,9 @@ class SettingsEntry(
         null
     }
 
-    private fun open(context: Context) {
-        if (connected() && inApp.point.status.isInstalled && inApp.open(context)) return
-        moduleApp.open(context)
+    private fun open(context: Context, style: SettingsStyle = settingsStyle()) {
+        if (style == SettingsStyle.HOST && connected() && inApp.point.status.isInstalled && inApp.open(context)) return
+        moduleApp.openSettings(context)
     }
 
     private fun Class<*>.publicField(name: String): Field =

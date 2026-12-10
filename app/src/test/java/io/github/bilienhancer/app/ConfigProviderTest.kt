@@ -68,14 +68,18 @@ class ConfigProviderTest {
         assertEquals(PutResult(true), put(features, "names", "a\nb") { prefs })
         assertEquals(PutResult(true), put(features, "visual", "block:vip") { prefs })
         assertEquals(PutResult(true), put(features, "multi", "a,b") { prefs })
-        assertEquals(mapOf("plain" to true, "level" to 5, "names" to "a\nb", "visual" to "block:vip", "multi" to "a,b"), prefs.written)
-        assertEquals(5, prefs.applied)
+        assertEquals(PutResult(true), put(features, "settings_style", 1) { prefs })
+        assertEquals(
+            mapOf("plain" to true, "level" to 5, "names" to "a\nb", "visual" to "block:vip", "multi" to "a,b", "settings_style" to 1),
+            prefs.written,
+        )
+        assertEquals(6, prefs.applied)
     }
 
     @Test
     fun anUnknownKeyOrABadValueIsRefusedWithoutTouchingThePrefs() {
         var asked = false
-        for ((key, value) in listOf("report_request" to "x", "plain" to 1, "level" to 9, "names" to 3)) {
+        for ((key, value) in listOf("report_request" to "x", "plain" to 1, "level" to 9, "names" to 3, "status_card" to 2)) {
             val result = put(features, key, value) { asked = true; RecordingPrefs() }
             assertFalse("$key=$value", result.saved)
             assertTrue(result.reason, !result.reason.isNullOrBlank())

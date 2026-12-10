@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 
@@ -12,32 +13,25 @@ open class ModuleApp(
     private val log: Logger,
     private val newIntent: () -> Intent = ::Intent,
 ) {
-    fun intent(openStatus: Boolean = false, openMineEditor: Boolean = false): Intent = newIntent().also {
+    fun intent(entry: AppEntry): Intent = newIntent().also {
         it.setClassName(Contract.MODULE_PACKAGE, Contract.SETTINGS_ACTIVITY)
-        if (openStatus) it.putExtra(Contract.EXTRA_OPEN_STATUS, true)
-        if (openMineEditor) it.putExtra(Contract.EXTRA_OPEN_MINE_EDITOR, true)
+        it.putExtra(Contract.EXTRA_ENTRY, entry.name)
     }
 
-    /** Some systems hide the module from the host. Then a toast says where to go instead. */
-    open fun open(context: Context) {
-        launch(context, openStatus = false)
-    }
-
-    /** Opens the module's status detail page directly. */
-    open fun openStatus(context: Context) {
-        launch(context, openStatus = true)
-    }
+    /** Opens the module's settings page. Some systems hide the module from the host. Then a toast says where to go instead, and the result is false. */
+    open fun openSettings(context: Context): Boolean = launch(context, AppEntry.SETTINGS)
 
     /** Opens the module's Mine page visual editor directly. */
     open fun openMineEditor(context: Context) {
-        launch(context, openMineEditor = true)
+        launch(context, AppEntry.MINE_EDITOR)
     }
 
-    private fun launch(context: Context, openStatus: Boolean = false, openMineEditor: Boolean = false) {
+    private fun launch(context: Context, entry: AppEntry): Boolean {
         try {
-            val intent = intent(openStatus, openMineEditor)
+            val intent = intent(entry)
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
+            return true
         } catch (t: Throwable) {
             log.warn("settings entry: could not open ${Contract.SETTINGS_ACTIVITY}", t)
             try {
@@ -45,6 +39,7 @@ open class ModuleApp(
             } catch (_: Throwable) {
                 // Nothing more to do in the host.
             }
+            return false
         }
     }
 

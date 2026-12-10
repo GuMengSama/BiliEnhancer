@@ -20,6 +20,7 @@ import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.foundAt
 import io.github.bilienhancer.fakehost.FakeSettingsPage
 import java.util.concurrent.Executor
@@ -36,13 +37,14 @@ class SettingsEntryTest {
     private val xposed = FakeXposed()
     private val log = RecordingLogger()
     private var connected = false
+    private var style = SettingsStyle.HOST
     private var fallbackAppContext: Context? = null
     private val moduleApp = object : ModuleApp(log) {
         var opened = 0
 
-        override fun open(context: Context) {
+        override fun openSettings(context: Context): Boolean {
             opened++
-            super.open(context)
+            return super.openSettings(context)
         }
     }
     private val inApp = InAppSettings(
@@ -60,6 +62,7 @@ class SettingsEntryTest {
         inApp,
         moduleApp,
         connected = { connected },
+        settingsStyle = { style },
         appContext = { fallbackAppContext },
         viewContext = { (it as? FakeView)?.viewContext ?: it.context },
         findView = { root, id -> (root as? FakeView)?.child(id) ?: root.findViewById(id) },
@@ -265,6 +268,36 @@ class SettingsEntryTest {
     }
 
     @Test
+    fun blRouterOpensTheModuleAppsSettingsWhenTheStyleIsApp() {
+        connected = true
+        style = SettingsStyle.APP
+        entry.points.scanAll()
+        val activity = RecordingActivity()
+
+        val response = xposed.call(blRouterRouteTo, null, RouteRequest(SettingsPoints.MINE_ENTRY_URI), activity) as RouteResponse
+
+        assertEquals(RouteResponse.Code.OK, response.code)
+        assertEquals(1, moduleApp.opened)
+        assertEquals(1, activity.started.size)
+        assertTrue(log.warns.toString(), log.warns.isEmpty())
+    }
+
+    @Test
+    fun hostSettingsLinkOpensInAppSettingsEvenWhenTheStyleIsApp() {
+        connected = true
+        style = SettingsStyle.APP
+        entry.points.scanAll()
+        val activity = RecordingActivity()
+
+        val response = xposed.call(blRouterRouteTo, null, RouteRequest(SettingsPoints.HOST_SETTINGS_LINK), activity) as RouteResponse
+
+        assertEquals(RouteResponse.Code.OK, response.code)
+        assertEquals(0, BLRouter.passthroughCalls)
+        assertEquals(1, activity.started.size)
+        assertEquals(0, moduleApp.opened)
+    }
+
+    @Test
     fun blRouterFallsBackToModuleAppWhenCarrierIsMissing() {
         connected = true
         entry.points.scanAll(HidingLoader(setOf(SettingsPoints.CARRIER_FRAGMENT)))
@@ -434,6 +467,21 @@ class SettingsEntryTest {
 
         assertTrue(avatar.performLongClick())
         assertEquals(0, moduleApp.opened)
+        assertEquals(1, activity.started.size)
+    }
+
+    @Test
+    fun longPressingAvatarOpensTheModuleAppsSettingsWhenTheStyleIsApp() {
+        connected = true
+        style = SettingsStyle.APP
+        entry.points.scanAll()
+        val activity = RecordingActivity()
+        val fragment = BaseMainFrameFragment().also { it.activity = activity }
+        val avatar = FakeView(hostContext())
+        xposed.call(mainFrameViewCreated, fragment, avatarRoot(hostContext(), avatar), null)
+
+        assertTrue(avatar.performLongClick())
+        assertEquals(1, moduleApp.opened)
         assertEquals(1, activity.started.size)
     }
 

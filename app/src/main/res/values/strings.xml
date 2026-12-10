@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BiliEnhancer</string>
+    <string name="flip_status_card">切换状态卡样式</string>
     <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件，解锁后台听视频、小窗播放和投屏，跳过恰饭片段，按等级或用户名过滤评论。在框架里启用本模块，作用域选择哔哩哔哩。</string>
 
     <string name="state_inactive">未激活</string>
@@ -94,8 +95,32 @@
     <string name="cause_error">运行时出错，这一项已停用，重启哔哩哔哩后再试。其他功能不受影响。</string>
 
     <string name="appearance_title">外观</string>
-    <string name="status_layout_title">磁贴布局</string>
-    <string name="status_layout_summary">状态卡换成便当式磁贴。</string>
+    <string name="settings_style_host_applies">从哔哩哔哩打开设置时生效</string>
+
+    <string name="cta_title">设置在哔哩哔哩里</string>
+    <string name="cta_body">所有开关都在哔哩哔哩里：我的 → BiliEnhancer，或长按首页左上角头像。</string>
+    <string name="cta_button">打开哔哩哔哩</string>
+    <string name="cta_inactive_title">激活后才能设置</string>
+    <string name="cta_inactive_body">先按下方「激活模块」完成启用，入口才会出现。</string>
+    <string name="cta_inactive_button">尚未激活</string>
+    <string name="home_host_missing">没有找到哔哩哔哩</string>
+
+    <string name="guide_title">使用说明</string>
+    <string name="guide_activate_title">激活模块</string>
+    <string name="guide_activate_body">1. 在 LSPosed、Vector 或 NPatch（本地模式）里启用 BiliEnhancer。\n2. 作用域勾选哔哩哔哩。\n3. 强行停止哔哩哔哩后重新打开，回到这里看到「工作中」即可。</string>
+    <string name="guide_open_title">打开设置</string>
+    <string name="guide_open_body">所有开关都在设置页。从哔哩哔哩进入：\n1. 我的 → BiliEnhancer，在「设置」上方。\n2. 或长按首页左上角头像。\n设置页的风格可在页尾「外观」里切换。</string>
+    <string name="guide_open_fallback">哔哩哔哩里的入口打不开？在这里打开设置</string>
+    <string name="guide_restart_title">「重启生效」是什么</string>
+    <string name="guide_restart_body">带「重启生效」标记的功能，修改后要完全退出哔哩哔哩再打开才会生效。其余功能改完立即生效。</string>
+    <string name="guide_broken_title">状态异常怎么办</string>
+    <string name="guide_broken_body">点上方状态卡，进入「运行状态」页，查看哪些功能未生效及其原因。先点「重新扫描」，或者重启哔哩哔哩。仍未生效就复制报告，附在 Issue 里反馈。</string>
+
+    <string name="about_title">关于</string>
+    <string name="about_project_title">项目主页</string>
+    <string name="about_project_summary">GitHub</string>
+    <string name="about_feedback_title">反馈问题</string>
+    <string name="about_feedback_summary">在 GitHub 提交 Issue，附上运行状态页的报告</string>
 
     <string name="debug_title">调试</string>
     <string name="debug_simulate">模拟类名失效：%s</string>

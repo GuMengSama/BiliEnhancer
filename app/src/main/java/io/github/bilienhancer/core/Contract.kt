@@ -37,11 +37,8 @@ object Contract {
     /** Optional [Category.name] extra of the host's settings activity: open one category's sub-page. */
     const val EXTRA_CATEGORY = "io.github.bilienhancer.category"
 
-    /** Boolean extra of [SETTINGS_ACTIVITY]: open the status detail page directly instead of the main page. */
-    const val EXTRA_OPEN_STATUS = "io.github.bilienhancer.open_status"
-
-    /** Boolean extra of [SETTINGS_ACTIVITY]: open the Mine page's visual editor directly. */
-    const val EXTRA_OPEN_MINE_EDITOR = "io.github.bilienhancer.open_mine_editor"
+    /** String extra of [SETTINGS_ACTIVITY]: the [AppEntry] to open on. Without it the activity opens on [AppEntry.HOME]. */
+    const val EXTRA_ENTRY = "io.github.bilienhancer.entry"
 
     /** Method on [REPORT_AUTHORITY] that publishes the host's live Mine snapshot. */
     const val METHOD_PUBLISH_MINE_SNAPSHOT = "publish_mine_snapshot"

@@ -13,6 +13,9 @@ object SettingsPoints {
     const val MINE_ENTRY_ICON_RES = "ic_mine_setting"
     const val MINE_ENTRY_ID = 9000001L
 
+    /** An exported link into Bilibili that opens the in-host settings whatever the style. The module app uses it, as [HOST_ACTIVITY] is not exported. */
+    const val HOST_SETTINGS_LINK = "bilibili://root/bilienhancer"
+
     const val BLROUTER = "com.bilibili.lib.blrouter.BLRouter"
     const val ROUTE_REQUEST = "com.bilibili.lib.blrouter.RouteRequest"
     const val ROUTE_RESPONSE = "com.bilibili.lib.blrouter.RouteResponse"
