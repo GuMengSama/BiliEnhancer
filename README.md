@@ -182,7 +182,7 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 
 ### 持续集成与发布
 
-推送到 `main` 和每个 Pull Request 都会触发 [CI](.github/workflows/ci.yml)：运行单元测试，构建 release APK，并把 APK 上传为 Actions 产物。
+推送到 `main` 和每个 Pull Request 都会触发 [CI](.github/workflows/ci.yml)：运行单元测试，构建 release APK，并把 APK 上传为 Actions 产物；lint 检查在另一个 job 里并行运行。
 
 推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)：用 release 密钥签名构建，再创建 GitHub Release，附上 APK 和 R8 混淆映射文件。标签必须与 `app/build.gradle.kts` 里的 `versionName` 一致，否则发布失败。发布新版本：
 

@@ -37,6 +37,9 @@ android {
         }
     }
 
+    // 单元测试跑在 release 变体上，CI 出 APK 时不必再编一遍 debug。
+    testBuildType = "release"
+
     buildTypes {
         release {
             isMinifyEnabled = true

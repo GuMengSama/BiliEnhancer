@@ -22,10 +22,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
-      - run: ./gradlew testDebugUnitTest assembleRelease
+      - uses: gradle/actions/setup-gradle@v6
+      # lintVital 由下面的 lint job 并行跑。
+      - run: ./gradlew testReleaseUnitTest assembleRelease -x lintVitalRelease
       - uses: actions/upload-artifact@v7
         with:
           name: app-release
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew lintVitalRelease

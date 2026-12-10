@@ -23,7 +23,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@v6
       - name: Decode release key
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -33,7 +33,7 @@ jobs:
             exit 1
           fi
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
-      - run: ./gradlew testDebugUnitTest assembleRelease
+      - run: ./gradlew testReleaseUnitTest assembleRelease
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.p12
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
