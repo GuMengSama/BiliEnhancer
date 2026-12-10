@@ -191,6 +191,38 @@ class ProtoMessageTest {
         assertArrayEquals(tree(0, emptyList()), edited)
     }
 
+    @Test
+    fun stringsReadsEveryStringOccurrenceInOrderAndSkipsOtherWireTypes() {
+        val message = ProtoMessage.parse(
+            proto {
+                string(18, "first")
+                varint(18, 7)
+                string(18, "中文")
+                string(19, "other")
+            },
+        )
+        assertEquals(listOf("first", "中文"), message.strings(18))
+        assertTrue(message.strings(99).isEmpty())
+    }
+
+    @Test
+    fun removeStringIfDropsMatchingStringsAndKeepsUnmatchedAndOtherWireTypes() {
+        val input = proto {
+            varint(1, 1)
+            string(18, "drop-1")
+            varint(18, 2)
+            string(18, "keep")
+            string(18, "drop-2")
+            string(23, "tail")
+        }
+        val edited = ProtoMessage.edit(input) { it.removeStringIf(18) { s -> s.startsWith("drop") } }
+        assertArrayEquals(
+            proto { varint(1, 1); varint(18, 2); string(18, "keep"); string(23, "tail") },
+            edited,
+        )
+        assertSame(edited, ProtoMessage.edit(edited) { it.removeStringIf(18) { s -> s.startsWith("drop") } })
+    }
+
     private fun sizeWith(headPad: Int, items: List<ByteArray>): Int =
         proto { string(1, "h".repeat(headPad)); items.forEach { message(3, it) }; fixed32(9, 1) }.size
 

@@ -29,7 +29,10 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
     /** The last bool occurrence of [number]. Any non-zero varint is true, matching protobuf wire semantics. */
     fun bool(number: Int): Boolean? = varint(number)?.let { it != 0L }
 
-    fun string(number: Int): String? = lastOf(number, LEN)?.let { String(it.data, it.payloadStart, it.end - it.payloadStart, Charsets.UTF_8) }
+    fun string(number: Int): String? = lastOf(number, LEN)?.let(::decodeString)
+
+    /** Every occurrence of [number] as a UTF-8 string, in order. */
+    fun strings(number: Int): List<String> = fields.filter { it.number == number && it.wire == LEN }.map(::decodeString)
 
     /** True when [number] occurs with any wire type. */
     fun has(number: Int): Boolean = fields.any { it.number == number }
@@ -48,6 +51,11 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
     /** Drops each message occurrence of [number] that [drop] says yes to. */
     fun removeIf(number: Int, drop: (ProtoMessage) -> Boolean) {
         edited = fields.removeAll { it.number == number && it.wire == LEN && drop(decode(it)) } || edited
+    }
+
+    /** Drops each UTF-8 string occurrence of [number] that [drop] says yes to. */
+    fun removeStringIf(number: Int, drop: (String) -> Boolean) {
+        edited = fields.removeAll { it.number == number && it.wire == LEN && drop(decodeString(it)) } || edited
     }
 
     /** Drops every occurrence of [number] and appends one varint holding [value]. Nothing changes when that already is the only occurrence. */
@@ -101,6 +109,9 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
 
     private fun decode(field: Field): ProtoMessage =
         field.child ?: ProtoMessage(field.data, field.payloadStart, field.end).also { field.child = it }
+
+    private fun decodeString(field: Field): String =
+        String(field.data, field.payloadStart, field.end - field.payloadStart, Charsets.UTF_8)
 
     private fun scan(): MutableList<Field> {
         val found = ArrayList<Field>()
