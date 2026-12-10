@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -246,6 +249,16 @@ fun SettingsScreen(
     val mainList = rememberLazyListState()
     val diagnostics = report?.diagnostics
     val state = ModuleState.of(link, diagnostics)
+    var baseline by rememberSaveable(stateSaver = BaselineSaver) { mutableStateOf<Map<String, Boolean>?>(null) }
+    val connected = link is Link.Connected
+    LaunchedEffect(connected) {
+        if (connected && baseline == null) baseline = restartBaseline(Features.all, link::isOn)
+    }
+    val pending = pendingRestart(Features.all, baseline, link::isOn)
+    var dismissed by rememberSaveable(stateSaver = KeysSaver) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(pending) {
+        if (pending.isEmpty()) dismissed = emptySet()
+    }
     val broken = (state as? ModuleState.Degraded)?.broken.orEmpty().map { it.feature.key }.toSet()
     MiuixTheme(
         controller = remember { ThemeController(ColorSchemeMode.System) },
@@ -264,52 +277,59 @@ fun SettingsScreen(
             page = Page.CategoryPage(Category.MINE)
         }
         BackHandler(enabled = active !is Page.Main && active !is Page.MineEditor && !directStatus) { page = Page.Main }
-        AnimatedContent(
-            targetState = active,
-            transitionSpec = {
-                if (targetState !is Page.Main) {
-                    slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
-                } else {
-                    slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
-                }
-            },
-            label = "page",
-        ) { target ->
-            when (target) {
-                Page.Main -> MainPage(
-                    link = link,
-                    diagnostics = diagnostics,
-                    state = state,
-                    broken = broken,
-                    statusStyle = statusStyle,
-                    list = mainList,
-                    scroll = mainScroll,
-                    onStatusStyle = onStatusStyle,
-                    onOpenStatus = { page = Page.Status },
-                    onOpenCategory = { page = Page.CategoryPage(it) },
-                )
-                Page.Status -> report?.let {
-                    StatusPage(link, it, rescan, onBack = if (openStatus) onExit else { { page = Page.Main } }, onRescan, onSimulateRename)
-                }
-                is Page.CategoryPage -> section(Features.all, target.category)?.let { categorySection ->
-                    CategoryDetailPage(
-                        section = categorySection,
+        Box(Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = active,
+                transitionSpec = {
+                    if (targetState !is Page.Main) {
+                        slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
+                    } else {
+                        slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
+                    }
+                },
+                label = "page",
+            ) { target ->
+                when (target) {
+                    Page.Main -> MainPage(
                         link = link,
+                        diagnostics = diagnostics,
+                        state = state,
                         broken = broken,
-                        onBack = { page = Page.Main },
-                        onToggle = onToggle,
-                        onIntSetting = onIntSetting,
-                        onLinesSetting = onLinesSetting,
-                        onMultiChoiceSetting = onMultiChoiceSetting,
-                        onOpenMineEditor = { page = Page.MineEditor },
+                        statusStyle = statusStyle,
+                        list = mainList,
+                        scroll = mainScroll,
+                        onStatusStyle = onStatusStyle,
+                        onOpenStatus = { page = Page.Status },
+                        onOpenCategory = { page = Page.CategoryPage(it) },
+                    )
+                    Page.Status -> report?.let {
+                        StatusPage(link, it, rescan, onBack = if (openStatus) onExit else { { page = Page.Main } }, onRescan, onSimulateRename)
+                    }
+                    is Page.CategoryPage -> section(Features.all, target.category)?.let { categorySection ->
+                        CategoryDetailPage(
+                            section = categorySection,
+                            link = link,
+                            broken = broken,
+                            pending = pending,
+                            onBack = { page = Page.Main },
+                            onToggle = onToggle,
+                            onIntSetting = onIntSetting,
+                            onLinesSetting = onLinesSetting,
+                            onMultiChoiceSetting = onMultiChoiceSetting,
+                            onOpenMineEditor = { page = Page.MineEditor },
+                        )
+                    }
+                    Page.MineEditor -> MinePurifyPage(
+                        link = link,
+                        snapshot = mineSnapshot ?: MineSnapshot.defaultTemplate(),
+                        onBack = if (directMineEditor) onExit else { { page = Page.CategoryPage(Category.MINE) } },
+                        onSaveHidden = { onVisualSetting(minePurifySetting, it) },
                     )
                 }
-                Page.MineEditor -> MinePurifyPage(
-                    link = link,
-                    snapshot = mineSnapshot ?: MineSnapshot.defaultTemplate(),
-                    onBack = if (directMineEditor) onExit else { { page = Page.CategoryPage(Category.MINE) } },
-                    onSaveHidden = { onVisualSetting(minePurifySetting, it) },
-                )
+            }
+            val barPage = active is Page.Main || active is Page.CategoryPage
+            if (barPage && pending.isNotEmpty() && pending != dismissed) {
+                RestartBar(pending.size, { dismissed = pending }, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -587,6 +607,7 @@ private fun CategoryDetailPage(
     section: Section,
     link: Link,
     broken: Set<String>,
+    pending: Set<String>,
     onBack: () -> Unit,
     onToggle: (Feature, Boolean) -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
@@ -609,8 +630,16 @@ private fun CategoryDetailPage(
                                 title = row.feature.title,
                                 summary = row.feature.summary,
                                 startAction = { FeatureLeadingIcon(featureIcon(row.feature.key), enabled = link is Link.Connected) },
-                                bottomAction = if (row.feature.key in broken) {
-                                    { BrokenLine() }
+                                endActions = {
+                                    if (row.feature.needsRestart) RestartBadge(enabled = link is Link.Connected)
+                                },
+                                bottomAction = if (row.feature.key in broken || row.feature.key in pending) {
+                                    {
+                                        Column {
+                                            if (row.feature.key in pending) WarnLine(stringResource(R.string.restart_pending_line))
+                                            if (row.feature.key in broken) BrokenLine()
+                                        }
+                                    }
                                 } else {
                                     null
                                 },
@@ -729,6 +758,62 @@ private fun StatusCard(modifier: Modifier, onOpen: (() -> Unit)?, colors: CardCo
 @Composable
 private fun BrokenLine() {
     WarnLine(stringResource(R.string.status_broken))
+}
+
+/** The features that need a restart of the host and whose switch differs from [baseline], the state when the module connected. */
+internal fun pendingRestart(features: List<Feature>, baseline: Map<String, Boolean>?, isOn: (Feature) -> Boolean): Set<String> =
+    if (baseline == null) emptySet() else features.filter { it.needsRestart && baseline[it.key]?.let { was -> was != isOn(it) } == true }.map { it.key }.toSet()
+
+internal fun restartBaseline(features: List<Feature>, isOn: (Feature) -> Boolean): Map<String, Boolean> =
+    features.filter { it.needsRestart }.associate { it.key to isOn(it) }
+
+private val BaselineSaver = Saver<Map<String, Boolean>?, ArrayList<String>>(
+    save = { map -> map?.let { ArrayList(it.map { (key, on) -> "$key=$on" }) } },
+    restore = { saved -> saved.associate { it.substringBeforeLast('=') to it.substringAfterLast('=').toBoolean() } },
+)
+
+private val KeysSaver = Saver<Set<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toSet() })
+
+@Composable
+private fun RowScope.RestartBadge(enabled: Boolean) {
+    val color = Tone.Warn.color()
+    val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.14f
+    Text(
+        stringResource(R.string.restart_badge),
+        Modifier
+            .padding(end = 6.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .background(color.copy(alpha = bgAlpha), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+    )
+}
+
+@Composable
+private fun RestartBar(count: Int, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .fillMaxWidth()
+            .background(Color(0xFF2B2B30), RoundedCornerShape(16.dp))
+            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.restart_bar_text, count),
+            Modifier.weight(1f),
+            fontSize = 14.sp,
+            color = Color.White,
+        )
+        TextButton(
+            stringResource(R.string.restart_bar_dismiss),
+            onDismiss,
+            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = Tone.Warn.color()),
+        )
+    }
 }
 
 @Composable

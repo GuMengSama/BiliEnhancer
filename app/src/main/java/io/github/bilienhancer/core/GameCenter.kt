@@ -50,9 +50,10 @@ private fun dropGameCenterTabs(call: Call): Outcome {
 internal val hideGameCenter = Feature(
     key = Features.HIDE_GAME_CENTER,
     title = "隐藏首页游戏中心",
-    summary = "隐藏首页右上角游戏中心入口，下次冷启动生效。",
+    summary = "隐藏首页右上角游戏中心入口。",
     category = Category.HOME,
     defaultOn = false,
+    needsRestart = true,
     rules = listOf(
         Rule.Kx(HOME_TAB_DATA, edit = ::dropGameCenterJson),
         Rule.Method(MethodRef(MAIN_RESOURCE_MANAGER, "d", listOf("int", "java.util.List")), decide = ::dropGameCenterTabs),

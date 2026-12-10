@@ -72,6 +72,10 @@
     <string name="status_off">已关闭</string>
     <string name="status_failed">失败：%s</string>
     <string name="status_broken">未生效</string>
+    <string name="restart_badge">重启生效</string>
+    <string name="restart_pending_line">已修改，重启哔哩哔哩后生效</string>
+    <string name="restart_bar_text">%d 项改动需重启哔哩哔哩生效</string>
+    <string name="restart_bar_dismiss">知道了</string>
     <string name="status_not_applicable">此版本不适用</string>
 
     <string name="status_page_title">运行状态</string>

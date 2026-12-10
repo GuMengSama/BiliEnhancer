@@ -199,7 +199,7 @@ class InAppSettings(
             }
 
         private fun toggle(feature: Feature): Any {
-            val node = w.switch(screen, key(feature.key), feature.title, feature.summary)
+            val node = w.switch(screen, key(feature.key), switchTitle(feature), feature.summary)
             w.onChange(node) { value -> guarded(false) { toggled(feature, node, value) } }
             afterAdd += { w.checked(node, config.isEnabled(feature.key)) }
             return node
@@ -210,7 +210,11 @@ class InAppSettings(
             settingRows[feature.key]?.let { w.enabled(it, on) }
             notifyFlagChanged(feature, on)
             writer.send(Write.Flag(feature.key, on)) { result ->
-                if (result.saved || w.isChecked(node) != on) return@send
+                if (result.saved) {
+                    if (feature.needsRestart) guarded(Unit) { prompts.toast(activity, RESTART_TOAST) }
+                    return@send
+                }
+                if (w.isChecked(node) != on) return@send
                 w.checked(node, !on)
                 settingRows[feature.key]?.let { w.enabled(it, !on) }
                 notifyFlagChanged(feature, !on)
@@ -375,9 +379,14 @@ class InAppSettings(
 
     private fun key(name: String) = "$KEY_PREFIX$name"
 
+    private fun switchTitle(feature: Feature): String =
+        if (feature.needsRestart) feature.title + RESTART_SUFFIX else feature.title
+
     private companion object {
         const val TITLE = "BiliEnhancer"
         const val KEY_PREFIX = "bilienhancer:"
+        const val RESTART_SUFFIX = "（重启生效）"
+        const val RESTART_TOAST = "重启哔哩哔哩后生效"
         const val STATUS_TITLE = "运行状态"
         const val STATUS_SUMMARY = "查看各功能在当前版本是否生效"
     }

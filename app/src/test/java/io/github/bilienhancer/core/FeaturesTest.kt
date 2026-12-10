@@ -23,6 +23,14 @@ class FeaturesTest {
         }
     }
 
+    /** Settings pages label [Feature.needsRestart] themselves, so a summary that says it too shows it twice. */
+    @Test
+    fun summariesLeaveRestartToTheFlag() {
+        for (f in Features.all) {
+            assertFalse(f.key, Regex("冷启动生效|重启生效|冷启动开始生效").containsMatchIn(f.summary))
+        }
+    }
+
     @Test
     fun traceIsDeclaredAndOffByDefault() {
         val trace = Features.byKey(Features.TRACE)

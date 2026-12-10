@@ -258,7 +258,7 @@ class InAppSettingsTest {
             assertEquals(expectedKeys, groupRows.map { it.key })
             for (feature in target.switchable) {
                 val switch = row(page, feature.key) as SwitchPreferenceCompat
-                assertEquals(feature.title, switch.title)
+                assertEquals(if (feature.needsRestart) feature.title + "（重启生效）" else feature.title, switch.title)
                 assertEquals(feature.summary, switch.summary)
                 assertEquals(feature.key, config.isEnabled(feature.key), switch.isChecked)
             }
@@ -287,11 +287,25 @@ class InAppSettingsTest {
         flush()
         assertEquals(listOf<Write>(Write.Flag(Features.SPLASH_AD, true)), sent)
         assertTrue(switch.isChecked)
-        assertTrue(toasts.isEmpty())
+        assertEquals(listOf("重启哔哩哔哩后生效"), toasts)
         switch.performClick()
         flush()
         assertEquals(Write.Flag(Features.SPLASH_AD, false), sent.last())
         assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun savingARestartSwitchToastsOnceToRestartAndSavingANormalOneDoesNot() {
+        val restart = row(page(inApp = true, category = Category.STARTUP.name), Features.SPLASH_AD) as SwitchPreferenceCompat
+        restart.performClick()
+        flush()
+        assertEquals(listOf("重启哔哩哔哩后生效"), toasts)
+
+        toasts.clear()
+        val normal = row(page(inApp = true, category = Category.HOME.name), Features.FEED_AD) as SwitchPreferenceCompat
+        normal.performClick()
+        flush()
+        assertTrue(toasts.isEmpty())
     }
 
     @Test

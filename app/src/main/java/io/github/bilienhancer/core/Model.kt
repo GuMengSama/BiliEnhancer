@@ -228,6 +228,8 @@ class Feature(
     val alwaysOn: Boolean = false,
     /** Its method rules also hook Bilibili's [Contract.WEB_PROCESS], where mini-games run. */
     val webProcess: Boolean = false,
+    /** Bilibili reads it only while starting, so a change shows from its next cold start. Settings pages say so. */
+    val needsRestart: Boolean = false,
 )
 
 enum class Locator { NAME, FINGERPRINT }

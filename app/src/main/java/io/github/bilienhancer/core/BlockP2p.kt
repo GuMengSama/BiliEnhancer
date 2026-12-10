@@ -16,9 +16,10 @@ private fun rewriteLiveType(call: Call, filter: (Int) -> Int): Outcome {
 internal val blockP2p = Feature(
     key = Features.BLOCK_P2P,
     title = "禁用客户端 P2P",
-    summary = "禁止点播与直播客户端初始化 P2P 及 WebRTC 分发，避免占用上行带宽。点播修改后从下一次冷启动生效。",
+    summary = "禁止点播与直播客户端初始化 P2P 及 WebRTC 分发，避免占用上行带宽。直播修改后下次进入直播间即生效。",
     category = Category.PLAYER,
     defaultOn = false,
+    needsRestart = true,
     rules = listOf(
         Rule.Method(MethodRef(P2P, "getInstance", listOf("android.content.Context", "java.lang.String", P2P_CONFIG_PROVIDER))) {
             Outcome.Return(null)
