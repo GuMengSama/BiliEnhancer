@@ -25,10 +25,12 @@ internal object CommentFields {
     const val MID = 5
     const val CONTENT = 12
     const val MEMBER = 13
+    const val TRANSLATED_CONTENT = 17
 }
 
 internal object ContentFields {
     const val MESSAGE = 1
+    const val PICTURES = 9
 }
 
 internal object MemberFields {
@@ -78,3 +80,22 @@ internal fun filterDialogList(bytes: ByteArray, filter: CommentFilter): ByteArra
         val upMid = reply.upMid(DialogListFields.SUBJECT_CONTROL)
         reply.removeIf(DialogListFields.REPLIES) { !filter.keeps(it, upMid) }
     }
+
+private fun editThread(comment: ProtoMessage, edit: (ProtoMessage) -> Unit) {
+    edit(comment)
+    comment.messages(CommentFields.REPLIES).forEach(edit)
+}
+
+/** Runs [edit] on every comment of a MainList reply: the roots of `replies` and the four pinned lists, and the 楼中楼 previews under them. */
+internal fun editMainList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
+    ProtoMessage.edit(bytes) { reply ->
+        for (field in intArrayOf(MainListFields.REPLIES, *MainListFields.PINNED)) reply.messages(field).forEach { editThread(it, edit) }
+    }
+
+/** Runs [edit] on the root of a comment thread and on every reply under it. */
+internal fun editDetailList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
+    ProtoMessage.edit(bytes) { reply -> reply.message(DetailListFields.ROOT)?.let { editThread(it, edit) } }
+
+/** Runs [edit] on every reply of a 查看对话 page. */
+internal fun editDialogList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
+    ProtoMessage.edit(bytes) { reply -> reply.messages(DialogListFields.REPLIES).forEach { editThread(it, edit) } }

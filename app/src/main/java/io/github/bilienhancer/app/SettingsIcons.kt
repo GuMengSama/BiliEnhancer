@@ -81,6 +81,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX
     Features.REPLY_KEYWORD -> SettingsIcons.Filter
+    Features.COMMENT_GIF -> SettingsIcons.ImagePlay
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.FULL_NUMBER -> SettingsIcons.Hash
     Features.TRACE -> SettingsIcons.Terminal
@@ -411,6 +412,14 @@ object SettingsIcons {
         moveTo(12f, 8f)
         arcTo(4.8f, 8f, 0f, false, true, 16.5f, 3f)
         arcTo(2.5f, 2.5f, 0f, false, true, 16.5f, 8f)
+    }
+
+    val ImagePlay: ImageVector = outlineIcon("ImagePlay") {
+        roundedRect(3f, 3f, 18f, 18f, 2.5f)
+        moveTo(10f, 8.5f)
+        lineTo(15.5f, 12f)
+        lineTo(10f, 15.5f)
+        close()
     }
 
     val Award: ImageVector = outlineIcon("Award") {
