@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 /**
  * Colors the community-marked segments of the video a player plays on its progress bars, each in its category's color,
  * and skips a segment of a category set to skip when playback enters it. The page's segments are kept whole, so a change
- * of the category modes takes effect without a new fetch. A label of the whole video shows as a pill before the title
+ * of the category modes takes effect without a new fetch. A label of the whole video shows as a pill above the title
  * ([FullLabelPill]). Everything runs on the main thread except the fetch, whose result is posted back. Whatever the host side throws goes to [fail], which turns the feature off in place.
  */
 class SponsorPlayers(
@@ -188,7 +188,7 @@ class SponsorPlayers(
             showLabel()
         }
 
-        /** Puts the page's full-video label, if it shows, before the title in the window of the bars. */
+        /** Puts the page's full-video label, if it shows, above the title in the window of the bars. */
         private fun showLabel() {
             bars.firstNotNullOfOrNull { it.get() }?.let { pill.want(it, SponsorSkip.shownLabel(all.full)) }
         }

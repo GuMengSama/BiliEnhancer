@@ -1,5 +1,7 @@
 package io.github.bilienhancer.hook
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -16,9 +18,9 @@ import io.github.bilienhancer.core.FullLabel
 import java.lang.ref.WeakReference
 
 /**
- * Shows a [FullLabel] as a pill before the video title on the detail page's intro tab, as a start compound drawable of
- * the title TextView, which survives the host rebinding its text. The window is found from an [anchor] view of the
- * player, which lives in the same activity. A layout listener puts the pill back when the host recreates the title view,
+ * Shows a [FullLabel] as a pill above the video title on the detail page's intro tab, as a top compound drawable of
+ * the title TextView, which survives the host rebinding its text. The window is the decor view of the activity of a
+ * player view. A layout listener puts the pill back when the host recreates the title view,
  * and does nothing while the pill sits on the current one. The title is only looked up while the intro list is at its
  * top, where its first row is the header, so a scrolled list never gives the pill to another row's title.
  */
@@ -47,12 +49,20 @@ internal class FullLabelPill(private val live: () -> Boolean, private val fail: 
             unobserve()
             return
         }
-        if (anchor.get() !== view) {
+        val window = windowOf(view)
+        if (anchor.get() !== window) {
             unobserve()
-            anchor = WeakReference(view)
-            view.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
+            anchor = WeakReference(window)
+            window.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
         }
         sync()
+    }
+
+    /** The decor view of [view]'s activity, which is in the window even while [view] itself is detached. */
+    private fun windowOf(view: View): View {
+        var context = view.context
+        while (context is ContextWrapper && context !is Activity) context = context.baseContext
+        return (context as? Activity)?.window?.decorView ?: view.rootView
     }
 
     private fun unobserve() {
@@ -68,15 +78,16 @@ internal class FullLabelPill(private val live: () -> Boolean, private val fail: 
         }
         val shown = pill
         val current = title.get()
-        if (shown != null && shown.label == label && current != null && current.isAttachedToWindow && current.compoundDrawablesRelative[0] === shown) return
+        if (shown != null && shown.label == label && current != null && current.isAttachedToWindow && current.compoundDrawablesRelative[1] === shown && shown.bounds.width() == lineWidth(current)) return
         remove()
-        val found = anchor.get()?.rootView?.let(::findTitle) ?: return
-        before = found.compoundDrawablesRelative[0]
+        val found = anchor.get()?.let(::findTitle) ?: return
+        if (lineWidth(found) <= 0) return
+        before = found.compoundDrawablesRelative[1]
         beforePadding = found.compoundDrawablePadding
         val drawable = PillDrawable(label, found.textSize)
-        drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-        val (_, top, end, bottom) = found.compoundDrawablesRelative
-        found.setCompoundDrawablesRelative(drawable, top, end, bottom)
+        drawable.setBounds(0, 0, lineWidth(found), drawable.intrinsicHeight)
+        val (start, _, end, bottom) = found.compoundDrawablesRelative
+        found.setCompoundDrawablesRelative(start, drawable, end, bottom)
         found.compoundDrawablePadding = (found.textSize * PAD_EM).toInt()
         pill = drawable
         title = WeakReference(found)
@@ -89,16 +100,21 @@ internal class FullLabelPill(private val live: () -> Boolean, private val fail: 
         val on = title.get() ?: return
         title = WeakReference(null)
         val (start, top, end, bottom) = on.compoundDrawablesRelative
-        if (start !== shown) return
-        on.setCompoundDrawablesRelative(before, top, end, bottom)
+        if (top !== shown) return
+        on.setCompoundDrawablesRelative(start, before, end, bottom)
         on.compoundDrawablePadding = beforePadding
         before = null
     }
 
+    /** The width the title's text lays out in, which the pill's line spans so the title keeps its own width. */
+    private fun lineWidth(view: TextView): Int = view.width - view.compoundPaddingLeft - view.compoundPaddingRight
+
     private fun findTitle(root: View): TextView? {
         val (containerId, recyclerId, titleId) = ids ?: resolveIds(root).also { ids = it }
         if (containerId == 0 || recyclerId == 0 || titleId == 0) return null
-        val recycler = root.findViewById<View>(containerId)?.findViewById<ViewGroup>(recyclerId) ?: return null
+        val recycler = withId(root, containerId).firstNotNullOfOrNull { container ->
+            container.findViewById<ViewGroup>(recyclerId)?.takeIf { it.isShown }
+        } ?: return null
         if (recycler.canScrollVertically(-1)) return null
         for (i in 0 until recycler.childCount) {
             (recycler.getChildAt(i).findViewById<View>(titleId) as? TextView)?.let { return it }
@@ -106,8 +122,19 @@ internal class FullLabelPill(private val live: () -> Boolean, private val fail: 
         return null
     }
 
+    /** Every view under [root] with [id], in tree order: the detail page has more than one pager. */
+    private fun withId(root: View, id: Int): List<View> {
+        val found = ArrayList<View>()
+        fun visit(view: View) {
+            if (view.id == id) found.add(view)
+            if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i))
+        }
+        visit(root)
+        return found
+    }
+
     private fun resolveIds(root: View): IntArray =
-        listOf("fl_intro_container", "recycler", "title").map { root.resources.getIdentifier(it, "id", HOST) }.toIntArray()
+        listOf("pager", "recycler", "title").map { root.resources.getIdentifier(it, "id", HOST) }.toIntArray()
 
     private companion object {
         const val HOST = "tv.danmaku.bili"
@@ -115,7 +142,10 @@ internal class FullLabelPill(private val live: () -> Boolean, private val fail: 
     }
 }
 
-/** A rounded rectangle in the label's color with "整个视频 · label" in black or white, whichever reads better, as high as the title's text. */
+/**
+ * A line above the title with, at its start, a rounded rectangle in the label's color holding "整个视频 · label" in black
+ * or white, whichever reads better. Its bounds span the title's width, so the title's text keeps all of it.
+ */
 private class PillDrawable(val label: FullLabel, titleSize: Float) : Drawable() {
     private val text = "整个视频 · ${label.label}"
     private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = label.color or (0xFF shl 24) }
@@ -134,7 +164,7 @@ private class PillDrawable(val label: FullLabel, titleSize: Float) : Drawable() 
     override fun getIntrinsicHeight() = height
 
     override fun draw(canvas: Canvas) {
-        rect.set(bounds)
+        rect.set(bounds.left.toFloat(), bounds.top.toFloat(), (bounds.left + width).toFloat(), bounds.bottom.toFloat())
         val radius = rect.height() * 0.22f
         canvas.drawRoundRect(rect, radius, radius, background)
         val baseline = rect.centerY() - (ink.ascent() + ink.descent()) / 2
