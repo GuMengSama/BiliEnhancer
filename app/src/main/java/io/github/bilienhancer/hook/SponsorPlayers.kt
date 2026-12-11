@@ -10,6 +10,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Players
 import io.github.bilienhancer.core.Segment
 import io.github.bilienhancer.core.SponsorBlock
+import io.github.bilienhancer.core.SponsorSkip
 import io.github.bilienhancer.core.Skipper
 import io.github.bilienhancer.core.Step
 import io.github.bilienhancer.core.VideoPage
@@ -18,9 +19,10 @@ import java.util.WeakHashMap
 import java.util.concurrent.Executors
 
 /**
- * Colors the sponsor segments of the video a player plays on its progress bars and skips a segment when playback enters
- * it. Everything runs on the main thread except the fetch, whose result is posted back. Whatever the host side throws
- * goes to [fail], which turns the feature off in place.
+ * Colors the community-marked segments of the video a player plays on its progress bars, each in its category's color,
+ * and skips a segment of a category set to skip when playback enters it. The page's segments are kept whole, so a change
+ * of the category modes takes effect without a new fetch. Everything runs on the main thread except the fetch, whose
+ * result is posted back. Whatever the host side throws goes to [fail], which turns the feature off in place.
  */
 class SponsorPlayers(
     private val classLoader: ClassLoader,
@@ -73,6 +75,10 @@ class SponsorPlayers(
         private var fetching = false
         private var retryAt = 0L
 
+        private var all: List<Segment> = emptyList()
+        private var modes: Any? = null
+
+        /** What the bars draw: the segments of the page whose category is not off. */
         var segments: List<Segment> = emptyList()
             private set
         var duration = 0
@@ -124,15 +130,13 @@ class SponsorPlayers(
         }
 
         private fun syncPage() {
+            if (modes !== SponsorSkip.modesStamp) show(all)
             val now = director.get()?.let { api.page(it) }
             if (now != page) {
                 page = now
-                val known = now?.let { cache[it] }
-                segments = known ?: emptyList()
-                skipper = Skipper(segments)
                 fetching = false
                 retryAt = 0L
-                invalidateBars()
+                show(now?.let { cache[it] } ?: emptyList())
             }
             val wanted = page
             if (wanted != null && !fetching && cache[wanted] == null && SystemClock.elapsedRealtime() >= retryAt) fetch(wanted)
@@ -140,9 +144,9 @@ class SponsorPlayers(
 
         private fun skip(core: Any, segment: Segment) {
             val to = if (duration > 0) minOf(segment.end, duration) else segment.end
-            log.info("sponsor: skip ${segment.start}..${segment.end} to $to")
+            log.info("sponsor: skip ${segment.category.key} ${segment.start}..${segment.end} to $to")
             api.seekTo(core, to)
-            bars.firstNotNullOfOrNull { it.get() }?.let { Toast.makeText(it.context, "已跳过恰饭片段", Toast.LENGTH_SHORT).show() }
+            bars.firstNotNullOfOrNull { it.get() }?.let { Toast.makeText(it.context, "已跳过${segment.category.label}", Toast.LENGTH_SHORT).show() }
         }
 
         private fun fetch(wanted: VideoPage) {
@@ -168,8 +172,15 @@ class SponsorPlayers(
                 return
             }
             log.info("sponsor: ${reply.size} segment(s) for av${wanted.aid} cid ${wanted.cid}")
-            segments = reply
-            skipper = Skipper(reply)
+            show(reply)
+        }
+
+        /** Takes [list] as the page's segments, with the category modes as they are now. */
+        private fun show(list: List<Segment>) {
+            all = list
+            modes = SponsorSkip.modesStamp
+            segments = SponsorSkip.marked(list)
+            skipper = Skipper(SponsorSkip.skippable(list))
             invalidateBars()
         }
 

@@ -14,7 +14,7 @@ import io.github.bilienhancer.core.Segment
 enum class Track { SEEK_BAR, LINE }
 
 /**
- * Draws sponsor segments as green bands over the track of the view it is added to as an overlay. [snapshot] gives the
+ * Draws segments as bands, each in the color of its category, over the track of the view it is added to as an overlay. [snapshot] gives the
  * segments and the duration they are fractions of.
  *
  * A [Track.SEEK_BAR] track is the one the host seek bar draws: the horizontal span of its progress drawable inside the
@@ -29,7 +29,7 @@ internal class SegmentBar(
     private val fail: (Throwable) -> Unit,
     private val snapshot: () -> Pair<List<Segment>, Int>,
 ) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
 
     override fun draw(canvas: Canvas) {
@@ -40,6 +40,7 @@ internal class SegmentBar(
             canvas.save()
             (view as? SeekBar)?.let(::clipOutThumb)?.let { canvas.clipOutRect(it) }
             for (s in segments) {
+                paint.color = s.category.color
                 canvas.drawRect(
                     rect.left + rect.width() * s.start / duration,
                     rect.top,
@@ -85,8 +86,4 @@ internal class SegmentBar(
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-
-    private companion object {
-        const val COLOR = 0xB300D400.toInt()
-    }
 }
