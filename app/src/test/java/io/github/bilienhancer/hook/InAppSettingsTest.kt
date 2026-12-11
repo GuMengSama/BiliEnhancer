@@ -439,6 +439,50 @@ class InAppSettingsTest {
     }
 
     @Test
+    fun aModesRowListsItemsThenModesAndSavesTheEncodedChoiceOrRollsBackWhenRefused() {
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        val modes = row(page, "sponsor_categories")
+        assertEquals("自动跳过：恰饭 · 仅标记：自我推广、三连提醒", modes.summary)
+        (row(page, Features.SPONSOR_SKIP) as SwitchPreferenceCompat).performClick()
+        flush()
+        sent.clear()
+
+        answers.add(3)
+        answers.add(0)
+        modes.performClick()
+        assertEquals(
+            listOf(
+                "片段分类|恰饭：自动跳过,自我推广：仅标记,三连提醒：仅标记,片头：关闭,片尾：关闭,预览/回顾：关闭,闲聊/题外话：关闭,非音乐部分：关闭|-1",
+                "片头|自动跳过,仅标记,关闭|2",
+            ),
+            shown,
+        )
+        assertEquals("自动跳过：恰饭、片头 · 仅标记：自我推广、三连提醒", modes.summary)
+        flush()
+        val saved = "sponsor=skip,selfpromo=mark,interaction=mark,intro=skip,outro=off,preview=off,filler=off,music_offtopic=off"
+        assertEquals(listOf<Write>(Write.Text("sponsor_categories", saved)), sent)
+        assertTrue(toasts.isEmpty())
+
+        sent.clear()
+        shown.clear()
+        answers.add(3)
+        answers.add(0)
+        modes.performClick()
+        assertEquals("片头|自动跳过,仅标记,关闭|0", shown.last())
+        flush()
+        assertTrue("an unchanged mode sends no write", sent.isEmpty())
+
+        reply = PutResult(false, "框架未连接")
+        answers.add(0)
+        answers.add(2)
+        modes.performClick()
+        assertEquals("自动跳过：片头 · 仅标记：自我推广、三连提醒", modes.summary)
+        flush()
+        assertEquals("自动跳过：恰饭、片头 · 仅标记：自我推广、三连提醒", modes.summary)
+        assertEquals(listOf("保存失败：框架未连接"), toasts)
+    }
+
+    @Test
     fun theStoryTypesRowSitsUnderItsSwitchAndSavesThePickedTypes() {
         texts["story_filter_types"] = "live"
         val page = page(inApp = true, category = Category.PLAYER.name)

@@ -1,0 +1,81 @@
+package io.github.bilienhancer.core
+
+import io.github.bilienhancer.core.SegmentCategory.FILLER
+import io.github.bilienhancer.core.SegmentCategory.INTRO
+import io.github.bilienhancer.core.SegmentCategory.OUTRO
+import io.github.bilienhancer.core.SegmentCategory.SELFPROMO
+import io.github.bilienhancer.core.SegmentCategory.SPONSOR
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SponsorCategoriesTest {
+    private val feature = checkNotNull(Features.byKey(Features.SPONSOR_SKIP))
+    private val setting = feature.setting as ModesSetting
+    private val config = Config(listOf(feature))
+
+    @After
+    fun backToDefaults() {
+        config.reload(flags())
+    }
+
+    private fun choose(text: String) {
+        config.reload(flags(strings = mapOf(setting.key to text)))
+    }
+
+    @Test
+    fun theFeatureIsTheAirDropAssistantWithAModePerCategory() {
+        assertEquals("空降助手", feature.title)
+        assertEquals("sponsor_categories", setting.key)
+        assertEquals(SegmentCategory.entries.map { it.key to it.label }, setting.items.map { it.key to it.label })
+        assertEquals(listOf("自动跳过", "仅标记", "关闭"), setting.modes.map { it.label })
+        assertEquals(SegmentCategory.entries.associate { it.key to it.defaultMode.key }, setting.defaults)
+        assertEquals(Row.Modes(feature, setting), section(listOf(feature), Category.PLAYER)!!.rows.last())
+    }
+
+    @Test
+    fun everyCategoryStartsOnItsDefaultMode() {
+        for (c in SegmentCategory.entries) assertEquals(c.key, c.defaultMode, SponsorSkip.mode(c))
+        assertEquals(SegmentMode.SKIP, SponsorSkip.mode(SPONSOR))
+        assertEquals(SegmentMode.OFF, SponsorSkip.mode(INTRO))
+    }
+
+    @Test
+    fun aStoredChoiceChangesTheModeAndTheStamp() {
+        val before = SponsorSkip.modesStamp
+        choose("intro=skip,sponsor=off,filler=mark")
+        assertEquals(SegmentMode.SKIP, SponsorSkip.mode(INTRO))
+        assertEquals(SegmentMode.OFF, SponsorSkip.mode(SPONSOR))
+        assertEquals(SegmentMode.MARK, SponsorSkip.mode(FILLER))
+        assertEquals(SegmentMode.MARK, SponsorSkip.mode(SELFPROMO))
+        assertNotSame(before, SponsorSkip.modesStamp)
+        val after = SponsorSkip.modesStamp
+        choose("filler=mark,intro=skip, sponsor=off")
+        assertSame("the same choice keeps the stamp", after, SponsorSkip.modesStamp)
+    }
+
+    @Test
+    fun markedKeepsEverySegmentWhoseCategoryIsNotOff() {
+        val all = listOf(Segment(0, 10, SPONSOR), Segment(20, 30, INTRO), Segment(40, 50, SELFPROMO))
+        assertEquals(listOf(all[0], all[2]), SponsorSkip.marked(all))
+        choose("intro=mark,sponsor=off")
+        assertEquals(listOf(all[1], all[2]), SponsorSkip.marked(all))
+    }
+
+    @Test
+    fun skippableKeepsOnlySkipCategoriesAndJoinsThemAcrossCategoriesUnderTheFirstOnesCategory() {
+        val all = listOf(Segment(0, 10, SPONSOR), Segment(10, 20, INTRO), Segment(15, 30, OUTRO), Segment(40, 50, SELFPROMO))
+        assertEquals(listOf(all[0]), SponsorSkip.skippable(all))
+        choose("intro=skip,outro=skip")
+        assertEquals(listOf(Segment(0, 30, SPONSOR)), SponsorSkip.skippable(all))
+        choose("intro=skip,outro=skip,sponsor=mark")
+        assertEquals(listOf(Segment(10, 30, INTRO)), SponsorSkip.skippable(all))
+        choose("sponsor=off,selfpromo=off,interaction=off")
+        assertTrue(SponsorSkip.skippable(all).isEmpty())
+        assertFalse(SponsorSkip.marked(all).isNotEmpty())
+    }
+}

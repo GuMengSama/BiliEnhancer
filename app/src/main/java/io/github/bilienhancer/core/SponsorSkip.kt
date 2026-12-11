@@ -13,17 +13,40 @@ interface Players {
     fun functionWidget(widget: Any): Boolean
 }
 
+private val sponsorCategories = ModesSetting(
+    "sponsor_categories",
+    "片段分类",
+    SegmentCategory.entries.map { ChoiceOption(it.key, it.label) },
+    SegmentMode.entries.map { ChoiceOption(it.key, it.label) },
+    SegmentCategory.entries.associate { it.key to it.defaultMode.key },
+)
+
 object SponsorSkip {
     /** Set once by the host runtime before the hooks install. Null until then, and the rules do nothing. */
     @Volatile var players: Players? = null
+
+    /** What the person chose for [category], its default until the config is read. */
+    fun mode(category: SegmentCategory): SegmentMode =
+        SegmentMode.of(sponsorCategories.value[category.key]) ?: category.defaultMode
+
+    /** Differs from its last value, by identity, whenever any [mode] may have changed. */
+    val modesStamp: Any get() = sponsorCategories.value
+
+    /** The [segments] to draw on the progress bar: every one whose category is not off. */
+    fun marked(segments: List<Segment>): List<Segment> = segments.filter { mode(it.category) != SegmentMode.OFF }
+
+    /** The [segments] to skip: those of categories set to skip, joined across categories where they overlap or touch. */
+    fun skippable(segments: List<Segment>): List<Segment> =
+        mergeSegments(segments.filter { mode(it.category) == SegmentMode.SKIP })
 }
 
 internal val sponsorSkip = Feature(
     key = Features.SPONSOR_SKIP,
-    title = "跳过恰饭片段",
-    summary = "标绿并自动跳过社区标记的恰饭片段，查询仅发哈希前缀。",
+    title = "空降助手",
+    summary = "按分类标出并跳过社区标记的恰饭、片头片尾等片段，查询仅发哈希前缀。",
     category = Category.PLAYER,
     defaultOn = false,
+    setting = sponsorCategories,
     rules = listOf(
         Rule.Method(MethodRef(SEEK_WIDGET, "bindPlayerContainer", listOf(PLAYER_CONTAINER))) { call ->
             val players = SponsorSkip.players ?: return@Method Outcome.Proceed
