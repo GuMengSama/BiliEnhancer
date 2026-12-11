@@ -38,14 +38,32 @@ object Bvid {
     }
 }
 
-/** The BilibiliSponsorBlock community database. Only the first four hex digits of the video's hash leave the device. */
+/**
+ * The BilibiliSponsorBlock community database. Only the first four hex digits of the video's hash leave the device.
+ * [SERVERS] is the community server list (github.com/BilibiliSponsorBlock/server_list, data/servers.json, 2026-12-07)
+ * in file order: the primary servers first, then the mirrors.
+ */
 object SponsorBlock {
-    const val SERVER = "https://bsb.prts.cc"
+    val SERVERS: List<String> = listOf(
+        "https://bsb.prts.cc",
+        "https://bsb.mugendaimewtype.com",
+        "https://120-25-171-215.sslip.io",
+        "https://bsb.958008.xyz",
+        "https://bsb.nekoha149.dpdns.org",
+        "https://bsbvc.nekoha149.dpdns.org",
+        "https://bsb.yqu.moe",
+        "https://bsb.9612306.xyz",
+        "https://eo.bsb.9612306.xyz",
+        "https://bsb.nkbe.top",
+        "https://bsb.moemc.eu.org",
+        "https://bili.vps-hz2-ali.wzjer.com",
+        "https://bsb.0doo.dev",
+    )
 
     private const val SKIP = "skip"
     private const val MAX_SECONDS = Int.MAX_VALUE / 1000
 
-    fun url(bvid: String): String = "$SERVER/api/skipSegments/${sha256Hex(bvid).take(4)}"
+    fun url(server: String, bvid: String): String = "$server/api/skipSegments/${sha256Hex(bvid).take(4)}"
 
     /**
      * The segments of [page] in the reply for its hash prefix, which lists every video of that prefix: those of [bvid]

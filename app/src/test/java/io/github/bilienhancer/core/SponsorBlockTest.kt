@@ -8,11 +8,13 @@ import io.github.bilienhancer.core.SegmentCategory.PREVIEW
 import io.github.bilienhancer.core.SegmentCategory.SPONSOR
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val TARGET = "BV1Yo3sz6EbG"
+private const val PRIMARY = "https://bsb.prts.cc"
 private const val TARGET_AID = 114782732553975L
 private const val TARGET_CID = 30808542485L
 
@@ -185,18 +187,35 @@ class SponsorBlockTest {
 
     @Test
     fun theUrlCarriesOnlyTheFirstFourHexDigitsOfTheSha256OfTheBvid() {
-        assertEquals("https://bsb.prts.cc/api/skipSegments/0000", SponsorBlock.url(TARGET))
-        assertEquals("https://bsb.prts.cc/api/skipSegments/f0f6", SponsorBlock.url("BV17x411w7KC"))
-        assertEquals("https://bsb.prts.cc/api/skipSegments/d1cc", SponsorBlock.url("BV1L9Uoa9EUx"))
+        assertEquals("https://bsb.prts.cc/api/skipSegments/0000", SponsorBlock.url(PRIMARY, TARGET))
+        assertEquals("https://bsb.prts.cc/api/skipSegments/f0f6", SponsorBlock.url(PRIMARY, "BV17x411w7KC"))
+        assertEquals("https://bsb.prts.cc/api/skipSegments/d1cc", SponsorBlock.url(PRIMARY, "BV1L9Uoa9EUx"))
+    }
+
+    @Test
+    fun theUrlIsTheGivenServerAndTheSamePath() {
+        assertEquals("https://bsb.0doo.dev/api/skipSegments/f0f6", SponsorBlock.url("https://bsb.0doo.dev", "BV17x411w7KC"))
+    }
+
+    @Test
+    fun theServerListStartsWithThePrimaryAndHasCleanUniqueHttpsUrls() {
+        val servers = SponsorBlock.SERVERS
+        assertTrue(servers.isNotEmpty())
+        assertTrue(servers.first().startsWith("https://bsb.prts.cc"))
+        for (s in servers) {
+            assertTrue(s, s.startsWith("https://"))
+            assertFalse(s, s.endsWith("/"))
+        }
+        assertEquals(servers, servers.distinct())
     }
 
     @Test
     fun theLiveFixturesAreSegmentArraysOfTheirBuckets() {
         for ((bucket, bvid) in listOf("0000" to TARGET, "f0f6" to "BV17x411w7KC", "d1cc" to "BV1L9Uoa9EUx")) {
-            assertTrue(bucket, SponsorBlock.url(bvid).endsWith("/$bucket"))
+            assertTrue(bucket, SponsorBlock.url(PRIMARY, bvid).endsWith("/$bucket"))
             val records = JSONArray(live(bucket))
             assertTrue(bucket, records.length() > 0)
-            for (i in 0 until records.length()) assertTrue(bucket, SponsorBlock.url(records.getJSONObject(i).getString("videoID")).endsWith("/$bucket"))
+            for (i in 0 until records.length()) assertTrue(bucket, SponsorBlock.url(PRIMARY, records.getJSONObject(i).getString("videoID")).endsWith("/$bucket"))
         }
     }
 }

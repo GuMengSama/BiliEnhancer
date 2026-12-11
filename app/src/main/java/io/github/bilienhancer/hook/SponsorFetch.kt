@@ -14,7 +14,7 @@ internal object SponsorFetch {
 
     /** The reply text. A 404 means no video of that prefix has segments, which is the empty list. */
     fun get(bvid: String): String {
-        val connection = URL(SponsorBlock.url(bvid)).openConnection() as HttpURLConnection
+        val connection = URL(SponsorBlock.url(SponsorBlock.SERVERS.first(), bvid)).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
