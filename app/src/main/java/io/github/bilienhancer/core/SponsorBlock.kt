@@ -4,8 +4,8 @@ import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A sponsor segment of one video page, in player milliseconds: [start] inclusive, [end] exclusive. */
-data class Segment(val start: Int, val end: Int) {
+/** A community-marked segment of one video page, in player milliseconds: [start] inclusive, [end] exclusive. */
+data class Segment(val start: Int, val end: Int, val category: SegmentCategory) {
     init {
         require(start in 0 until end) { "segment $start..$end" }
     }
@@ -42,16 +42,15 @@ object Bvid {
 object SponsorBlock {
     const val SERVER = "https://bsb.prts.cc"
 
-    private const val SPONSOR = "sponsor"
     private const val SKIP = "skip"
     private const val MAX_SECONDS = Int.MAX_VALUE / 1000
 
     fun url(bvid: String): String = "$SERVER/api/skipSegments/${sha256Hex(bvid).take(4)}"
 
     /**
-     * The sponsor segments of [page] in the reply for its hash prefix, which lists every video of that prefix: those
-     * of [bvid] and the page's cid, category `sponsor`, action `skip`. Sorted by start, with overlapping and touching
-     * ones merged. Throws when [json] is not a JSON array.
+     * The segments of [page] in the reply for its hash prefix, which lists every video of that prefix: those of [bvid]
+     * and the page's cid, of a [SegmentCategory] and action `skip`. Sorted by start, with overlapping and touching
+     * ones of the same category merged. Throws when [json] is not a JSON array.
      */
     fun parse(json: String, bvid: String, page: VideoPage): List<Segment> {
         val videos = JSONArray(json)
@@ -64,31 +63,36 @@ object SponsorBlock {
                 entries.optJSONObject(e)?.let { segmentOf(it, page) }?.let(found::add)
             }
         }
-        return merged(found)
+        return found.groupBy { it.category }.values.flatMap(::mergeSegments).sortedBy { it.start }
     }
 
     private fun segmentOf(entry: JSONObject, page: VideoPage): Segment? {
         if (entry.optString("cid") != page.cid.toString()) return null
-        if (entry.optString("category") != SPONSOR || entry.optString("actionType") != SKIP) return null
+        val category = SegmentCategory.of(entry.optString("category")) ?: return null
+        if (entry.optString("actionType") != SKIP) return null
         val span = entry.optJSONArray("segment") ?: return null
         val from = span.optDouble(0)
         val to = span.optDouble(1)
         if (!(from >= 0 && to > from && to <= MAX_SECONDS)) return null
         val start = Math.round(from * 1000).toInt()
         val end = Math.round(to * 1000).toInt()
-        return if (end > start) Segment(start, end) else null
-    }
-
-    private fun merged(segments: List<Segment>): List<Segment> {
-        val out = ArrayList<Segment>()
-        for (next in segments.sortedBy { it.start }) {
-            val last = out.lastOrNull()
-            if (last != null && next.start <= last.end) out[out.lastIndex] = Segment(last.start, maxOf(last.end, next.end))
-            else out.add(next)
-        }
-        return out
+        return if (end > start) Segment(start, end, category) else null
     }
 
     private fun sha256Hex(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * [segments] sorted by start, with overlapping and touching ones joined across categories. A joined segment keeps the
+ * category of the one that starts first.
+ */
+fun mergeSegments(segments: List<Segment>): List<Segment> {
+    val out = ArrayList<Segment>()
+    for (next in segments.sortedBy { it.start }) {
+        val last = out.lastOrNull()
+        if (last != null && next.start <= last.end) out[out.lastIndex] = Segment(last.start, maxOf(last.end, next.end), last.category)
+        else out.add(next)
+    }
+    return out
 }

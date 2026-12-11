@@ -1,5 +1,11 @@
 package io.github.bilienhancer.core
 
+import io.github.bilienhancer.core.SegmentCategory.FILLER
+import io.github.bilienhancer.core.SegmentCategory.INTERACTION
+import io.github.bilienhancer.core.SegmentCategory.INTRO
+import io.github.bilienhancer.core.SegmentCategory.OUTRO
+import io.github.bilienhancer.core.SegmentCategory.PREVIEW
+import io.github.bilienhancer.core.SegmentCategory.SPONSOR
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -53,12 +59,12 @@ class SponsorBlockTest {
 
     @Test
     fun theLiveReplyGivesTheSponsorSegmentOfThePageInMilliseconds() {
-        assertEquals(listOf(Segment(30_000, 45_979)), SponsorBlock.parse(live("0000"), TARGET, page))
+        assertEquals(listOf(Segment(30_000, 45_979, SPONSOR)), SponsorBlock.parse(live("0000"), TARGET, page))
     }
 
     @Test
     fun theOtherVideosOfTheSameHashPrefixAreLeftOut() {
-        assertEquals(listOf(Segment(74_947, 91_274)), SponsorBlock.parse(live("0000"), "BV16he4z2EP7", VideoPage(1, 31869960582)))
+        assertEquals(listOf(Segment(74_947, 91_274, SPONSOR)), SponsorBlock.parse(live("0000"), "BV16he4z2EP7", VideoPage(1, 31869960582)))
         assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("0000"), "BV1missing000", VideoPage(1, 31869960582)))
     }
 
@@ -70,50 +76,79 @@ class SponsorBlockTest {
     @Test
     fun aFullVideoLabelIsNotASegmentToSkip() {
         assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("f0f6"), "BV1bEsSe3EBu", VideoPage(1, 25680878228)))
-        assertEquals(listOf(Segment(25_825, 72_397)), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
+        assertEquals(listOf(Segment(25_825, 72_397, SPONSOR)), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
     }
 
     @Test
-    fun otherCategoriesAreLeftOutEvenWhenTheyAreSkippable() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)))
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)))
-        assertEquals(listOf(Segment(87_540, 109_341)), SponsorBlock.parse(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)))
+    fun everyKnownCategoryOfAPageComesBackWithItsCategory() {
+        assertEquals(
+            listOf(Segment(0, 273_999, FILLER), Segment(373, 53_365, PREVIEW)),
+            SponsorBlock.parse(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)),
+        )
+        assertEquals(
+            listOf(Segment(312_058, 320_708, INTERACTION), Segment(320_708, 330_883, OUTRO)),
+            SponsorBlock.parse(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)),
+        )
+        assertEquals(listOf(Segment(87_540, 109_341, SPONSOR)), SponsorBlock.parse(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)))
     }
 
     @Test
-    fun onlyTheSponsorSkipEntryIsKeptAmongEntriesOfOneVideo() {
+    fun everyCategoryOfTheRegistryIsKept() {
+        val json = reply(*SegmentCategory.entries.mapIndexed { i, c -> entry(i * 10, i * 10 + 5, category = c.key) }.toTypedArray())
+        assertEquals(SegmentCategory.entries.mapIndexed { i, c -> Segment(i * 10_000, i * 10_000 + 5_000, c) }, SponsorBlock.parse(json, TARGET, page))
+    }
+
+    @Test
+    fun onlySkipEntriesOfKnownCategoriesAreKeptAmongEntriesOfOneVideo() {
         val json = reply(
             entry(10, 20),
             entry(30, 40, category = "intro"),
+            entry(45, 48, category = "exclusive_access"),
             entry(50, 60, action = "mute"),
-            entry(70, 70, action = "poi"),
+            entry(70, 70, action = "poi", category = "poi_highlight"),
             entry(80, 90, cid = TARGET_CID + 1),
             entry(100, 110, action = "full"),
+            entry(120, 130, category = "intro", action = "full"),
         )
-        assertEquals(listOf(Segment(10_000, 20_000)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, INTRO)), SponsorBlock.parse(json, TARGET, page))
+    }
+
+    @Test
+    fun touchingSegmentsOfDifferentCategoriesStaySeparateAndOverlappingOnesToo() {
+        val json = reply(entry(10, 20), entry(20, 30, category = "outro"), entry(15, 25, category = "filler"))
+        assertEquals(
+            listOf(Segment(10_000, 20_000, SPONSOR), Segment(15_000, 25_000, FILLER), Segment(20_000, 30_000, OUTRO)),
+            SponsorBlock.parse(json, TARGET, page),
+        )
+    }
+
+    @Test
+    fun mergeJoinsAcrossCategoriesAndKeepsTheCategoryOfTheOneThatStartsFirst() {
+        val merged = mergeSegments(listOf(Segment(15_000, 25_000, FILLER), Segment(10_000, 20_000, SPONSOR), Segment(40_000, 41_000, INTRO), Segment(25_000, 26_000, OUTRO)))
+        assertEquals(listOf(Segment(10_000, 26_000, SPONSOR), Segment(40_000, 41_000, INTRO)), merged)
     }
 
     @Test
     fun segmentsComeBackSortedByStart() {
         val json = reply(entry(50, 60), entry(10, 20), entry(30, 40))
-        assertEquals(listOf(Segment(10_000, 20_000), Segment(30_000, 40_000), Segment(50_000, 60_000)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, SPONSOR), Segment(50_000, 60_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
     }
 
     @Test
     fun overlappingAndTouchingSegmentsMergeAndASeparatedOneStays() {
         val json = reply(entry(10, 20), entry(15, 18), entry(18.5, 25), entry(25, 26), entry(40, 41))
-        assertEquals(listOf(Segment(10_000, 26_000), Segment(40_000, 41_000)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 26_000, SPONSOR), Segment(40_000, 41_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
     }
 
     @Test
     fun entriesFromTwoRecordsOfTheSameVideoAreCombined() {
         val json = """[${reply(entry(10, 20)).trim('[', ']')},${reply(entry(5, 12)).trim('[', ']')}]"""
-        assertEquals(listOf(Segment(5_000, 20_000)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(5_000, 20_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
     }
 
     @Test
     fun secondsRoundToTheNearestMillisecond() {
-        assertEquals(listOf(Segment(1_235, 2_000)), SponsorBlock.parse(reply(entry(1.2346, 2.0004)), TARGET, page))
+        assertEquals(listOf(Segment(1_235, 2_000, SPONSOR)), SponsorBlock.parse(reply(entry(1.2346, 2.0004)), TARGET, page))
     }
 
     @Test
@@ -128,7 +163,7 @@ class SponsorBlockTest {
             "7",
             entry(10, 20),
         )
-        assertEquals(listOf(Segment(10_000, 20_000)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
     }
 
     @Test
@@ -163,5 +198,34 @@ class SponsorBlockTest {
             assertTrue(bucket, records.length() > 0)
             for (i in 0 until records.length()) assertTrue(bucket, SponsorBlock.url(records.getJSONObject(i).getString("videoID")).endsWith("/$bucket"))
         }
+    }
+}
+
+class SegmentCategoryTest {
+    @Test
+    fun theRegistryListsTheCategoriesInSettingsOrderWithTheirDefaults() {
+        assertEquals(
+            listOf("sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"),
+            SegmentCategory.entries.map { it.key },
+        )
+        assertEquals(
+            listOf(SegmentMode.SKIP, SegmentMode.MARK, SegmentMode.MARK) + List(5) { SegmentMode.OFF },
+            SegmentCategory.entries.map { it.defaultMode },
+        )
+    }
+
+    @Test
+    fun everyCategoryHasADistinctOpaqueEnoughColor() {
+        assertEquals(SegmentCategory.entries.size, SegmentCategory.entries.map { it.color }.toSet().size)
+        for (c in SegmentCategory.entries) assertEquals(c.key, 0xB3, c.color ushr 24)
+        assertEquals(0xB300D400.toInt(), SPONSOR.color)
+    }
+
+    @Test
+    fun keysFindTheirCategoryAndMode() {
+        for (c in SegmentCategory.entries) assertEquals(c, SegmentCategory.of(c.key))
+        for (m in SegmentMode.entries) assertEquals(m, SegmentMode.of(m.key))
+        assertEquals(null, SegmentCategory.of("poi_highlight"))
+        assertEquals(null, SegmentMode.of("maybe"))
     }
 }

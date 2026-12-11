@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SkipperTest {
-    private val ad = Segment(30_000, 45_979)
+    private val ad = Segment(30_000, 45_979, SegmentCategory.SPONSOR)
     private val skipper = Skipper(listOf(ad))
 
     @Test
@@ -56,7 +56,7 @@ class SkipperTest {
 
     @Test
     fun aSegmentStartingJustAfterAnotherIsRecheckedFromInsideTheFirst() {
-        val later = Segment(40_300, 50_000)
+        val later = Segment(40_300, 50_000, SegmentCategory.SPONSOR)
         val two = Skipper(listOf(ad, later))
         assertEquals(Play, two.step(38_000))
         assertEquals(Recheck(300), two.step(40_000))
@@ -73,7 +73,7 @@ class SkipperTest {
 
     @Test
     fun aShortSegmentIsNotSkippedAgainWhenTheSeekLandsInsideItsEntryWindow() {
-        val blip = Segment(30_000, 31_000)
+        val blip = Segment(30_000, 31_000, SegmentCategory.SPONSOR)
         val s = Skipper(listOf(blip))
         assertEquals(Skip(blip), s.step(30_400))
         assertEquals(Play, s.step(30_900))
@@ -83,7 +83,7 @@ class SkipperTest {
 
     @Test
     fun aShortSegmentIsNotSkippedFromPastItsEnd() {
-        val blip = Segment(30_000, 31_000)
+        val blip = Segment(30_000, 31_000, SegmentCategory.SPONSOR)
         assertEquals(Play, Skipper(listOf(blip)).step(31_500))
     }
 
@@ -117,8 +117,8 @@ class SkipperTest {
 
     @Test
     fun skipsEachOfSeveralSegmentsInTurn() {
-        val first = Segment(10_000, 12_000)
-        val second = Segment(12_300, 20_000)
+        val first = Segment(10_000, 12_000, SegmentCategory.SPONSOR)
+        val second = Segment(12_300, 20_000, SegmentCategory.SPONSOR)
         val s = Skipper(listOf(first, second))
         assertEquals(Skip(first), s.step(10_200))
         assertEquals(Skip(second), s.step(12_400))
@@ -127,8 +127,8 @@ class SkipperTest {
 
     @Test
     fun theSegmentSkippedBeforeAnotherDoesNotBlockGoingBackIntoTheEarlierOne() {
-        val first = Segment(10_000, 20_000)
-        val second = Segment(30_000, 40_000)
+        val first = Segment(10_000, 20_000, SegmentCategory.SPONSOR)
+        val second = Segment(30_000, 40_000, SegmentCategory.SPONSOR)
         val s = Skipper(listOf(first, second))
         assertEquals(Skip(first), s.step(10_100))
         assertEquals(Skip(second), s.step(30_100))
