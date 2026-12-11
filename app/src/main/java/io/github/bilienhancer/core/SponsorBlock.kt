@@ -11,6 +11,13 @@ data class Segment(val start: Int, val end: Int, val category: SegmentCategory) 
     }
 }
 
+/** What the community marked on one video page: the [segments], and the [full] label of the whole video, if any. */
+data class Marks(val segments: List<Segment>, val full: FullLabel?) {
+    companion object {
+        val NONE = Marks(emptyList(), null)
+    }
+}
+
 /** What the player plays: the aid and cid of the page, as the player's display params give them. */
 data class VideoPage(val aid: Long, val cid: Long)
 
@@ -61,31 +68,37 @@ object SponsorBlock {
     )
 
     private const val SKIP = "skip"
+    private const val FULL = "full"
     private const val MAX_SECONDS = Int.MAX_VALUE / 1000
 
     fun url(server: String, bvid: String): String = "$server/api/skipSegments/${sha256Hex(bvid).take(4)}"
 
     /**
-     * The segments of [page] in the reply for its hash prefix, which lists every video of that prefix: those of [bvid]
-     * and the page's cid, of a [SegmentCategory] and action `skip`. Sorted by start, with overlapping and touching
-     * ones of the same category merged. Throws when [json] is not a JSON array.
+     * The marks of [page] in the reply for its hash prefix, which lists every video of that prefix: those of [bvid] and
+     * the page's cid. The segments are the entries of a [SegmentCategory] and action `skip`, sorted by start, with
+     * overlapping and touching ones of the same category merged. The full label is the first [FullLabel] of the
+     * registry among the entries of action `full`. Throws when [json] is not a JSON array.
      */
-    fun parse(json: String, bvid: String, page: VideoPage): List<Segment> {
+    fun parse(json: String, bvid: String, page: VideoPage): Marks {
         val videos = JSONArray(json)
         val found = ArrayList<Segment>()
+        val fulls = HashSet<FullLabel>()
         for (v in 0 until videos.length()) {
             val video = videos.optJSONObject(v) ?: continue
             if (video.optString("videoID") != bvid) continue
             val entries = video.optJSONArray("segments") ?: continue
             for (e in 0 until entries.length()) {
-                entries.optJSONObject(e)?.let { segmentOf(it, page) }?.let(found::add)
+                val entry = entries.optJSONObject(e) ?: continue
+                if (entry.optString("cid") != page.cid.toString()) continue
+                if (entry.optString("actionType") == FULL) FullLabel.of(entry.optString("category"))?.let(fulls::add)
+                else segmentOf(entry)?.let(found::add)
             }
         }
-        return found.groupBy { it.category }.values.flatMap(::mergeSegments).sortedBy { it.start }
+        val segments = found.groupBy { it.category }.values.flatMap(::mergeSegments).sortedBy { it.start }
+        return Marks(segments, FullLabel.entries.firstOrNull { it in fulls })
     }
 
-    private fun segmentOf(entry: JSONObject, page: VideoPage): Segment? {
-        if (entry.optString("cid") != page.cid.toString()) return null
+    private fun segmentOf(entry: JSONObject): Segment? {
         val category = SegmentCategory.of(entry.optString("category")) ?: return null
         if (entry.optString("actionType") != SKIP) return null
         val span = entry.optJSONArray("segment") ?: return null

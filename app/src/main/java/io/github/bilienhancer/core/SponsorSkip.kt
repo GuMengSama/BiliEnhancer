@@ -35,6 +35,9 @@ object SponsorSkip {
     /** The [segments] to draw on the progress bar: every one whose category is not off. */
     fun marked(segments: List<Segment>): List<Segment> = segments.filter { mode(it.category) != SegmentMode.OFF }
 
+    /** The [full] label to show before the title: null when there is none or its gating category is off. */
+    fun shownLabel(full: FullLabel?): FullLabel? = full?.takeIf { label -> label.gate?.let { mode(it) != SegmentMode.OFF } ?: true }
+
     /** The [segments] to skip: those of categories set to skip, joined across categories where they overlap or touch. */
     fun skippable(segments: List<Segment>): List<Segment> =
         mergeSegments(segments.filter { mode(it.category) == SegmentMode.SKIP })

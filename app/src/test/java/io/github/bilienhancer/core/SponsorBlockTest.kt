@@ -48,6 +48,10 @@ class SponsorBlockTest {
 
     private val page = VideoPage(TARGET_AID, TARGET_CID)
 
+    private fun segmentsOf(json: String, bvid: String, page: VideoPage) = SponsorBlock.parse(json, bvid, page).segments
+
+    private fun fullOf(json: String, bvid: String = TARGET, page: VideoPage = this.page) = SponsorBlock.parse(json, bvid, page).full
+
     private fun reply(vararg entries: String, video: String = TARGET) =
         """[{"videoID":"$video","segments":[${entries.joinToString(",")}]}]"""
 
@@ -61,43 +65,79 @@ class SponsorBlockTest {
 
     @Test
     fun theLiveReplyGivesTheSponsorSegmentOfThePageInMilliseconds() {
-        assertEquals(listOf(Segment(30_000, 45_979, SPONSOR)), SponsorBlock.parse(live("0000"), TARGET, page))
+        assertEquals(listOf(Segment(30_000, 45_979, SPONSOR)), segmentsOf(live("0000"), TARGET, page))
     }
 
     @Test
     fun theOtherVideosOfTheSameHashPrefixAreLeftOut() {
-        assertEquals(listOf(Segment(74_947, 91_274, SPONSOR)), SponsorBlock.parse(live("0000"), "BV16he4z2EP7", VideoPage(1, 31869960582)))
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("0000"), "BV1missing000", VideoPage(1, 31869960582)))
+        assertEquals(listOf(Segment(74_947, 91_274, SPONSOR)), segmentsOf(live("0000"), "BV16he4z2EP7", VideoPage(1, 31869960582)))
+        assertEquals(emptyList<Segment>(), segmentsOf(live("0000"), "BV1missing000", VideoPage(1, 31869960582)))
     }
 
     @Test
     fun anotherPageOfTheSameVideoHasNoSegmentsOfThisOne() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("0000"), TARGET, VideoPage(TARGET_AID, TARGET_CID + 1)))
+        assertEquals(emptyList<Segment>(), segmentsOf(live("0000"), TARGET, VideoPage(TARGET_AID, TARGET_CID + 1)))
     }
 
     @Test
-    fun aFullVideoLabelIsNotASegmentToSkip() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("f0f6"), "BV1bEsSe3EBu", VideoPage(1, 25680878228)))
-        assertEquals(listOf(Segment(25_825, 72_397, SPONSOR)), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
+    fun aFullVideoLabelIsNotASegmentToSkipButLabelsThePage() {
+        val marks = SponsorBlock.parse(live("f0f6"), "BV1bEsSe3EBu", VideoPage(1, 25680878228))
+        assertEquals(Marks(emptyList(), FullLabel.SPONSOR), marks)
+        assertEquals(Marks(listOf(Segment(25_825, 72_397, SPONSOR)), null), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
+    }
+
+    @Test
+    fun aPageWithoutAFullEntryHasNoLabel() {
+        assertEquals(null, fullOf(reply(entry(10, 20))))
+        assertEquals(null, fullOf("[]"))
+        assertEquals(null, fullOf(live("0000")))
+    }
+
+    @Test
+    fun aFullEntryOfAnotherPageOrVideoDoesNotLabelThisPage() {
+        assertEquals(null, fullOf(reply(entry(0, 0, cid = TARGET_CID + 1, action = "full"))))
+        assertEquals(null, fullOf(reply(entry(0, 0, action = "full"), video = "BV1other0000")))
+    }
+
+    @Test
+    fun theFirstLabelOfTheRegistryWinsAmongSeveralFullEntries() {
+        val json = reply(
+            entry(0, 0, category = "exclusive_access", action = "full"),
+            entry(0, 0, category = "selfpromo", action = "full"),
+        )
+        assertEquals(FullLabel.SELFPROMO, fullOf(json))
+        assertEquals(FullLabel.SPONSOR, fullOf(reply(entry(0, 0, category = "selfpromo", action = "full"), entry(0, 0, action = "full"))))
+        assertEquals(FullLabel.EXCLUSIVE_ACCESS, fullOf(reply(entry(0, 0, category = "exclusive_access", action = "full"))))
+    }
+
+    @Test
+    fun aFullEntryOfACategoryWithoutALabelIsIgnored() {
+        assertEquals(null, fullOf(reply(entry(0, 0, category = "intro", action = "full"), entry(0, 0, category = "nonsense", action = "full"))))
+        assertEquals(FullLabel.SPONSOR, fullOf(reply(entry(0, 0, category = "intro", action = "full"), entry(0, 0, action = "full"))))
+    }
+
+    @Test
+    fun aSkipEntryOfALabelCategoryIsNoLabel() {
+        assertEquals(null, fullOf(reply(entry(10, 20), entry(30, 40, category = "exclusive_access"))))
     }
 
     @Test
     fun everyKnownCategoryOfAPageComesBackWithItsCategory() {
         assertEquals(
             listOf(Segment(0, 273_999, FILLER), Segment(373, 53_365, PREVIEW)),
-            SponsorBlock.parse(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)),
+            segmentsOf(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)),
         )
         assertEquals(
             listOf(Segment(312_058, 320_708, INTERACTION), Segment(320_708, 330_883, OUTRO)),
-            SponsorBlock.parse(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)),
+            segmentsOf(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)),
         )
-        assertEquals(listOf(Segment(87_540, 109_341, SPONSOR)), SponsorBlock.parse(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)))
+        assertEquals(listOf(Segment(87_540, 109_341, SPONSOR)), segmentsOf(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)))
     }
 
     @Test
     fun everyCategoryOfTheRegistryIsKept() {
         val json = reply(*SegmentCategory.entries.mapIndexed { i, c -> entry(i * 10, i * 10 + 5, category = c.key) }.toTypedArray())
-        assertEquals(SegmentCategory.entries.mapIndexed { i, c -> Segment(i * 10_000, i * 10_000 + 5_000, c) }, SponsorBlock.parse(json, TARGET, page))
+        assertEquals(SegmentCategory.entries.mapIndexed { i, c -> Segment(i * 10_000, i * 10_000 + 5_000, c) }, segmentsOf(json, TARGET, page))
     }
 
     @Test
@@ -112,7 +152,7 @@ class SponsorBlockTest {
             entry(100, 110, action = "full"),
             entry(120, 130, category = "intro", action = "full"),
         )
-        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, INTRO)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, INTRO)), segmentsOf(json, TARGET, page))
     }
 
     @Test
@@ -120,7 +160,7 @@ class SponsorBlockTest {
         val json = reply(entry(10, 20), entry(20, 30, category = "outro"), entry(15, 25, category = "filler"))
         assertEquals(
             listOf(Segment(10_000, 20_000, SPONSOR), Segment(15_000, 25_000, FILLER), Segment(20_000, 30_000, OUTRO)),
-            SponsorBlock.parse(json, TARGET, page),
+            segmentsOf(json, TARGET, page),
         )
     }
 
@@ -133,24 +173,24 @@ class SponsorBlockTest {
     @Test
     fun segmentsComeBackSortedByStart() {
         val json = reply(entry(50, 60), entry(10, 20), entry(30, 40))
-        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, SPONSOR), Segment(50_000, 60_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, SPONSOR), Segment(50_000, 60_000, SPONSOR)), segmentsOf(json, TARGET, page))
     }
 
     @Test
     fun overlappingAndTouchingSegmentsMergeAndASeparatedOneStays() {
         val json = reply(entry(10, 20), entry(15, 18), entry(18.5, 25), entry(25, 26), entry(40, 41))
-        assertEquals(listOf(Segment(10_000, 26_000, SPONSOR), Segment(40_000, 41_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 26_000, SPONSOR), Segment(40_000, 41_000, SPONSOR)), segmentsOf(json, TARGET, page))
     }
 
     @Test
     fun entriesFromTwoRecordsOfTheSameVideoAreCombined() {
         val json = """[${reply(entry(10, 20)).trim('[', ']')},${reply(entry(5, 12)).trim('[', ']')}]"""
-        assertEquals(listOf(Segment(5_000, 20_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(5_000, 20_000, SPONSOR)), segmentsOf(json, TARGET, page))
     }
 
     @Test
     fun secondsRoundToTheNearestMillisecond() {
-        assertEquals(listOf(Segment(1_235, 2_000, SPONSOR)), SponsorBlock.parse(reply(entry(1.2346, 2.0004)), TARGET, page))
+        assertEquals(listOf(Segment(1_235, 2_000, SPONSOR)), segmentsOf(reply(entry(1.2346, 2.0004)), TARGET, page))
     }
 
     @Test
@@ -165,23 +205,23 @@ class SponsorBlockTest {
             "7",
             entry(10, 20),
         )
-        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR)), SponsorBlock.parse(json, TARGET, page))
+        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR)), segmentsOf(json, TARGET, page))
     }
 
     @Test
     fun recordsOfTheWrongShapeAreSkipped() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse("""[1,"x",null,{"videoID":"$TARGET"},{"videoID":"$TARGET","segments":3}]""", TARGET, page))
+        assertEquals(emptyList<Segment>(), segmentsOf("""[1,"x",null,{"videoID":"$TARGET"},{"videoID":"$TARGET","segments":3}]""", TARGET, page))
     }
 
     @Test
     fun anEmptyListIsNoSegments() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse("[]", TARGET, page))
+        assertEquals(emptyList<Segment>(), segmentsOf("[]", TARGET, page))
     }
 
     @Test
     fun aReplyThatIsNotAJsonArrayThrows() {
         for (text in listOf("", "<html>502</html>", """{"videoID":"$TARGET"}""", "[{")) {
-            assertThrows(text, org.json.JSONException::class.java) { SponsorBlock.parse(text, TARGET, page) }
+            assertThrows(text, org.json.JSONException::class.java) { segmentsOf(text, TARGET, page) }
         }
     }
 

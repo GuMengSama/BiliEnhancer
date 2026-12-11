@@ -78,4 +78,33 @@ class SponsorCategoriesTest {
         assertTrue(SponsorSkip.skippable(all).isEmpty())
         assertFalse(SponsorSkip.marked(all).isNotEmpty())
     }
+
+    @Test
+    fun shownLabelFollowsTheModeOfItsCategoryAndExclusiveAccessAlwaysShows() {
+        assertEquals(null, SponsorSkip.shownLabel(null))
+        for (mode in listOf("skip", "mark")) {
+            choose("sponsor=$mode,selfpromo=$mode")
+            assertEquals(FullLabel.SPONSOR, SponsorSkip.shownLabel(FullLabel.SPONSOR))
+            assertEquals(FullLabel.SELFPROMO, SponsorSkip.shownLabel(FullLabel.SELFPROMO))
+        }
+        choose("sponsor=off")
+        assertEquals(null, SponsorSkip.shownLabel(FullLabel.SPONSOR))
+        assertEquals(FullLabel.SELFPROMO, SponsorSkip.shownLabel(FullLabel.SELFPROMO))
+        choose("sponsor=off,selfpromo=off")
+        assertEquals(null, SponsorSkip.shownLabel(FullLabel.SELFPROMO))
+        assertEquals(FullLabel.EXCLUSIVE_ACCESS, SponsorSkip.shownLabel(FullLabel.EXCLUSIVE_ACCESS))
+        choose(SegmentCategory.entries.joinToString(",") { "${it.key}=off" })
+        assertEquals(FullLabel.EXCLUSIVE_ACCESS, SponsorSkip.shownLabel(FullLabel.EXCLUSIVE_ACCESS))
+    }
+
+    @Test
+    fun theFullLabelsShareTheColorOfTheirCategoryAndKeyLookupWorks() {
+        assertEquals(listOf("sponsor", "selfpromo", "exclusive_access"), FullLabel.entries.map { it.key })
+        assertEquals(SPONSOR.color, FullLabel.SPONSOR.color)
+        assertEquals(SELFPROMO.color, FullLabel.SELFPROMO.color)
+        assertEquals(0xB3008A5C.toInt(), FullLabel.EXCLUSIVE_ACCESS.color)
+        assertEquals(listOf(SPONSOR, SELFPROMO, null), FullLabel.entries.map { it.gate })
+        for (l in FullLabel.entries) assertEquals(l, FullLabel.of(l.key))
+        assertEquals(null, FullLabel.of("intro"))
+    }
 }

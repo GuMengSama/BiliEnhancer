@@ -34,3 +34,19 @@ enum class SegmentCategory(val key: String, val label: String, val color: Int, v
         fun of(key: String?): SegmentCategory? = entries.firstOrNull { it.key == key }
     }
 }
+
+/**
+ * A label the database puts on a whole video (action `full`, segment 0 to 0) instead of a stretch of it, in the order
+ * the page shows the first of them. [key] is the database's category name, [color] the ARGB of its pill, and [gate] the
+ * [SegmentCategory] whose mode decides whether it shows, null when it always does.
+ */
+enum class FullLabel(val key: String, val label: String, val color: Int, val gate: SegmentCategory?) {
+    SPONSOR("sponsor", "恰饭", SegmentCategory.SPONSOR.color, SegmentCategory.SPONSOR),
+    SELFPROMO("selfpromo", "自我推广", SegmentCategory.SELFPROMO.color, SegmentCategory.SELFPROMO),
+    EXCLUSIVE_ACCESS("exclusive_access", "独家访问/抢先体验", bar(0x008A5C), null),
+    ;
+
+    companion object {
+        fun of(key: String?): FullLabel? = entries.firstOrNull { it.key == key }
+    }
+}

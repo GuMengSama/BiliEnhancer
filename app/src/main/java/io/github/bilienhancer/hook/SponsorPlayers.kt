@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.Toast
 import io.github.bilienhancer.core.Bvid
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.Marks
 import io.github.bilienhancer.core.Players
 import io.github.bilienhancer.core.Segment
 import io.github.bilienhancer.core.SponsorBlock
@@ -32,8 +33,8 @@ class SponsorPlayers(
 ) : Players {
     private val api by lazy { PlayerApi(classLoader) }
     private val sessions = WeakHashMap<Any, Session>()
-    private val cache = object : LinkedHashMap<VideoPage, List<Segment>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<VideoPage, List<Segment>>) = size > CACHE_SIZE
+    private val cache = object : LinkedHashMap<VideoPage, Marks>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<VideoPage, Marks>) = size > CACHE_SIZE
     }
     private val main = Handler(Looper.getMainLooper())
     private val fetcher by lazy {
@@ -75,7 +76,7 @@ class SponsorPlayers(
         private var fetching = false
         private var retryAt = 0L
 
-        private var all: List<Segment> = emptyList()
+        private var all = Marks.NONE
         private var modes: Any? = null
 
         /** What the bars draw: the segments of the page whose category is not off. */
@@ -136,7 +137,7 @@ class SponsorPlayers(
                 page = now
                 fetching = false
                 retryAt = 0L
-                show(now?.let { cache[it] } ?: emptyList())
+                show(now?.let { cache[it] } ?: Marks.NONE)
             }
             val wanted = page
             if (wanted != null && !fetching && cache[wanted] == null && SystemClock.elapsedRealtime() >= retryAt) fetch(wanted)
@@ -163,7 +164,7 @@ class SponsorPlayers(
             }
         }
 
-        private fun onFetched(wanted: VideoPage, reply: List<Segment>?) {
+        private fun onFetched(wanted: VideoPage, reply: Marks?) {
             if (reply != null) cache[wanted] = reply
             if (page != wanted) return
             fetching = false
@@ -171,16 +172,16 @@ class SponsorPlayers(
                 retryAt = SystemClock.elapsedRealtime() + RETRY_MS
                 return
             }
-            log.info("sponsor: ${reply.size} segment(s) for av${wanted.aid} cid ${wanted.cid}")
+            log.info("sponsor: ${reply.segments.size} segment(s), full ${reply.full?.key} for av${wanted.aid} cid ${wanted.cid}")
             show(reply)
         }
 
-        /** Takes [list] as the page's segments, with the category modes as they are now. */
-        private fun show(list: List<Segment>) {
-            all = list
+        /** Takes [marks] as the page's, with the category modes as they are now. */
+        private fun show(marks: Marks) {
+            all = marks
             modes = SponsorSkip.modesStamp
-            segments = SponsorSkip.marked(list)
-            skipper = Skipper(SponsorSkip.skippable(list))
+            segments = SponsorSkip.marked(marks.segments)
+            skipper = Skipper(SponsorSkip.skippable(marks.segments))
             invalidateBars()
         }
 
