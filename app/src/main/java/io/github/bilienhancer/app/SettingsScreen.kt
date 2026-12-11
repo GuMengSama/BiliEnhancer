@@ -64,12 +64,14 @@ import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
+import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.minePurifySetting
+import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
@@ -107,6 +109,9 @@ sealed interface Link {
     /** The raw string a [MultiChoiceSetting] stores. */
     fun text(setting: MultiChoiceSetting): String
 
+    /** The raw string a [ModesSetting] stores. */
+    fun text(setting: ModesSetting): String
+
     /** The raw string a [VisualSetting] stores, which its own editor reads. */
     fun text(setting: VisualSetting): String
 
@@ -118,6 +123,8 @@ sealed interface Link {
         override fun text(setting: LinesSetting) = ""
 
         override fun text(setting: MultiChoiceSetting) = ""
+
+        override fun text(setting: ModesSetting) = ""
 
         override fun text(setting: VisualSetting) = ""
     }
@@ -136,6 +143,8 @@ sealed interface Link {
         override fun text(setting: LinesSetting) = texts[setting.key].orEmpty()
 
         override fun text(setting: MultiChoiceSetting) = texts[setting.key].orEmpty()
+
+        override fun text(setting: ModesSetting) = texts[setting.key].orEmpty()
 
         override fun text(setting: VisualSetting) = texts[setting.key].orEmpty()
     }
@@ -171,6 +180,7 @@ fun SettingsScreen(
     entrySeq: Int = 0,
     mineSnapshot: MineSnapshot? = null,
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit = { _, _ -> },
+    onModesSetting: (ModesSetting, String) -> Unit = { _, _ -> },
     onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
     onExit: () -> Unit = {},
 ) {
@@ -255,6 +265,7 @@ fun SettingsScreen(
                             onIntSetting = onIntSetting,
                             onLinesSetting = onLinesSetting,
                             onMultiChoiceSetting = onMultiChoiceSetting,
+                            onModesSetting = onModesSetting,
                             onOpenMineEditor = { page = Page.MineEditor },
                         )
                     }
@@ -470,6 +481,54 @@ private fun MultiChoicePreference(
     }
 }
 
+/** Shows the mode of each item of a [ModesSetting] and opens a dialog with one dropdown per item. */
+@Composable
+private fun ModesPreference(
+    setting: ModesSetting,
+    text: String,
+    enabled: Boolean,
+    onSave: (String) -> Unit,
+    startAction: (@Composable () -> Unit)? = null,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    ArrowPreference(
+        title = setting.title,
+        summary = modesSummary(setting, text),
+        startAction = startAction,
+        enabled = enabled,
+        onClick = {
+            draft = setting.encode(setting.parse(text))
+            editing = true
+        },
+    )
+    OverlayDialog(show = editing, title = setting.title, onDismissRequest = { editing = false }) {
+        val chosen = setting.parse(draft)
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+            for (item in setting.items) {
+                OverlayDropdownPreference(
+                    items = setting.modes.map { it.label },
+                    selectedIndex = setting.modes.indexOfFirst { it.key == chosen[item.key] },
+                    title = item.label,
+                    onSelectedIndexChange = { draft = setting.encode(chosen + (item.key to setting.modes[it].key)) },
+                )
+            }
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
+            TextButton(
+                stringResource(R.string.save),
+                {
+                    editing = false
+                    onSave(setting.encode(chosen))
+                },
+                Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingsPage(
     link: Link,
@@ -560,6 +619,7 @@ private fun CategoryDetailPage(
     onIntSetting: (IntSetting, Int) -> Unit,
     onLinesSetting: (LinesSetting, String) -> Unit,
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit,
+    onModesSetting: (ModesSetting, String) -> Unit,
     onOpenMineEditor: () -> Unit,
 ) {
     Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
@@ -613,6 +673,13 @@ private fun CategoryDetailPage(
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSave = { onMultiChoiceSetting(row.setting, it) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.MultiChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.Modes -> ModesPreference(
+                                setting = row.setting,
+                                text = link.text(row.setting),
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSave = { onModesSetting(row.setting, it) },
+                                startAction = { FeatureLeadingIcon(SettingsIcons.ModesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
                             is SettingRow.Visual -> ArrowPreference(
                                 title = row.setting.title,

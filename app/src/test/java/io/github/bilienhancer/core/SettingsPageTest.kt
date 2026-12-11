@@ -26,6 +26,14 @@ class SettingsPageTest {
         ),
     )
     private val multipled = Feature("multipled", "多选项", "s", Category.HOME, setting = multi)
+    private val grades = ModesSetting(
+        "grades",
+        "分级",
+        listOf(ChoiceOption("a", "甲"), ChoiceOption("b", "乙"), ChoiceOption("c", "丙")),
+        listOf(ChoiceOption("hi", "高档"), ChoiceOption("mid", "中档"), ChoiceOption("lo", "关闭")),
+        mapOf("a" to "hi", "b" to "mid", "c" to "lo"),
+    )
+    private val graded = Feature("graded", "分级项", "s", Category.HOME, setting = grades)
     private val features = listOf(plain, leveled, named, popup)
 
     @Test
@@ -192,5 +200,25 @@ class SettingsPageTest {
         assertEquals("已选 1 项：乙", multiChoiceSummary(multi, "b"))
         assertEquals("已选 3 项：甲、乙、丙", multiChoiceSummary(multi, "c,a,b"))
         assertEquals("已选 4 项：甲、乙、丙…", multiChoiceSummary(multi, "d,c,b,a"))
+    }
+
+    @Test
+    fun aModesSettingGetsAModesRowATextWriteAndSummary() {
+        val home = section(features + graded, Category.HOME)!!
+        assertEquals(listOf(Row.Toggle(graded), Row.Modes(graded, grades)), home.rows)
+        assertEquals(Write.Text("grades", "a=lo,b=hi"), Write.parse(features + graded, "grades", "a=lo,b=hi"))
+        assertEquals(Write.Text("grades", ""), Write.parse(features + graded, "grades", ""))
+        assertNull(Write.parse(features + graded, "grades", 3))
+        assertNull(Write.parse(features + graded, "grades", null))
+        assertNull(Write.parse(features, "grades", "a=lo"))
+    }
+
+    @Test
+    fun theModesSummaryGroupsItemsByModeAndLeavesTheOffModeOut() {
+        assertEquals("高档：甲 · 中档：乙", modesSummary(grades, null))
+        assertEquals("高档：甲 · 中档：乙", modesSummary(grades, "garbage"))
+        assertEquals("高档：甲、丙 · 中档：乙", modesSummary(grades, "c=hi"))
+        assertEquals("中档：甲、乙、丙", modesSummary(grades, "a=mid,b=mid,c=mid"))
+        assertEquals("全部关闭", modesSummary(grades, "a=lo,b=lo,c=lo"))
     }
 }

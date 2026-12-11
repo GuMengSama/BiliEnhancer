@@ -264,6 +264,7 @@ class InAppSettingsTest {
                     is Row.Choice -> row.setting.key
                     is Row.Lines -> row.setting.key
                     is Row.MultiChoice -> row.setting.key
+                    is Row.Modes -> row.setting.key
                     is Row.Visual -> row.setting.key
                 }
                 "bilienhancer:$suffix"

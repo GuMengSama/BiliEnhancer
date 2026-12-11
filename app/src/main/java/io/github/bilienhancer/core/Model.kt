@@ -204,6 +204,41 @@ class MultiChoiceSetting(
 }
 
 /**
+ * One mode out of [modes] per entry of [items], backed by `item=mode,item=mode` under [key]. [defaults] gives the mode
+ * of each item that is not stored or is stored with an unknown one. By convention the last of [modes] switches an item off.
+ */
+class ModesSetting(
+    override val key: String,
+    override val title: String,
+    val items: List<ChoiceOption>,
+    val modes: List<ChoiceOption>,
+    val defaults: Map<String, String>,
+) : Setting {
+    init {
+        require(items.isNotEmpty() && modes.isNotEmpty()) { "items and modes must not be empty" }
+        require((items + modes).all { it.key.isNotBlank() && ',' !in it.key && '=' !in it.key }) { "keys must be non-blank and must not contain ',' or '='" }
+        require(items.map { it.key }.toSet().size == items.size && modes.map { it.key }.toSet().size == modes.size) { "keys must be unique" }
+        require(items.all { defaults[it.key] in modes.map { mode -> mode.key } }) { "defaults must give every item a mode" }
+    }
+
+    @Volatile var value: Map<String, String> = defaults
+        internal set
+
+    /** Every item with a mode, in item order. */
+    fun parse(text: String?): Map<String, String> {
+        val stored = text.orEmpty().split(',').mapNotNull { pair ->
+            pair.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() }
+        }.toMap()
+        return items.associate { item -> item.key to (stored[item.key]?.takeIf(::isMode) ?: defaults.getValue(item.key)) }
+    }
+
+    fun encode(chosen: Map<String, String>): String =
+        items.joinToString(",") { item -> "${item.key}=${chosen[item.key]?.takeIf(::isMode) ?: defaults.getValue(item.key)}" }
+
+    private fun isMode(key: String) = modes.any { it.key == key }
+}
+
+/**
  * A visual configuration entry backed by a raw string under [key].
  * [summary] turns the stored string into a short label; the UI opens a dedicated visual editor for it.
  */

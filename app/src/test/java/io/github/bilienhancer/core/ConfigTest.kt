@@ -237,6 +237,60 @@ class ConfigTest {
         assertEquals(2, calls)
     }
 
+    private val grades = ModesSetting(
+        "grades",
+        "分级",
+        listOf(ChoiceOption("a", "甲"), ChoiceOption("b", "乙"), ChoiceOption("c", "丙")),
+        listOf(ChoiceOption("hi", "高"), ChoiceOption("lo", "低")),
+        mapOf("a" to "hi", "b" to "lo", "c" to "lo"),
+    )
+    private val gradeFeature = Feature("grade_feature", "t", "s", Category.HOME, defaultOn = false, setting = grades)
+
+    @Test
+    fun aModesSettingRefusesKeysItCannotStoreAndDefaultsThatDoNotCoverTheItems() {
+        val items = listOf(ChoiceOption("a", "甲"), ChoiceOption("b", "乙"))
+        val modes = listOf(ChoiceOption("hi", "高"), ChoiceOption("lo", "低"))
+        val defaults = mapOf("a" to "hi", "b" to "lo")
+        ModesSetting("k", "t", items, modes, defaults)
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", emptyList(), modes, defaults) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", items, emptyList(), defaults) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", listOf(ChoiceOption("a,b", "x")), modes, mapOf("a,b" to "hi")) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", listOf(ChoiceOption("a=b", "x")), modes, mapOf("a=b" to "hi")) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", listOf(ChoiceOption(" ", "x")), modes, mapOf(" " to "hi")) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", items + ChoiceOption("a", "again"), modes, defaults) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", items, modes + ChoiceOption("hi", "again"), defaults) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", items, listOf(ChoiceOption("h=i", "高")), mapOf("a" to "h=i", "b" to "h=i")) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", items, modes, mapOf("a" to "hi")) }
+        assertThrows(IllegalArgumentException::class.java) { ModesSetting("k", "t", items, modes, mapOf("a" to "hi", "b" to "mid")) }
+    }
+
+    @Test
+    fun aModesSettingParsesEncodesAndReloadsInItemOrderWithDefaultsForWhatIsMissingOrInvalid() {
+        assertEquals(mapOf("a" to "hi", "b" to "lo", "c" to "lo"), grades.value)
+        assertEquals(mapOf("a" to "hi", "b" to "lo", "c" to "lo"), grades.parse(null))
+        assertEquals(mapOf("a" to "hi", "b" to "lo", "c" to "lo"), grades.parse("  "))
+        assertEquals(mapOf("a" to "lo", "b" to "hi", "c" to "lo"), grades.parse(" c = lo , b=hi,a=lo ,zz=hi"))
+        assertEquals(listOf("a", "b", "c"), grades.parse("c=lo,b=hi,a=lo").keys.toList())
+        assertEquals(mapOf("a" to "hi", "b" to "lo", "c" to "lo"), grades.parse("a=mid,b,c=,=hi,zz=hi"))
+        assertEquals("a=lo,b=lo,c=hi", grades.encode(mapOf("c" to "hi", "a" to "lo", "zz" to "hi")))
+        assertEquals("a=hi,b=lo,c=lo", grades.encode(emptyMap()))
+        assertEquals("a=hi,b=lo,c=lo", grades.encode(mapOf("a" to "mid")))
+        val chosen = mapOf("a" to "lo", "b" to "hi", "c" to "lo")
+        assertEquals(chosen, grades.parse(grades.encode(chosen)))
+
+        val config = Config(listOf(gradeFeature))
+        var calls = 0
+        config.subscribe { calls++ }
+        assertTrue(config.reload(flags(strings = mapOf("grades" to "c=hi, a=lo"))))
+        assertEquals(mapOf("a" to "lo", "b" to "lo", "c" to "hi"), grades.value)
+        assertEquals(1, calls)
+        assertFalse("reordered, padded or unknown entries do not trigger reload", config.reload(flags(strings = mapOf("grades" to "b=lo,c=hi,zz=hi, a = lo"))))
+        assertEquals(1, calls)
+        assertTrue(config.reload(flags()))
+        assertEquals(mapOf("a" to "hi", "b" to "lo", "c" to "lo"), grades.value)
+        assertEquals(2, calls)
+    }
+
     @Test
     fun parseTrimsDropsBlanksAndDuplicatesAndKeepsOrder() {
         assertEquals(listOf("b", "a", "c d"), LinesSetting.parse("  b\r\n\n a \t\nb\n\u3000\nc d  \n"))

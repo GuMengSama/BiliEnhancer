@@ -16,6 +16,7 @@ import io.github.bilienhancer.core.MineEditorChange
 import io.github.bilienhancer.core.MineEditorController
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineTargets
+import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Row
 import io.github.bilienhancer.core.Section
@@ -25,6 +26,7 @@ import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
+import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
@@ -204,6 +206,7 @@ class InAppSettings(
                 is Row.Choice -> choice(row)
                 is Row.Lines -> lines(row)
                 is Row.MultiChoice -> multiChoice(row)
+                is Row.Modes -> modes(row)
                 is Row.Visual -> visual(row)
             }
 
@@ -267,6 +270,28 @@ class InAppSettings(
                         val picked = setting.options.indices.filter { next[it] }.mapTo(LinkedHashSet()) { setting.options[it].key }
                         val encoded = setting.encode(picked)
                         save(Write.Text(setting.key, encoded), encoded, node, texts) { multiChoiceSummary(setting, it) }
+                    }
+                }
+            }
+            return node
+        }
+
+        /** Tapping lists the items with their modes, and picking one lists the modes with the item's checked. */
+        private fun modes(row: Row.Modes): Any {
+            val setting = row.setting
+            texts[setting.key] = text(setting.key).orEmpty()
+            val node = settingRow(row.feature, setting.key, setting.title, modesSummary(setting, texts[setting.key]))
+            w.onClick(node) {
+                guarded(Unit) {
+                    val chosen = setting.parse(texts.getValue(setting.key))
+                    val labels = setting.items.map { item -> "${item.label}：${setting.modes.first { it.key == chosen[item.key] }.label}" }
+                    prompts.pick(activity, setting.title, labels, -1) { itemIndex ->
+                        val item = setting.items[itemIndex]
+                        val current = setting.parse(texts.getValue(setting.key))
+                        prompts.pick(activity, item.label, setting.modes.map { it.label }, setting.modes.indexOfFirst { it.key == current[item.key] }) { modeIndex ->
+                            val encoded = setting.encode(setting.parse(texts.getValue(setting.key)) + (item.key to setting.modes[modeIndex].key))
+                            save(Write.Text(setting.key, encoded), encoded, node, texts) { modesSummary(setting, it) }
+                        }
                     }
                 }
             }

@@ -195,6 +195,8 @@ object SettingsIcons {
 
     val MultiChoiceSetting: ImageVector = ListChecks
 
+    val ModesSetting: ImageVector = ChoiceSetting
+
     val VisualSetting: ImageVector = LayoutDashboard
 
     val User: ImageVector = outlineIcon("User") {

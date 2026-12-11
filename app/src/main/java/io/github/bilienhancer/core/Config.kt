@@ -15,7 +15,8 @@ fun interface FlagSource {
  * never a prefs lookup. Key is [Feature.key], value is a boolean, default is [Feature.defaultOn]. A [Feature.alwaysOn] feature is in the set whatever is stored.
  * Each feature's [Setting] is read the same way into its `value`, key [Setting.key]: an [IntSetting] falls back to
  * [IntSetting.default], a [LinesSetting] keeps the lines [LinesSetting.parse] finds in the stored text, a
- * [MultiChoiceSetting] keeps the option keys [MultiChoiceSetting.parse] finds in the stored text, and a
+ * [MultiChoiceSetting] keeps the option keys [MultiChoiceSetting.parse] finds in the stored text, a [ModesSetting] keeps
+ * the modes [ModesSetting.parse] finds in it, and a
  * [VisualSetting] keeps the stored text. The [Appearance] settings are read with them.
  */
 class Config(private val features: List<Feature>) {
@@ -64,6 +65,10 @@ class Config(private val features: List<Feature>) {
                 Read(setting.value != value) { setting.value = value }
             }
             is MultiChoiceSetting -> {
+                val value = setting.parse(flags.getString(setting.key, null))
+                Read(setting.value != value) { setting.value = value }
+            }
+            is ModesSetting -> {
                 val value = setting.parse(flags.getString(setting.key, null))
                 Read(setting.value != value) { setting.value = value }
             }

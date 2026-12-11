@@ -28,6 +28,9 @@ sealed interface Row {
     /** A [MultiChoiceSetting], toggled from its options. */
     data class MultiChoice(override val feature: Feature, val setting: MultiChoiceSetting) : Row
 
+    /** A [ModesSetting], one mode picked per item. */
+    data class Modes(override val feature: Feature, val setting: ModesSetting) : Row
+
     /** A [VisualSetting], edited on its own page. */
     data class Visual(override val feature: Feature, val setting: VisualSetting) : Row
 }
@@ -71,6 +74,7 @@ private fun rowOf(feature: Feature, setting: Setting): Row =
         is IntSetting -> Row.Choice(feature, setting)
         is LinesSetting -> Row.Lines(feature, setting)
         is MultiChoiceSetting -> Row.MultiChoice(feature, setting)
+        is ModesSetting -> Row.Modes(feature, setting)
         is VisualSetting -> Row.Visual(feature, setting)
     }
 
@@ -82,6 +86,16 @@ fun multiChoiceSummary(setting: MultiChoiceSetting, text: String?): String {
     val head = labels.take(3).joinToString("、")
     val suffix = if (labels.size > 3) "…" else ""
     return "已选 ${labels.size} 项：$head$suffix"
+}
+
+/** The items grouped under the mode they have, as "自动跳过：恰饭 · 仅标记：自我推广". Items on the last mode, which is off, are left out, and "全部关闭" says there are none. */
+fun modesSummary(setting: ModesSetting, text: String?): String {
+    val chosen = setting.parse(text)
+    val groups = setting.modes.dropLast(1).mapNotNull { mode ->
+        val labels = setting.items.filter { chosen[it.key] == mode.key }.map { it.label }
+        "${mode.label}：${labels.joinToString("、")}".takeIf { labels.isNotEmpty() }
+    }
+    return if (groups.isEmpty()) "全部关闭" else groups.joinToString(" · ")
 }
 
 /** "未设置" or "3 个", then "，第 2、5 行正则无效" when [text] has lines the setting rejects. */
@@ -112,6 +126,7 @@ sealed interface Write {
                 is IntSetting -> (value as? Int)?.takeIf { it in setting.values }?.let { Number(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }
                 is MultiChoiceSetting -> (value as? String)?.let { Text(key, it) }
+                is ModesSetting -> (value as? String)?.let { Text(key, it) }
                 is VisualSetting -> (value as? String)?.let { Text(key, it) }
             }
         }
