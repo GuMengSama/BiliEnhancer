@@ -98,11 +98,8 @@ class SponsorCategoriesTest {
     }
 
     @Test
-    fun theFullLabelsShareTheColorOfTheirCategoryAndKeyLookupWorks() {
+    fun theFullLabelsAreGatedByTheirCategoryAndKeyLookupWorks() {
         assertEquals(listOf("sponsor", "selfpromo", "exclusive_access"), FullLabel.entries.map { it.key })
-        assertEquals(SPONSOR.color, FullLabel.SPONSOR.color)
-        assertEquals(SELFPROMO.color, FullLabel.SELFPROMO.color)
-        assertEquals(0xB3008A5C.toInt(), FullLabel.EXCLUSIVE_ACCESS.color)
         assertEquals(listOf(SPONSOR, SELFPROMO, null), FullLabel.entries.map { it.gate })
         for (l in FullLabel.entries) assertEquals(l, FullLabel.of(l.key))
         assertEquals(null, FullLabel.of("intro"))

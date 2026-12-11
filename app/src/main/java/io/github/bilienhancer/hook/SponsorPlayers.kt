@@ -22,8 +22,8 @@ import java.util.concurrent.Executors
 /**
  * Colors the community-marked segments of the video a player plays on its progress bars, each in its category's color,
  * and skips a segment of a category set to skip when playback enters it. The page's segments are kept whole, so a change
- * of the category modes takes effect without a new fetch. A label of the whole video shows as a pill above the title
- * ([FullLabelPill]). Everything runs on the main thread except the fetch, whose result is posted back. Whatever the host side throws goes to [fail], which turns the feature off in place.
+ * of the category modes takes effect without a new fetch. A label of the whole video shows as a toast when
+ * the page's marks arrive. Everything runs on the main thread except the fetch, whose result is posted back. Whatever the host side throws goes to [fail], which turns the feature off in place.
  */
 class SponsorPlayers(
     private val classLoader: ClassLoader,
@@ -77,7 +77,6 @@ class SponsorPlayers(
         private var retryAt = 0L
 
         private var all = Marks.NONE
-        private val pill = FullLabelPill(live, fail)
         private var modes: Any? = null
 
         /** What the bars draw: the segments of the page whose category is not off. */
@@ -102,7 +101,6 @@ class SponsorPlayers(
             bars.removeAll { it.get() == null }
             if (bars.any { it.get() === view }) return
             bars.add(WeakReference(view))
-            showLabel()
             val bar = SegmentBar(view, track, live, fail) { snapshot() }
             view.overlay.add(bar)
             view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> bar.setBounds(0, 0, v.width, v.height) }
@@ -139,7 +137,9 @@ class SponsorPlayers(
                 page = now
                 fetching = false
                 retryAt = 0L
-                show(now?.let { cache[it] } ?: Marks.NONE)
+                val known = now?.let { cache[it] }
+                show(known ?: Marks.NONE)
+                known?.let(::announce)
             }
             val wanted = page
             if (wanted != null && !fetching && cache[wanted] == null && SystemClock.elapsedRealtime() >= retryAt) fetch(wanted)
@@ -176,6 +176,7 @@ class SponsorPlayers(
             }
             log.info("sponsor: ${reply.segments.size} segment(s), full ${reply.full?.key} for av${wanted.aid} cid ${wanted.cid}")
             show(reply)
+            announce(reply)
         }
 
         /** Takes [marks] as the page's, with the category modes as they are now. */
@@ -185,12 +186,12 @@ class SponsorPlayers(
             segments = SponsorSkip.marked(marks.segments)
             skipper = Skipper(SponsorSkip.skippable(marks.segments))
             invalidateBars()
-            showLabel()
         }
 
-        /** Puts the page's full-video label, if it shows, above the title in the window of the bars. */
-        private fun showLabel() {
-            bars.firstNotNullOfOrNull { it.get() }?.let { pill.want(it, SponsorSkip.shownLabel(all.full)) }
+        /** Says so when the whole video carries a label that shows, once as the page's marks arrive. */
+        private fun announce(marks: Marks) {
+            val label = SponsorSkip.shownLabel(marks.full) ?: return
+            bars.firstNotNullOfOrNull { it.get() }?.let { Toast.makeText(it.context, "本视频为${label.label}视频", Toast.LENGTH_LONG).show() }
         }
 
         private fun invalidateBars() {
