@@ -154,7 +154,7 @@ class SponsorPlayers(
             val bvid = Bvid.of(wanted.aid)
             fetcher.execute {
                 val reply = try {
-                    SponsorBlock.parse(SponsorFetch.get(bvid), bvid, wanted)
+                    SponsorBlock.parse(SponsorFetch.get(bvid, log), bvid, wanted)
                 } catch (t: Throwable) {
                     logFetchError(t)
                     null

@@ -1,5 +1,7 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.ServerRotation
 import io.github.bilienhancer.core.SponsorBlock
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -7,14 +9,37 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** One GET of the BilibiliSponsorBlock reply for a hash prefix. Blocks, so never call it on the main thread. */
+/** One GET of the BilibiliSponsorBlock reply for a hash prefix, from the first server that answers. Blocks, so never call it on the main thread. */
 internal object SponsorFetch {
     private const val TIMEOUT_MS = 5_000
     private const val MAX_BYTES = 1 shl 20
+    private const val MAX_TRIES = 3
 
-    /** The reply text. A 404 means no video of that prefix has segments, which is the empty list. */
-    fun get(bvid: String): String {
-        val connection = URL(SponsorBlock.url(SponsorBlock.SERVERS.first(), bvid)).openConnection() as HttpURLConnection
+    private val rotation = ServerRotation(SponsorBlock.SERVERS)
+
+    /**
+     * The reply text. A 404 means no video of that prefix has segments, which is the empty list. Tries up to
+     * [MAX_TRIES] servers, starting at the one that answered last, and throws the last error when all fail. Logs the
+     * server that answered when it is not the one that answered before.
+     */
+    fun get(bvid: String, log: Logger): String {
+        val servers = rotation.order()
+        var failure: IOException? = null
+        for (server in servers.take(MAX_TRIES)) {
+            try {
+                val reply = request(SponsorBlock.url(server, bvid))
+                if (server != servers.first()) log.info("sponsor: server $server")
+                rotation.worked(server)
+                return reply
+            } catch (e: IOException) {
+                failure = e
+            }
+        }
+        throw checkNotNull(failure)
+    }
+
+    private fun request(url: String): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
