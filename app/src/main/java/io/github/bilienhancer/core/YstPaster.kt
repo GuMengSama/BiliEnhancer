@@ -8,6 +8,15 @@ internal object Danmaku {
 
     object DmViewReply {
         const val ACTIVITY_META = 18
+        const val COMMAND = 22
+    }
+
+    object Command {
+        const val COMMAND_DMS = 1
+    }
+
+    object CommandDm {
+        const val COMMAND = 4
     }
 }
 

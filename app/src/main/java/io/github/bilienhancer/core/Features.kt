@@ -26,6 +26,7 @@ object Features {
     const val REWARD_AD = "reward_ad"
     const val PLAYER_CARD = "player_card"
     const val YST_PASTER = "yst_paster"
+    const val DM_COMMAND = "dm_command"
     const val SPONSOR_SKIP = "sponsor_skip"
     const val BACKGROUND_PLAY = "background_play"
     const val SMALL_WINDOW = "small_window"
@@ -67,6 +68,7 @@ object Features {
         rewardAd,
         playerCard,
         ystPaster,
+        dmCommand,
         sponsorSkip,
         backgroundPlay,
         smallWindow,

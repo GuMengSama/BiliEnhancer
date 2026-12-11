@@ -12,7 +12,6 @@ private const val DM_AI_FLAG = 5
 private const val DM_PLAYER_CONFIG = 6
 private const val DM_ALLOW = 8
 private const val DM_EXPRESSIONS = 16
-private const val DM_COMMAND = 22
 private const val DM_KV = 23
 
 private const val YST_META =
@@ -49,7 +48,7 @@ class YstPasterTest {
         assertFalse(parsed.has(Danmaku.DmViewReply.ACTIVITY_META))
         assertEquals(original.varint(DM_ALLOW), parsed.varint(DM_ALLOW))
         assertEquals(original.string(DM_KV), parsed.string(DM_KV))
-        for (field in listOf(DM_SUBTITLE, DM_AI_FLAG, DM_PLAYER_CONFIG, DM_EXPRESSIONS, DM_COMMAND)) {
+        for (field in listOf(DM_SUBTITLE, DM_AI_FLAG, DM_PLAYER_CONFIG, DM_EXPRESSIONS, Danmaku.DmViewReply.COMMAND)) {
             assertArrayEquals("field $field", original.message(field)!!.toByteArray(), parsed.message(field)!!.toByteArray())
         }
         assertSame(after, edit(after))
