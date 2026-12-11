@@ -1,6 +1,9 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.Hedge
+import io.github.bilienhancer.core.HedgeAction
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.Reply
 import io.github.bilienhancer.core.ServerRotation
 import io.github.bilienhancer.core.SponsorBlock
 import java.io.ByteArrayOutputStream
@@ -8,49 +11,68 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
-/** One GET of the BilibiliSponsorBlock reply for a hash prefix, from the first server that answers. Blocks, so never call it on the main thread. */
+/** One GET of the BilibiliSponsorBlock reply for a hash prefix, hedged across servers. Blocks, so never call it on the main thread. */
 internal object SponsorFetch {
     private const val TIMEOUT_MS = 5_000
     private const val MAX_BYTES = 1 shl 20
-    private const val MAX_TRIES = 3
+    private const val MAX_PARALLEL = 3
+    private const val HEDGE_MS = 1_500L
 
     private val rotation = ServerRotation(SponsorBlock.SERVERS)
+    private val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
 
     /**
-     * The reply text. A 404 means no video of that prefix has segments, which is the empty list. Tries up to
-     * [MAX_TRIES] servers, starting at the one that answered last, and throws the last error when all fail. Logs the
-     * server that answered when it is not the one that answered before.
+     * The reply text, `[]` when nothing is marked. Asks the server that answered last; asks the next of the first
+     * [MAX_PARALLEL] only when there is no decision within [HEDGE_MS] or a request fails (see [Hedge]). Throws the last
+     * error when all fail. Logs the server that answered when it is not the first asked.
      */
     fun get(bvid: String, log: Logger): String {
-        val servers = rotation.order()
-        var failure: IOException? = null
-        for (server in servers.take(MAX_TRIES)) {
-            try {
-                val reply = request(SponsorBlock.url(server, bvid))
-                if (server != servers.first()) log.info("sponsor: server $server")
-                rotation.worked(server)
-                return reply
-            } catch (e: IOException) {
-                failure = e
+        val candidates = rotation.order().take(MAX_PARALLEL)
+        val hedge = Hedge(candidates)
+        val replies = LinkedBlockingQueue<Pair<String, Reply>>()
+        var action = hedge.start()
+        var deadline = System.nanoTime()
+        while (true) {
+            when (action) {
+                is HedgeAction.Launch -> {
+                    val server = action.server
+                    pool.execute { replies.put(server to request(SponsorBlock.url(server, bvid))) }
+                    deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
+                }
+                is HedgeAction.Done -> {
+                    if (action.server != candidates.first()) log.info("sponsor: server ${action.server}")
+                    rotation.worked(action.server)
+                    return action.body
+                }
+                is HedgeAction.Fail -> throw action.error
+                HedgeAction.Wait -> Unit
+            }
+            val reply = replies.poll(maxOf(deadline - System.nanoTime(), 0), TimeUnit.NANOSECONDS)
+            if (reply == null) {
+                deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
+                action = hedge.hedgeTimer()
+            } else {
+                action = hedge.replied(reply.first, reply.second)
             }
         }
-        throw checkNotNull(failure)
     }
 
-    private fun request(url: String): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
+    private fun request(url: String): Reply {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("Accept", "application/json")
-            return when (val code = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> connection.inputStream.use { read(it) }
-                HttpURLConnection.HTTP_NOT_FOUND -> "[]"
-                else -> throw IOException("HTTP $code")
-            }
+            Reply.of(connection.responseCode) { connection.inputStream.use { read(it) } }
+        } catch (e: Exception) {
+            Reply.Failed(e)
         } finally {
-            connection.disconnect()
+            connection?.disconnect()
         }
     }
 
