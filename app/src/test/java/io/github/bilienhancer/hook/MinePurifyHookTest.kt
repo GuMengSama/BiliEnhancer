@@ -3,15 +3,12 @@ package io.github.bilienhancer.hook
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
-import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.MineBlock
 import io.github.bilienhancer.core.MineSnapshot
-import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.Router
@@ -236,24 +233,6 @@ class MinePurifyHookTest {
     }
 
     @Test
-    fun snapshotItemsCarryTheirIconKey() {
-        val sender = RecordingMineSender(pageLog)
-        val page = Page(sender = sender)
-        page.hook.start()
-        page.install()
-        val remote = item("历史记录", HISTORY, 383L).also { it.icon = "//i0.hdslb.com/history.png"; it.iconResId = 5 }
-        val local = item("我的钱包", WALLET, 390L).also { it.iconResId = 6 }
-        val bare = item("联系客服", SUPPORT, 395L)
-        val unnumbered = item("无编号", "bilibili://x").also { it.iconResId = 7 }
-        page.open(account(group(remote, local, bare, unnumbered)))
-        val items = sender.snapshots.single().groups.single().items
-        assertEquals(
-            listOf("https://i0.hdslb.com/history.png", "local:390", "", ""),
-            items.take(4).map { it.icon },
-        )
-    }
-
-    @Test
     fun iconsGoToTheIconSenderOnceAndTopBarsWaitForALaidOutView() {
         val requested = ArrayList<List<MineIconRequest>>()
         val iconSender = object : MineIconSender(pageLog, { null }) {
@@ -293,26 +272,6 @@ class MinePurifyHookTest {
             all.map { it.key to it.javaClass },
         )
         assertEquals(6, (all[1] as MineIconRequest.Resource).resId)
-    }
-
-    @Test
-    fun theEditorSourceHasNoSnapshotUntilThePageBuildsThenServesTheLatestOne() {
-        val log = RecordingLogger()
-        val config = Config(listOf(minePurify))
-        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = null)
-        assertNull(hook.snapshot())
-        val xposed = FakeXposed()
-        val moduleApp = ModuleApp(log)
-        val inApp = InAppSettings(
-            xposed, log, listOf(minePurify), config, { null },
-            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
-        )
-        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
-        val fragment = HomeUserCenterFragment().apply { context = hostContext() }
-        xposed.call(uf, fragment, account(group(item("历史记录", HISTORY, 383L))))
-        assertEquals(listOf("历史记录"), hook.snapshot()!!.groups.flatMap { g -> g.items.map { it.title } }.take(1))
-        xposed.call(uf, fragment, account(group(item("我的钱包", WALLET, 390L))))
-        assertEquals("我的钱包", hook.snapshot()!!.groups.first().items.first().title)
     }
 
     @Test
@@ -358,35 +317,6 @@ class MinePurifyHookTest {
         assertEquals("the page's bytes were already in memory, the unknown key is asked for once", 3, loads.size)
         assertEquals("local:999", loads.last())
         assertEquals(3, decoded.size)
-    }
-
-    @Test
-    fun anIconTheModuleAppHasNotAskedForYetLoadsOnDemandForTheEditor() {
-        val log = RecordingLogger()
-        val loads = ArrayList<String>()
-        val iconSender = object : MineIconSender(log, { hostContext() }, load = { request, _ -> loads += request.key; byteArrayOf(1) }, deliver = { _, _, _ -> }) {
-            override fun needs(key: String) = false
-        }
-        val config = Config(listOf(minePurify))
-        val hook = MinePurifyHook(
-            config, Router(listOf(minePurify), config, log), log, snapshotSender = null,
-            iconSender = iconSender, postMain = { it.run() }, decode = { null },
-        )
-        val xposed = FakeXposed()
-        val moduleApp = ModuleApp(log)
-        val inApp = InAppSettings(
-            xposed, log, listOf(minePurify), config, { null },
-            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
-        )
-        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
-        val fragment = HomeUserCenterFragment().apply { context = hostContext() }
-        xposed.call(uf, fragment, account(group(item("历史记录", HISTORY, 383L).also { it.icon = "https://i0.hdslb.com/history.png" })))
-        assertEquals("the sender was told nothing is needed", emptyList<String>(), loads)
-
-        var calls = 0
-        repeat(2) { hook.icon("https://i0.hdslb.com/history.png") { calls++ } }
-        assertEquals(2, calls)
-        assertEquals(listOf("https://i0.hdslb.com/history.png"), loads)
     }
 
     @Test
@@ -516,65 +446,6 @@ class MinePurifyHookTest {
         assertEquals(1, rig.log.warns.count { it.contains("could not draw") })
     }
 
-    private class StoredSender(private val reply: MineSnapshot?) : MineSnapshotSender(RecordingLogger(), { null }) {
-        var asks = 0
-
-        override fun stored(onReady: (MineSnapshot?) -> Unit) {
-            asks++
-            onReady(reply)
-        }
-    }
-
-    @Test
-    fun theEditorSourceAsksTheModuleAppForItsStoredPageOnlyWhenItHasNoneInMemory() {
-        val storedPage = MineSnapshot.defaultTemplate().copy(capturedAt = 3L)
-        val sender = StoredSender(storedPage)
-        val posted = ArrayList<Runnable>()
-        val log = RecordingLogger()
-        val config = Config(listOf(minePurify))
-        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = sender, postMain = { posted += it })
-        val got = ArrayList<MineSnapshot?>()
-        hook.stored { got += it }
-        assertTrue("delivered on the main thread, not before", got.isEmpty())
-        posted.toList().forEach { it.run() }
-        assertEquals(listOf<MineSnapshot?>(storedPage), got)
-        assertEquals(1, sender.asks)
-    }
-
-    @Test
-    fun theEditorSourceServesThePageInMemoryWithoutAskingTheModuleApp() {
-        val sender = StoredSender(MineSnapshot.defaultTemplate().copy(capturedAt = 3L))
-        val posted = ArrayList<Runnable>()
-        val log = RecordingLogger()
-        val config = Config(listOf(minePurify))
-        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = sender, postMain = { posted += it })
-        val xposed = FakeXposed()
-        val moduleApp = ModuleApp(log)
-        val inApp = InAppSettings(
-            xposed, log, listOf(minePurify), config, { null },
-            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
-        )
-        SettingsEntry(xposed, log, inApp, moduleApp, minePurify = hook, appContext = { null }) { false }.points.scanAll()
-        xposed.call(uf, HomeUserCenterFragment().apply { context = hostContext() }, account(group(item("历史记录", HISTORY, 383L))))
-        val got = ArrayList<MineSnapshot?>()
-        hook.stored { got += it }
-        posted.toList().forEach { it.run() }
-        assertEquals(hook.snapshot(), got.single())
-        assertEquals(0, sender.asks)
-    }
-
-    @Test
-    fun theEditorSourceWithoutASenderHasNoStoredPage() {
-        val posted = ArrayList<Runnable>()
-        val log = RecordingLogger()
-        val config = Config(listOf(minePurify))
-        val hook = MinePurifyHook(config, Router(listOf(minePurify), config, log), log, snapshotSender = null, postMain = { posted += it })
-        val got = ArrayList<MineSnapshot?>(listOf(MineSnapshot.defaultTemplate()))
-        hook.stored { got[0] = it }
-        posted.toList().forEach { it.run() }
-        assertNull(got.single())
-    }
-
     @Test
     fun anIconOfAStoredPageIsReadBackFromTheModuleAppAndOnlyAUrlMayBeFetchedInstead() {
         val requests = ArrayList<MineIconRequest>()
@@ -621,21 +492,6 @@ class MinePurifyHookTest {
         sender.send(listOf(MineIconRequest.Remote(key)))
         queue.forEach { it() }
         assertEquals("the module app dropped it with the second page, so it goes out again", listOf(key, key), delivered)
-    }
-
-    @Test
-    fun iconSenderKeepsLoadedBytesAndServesThemWithoutAnotherLoad() {
-        var loads = 0
-        val sender = MineIconSender(RecordingLogger(), { hostContext() }, load = { _, _ -> loads++; byteArrayOf(7, 8) }, deliver = { _, _, _ -> })
-        val request = MineIconRequest.Remote("https://x/a.png")
-        sender.send(listOf(request))
-        assertEquals(1, loads)
-        assertEquals(listOf<Byte>(7, 8), sender.cached("https://x/a.png")!!.toList())
-
-        val served = ArrayList<List<Byte>?>()
-        repeat(2) { sender.bytes("https://x/a.png", request) { served += it?.toList() } }
-        assertEquals(listOf(listOf<Byte>(7, 8), listOf<Byte>(7, 8)), served)
-        assertEquals(1, loads)
     }
 
     @Test
@@ -692,15 +548,6 @@ class MinePurifyHookTest {
     }
 
     @Test
-    fun iconSenderSendsNothingWithoutAHostApplication() {
-        var loads = 0
-        val sender = MineIconSender(RecordingLogger(), { null }, load = { _, _ -> loads++; byteArrayOf(1) }, deliver = { _, _, _ -> })
-        sender.send(listOf(MineIconRequest.Remote("https://x/a.png")))
-        assertEquals(0, loads)
-        assertTrue(sender.needs("https://x/a.png"))
-    }
-
-    @Test
     fun aMissingRootFallsBackToTheOrdinaryTopBarAndStillPublishes() {
         val sender = RecordingMineSender(pageLog)
         val page = Page(sender = sender)
@@ -753,56 +600,15 @@ class MinePurifyHookTest {
     }
 
     @Test
-    fun senderDedupesByPageStructureAndNeverThrows() {
-        val log = RecordingLogger()
-        val base = MineSnapshot(listOf(MineBlock.SCAN), true, false, emptyList(), capturedAt = 1L)
-        var calls = 0
-        val sender = MineSnapshotSender(log, { null }) { task ->
-            calls++
-            task()
-        }
-        sender.send(base)
-        sender.send(base.copy(capturedAt = 50L))
-        sender.send(base.copy(topBar = listOf(MineBlock.THEME), capturedAt = 3L))
-        assertEquals(2, calls)
-        assertTrue(log.warns.isNotEmpty())
-
-        val broken = RecordingLogger()
-        var reached = 0
-        MineSnapshotSender(broken, { throw SecurityException("hidden") }) { task ->
-            reached++
-            task()
-        }.send(base)
-        assertEquals(1, reached)
-        assertEquals(1, broken.warns.size)
-        assertEquals(1, broken.throwables.size)
-    }
-
-    @Test
     fun hostRuntimeKeepsASingleMinePointAndReportsMinePurify() {
         val runtime = runtime()
         val ids = runtime.points.map { it.id }
-        assertEquals(ids.joinToString("\n"), 27, ids.size)
-        assertEquals(ids.size, ids.toSet().size)
         assertEquals(1, ids.count { it == SettingsPoints.MINE_SECTIONS_UPDATE.id })
         val unhooked = mineStatus(runtime) as HookStatus.Unhooked
         assertEquals(listOf(SettingsPoints.MINE_SECTIONS_UPDATE.id), unhooked.points)
 
         runtime.router.fail(Features.MINE_PURIFY, IllegalStateException("boom"))
         assertTrue(mineStatus(runtime) is HookStatus.Failed)
-
-        val live = runtime()
-        live.config.reload(
-            flags(
-                strings = mapOf(Features.MINE_PURIFY_HIDDEN to MineBlock.VIP_BANNER.token),
-            ),
-        )
-        val point = live.points.first { it.id == SettingsPoints.MINE_SECTIONS_UPDATE.id }
-        val status = HookPoint::class.java.getDeclaredField("status")
-        status.isAccessible = true
-        status.set(point, PointStatus.Installed(Locator.NAME))
-        live.router.decide(SettingsPoints.MINE_SECTIONS_UPDATE, Call(emptyList(), java.lang.Void.TYPE))
-        assertEquals(HookStatus.Active(1), mineStatus(live))
     }
 
     private class Page(

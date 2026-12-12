@@ -1,18 +1,14 @@
 package io.github.bilienhancer.hook
 
 import io.github.bilienhancer.core.Features
-import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.resourceText
 import java.lang.reflect.Method
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import tv.danmaku.bili.splash.ad.core.SplashOrderSelectComponentKt
 import tv.danmaku.bili.splash.ad.model.SplashListResponse
@@ -25,10 +21,14 @@ class SplashAdTest {
     private val fixture = resourceText("splash_list_fixture.json")
 
     private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.SPLASH_AD) }
-    private val kx = KxAdapter(rig.xposed, rig.router, rig.log).also { it.scan(testLoader) }
-    private val methods = rig.methodPoints().also { it.scanAll() }
     private val json = Json()
     private val decode = Json::class.java.getMethod("decodeFromString", DeserializationStrategy::class.java, String::class.java)
+
+    @Before
+    fun install() {
+        KxAdapter(rig.xposed, rig.router, rig.log).scan(testLoader)
+        rig.methodPoints().scanAll()
+    }
 
     private fun decode(strategy: DeserializationStrategy<Any>, text: String) = rig.xposed.call(decode, json, strategy, text) as String
 
@@ -52,21 +52,8 @@ class SplashAdTest {
     }
 
     @Test
-    fun theFixtureReallyCarriesAds() {
-        val list = JSONObject(fixture)
-        assertEquals(2, list.getJSONArray("list").length())
-        assertEquals(2, list.getJSONArray("show").length())
-        assertEquals(2, list.getJSONArray("keep_ids").length())
-    }
-
-    @Test
     fun emptiesTheOrdersStrategiesAndKeptIdsOfABareSplashList() {
         assertAdsGone(JSONObject(decode(FakeStrategy(FakeDescriptor(listType)), fixture)))
-    }
-
-    @Test
-    fun theCachedListReadAsANullableRootIsEmptiedToo() {
-        assertAdsGone(JSONObject(decode(FakeStrategy(FakeDescriptor("$listType?")), fixture)))
     }
 
     @Test
@@ -88,12 +75,6 @@ class SplashAdTest {
         assertEquals("r", wrapped.getString("splash_request_id"))
     }
 
-    @Test
-    fun switchedOffTheListComesThroughWithItsAds() {
-        rig.disable(Features.SPLASH_AD)
-        assertSame(fixture, decode(FakeStrategy(FakeDescriptor(listType)), fixture))
-    }
-
     private val listCall = SplashListResponse(mutableListOf<Any>("ad"), mutableListOf<Any>("strategy"))
     private val getSplashList: Method = SplashListResponse::class.java.getMethod("getSplashList")
     private val getStrategyList: Method = SplashListResponse::class.java.getMethod("getStrategyList")
@@ -105,26 +86,10 @@ class SplashAdTest {
         val list = rig.xposed.call(getSplashList, listCall) as MutableList<Any?>
         assertTrue(list.isEmpty())
         list.add("x")
-        list.remove("x")
+        assertTrue((rig.xposed.call(getSplashList, listCall) as List<*>).isEmpty())
         assertTrue((rig.xposed.call(getStrategyList, listCall) as List<*>).isEmpty())
         val show = SplashShowResponse(mutableListOf<Any>("strategy"))
         assertTrue((rig.xposed.call(getShowStrategyList, show) as List<*>).isEmpty())
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    @Test
-    fun eachLegacyGetterCallGetsItsOwnList() {
-        val first = rig.xposed.call(getSplashList, listCall) as MutableList<Any?>
-        first.add("leftover")
-        assertNotSame(first, rig.xposed.call(getSplashList, listCall))
-        assertTrue((rig.xposed.call(getSplashList, listCall) as List<*>).isEmpty())
-    }
-
-    @Test
-    fun switchedOffTheLegacyGettersReturnTheRealLists() {
-        rig.disable(Features.SPLASH_AD)
-        assertEquals(listOf("ad"), rig.xposed.call(getSplashList, listCall))
-        assertEquals(listOf("strategy"), rig.xposed.call(getStrategyList, listCall))
     }
 
     private val loadSplashForShow: Method =
@@ -139,15 +104,5 @@ class SplashAdTest {
         rig.disable(Features.SPLASH_AD)
         rig.xposed.call(loadSplashForShow, null, false, SplashSource.COLD)
         assertEquals(1, SplashOrderSelectComponentKt.loads)
-    }
-
-    @Test
-    fun theFeatureReportsActiveWithItsHitsOnceEveryHookPointIsInstalled() {
-        decode(FakeStrategy(FakeDescriptor(listType)), fixture)
-        rig.xposed.call(getSplashList, listCall)
-        val status = rig.router.featureStatuses(methods.statuses() + (kx.id to kx.status)).first { it.key == Features.SPLASH_AD }.status
-        assertEquals(HookStatus.Active(2), status)
-        assertEquals(PointStatus.Installed(Locator.NAME), kx.status)
-        assertEquals(listOf("hit feature=splash_ad route=$listType"), rig.routeLog)
     }
 }

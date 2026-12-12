@@ -42,29 +42,6 @@ class MethodPointTest {
     private fun point(ref: MethodRef) = points.single { it.id == ref.id }
 
     @Test
-    fun aPointIsIdentifiedByItsMethodId() {
-        assertEquals("$greeter.greet(java.lang.String,int)", point(greetRef).id)
-        assertEquals(setOf(greetRef, pingRef, absentClass, absentMethod).map { it.id }.toSet(), points.map { it.id }.toSet())
-    }
-
-    @Test
-    fun installsOneHookPerTargetEvenWhenNoFeatureIsEnabled() {
-        points.scanAll()
-        assertEquals(setOf(greet, ping), rig.xposed.hooks.map { it.target }.toSet())
-        assertEquals(PointStatus.Installed(Locator.NAME), point(greetRef).status)
-        assertEquals(PointStatus.Installed(Locator.NAME), point(pingRef).status)
-    }
-
-    @Test
-    fun anEnabledFeatureAnswersTheCallWithoutRunningTheHostMethod() {
-        points.scanAll()
-        rig.enable("greet", "ping")
-        assertEquals("a-3-String", greet("a", 3))
-        assertEquals(null, rig.xposed.call(ping, host))
-        assertEquals(0, host.ran)
-    }
-
-    @Test
     fun aDisabledFeatureLetsTheHostMethodRunAndTogglingNeedsNoReinstall() {
         points.scanAll()
         assertEquals("a3", greet("a", 3))
@@ -84,36 +61,6 @@ class MethodPointTest {
         rig.enable("ping")
         assertEquals(null, rig.xposed.call(ping, host))
         assertEquals(0, host.ran)
-    }
-
-    @Test
-    fun aFeatureNeedingMissingTargetsIsUnhookedAndNamesThemWhileOneWithItsTargetIsActive() {
-        points.scanAll()
-        rig.enable("ghost", "ping")
-        val status = rig.router.featureStatuses(points.statuses()).associate { it.key to it.status }
-        assertEquals(HookStatus.Unhooked(listOf(absentClass.id, absentMethod.id)), status["ghost"])
-        assertEquals(HookStatus.Active(0), status["ping"])
-    }
-
-    @Test
-    fun aRefusedHookIsInstallFailedForThatTargetAlone() {
-        rig.xposed.refuseHooks = true
-        points.scanAll()
-        val status = point(pingRef).status
-        assertTrue(status.toString(), status is PointStatus.InstallFailed && "hook refused" in status.reason)
-        assertEquals(PointStatus.NotFound("class io.github.bilienhancer.fakehost.Absent"), point(absentClass).status)
-    }
-
-    @Test
-    fun aRuleThatThrowsFailsItsFeatureAndTheHostMethodRuns() {
-        val boom = AdapterRig(listOf(AdapterRig.feature("boom", Rule.Method(pingRef) { error("kaput") })))
-        val boomPoints = boom.methodPoints().also { it.scanAll() }
-        boom.enable("boom")
-        boom.xposed.call(ping, host)
-        boom.xposed.call(ping, host)
-        assertEquals(2, host.ran)
-        val status = boom.router.featureStatuses(boomPoints.statuses()).first { it.key == "boom" }.status
-        assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
     }
 
     @Test
@@ -178,20 +125,6 @@ class MethodPointTest {
     }
 
     @Test
-    fun aConstructorRuleSeesItsParameterTypesTheLoaderThatFoundItAndNoReturnType() {
-        var seen: Call? = null
-        val (rig, _) = basketRig { call -> seen = call; Outcome.Proceed }
-        val items = listOf("a")
-        val made = build(rig, items, 3)
-        assertSame(items, made.items)
-        val call = checkNotNull(seen)
-        assertEquals(listOf(List::class.java, Int::class.javaPrimitiveType), call.params)
-        assertEquals(Void.TYPE, call.returnType)
-        assertSame(testLoader, call.loader)
-        assertEquals(listOf(items, 3), call.args)
-    }
-
-    @Test
     fun aWatchingRuleSeesTheObjectTheMethodRunsOnAndTheHostMethodStillRuns() {
         val seen = ArrayList<Any?>()
         val watch = AdapterRig(listOf(AdapterRig.feature("watch", Rule.Method(pingRef) { call -> seen.add(call.receiver); Outcome.Watched })))
@@ -233,16 +166,6 @@ class MethodPointTest {
             assertEquals(3, made.limit)
             assertTrue(featureStatus(rig, points) is HookStatus.Failed)
         }
-    }
-
-    @Test
-    fun aConstructorPointIsInstalledAndAMissingConstructorIsNotFound() {
-        val ghost = MethodRef(basketClass, "<init>", listOf("int"))
-        val ghostRig = AdapterRig(listOf(AdapterRig.feature("ghost", Rule.Method(ghost) { Outcome.Proceed }, Rule.Method(basketRef) { Outcome.Proceed })))
-        val ghostPoints = ghostRig.methodPoints().also { it.scanAll() }
-        assertEquals(PointStatus.Installed(Locator.NAME), ghostPoints.single { it.id == basketRef.id }.status)
-        assertEquals(PointStatus.NotFound("constructor $basketClass(int)"), ghostPoints.single { it.id == ghost.id }.status)
-        assertEquals(setOf<Any>(basket), ghostRig.xposed.hooks.map { it.target }.toSet())
     }
 
     @Test

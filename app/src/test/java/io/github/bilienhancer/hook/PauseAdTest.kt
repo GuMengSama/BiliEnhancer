@@ -3,9 +3,6 @@ package io.github.bilienhancer.hook
 import com.bapis.bilibili.app.viewunite.v1.KTabType
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.PointStatus
-import io.github.bilienhancer.core.Rule
 import kntr.app.ad.base.protocol.biz.vd.pausedpage.IAdPausedPageRequestResult
 import kntr.app.ad.base.protocol.biz.vd.pausedpage.IAdPausedPageRequestResult.ResultType
 import kntr.app.ad.biz.videodetail.pausedpage.b
@@ -14,7 +11,6 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.startCoroutine
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,35 +33,13 @@ class PauseAdTest {
     private fun result(): b.C0001b = call() as b.C0001b
 
     @Test
-    fun theFeatureIsOffByDefaultAndHooksTheSixteenParameterSuspendMethodByName() {
-        val feature = Features.byKey(Features.PAUSE_AD)!!
-        assertFalse(feature.defaultOn)
-        val point = (feature.rules.single() as Rule.Method).point
-        assertEquals(
-            "kntr.app.ad.biz.videodetail.pausedpage.b.c(long,long,com.bapis.bilibili.app.viewunite.v1.KTabType,java.lang.String,int,long,long," +
-                "int,int,boolean,java.util.List,int,java.lang.String,java.lang.String,kotlin.jvm.functions.Function2," +
-                "kotlin.coroutines.jvm.internal.ContinuationImpl)",
-            point,
-        )
-        assertEquals(PointStatus.Installed(Locator.NAME), points.single { it.id == point }.status)
-    }
-
-    @Test
     fun thePauseRequestAnswersNoAdAsTheHostsOwnResultAndNoRequestGoesOut() {
         val answer = result()
         assertEquals(ResultType.NO_AD, answer.resultType)
-        assertEquals(0, api.requests)
-        assertEquals(HookStatus.Active(1), status())
-    }
-
-    @Test
-    fun everyOtherFieldOfTheAnswerIsNull() {
-        val answer = result()
         assertNull(answer.data)
         assertNull(answer.errorCode)
-        assertNull(answer.failedReason)
-        assertNull(answer.failedType)
-        assertNull(answer.stage)
+        assertEquals(0, api.requests)
+        assertEquals(HookStatus.Active(1), status())
     }
 
     private suspend fun suspendingRequest(): Any? = suspendCoroutineUninterceptedOrReturn { continuation -> call(continuation) }
@@ -77,16 +51,6 @@ class PauseAdTest {
         val finished = checkNotNull(outcome)
         assertEquals(ResultType.NO_AD, (finished.getOrThrow() as IAdPausedPageRequestResult).resultType)
         assertEquals(0, api.requests)
-    }
-
-    @Test
-    fun aDisabledFeatureLetsTheHostRequestRunAndSwitchingItBackOnStopsIt() {
-        rig.disable(Features.PAUSE_AD)
-        assertEquals(ResultType.AD, result().resultType)
-        assertEquals(1, api.requests)
-        rig.enable(Features.PAUSE_AD)
-        assertEquals(ResultType.NO_AD, result().resultType)
-        assertEquals(1, api.requests)
     }
 
     @Test

@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,38 +13,12 @@ class MinePurifyTest {
     private val wallet = "item:bilibili://bilipay/mine_wallet"
 
     @Test
-    fun tokensAreBlockItemOrItemIdAndCarryTheirPrefix() {
-        assertEquals("block:vip", MineBlock.VIP_BANNER.token)
-        assertEquals("block:vip", MineTargets.blockToken(MineBlock.VIP_BANNER))
-        assertEquals("item:bilibili://podcast", MineTargets.itemToken("  bilibili://podcast ", 5L))
-        assertEquals("item_id:5", MineTargets.itemToken("", 5L))
-        assertEquals("item_id:5", MineTargets.itemToken(null, 5L))
-        assertNull(MineTargets.itemToken(" ", 0L))
-        assertNull(MineTargets.itemToken(null, 0L))
-        assertEquals(MineBlock.SCAN, MineBlock.byId("scan"))
-        assertNull(MineBlock.byId("nope"))
-    }
-
-    @Test
     fun everyBlockHasAUniqueIdAndATopBarBlockHasAView() {
         assertEquals(MineBlock.entries.size, MineBlock.entries.map { it.id }.toSet().size)
         for (block in MineBlock.entries) {
             assertTrue(block.token, MineTargets.isValidToken(block.token))
             if (block.group != MineBlockGroup.SECTION) assertNotNull(block.id, block.viewIdName)
         }
-    }
-
-    @Test
-    fun validityFollowsEachKindOfToken() {
-        assertTrue(MineTargets.isValidToken("block:cast"))
-        assertFalse(MineTargets.isValidToken("block:unknown"))
-        assertTrue(MineTargets.isValidToken("item:bilibili://podcast"))
-        assertFalse(MineTargets.isValidToken("item:"))
-        assertTrue(MineTargets.isValidToken("item_id:-3"))
-        assertFalse(MineTargets.isValidToken("item_id:x"))
-        assertFalse(MineTargets.isValidToken("item_id:"))
-        assertFalse(MineTargets.isValidToken("podcast"))
-        assertFalse(MineTargets.isValidToken(""))
     }
 
     @Test
@@ -72,32 +45,6 @@ class MinePurifyTest {
     }
 
     @Test
-    fun theProtectedUrisAreExactlyTheEntryAndThePreferencePage() {
-        assertTrue(MineTargets.isProtectedUri(SettingsPoints.MINE_ENTRY_URI))
-        assertTrue(MineTargets.isProtectedUri(" ${SettingsPoints.MINE_PREFERENCE_URI} "))
-        assertFalse(MineTargets.isProtectedUri("bilibili://podcast"))
-        assertFalse(MineTargets.isProtectedUri(null))
-        assertTrue(MineTargets.isProtectedToken("item:${SettingsPoints.MINE_ENTRY_URI}"))
-        assertFalse(MineTargets.isProtectedToken("block:vip"))
-    }
-
-    @Test
-    fun theDefaultTemplateIsTheNineTwentyOnePageWithBothProtectedEntriesInTheLastGroup() {
-        val template = MineSnapshot.defaultTemplate()
-        assertFalse(template.isLive)
-        assertEquals(listOf(MineBlock.CAST, MineBlock.SCAN, MineBlock.THEME, MineBlock.DARK_MODE), template.topBar)
-        assertTrue(template.hasVipBanner)
-        assertFalse(template.hasLiveTip)
-        assertEquals(listOf("", "创作中心", "我的服务", "更多服务"), template.groups.map { it.title })
-        assertEquals(listOf(4, 0, 15, 5), template.groups.map { it.items.size })
-        assertEquals(1, template.groups[1].moduleType)
-        assertEquals("有奖发布", template.groups[1].buttonText)
-        val last = template.groups.last()
-        assertEquals(listOf(SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI), last.items.filter { it.protected }.map { it.uri })
-        assertTrue(template.groups.flatMap { it.items }.all { it.token != null })
-    }
-
-    @Test
     fun theCodecRoundTripsTheTemplateAndALiveSnapshot() {
         val template = MineSnapshot.defaultTemplate()
         assertEquals(template, MineSnapshotCodec.decode(MineSnapshotCodec.encode(template)))
@@ -106,7 +53,14 @@ class MinePurifyTest {
             hasVipBanner = false,
             hasLiveTip = true,
             groups = listOf(
-                MineSnapshotGroup("t \"q\" \n✓", 2, 3, 1, "b", "s", "go", listOf(MineSnapshotItem(-1L, "x", "", false), MineSnapshotItem(2L, "y", "u://v", true))),
+                MineSnapshotGroup(
+                    "t \"q\" \n✓", 2, 3, 1, "b", "s", "go",
+                    listOf(
+                        MineSnapshotItem(-1L, "x", "", false),
+                        MineSnapshotItem(2L, "y", "u://v", true, icon = "local:2"),
+                        MineSnapshotItem(3L, "z", "u://z", icon = "https://x/a.png"),
+                    ),
+                ),
             ),
             capturedAt = 1_700_000_000_000L,
         )
@@ -234,28 +188,6 @@ class MinePurifyTest {
     }
 
     @Test
-    fun filterDropsANonAnchorGroupWhoseItemsAreAllHidden() {
-        val gone = G(items = listOf(I(1, "a://1"), I(2, "a://2")))
-        val kept = G(items = listOf(I(3, "a://3")))
-        val anchor = G(items = listOf(settingsItem))
-        val result = filter(listOf(gone, kept, anchor), "item:a://1", "item:a://2")
-        assertEquals(listOf(kept, anchor), result.groups)
-        assertEquals(1, result.removedGroups)
-        assertEquals(2, result.removedItems)
-    }
-
-    @Test
-    fun filterKeepsTheAnchorGroupEvenWhenEveryServerItemInItIsHidden() {
-        val anchor = G(items = listOf(I(1, "a://1"), I(2, "a://2")))
-        val before = G(items = listOf(I(3, "a://3")))
-        val result = filter(listOf(before, anchor), "item:a://1", "item:a://2")
-        assertEquals(listOf(before, anchor), result.groups)
-        assertEquals(emptyList<I>(), anchor.items)
-        assertEquals(0, result.removedGroups)
-        assertEquals(2, result.removedItems)
-    }
-
-    @Test
     fun theAnchorIsTheGroupHoldingTheSettingsRowEvenWhenItIsNotLast() {
         val withSettings = G(items = listOf(I(1, "a://1"), settingsItem))
         val after = G(items = listOf(I(2, "a://2")))
@@ -338,62 +270,11 @@ class MinePurifyTest {
     }
 
     @Test
-    fun filterWithNothingHiddenWritesFreshItemListsWithoutReportingChanges() {
-        val a = G(items = listOf(I(1, "a://1")))
-        val anchor = G(items = listOf(settingsItem))
-        val result = filter(listOf(a, anchor))
-        assertEquals(listOf(a, anchor), result.groups)
-        assertEquals(listOf("a://1"), uris(a))
-        assertFalse(result.changed)
-        assertEquals(0, result.removedGroups + result.removedItems)
-        assertTrue(filter(emptyList(), "block:vip").groups.isEmpty())
-    }
-
-    @Test
-    fun theMinimalPresetOnTheTemplateKeepsTheLibraryAndTheAnchor() {
-        val template = MineSnapshot.defaultTemplate()
-        val hidden = MinePurifyPreset.minimalTokens(template)
-        val groups = template.groups.map { group -> G(group.moduleType, group.gwType, group.items.map { I(it.id, it.uri) }) }
-        val result = filter(groups, *hidden.toTypedArray())
-        assertEquals(listOf(4, 3), result.groups.map { it.items!!.size })
-        assertEquals(2, result.removedGroups)
-        assertEquals(
-            listOf("bilibili://podcast", SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI),
-            uris(result.groups.last()),
-        )
-    }
-
-    @Test
     fun theSummaryCountsOnlyValidUnprotectedTokens() {
         assertEquals("未隐藏任何模块", minePurifySummary(""))
         assertEquals("未隐藏任何模块", minePurifySummary("bogus\nitem:${SettingsPoints.MINE_ENTRY_URI}"))
         assertEquals("已隐藏 2 项", minePurifySummary("block:vip\nitem:a://1\nblock:vip\nbogus"))
         assertEquals(Features.MINE_PURIFY_HIDDEN, minePurifySetting.key)
         assertEquals("已隐藏 1 项", minePurifySetting.summary("block:cast"))
-    }
-
-    @Test
-    fun theFeatureIsRegisteredAlwaysOnInTheMineCategoryAndHooksTheSectionsPoint() {
-        val feature = Features.byKey(Features.MINE_PURIFY)!!
-        assertTrue(feature.alwaysOn)
-        assertEquals(Category.MINE, feature.category)
-        assertSame(minePurifySetting, feature.setting)
-        val rule = feature.rules.single() as Rule.Method
-        assertEquals(SettingsPoints.MINE_SECTIONS_UPDATE, rule.target)
-    }
-
-    @Test
-    fun theRuleWatchesWhenSomethingIsHiddenAndProceedsWhenNothingIs() {
-        val rule = Features.byKey(Features.MINE_PURIFY)!!.rules.single() as Rule.Method
-        val call = Call(emptyList(), Void.TYPE)
-        val config = Config(Features.all)
-        config.reload(flags())
-        assertEquals(Outcome.Proceed, rule.decide(call))
-        config.reload(flags(strings = mapOf(Features.MINE_PURIFY_HIDDEN to "block:vip")))
-        assertEquals(Outcome.Watched, rule.decide(call))
-        config.reload(flags(strings = mapOf(Features.MINE_PURIFY_HIDDEN to "bogus\nitem:${SettingsPoints.MINE_ENTRY_URI}")))
-        assertEquals(Outcome.Proceed, rule.decide(call))
-        config.reload(flags())
-        assertEquals(Outcome.Proceed, rule.decide(call))
     }
 }

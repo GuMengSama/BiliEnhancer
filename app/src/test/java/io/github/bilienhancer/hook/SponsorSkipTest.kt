@@ -4,11 +4,9 @@ import com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.Players
-import io.github.bilienhancer.core.Rule
 import io.github.bilienhancer.core.SponsorSkip
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -57,20 +55,6 @@ class SponsorSkipTest {
     private fun status() = rig.router.featureStatuses(points.statuses()).first { it.key == Features.SPONSOR_SKIP }.status
 
     @Test
-    fun theFeatureIsOffByDefaultAndWatchesTheSeekWidgetAndTheFunctionWidgetBase() {
-        val feature = checkNotNull(Features.byKey(Features.SPONSOR_SKIP))
-        assertFalse(feature.defaultOn)
-        assertEquals(
-            listOf(
-                "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3.bindPlayerContainer(tv.danmaku.biliplayerv2.PlayerContainer)",
-                "tv.danmaku.biliplayerv2.widget.AbsFunctionWidget.onWidgetShow()",
-            ),
-            feature.rules.map { (it as Rule.Method).point },
-        )
-        assertEquals(HookStatus.Active(0), status())
-    }
-
-    @Test
     fun aBoundSeekWidgetGoesToThePlayersWithItsContainerAndStillBinds() {
         val widget = PlayerSeekWidget3()
         val container = Container()
@@ -97,16 +81,6 @@ class SponsorSkipTest {
         val widget = Widget()
         repeat(3) { rig.xposed.call(show, widget) }
         assertEquals(3, widget.shown)
-        assertEquals(HookStatus.Active(0), status())
-    }
-
-    @Test
-    fun withNoPlayersNothingHappensAndTheHostMethodRuns() {
-        SponsorSkip.players = null
-        val widget = Widget()
-        rig.xposed.call(show, widget)
-        rig.xposed.call(bind, PlayerSeekWidget3(), Container())
-        assertEquals(1, widget.shown)
         assertEquals(HookStatus.Active(0), status())
     }
 

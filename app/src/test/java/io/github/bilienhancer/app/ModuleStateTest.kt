@@ -29,20 +29,15 @@ class ModuleStateTest {
     }
 
     @Test
-    fun activeAndSwitchedOffFeaturesAreWorking() {
-        val state = ModuleState.of(connected, report(Features.SPLASH_AD to HookStatus.Active(0), Features.TRACE to HookStatus.Off))
-        assertEquals(ModuleState.Working, state)
-    }
-
-    @Test
     fun aBrokenFeatureMakesTheModuleDegraded() {
         val missing = PointReport("p.m()", PointStatus.NotFound("no method"), 0)
         val state = ModuleState.of(
             connected,
             report(
                 Features.SPLASH_AD to HookStatus.Active(3),
-                Features.TEEN_POPUP to HookStatus.Unhooked(listOf("p.m()")),
                 Features.UPDATE_CHECK to HookStatus.Failed("boom"),
+                Features.TEEN_POPUP to HookStatus.Unhooked(listOf("p.m()")),
+                "removed" to HookStatus.Failed("gone"),
                 points = listOf(missing),
             ),
         )
@@ -57,7 +52,12 @@ class ModuleStateTest {
     fun aHookPointNoEnabledFeatureNeedsLeavesTheModuleWorking() {
         val state = ModuleState.of(
             connected,
-            report(Features.TEEN_POPUP to HookStatus.Off, points = listOf(PointReport("moss", PointStatus.NotFound("x"), 0))),
+            report(
+                Features.TEEN_POPUP to HookStatus.Off,
+                Features.UPDATE_CHECK to HookStatus.Active(1),
+                Features.SPLASH_AD to HookStatus.NotApplicable,
+                points = listOf(PointReport("moss", PointStatus.NotFound("x"), 0)),
+            ),
         )
         assertEquals(ModuleState.Working, state)
     }

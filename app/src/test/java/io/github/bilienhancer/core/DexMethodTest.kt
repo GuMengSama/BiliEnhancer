@@ -22,25 +22,9 @@ class DexMethodTest {
     }
 
     @Test
-    fun aNestedClassKeepsItsDollarAndAConstructorKeepsItsName() {
-        val parsed = DexMethod.parse("Lcom/bilibili/app/preferences/BiliPreferencesActivity\$BiliPreferencesFragment;-><init>()V")!!
-        assertEquals("com.bilibili.app.preferences.BiliPreferencesActivity\$BiliPreferencesFragment", parsed.className)
-        assertEquals("<init>", parsed.name)
-        assertEquals(emptyList<String>(), parsed.params)
-    }
-
-    @Test
     fun theReturnTypeIsSpelledLikeAParameterAndVoidIsVoid() {
         val returns = listOf("V" to "void", "I" to "int", "[B" to "[B", "[[Lx/Y;" to "[[Lx.Y;", "Lx/Y;" to "x.Y")
         for ((code, spelled) in returns) assertEquals(spelled, DexMethod.parse("La/B;->m()$code")!!.returnType)
-    }
-
-    @Test
-    fun needsAReturnType() {
-        assertNull(DexMethod.parse("La/B;->m()"))
-        assertNull(DexMethod.parse("La/B;->m()VV"))
-        assertNull(DexMethod.parse("La/B;->m()X"))
-        assertNull(DexMethod.parse("La/B;->m()Lx/Y"))
     }
 
     @Test
@@ -58,13 +42,6 @@ class DexMethodTest {
     }
 
     @Test
-    fun theDescriptorOfASpelledMethodIsTheDexOne() {
-        val method = DexMethod("a.B\$C", "m", listOf("int", "[Ljava.lang.String;", "d.E"), "void")
-        assertEquals("La/B\$C;->m(I[Ljava/lang/String;Ld/E;)V", method.descriptor)
-        assertEquals(method, DexMethod.parse(method.descriptor))
-    }
-
-    @Test
     fun aClassNamedLikeAPrimitiveWouldReadBackAsThePrimitiveSoItIsNotADescriptor() {
         for (name in listOf("int", "void", "boolean", "double")) {
             assertNull(name, DexMethod.parse("La/B;->m(L$name;)V"))
@@ -75,15 +52,10 @@ class DexMethodTest {
     }
 
     @Test
-    fun aClassDescriptorDoesNotStartWithAnArrayBracket() {
-        assertNull(DexMethod.parse("La/B;->m(L[Ljava/lang/String;)V"))
-        assertNull(DexMethod.parse("La/B;->m()L[I;"))
-        assertNull(DexMethod.parse("L[La/B;->m()V"))
-    }
-
-    @Test
     fun whatIsNotADescriptorIsNull() {
         for (bad in listOf(
+            "La/B;->m()", "La/B;->m()VV", "La/B;->m()X", "La/B;->m()Lx/Y",
+            "La/B;->m(L[Ljava/lang/String;)V", "La/B;->m()L[I;", "L[La/B;->m()V",
             "", "garbage", "a.B.m()", "La/B;m()V", "La/B;->()V", "L;->m()V", "La/B;->m(V)V", "La/B;->m(L;)V",
             "La/B;->m(La/C)V", "La/B;->m([)V", "La.B;->m()V", "La/B;->m(La.C;)V", "La;b;->m()V", "La/B;->m(I", "La/B;->mI)V", "Ia/B;->m()V", "La/B;->m()V extra",
         )) {

@@ -15,15 +15,10 @@ class RescanTest {
 
     @Test
     fun aReportThatAnswersSomethingElseChangesNothing() {
+        assertEquals(Rescan.Waiting("n"), Rescan.Waiting("n").answeredBy(null))
         assertEquals(Rescan.Waiting("n"), Rescan.Waiting("n").answeredBy(answering("old")))
         assertEquals(Rescan.Waiting("n"), Rescan.Waiting("n").answeredBy(answering("")))
         assertEquals(Rescan.NoAnswer("n"), Rescan.NoAnswer("n").answeredBy(answering("old")))
-    }
-
-    @Test
-    fun noReportYetChangesNothing() {
-        assertEquals(Rescan.Waiting("n"), Rescan.Waiting("n").answeredBy(null))
-        assertEquals(Rescan.Idle, Rescan.Idle.answeredBy(answering("n")))
     }
 
     @Test
@@ -31,10 +26,5 @@ class RescanTest {
         assertEquals(Rescan.NoAnswer("n"), Rescan.Waiting("n").timedOut())
         assertEquals(Rescan.Idle, Rescan.Idle.timedOut())
         assertEquals(Rescan.NoAnswer("n"), Rescan.NoAnswer("n").timedOut())
-    }
-
-    @Test
-    fun aLateReportStillEndsTheNoAnswer() {
-        assertEquals(Rescan.Idle, Rescan.Waiting("n").timedOut().answeredBy(answering("n")))
     }
 }

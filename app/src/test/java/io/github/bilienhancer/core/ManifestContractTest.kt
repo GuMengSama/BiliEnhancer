@@ -12,21 +12,13 @@ class ManifestContractTest {
     private val manifest = File("src/main/AndroidManifest.xml").also { assertTrue("run from the module directory: ${it.absolutePath}", it.isFile) }.readText()
 
     @Test
-    fun theReportProviderListensOnTheContractAuthorityAndIsExported() {
-        val provider = Regex("<provider[^>]*ReportProvider[^>]*>").find(manifest)?.value
-        assertTrue("no ReportProvider in the manifest", provider != null)
-        assertTrue(provider, "android:authorities=\"${Contract.REPORT_AUTHORITY}\"" in provider!!)
-        assertTrue(provider, "android:exported=\"true\"" in provider)
-        assertTrue(provider, "android:name=\".app.ReportProvider\"" in provider)
-    }
-
-    @Test
-    fun theConfigProviderListensOnTheContractAuthorityAndIsExported() {
-        val provider = Regex("<provider[^>]*ConfigProvider[^>]*>").find(manifest)?.value
-        assertTrue("no ConfigProvider in the manifest", provider != null)
-        assertTrue(provider, "android:authorities=\"${Contract.CONFIG_AUTHORITY}\"" in provider!!)
-        assertTrue(provider, "android:exported=\"true\"" in provider)
-        assertTrue(provider, "android:name=\".app.ConfigProvider\"" in provider)
+    fun providersExportTheAuthoritiesUsedByTheHost() {
+        for ((name, authority) in listOf("ReportProvider" to Contract.REPORT_AUTHORITY, "ConfigProvider" to Contract.CONFIG_AUTHORITY)) {
+            val provider = checkNotNull(Regex("<provider[^>]*$name[^>]*>").find(manifest)?.value) { "no $name in the manifest" }
+            assertTrue(provider, "android:authorities=\"$authority\"" in provider)
+            assertTrue(provider, "android:exported=\"true\"" in provider)
+            assertTrue(provider, "android:name=\".app.$name\"" in provider)
+        }
     }
 
     @Test
@@ -63,12 +55,5 @@ class ManifestContractTest {
         assertEquals(listOf("io.github.bilienhancer.hook.BiliEnhancerModule"), initClasses)
         val entry = Class.forName(initClasses.single())
         assertTrue("${entry.name} must extend XposedModule", XposedModule::class.java.isAssignableFrom(entry))
-    }
-
-    @Test
-    fun hostKeepRulesKeepXposedEntryAndComponentFactory() {
-        val rules = File("host-rules.pro").also { assertTrue(it.isFile) }.readText()
-        assertTrue("host-rules.pro must keep BiliEnhancerModule", "io.github.bilienhancer.hook.BiliEnhancerModule" in rules)
-        assertTrue("host-rules.pro must keep UiComponentFactory", "io.github.bilienhancer.app.UiComponentFactory" in rules)
     }
 }

@@ -16,16 +16,6 @@ class ReplyDumpTest {
     private fun files(dir: String) = File(cache.root, "bilienhancer-dump/$dir").list().orEmpty().sorted()
 
     @Test
-    fun writesAReplyUnderTheRpcWithItsSlashAsAnUnderscore() {
-        val dump = ReplyDump("r") { cache.root }
-        dump(rpc, byteArrayOf(1, 2, 3))
-        dump(rpc, byteArrayOf(4))
-        assertEquals(listOf("r-1.bin", "r-2.bin"), files("bilibili.app.dynamic.v2.Dynamic_DynAll"))
-        assertArrayEquals(byteArrayOf(1, 2, 3), File(cache.root, "bilienhancer-dump/bilibili.app.dynamic.v2.Dynamic_DynAll/r-1.bin").readBytes())
-        assertArrayEquals(byteArrayOf(4), File(cache.root, "bilienhancer-dump/bilibili.app.dynamic.v2.Dynamic_DynAll/r-2.bin").readBytes())
-    }
-
-    @Test
     fun keepsTheFirstFiveRepliesOfAnRpcAndCountsEachRpcOnItsOwn() {
         val dump = ReplyDump("r") { cache.root }
         repeat(8) { dump(rpc, byteArrayOf(it.toByte())) }

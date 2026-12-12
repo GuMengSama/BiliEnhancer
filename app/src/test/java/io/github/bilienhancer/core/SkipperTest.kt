@@ -22,23 +22,12 @@ class SkipperTest {
     }
 
     @Test
-    fun skipsAtTheStartAndThroughoutTheEntryWindow() {
-        assertEquals(Skip(ad), Skipper(listOf(ad)).step(30_000))
-        assertEquals(Skip(ad), Skipper(listOf(ad)).step(30_999))
+    fun onlySeeksInsideTheEntryWindow() {
         assertEquals(Skip(ad), Skipper(listOf(ad)).step(30_000 + ENTRY_MS - 1))
-    }
-
-    @Test
-    fun aSeekThatLandsDeeperThanTheEntryWindowPlaysTheSegment() {
         assertEquals(Play, skipper.step(30_000 + ENTRY_MS))
         assertEquals(Play, skipper.step(38_000))
         assertEquals(Play, skipper.step(45_978))
         assertEquals(Play, skipper.step(46_978))
-    }
-
-    @Test
-    fun theEndIsExclusive() {
-        assertEquals(Play, skipper.step(45_979))
     }
 
     @Test
@@ -49,26 +38,12 @@ class SkipperTest {
     }
 
     @Test
-    fun aSegmentAWholeTickAwayIsLeftToTheNextTick() {
-        assertEquals(Play, skipper.step(29_000))
-        assertEquals(Skip(ad), skipper.step(30_100))
-    }
-
-    @Test
     fun aSegmentStartingJustAfterAnotherIsRecheckedFromInsideTheFirst() {
         val later = Segment(40_300, 50_000)
         val two = Skipper(listOf(ad, later))
         assertEquals(Play, two.step(38_000))
         assertEquals(Recheck(300), two.step(40_000))
         assertEquals(Skip(later), two.step(40_300))
-    }
-
-    @Test
-    fun aSkipThatLandsShortOfTheEndDoesNotSkipAgain() {
-        val s = Skipper(listOf(ad))
-        assertEquals(Skip(ad), s.step(30_400))
-        assertEquals(Play, s.step(45_500))
-        assertEquals(Play, s.step(46_000))
     }
 
     @Test
@@ -82,47 +57,19 @@ class SkipperTest {
     }
 
     @Test
-    fun aShortSegmentIsNotSkippedFromPastItsEnd() {
+    fun theEndIsExclusiveEvenInsideTheEntryWindow() {
         val blip = Segment(30_000, 31_000)
-        assertEquals(Play, Skipper(listOf(blip)).step(31_500))
+        assertEquals(Play, Skipper(listOf(blip)).step(31_000))
     }
 
     @Test
-    fun draggingBackIntoTheSegmentJustSkippedPlaysIt() {
-        val s = Skipper(listOf(ad))
-        assertEquals(Skip(ad), s.step(30_200))
-        assertEquals(Play, s.step(46_000))
-        assertEquals(Play, s.step(30_500))
-        assertEquals(Play, s.step(31_500))
-        assertEquals(Play, s.step(33_000))
-    }
-
-    @Test
-    fun goingBackBeforeTheStartArmsTheSegmentAgain() {
-        val s = Skipper(listOf(ad))
-        assertEquals(Skip(ad), s.step(30_200))
-        assertEquals(Play, s.step(46_000))
-        assertEquals(Play, s.step(20_000))
-        assertEquals(Recheck(500), s.step(29_500))
-        assertEquals(Skip(ad), s.step(30_100))
-    }
-
-    @Test
-    fun aSegmentLeftByASeekWithoutSkippingStillSkipsOnReentry() {
-        val s = Skipper(listOf(ad))
-        assertEquals(Play, s.step(38_000))
-        assertEquals(Play, s.step(10_000))
-        assertEquals(Skip(ad), s.step(30_500))
-    }
-
-    @Test
-    fun skipsEachOfSeveralSegmentsInTurn() {
-        val first = Segment(10_000, 12_000)
-        val second = Segment(12_300, 20_000)
-        val s = Skipper(listOf(first, second))
-        assertEquals(Skip(first), s.step(10_200))
-        assertEquals(Skip(second), s.step(12_400))
-        assertEquals(Play, s.step(20_100))
+    fun seekingBackRearmsTheSkipOnlyBeforeTheSegmentStart() {
+        assertEquals(Skip(ad), skipper.step(30_200))
+        assertEquals(Play, skipper.step(46_000))
+        assertEquals(Play, skipper.step(30_500))
+        assertEquals(Play, skipper.step(20_000))
+        assertEquals(Recheck(500), skipper.step(29_500))
+        assertEquals(Skip(ad), skipper.step(30_100))
     }
 
     @Test

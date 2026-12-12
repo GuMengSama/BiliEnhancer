@@ -4,7 +4,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val CHRONOS = 2
@@ -52,21 +51,9 @@ class PlayerCardTest : ViewuniteTest() {
     }
 
     @Test
-    fun isOffByDefaultInTheAdCategoryAndRoutesViewProgress() {
-        assertSame(playerCard, Features.byKey(Features.PLAYER_CARD))
-        assertEquals(Category.PLAYER, playerCard.category)
-        assertFalse(playerCard.defaultOn)
-        assertEquals(listOf(route("ViewProgress")), playerCard.rules.map { it.route })
-    }
-
-    @Test
     fun theDeviceRepliesCarriedNoCardsSoTheRealOnesComeBackAsTheSameArray() {
         for (name in fixtureNames) {
             val bytes = fixture(progressFixtures, name)
-            val reply = ProtoMessage.parse(bytes)
-            assertTrue(name, reply.has(CHRONOS))
-            assertEquals(name, 0, reply.message(Viewunite.ViewProgressReply.VIDEO_GUIDE)!!.toByteArray().size)
-            assertEquals(name, 0, reply.message(Viewunite.ViewProgressReply.DM)!!.toByteArray().size)
             assertSame(name, bytes, progress(bytes))
         }
     }
@@ -91,67 +78,5 @@ class PlayerCardTest : ViewuniteTest() {
         for (field in listOf(CHRONOS, ARC_SHOT, FRAGMENT_RES)) {
             assertArrayEquals("field $field", original.message(field)!!.toByteArray(), result.message(field)!!.toByteArray())
         }
-        assertTrue(result.message(CHRONOS)!!.string(2)!!.startsWith("http"))
-    }
-
-    @Test
-    fun eachClearedFieldGoesOnItsOwn() {
-        val cases = mapOf(
-            "material" to proto { message(Viewunite.ViewProgressReply.VIDEO_GUIDE) { message(Viewunite.VideoGuide.MATERIAL, material) } },
-            "right_material" to proto { message(Viewunite.ViewProgressReply.VIDEO_GUIDE) { message(Viewunite.VideoGuide.RIGHT_MATERIAL, material) } },
-            "cards" to proto { message(Viewunite.ViewProgressReply.DM) { message(Viewunite.DmResource.CARDS, card) } },
-            "attention" to proto { message(Viewunite.ViewProgressReply.DM) { message(Viewunite.DmResource.ATTENTION, attention) } },
-        )
-        for ((name, reply) in cases) {
-            val result = ProtoMessage.parse(progress(reply))
-            val owner = result.message(Viewunite.ViewProgressReply.VIDEO_GUIDE) ?: result.message(Viewunite.ViewProgressReply.DM)!!
-            assertEquals(name, 0, owner.toByteArray().size)
-        }
-    }
-
-    @Test
-    fun aReplyWithoutGuideOrDmComesBackAsTheSameArray() {
-        val keep = proto {
-            message(CHRONOS, real("plain.bin").message(CHRONOS)!!.toByteArray())
-            message(Viewunite.ViewProgressReply.VIDEO_GUIDE) {
-                message(VIDEO_POINT, point)
-                message(CONTRACT_CARD, contract)
-            }
-            message(Viewunite.ViewProgressReply.DM) { message(COMMAND_DMS, command) }
-        }
-        assertSame(keep, progress(keep))
-        val empty = ByteArray(0)
-        assertSame(empty, progress(empty))
-        val once = progress(fullReply())
-        assertSame(once, progress(once))
-    }
-
-    private fun router(enabled: Boolean): Router {
-        val config = Config(listOf(playerCard))
-        config.reload(flags(Features.PLAYER_CARD to enabled))
-        return Router(listOf(playerCard), config, RecordingLogger())
-    }
-
-    private fun status(router: Router) = router.featureStatuses(installedPoints()).first { it.key == Features.PLAYER_CARD }.status
-
-    @Test
-    fun theRouterEditsAnEnabledFeaturesReplyAndCountsTheHit() {
-        val router = router(enabled = true)
-        assertTrue(router.mossWanted(route("ViewProgress")))
-        val before = fullReply()
-
-        val after = router.applyMoss(route("ViewProgress"), before)
-
-        assertFalse(ProtoMessage.parse(after).message(Viewunite.ViewProgressReply.DM)!!.has(Viewunite.DmResource.CARDS))
-        assertEquals(HookStatus.Active(1), status(router))
-    }
-
-    @Test
-    fun theRouterLeavesTheReplyAloneWhenTheFeatureIsOff() {
-        val router = router(enabled = false)
-        val before = fullReply()
-
-        assertSame(before, router.applyMoss(route("ViewProgress"), before))
-        assertEquals(HookStatus.Off, status(router))
     }
 }

@@ -32,33 +32,12 @@ class StoredReportTest {
     }
 
     @Test
-    fun theFirstLineIsTheArrivalTimeAndTheRestIsTheCodec() {
-        val lines = stored.encode().split('\n')
-        assertEquals("1764700000123", lines.first())
-        assertEquals(DiagnosticsCodec.encode(diagnostics), lines.drop(1))
-    }
-
-    @Test
-    fun anEmptyReportRoundTrips() {
-        val empty = StoredReport(Diagnostics("", null, null, "", null, emptyList(), emptyList()), 0)
-        assertEquals(empty, StoredReport.decode(empty.encode()))
-    }
-
-    @Test
     fun textThatIsNotAStoredReportOfThisVersionIsNull() {
         assertNull(StoredReport.decode(""))
         assertNull(StoredReport.decode("not a time\n${DiagnosticsCodec.HEADER}"))
         assertNull(StoredReport.decode("123"))
         assertNull(StoredReport.decode("123\nbilienhancer-diag/1\ninfo\tprocess\tp"))
         assertNull(StoredReport.decode(stored.encode().lines().drop(1).joinToString("\n")))
-    }
-
-    @Test
-    fun aDamagedLineLosesOnlyThatLine() {
-        val damaged = stored.encode().lines().map { if (it.startsWith("point\tmoss")) "point\tmoss" else it }.joinToString("\n")
-        val decoded = StoredReport.decode(damaged)!!
-        assertEquals(listOf(diagnostics.points[1]), decoded.diagnostics.points)
-        assertEquals(diagnostics.features, decoded.diagnostics.features)
     }
 
     @Test

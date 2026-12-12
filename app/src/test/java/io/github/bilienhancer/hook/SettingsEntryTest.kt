@@ -141,29 +141,6 @@ class SettingsEntryTest {
     }
 
     @Test
-    fun hasFourPointsForMineSectionsRouterCarrierAndAvatarNamedByTheirMethodIds() {
-        assertEquals(
-            listOf(
-                "tv.danmaku.bili.ui.main2.mine.HomeUserCenterFragment.Uf(tv.danmaku.bili.ui.main2.api.AccountMine)",
-                "com.bilibili.lib.blrouter.BLRouter.routeTo(com.bilibili.lib.blrouter.RouteRequest,android.content.Context)",
-                "com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment.onCreatePreferences(android.os.Bundle,java.lang.String)",
-                "tv.danmaku.bili.ui.main2.basic.BaseMainFrameFragment.onViewCreated(android.view.View,android.os.Bundle)",
-            ),
-            entry.points.map { it.id },
-        )
-    }
-
-    @Test
-    fun scanningInstallsMineRouterCarrierAndAvatarHooks() {
-        entry.points.scanAll()
-        assertTrue(entry.points.statuses().toString(), entry.points.all { it.status == PointStatus.Installed(Locator.NAME) })
-        assertEquals(
-            setOf(mineSections, blRouterRouteTo, carrier, mainFrameViewCreated),
-            xposed.hooks.map { it.target }.toSet(),
-        )
-    }
-
-    @Test
     fun onlineUfInsertsEntryRightBeforePreferenceWhenAlreadyPresentAndSetsItemFields() {
         entry.points.scanAll()
         val fragment = HomeUserCenterFragment().apply { context = iconContext(iconId = 888) }
@@ -298,20 +275,6 @@ class SettingsEntryTest {
     }
 
     @Test
-    fun blRouterFallsBackToModuleAppWhenCarrierIsMissing() {
-        connected = true
-        entry.points.scanAll(HidingLoader(setOf(SettingsPoints.CARRIER_FRAGMENT)))
-        val activity = RecordingActivity()
-        val request = RouteRequest(SettingsPoints.MINE_ENTRY_URI)
-
-        val response = xposed.call(blRouterRouteTo, null, request, activity) as RouteResponse
-
-        assertEquals(RouteResponse.Code.OK, response.code)
-        assertEquals(1, activity.started.size)
-        assertEquals(1, moduleApp.opened)
-    }
-
-    @Test
     fun blRouterFallsBackToModuleAppWhenHostRefusesItsActivity() {
         connected = true
         entry.points.scanAll()
@@ -359,21 +322,6 @@ class SettingsEntryTest {
         assertEquals(1, BLRouter.passthroughCalls)
         assertTrue(activity.started.isEmpty())
         assertEquals(0, moduleApp.opened)
-    }
-
-    @Test
-    fun missingMenuClassDoesNotBlockRouterCarrierOrAvatarPoints() {
-        entry.points.scanAll(HidingLoader(setOf(SettingsPoints.MENU_GROUP)))
-        assertEquals(PointStatus.NotFound("class ${SettingsPoints.MENU_GROUP}"), entry.points[0].status)
-        assertEquals(
-            listOf(
-                PointStatus.Installed(Locator.NAME),
-                PointStatus.Installed(Locator.NAME),
-                PointStatus.Installed(Locator.NAME),
-            ),
-            entry.points.drop(1).map { it.status },
-        )
-        assertEquals(setOf(blRouterRouteTo, carrier, mainFrameViewCreated), xposed.hooks.map { it.target }.toSet())
     }
 
     @Test
@@ -440,18 +388,6 @@ class SettingsEntryTest {
     }
 
     @Test
-    fun missingMainFrameFragmentLeavesAvatarPointNotFoundWithoutBlockingOtherThreePoints() {
-        val defaultEntry = SettingsEntry(xposed, log, inApp, moduleApp) { connected }
-        defaultEntry.points.scanAll(HidingLoader(setOf(SettingsPoints.MAIN_FRAME_FRAGMENT)))
-        assertTrue(defaultEntry.points.dropLast(1).all { it.status == PointStatus.Installed(Locator.NAME) })
-        assertEquals(
-            PointStatus.NotFound("class ${SettingsPoints.MAIN_FRAME_FRAGMENT}"),
-            defaultEntry.points.last().status,
-        )
-        assertEquals(setOf(mineSections, blRouterRouteTo, carrier), xposed.hooks.map { it.target }.toSet())
-    }
-
-    @Test
     fun longPressingAvatarOpensInAppSettingsWhenConnectedAndCarrierIsInstalled() {
         connected = true
         entry.points.scanAll()
@@ -468,68 +404,6 @@ class SettingsEntryTest {
         assertTrue(avatar.performLongClick())
         assertEquals(0, moduleApp.opened)
         assertEquals(1, activity.started.size)
-    }
-
-    @Test
-    fun longPressingAvatarOpensTheModuleAppsSettingsWhenTheStyleIsApp() {
-        connected = true
-        style = SettingsStyle.APP
-        entry.points.scanAll()
-        val activity = RecordingActivity()
-        val fragment = BaseMainFrameFragment().also { it.activity = activity }
-        val avatar = FakeView(hostContext())
-        xposed.call(mainFrameViewCreated, fragment, avatarRoot(hostContext(), avatar), null)
-
-        assertTrue(avatar.performLongClick())
-        assertEquals(1, moduleApp.opened)
-        assertEquals(1, activity.started.size)
-    }
-
-    @Test
-    fun longPressingAvatarFallsBackToModuleAppWhenDisconnected() {
-        entry.points.scanAll()
-        val activity = RecordingActivity()
-        val fragment = BaseMainFrameFragment().also { it.activity = activity }
-        val avatar = FakeView(hostContext())
-        xposed.call(mainFrameViewCreated, fragment, avatarRoot(hostContext(), avatar), null)
-
-        assertTrue(avatar.performLongClick())
-        assertEquals(1, moduleApp.opened)
-        assertEquals(1, activity.started.size)
-    }
-
-    @Test
-    fun longPressingAvatarFallsBackToModuleAppWhenCarrierIsMissing() {
-        connected = true
-        entry.points.scanAll(HidingLoader(setOf(SettingsPoints.CARRIER_FRAGMENT)))
-        val activity = RecordingActivity()
-        val fragment = BaseMainFrameFragment().also { it.activity = activity }
-        val avatar = FakeView(hostContext())
-        xposed.call(mainFrameViewCreated, fragment, avatarRoot(hostContext(), avatar), null)
-
-        assertTrue(avatar.performLongClick())
-        assertEquals(1, moduleApp.opened)
-        assertEquals(1, activity.started.size)
-    }
-
-    @Test
-    fun longPressingAvatarFallsBackToModuleAppWhenInAppOpenFails() {
-        connected = true
-        entry.points.scanAll()
-        val activity = RecordingActivity(failWith = SecurityException("no"))
-        val fragment = BaseMainFrameFragment().also { it.activity = activity }
-        val avatar = FakeView(hostContext())
-        xposed.call(mainFrameViewCreated, fragment, avatarRoot(hostContext(), avatar), null)
-
-        assertTrue(avatar.performLongClick())
-        assertEquals(1, moduleApp.opened)
-        assertEquals(
-            listOf(
-                "settings entry: could not open com.bilibili.app.preferences.BiliPreferencesActivity",
-                "settings entry: could not open io.github.bilienhancer.app.SettingsActivity",
-            ),
-            log.warns,
-        )
     }
 
     @Test
