@@ -200,11 +200,12 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 
 推送到 `main`、发起或更新 Pull Request、手动运行都会触发 [CI](.github/workflows/ci.yml)。构建和单元测试与 `lintRelease` 并行执行。Gradle 不接收正式签名密钥或密码。只有推送到 `main`、在 `main` 手动运行或通过发布校验的标签，才会在两项检查都成功后，由独立任务重签 APK，核对签名证书 SHA-256 和 16 KB 对齐。
 
-Actions 产物名带提交 SHA，除签名中间产物外保留 14 天：
+安装正式签名版时，在 Actions 中下载 **`BiliEnhancer-<短 SHA>`**（例如 `BiliEnhancer-f6b9d1f`），解压后安装 `app-release.apk`。短 SHA 是提交 SHA 的前 7 位。除签名中间产物外，产物保留 14 天。
 
-- `app-release-*`：正式签名 APK，可覆盖安装。同次构建的 `mapping-*` 包含 `mapping.txt` 和 `host-mapping.txt`，排查崩溃时请配套使用。
-- `app-debug-signed-*`：PR 和非 `main` 手动构建的 APK，使用临时 debug 密钥，不能覆盖正式版。`signing-input-*` 只是用于重签的中间产物，保留 1 天，不要安装。
-- `unit-tests-*` 和 `lint-*`：测试和 lint 报告。检查失败时仍会上传已生成的报告。
+- `BiliEnhancer-debug-<短 SHA>`：PR 和非 `main` 手动构建的 APK，使用临时 debug 密钥，不能覆盖正式版。
+- `mapping-<短 SHA>`：包含 `mapping.txt` 和 `host-mapping.txt`，排查崩溃时请使用同次构建的映射文件。
+- `internal-signing-input-<短 SHA>`：仅供签名任务使用的中间产物，保留 1 天，不要安装。
+- `unit-test-report` 和 `lint-report`：单元测试和 lint 报告。检查失败时仍会上传已生成的报告。
 
 推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)。标签提交必须已合入 `main`，标签必须等于 `v` 加 `versionName`，`versionCode` 必须高于所有已发布的 `v*` 版本。发布复用 CI，核对 APK 内的版本和两份非空映射文件，最后由单独的任务创建 GitHub Release。发布新版本：
 
