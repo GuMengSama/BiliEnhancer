@@ -60,7 +60,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         alpha = 0.6f
     }
-    private val chips = ChipFlow(context, dp(8))
+    private val chips = ChipFlow(context)
     private val toggle = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(ACCENT)
@@ -169,7 +169,9 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
 }
 
 /** Lays its children out left to right, starting a new line when one does not fit, [gap] apart both ways. */
-private class ChipFlow(context: Context, private val gap: Int) : ViewGroup(context) {
+private class ChipFlow(context: Context) : ViewGroup(context) {
+    private val gap = (8 * context.resources.displayMetrics.density).toInt()
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         var x = 0

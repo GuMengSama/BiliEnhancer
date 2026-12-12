@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.util.Log
+import androidx.core.content.edit
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
@@ -64,13 +65,13 @@ internal fun put(features: List<Feature>, key: String, value: Any?, prefs: () ->
     val write = Write.parse(features, key, value) ?: return PutResult(false, "未知设置或值无效")
     val target = prefs() ?: return PutResult(false, "框架未连接")
     return try {
-        val edit = target.edit()
-        when (write) {
-            is Write.Flag -> edit.putBoolean(write.key, write.on)
-            is Write.Number -> edit.putInt(write.key, write.value)
-            is Write.Text -> edit.putString(write.key, write.text)
+        target.edit {
+            when (write) {
+                is Write.Flag -> putBoolean(write.key, write.on)
+                is Write.Number -> putInt(write.key, write.value)
+                is Write.Text -> putString(write.key, write.text)
+            }
         }
-        edit.apply()
         PutResult(true)
     } catch (t: Throwable) {
         PutResult(false, t.message ?: t.javaClass.simpleName)

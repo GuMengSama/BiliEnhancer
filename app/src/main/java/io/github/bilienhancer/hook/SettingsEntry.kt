@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.view.View
 import io.github.bilienhancer.core.Appearance
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineInjection
 import io.github.bilienhancer.core.MineMenu
@@ -183,13 +182,7 @@ class SettingsEntry(
 
         private fun newMenuItem(fragment: Any?): Any {
             val item = menuItemCtor.newInstance()
-            val ctx = contextOf(fragment)
-            val iconId = if (ctx != null) {
-                val pkg = ctx.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE
-                ctx.resources?.getIdentifier(SettingsPoints.MINE_ENTRY_ICON_RES, "drawable", pkg) ?: 0
-            } else {
-                0
-            }
+            val iconId = contextOf(fragment)?.mineEntryIconId() ?: 0
             idField.setLong(item, SettingsPoints.MINE_ENTRY_ID)
             titleField.set(item, TITLE)
             uriField.set(item, SettingsPoints.MINE_ENTRY_URI)
@@ -257,8 +250,7 @@ class SettingsEntry(
             val fragment = chain.thisObject ?: return result
             val root = chain.getArg(0) as? View ?: return result
             try {
-                val pkg = viewContext(root)?.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE
-                val id = root.resources?.getIdentifier(SettingsPoints.AVATAR_LAYOUT_ID, "id", pkg) ?: 0
+                val id = root.resources.hostResourceId(SettingsPoints.AVATAR_LAYOUT_ID, "id", viewContext(root)?.packageName)
                 val avatar = if (id != 0) findView(root, id) else null
                 if (avatar == null) {
                     warnOnce(

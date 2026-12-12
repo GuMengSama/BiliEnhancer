@@ -7,9 +7,9 @@ import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import androidx.core.graphics.createBitmap
 import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Config
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineBlock
@@ -202,7 +202,8 @@ class MinePurifyHook(
         }
         if (root != null) {
             try {
-                postOnView(root, Runnable { replay(fragment) })
+                val reload = Runnable { replay(fragment) }
+                if (!postOnView(root, reload)) postMain(reload)
             } catch (t: Throwable) {
                 log.warn("mine purify: could not post reload", t)
                 replay(fragment)
@@ -396,7 +397,7 @@ class MinePurifyHook(
     /** The host draws 设置 and BiliEnhancer's entry with its setting drawable; protected rows without an icon get that one. */
     private fun withSettingIcon(root: View?, groups: List<MineSnapshotGroup>): List<MineSnapshotGroup> {
         val resId = try {
-            root?.context?.let { it.resources.getIdentifier(SettingsPoints.MINE_ENTRY_ICON_RES, "drawable", it.packageName) } ?: 0
+            root?.context?.mineEntryIconId() ?: 0
         } catch (_: Throwable) {
             0
         }
@@ -756,14 +757,13 @@ class MinePurifyHook(
         /** [view] drawn as it shows now, or null before it has a size. */
         fun drawn(view: View): Bitmap? {
             if (view.width <= 0 || view.height <= 0) return null
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(view.width, view.height)
             view.draw(Canvas(bitmap))
             return bitmap
         }
 
         fun namedView(view: View, name: String): View? {
-            val pkg = view.context?.packageName?.takeIf { it.isNotEmpty() } ?: Contract.HOST_PACKAGE
-            val id = view.resources?.getIdentifier(name, "id", pkg) ?: 0
+            val id = view.resources.hostResourceId(name, "id", view.context?.packageName)
             if (id == 0) return null
             return view.findViewById(id)
         }

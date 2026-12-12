@@ -117,6 +117,22 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun reloadFallsBackToMainWhenTheViewRejectsTheTask() {
+        val page = Page()
+        val fragment = page.fragment().also { it.view = MineView(hostContext(), View.VISIBLE) }
+        val queued = ArrayList<Runnable>()
+        val hook = MinePurifyHook(
+            page.config, page.router, page.log,
+            postOnView = { _, _ -> false },
+            postMain = { queued += it },
+        )
+        hook.start()
+        hook.beforeSectionsUpdate(fragment, null)
+        page.show(MineBlock.SCAN.token)
+        assertEquals(1, queued.size)
+    }
+
+    @Test
     fun fixedViewsHideOnlyWhileRequestedAndNeverRevealANaturallyGoneView() {
         val scan = MineView(hostContext(), View.VISIBLE)
         val msg = MineView(hostContext(), View.GONE)

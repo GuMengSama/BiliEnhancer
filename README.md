@@ -173,6 +173,7 @@ BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网�
 
 - JDK 21。
 - Android SDK Platform 37。用 `ANDROID_HOME` 环境变量或 `local.properties` 里的 `sdk.dir` 指定 SDK 路径。
+- Android NDK `29.0.14206865`，用于剥离原生库调试符号。CI 的签名和校验另使用 Android SDK Build-Tools `36.0.0`。
 
 仓库自带 Gradle Wrapper，其余依赖版本见 [`gradle/libs.versions.toml`](gradle/libs.versions.toml)。
 
@@ -184,10 +185,10 @@ BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网�
 
 APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默认使用 debug 密钥签名，与 Releases 上的 APK 签名不同，两者不能互相覆盖安装。
 
-运行单元测试：
+运行与 CI 一致的单元测试和完整 lint 检查：
 
 ```bash
-./gradlew test
+./gradlew testReleaseUnitTest lintRelease
 ```
 
 另外两个构建类型用于开发：
@@ -197,11 +198,17 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 
 ### 持续集成与发布
 
-推送到 `main` 和每个 Pull Request 都会触发 [CI](.github/workflows/ci.yml)：运行单元测试，构建 release APK，并把 APK 上传为 Actions 产物；lint 检查在另一个 job 里并行运行。`main` 上的构建用 release 密钥签名（需要下面两个 Secret），每次证书相同，可以直接覆盖安装；Pull Request 拿不到 Secret，用 debug 密钥签名。
+推送到 `main`、发起或更新 Pull Request、手动运行都会触发 [CI](.github/workflows/ci.yml)。构建和单元测试与 `lintRelease` 并行执行。Gradle 不接收正式签名密钥或密码。只有推送到 `main`、在 `main` 手动运行或通过发布校验的标签，才会在两项检查都成功后，由独立任务重签 APK，核对签名证书 SHA-256 和 16 KB 对齐。
 
-推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)：用 release 密钥签名构建，再创建 GitHub Release，附上 APK 和 R8 混淆映射文件。标签必须与 `app/build.gradle.kts` 里的 `versionName` 一致，否则发布失败。发布新版本：
+Actions 产物名带提交 SHA，除签名中间产物外保留 14 天：
 
-1. 在 `app/build.gradle.kts` 里增大 `versionCode`，修改 `versionName`，提交并推送。
+- `app-release-*`：正式签名 APK，可覆盖安装。同次构建的 `mapping-*` 包含 `mapping.txt` 和 `host-mapping.txt`，排查崩溃时请配套使用。
+- `app-debug-signed-*`：PR 和非 `main` 手动构建的 APK，使用临时 debug 密钥，不能覆盖正式版。`signing-input-*` 只是用于重签的中间产物，保留 1 天，不要安装。
+- `unit-tests-*` 和 `lint-*`：测试和 lint 报告。检查失败时仍会上传已生成的报告。
+
+推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)。标签提交必须已合入 `main`，标签必须等于 `v` 加 `versionName`，`versionCode` 必须高于所有已发布的 `v*` 版本。发布复用 CI，核对 APK 内的版本和两份非空映射文件，最后由单独的任务创建 GitHub Release。发布新版本：
+
+1. 在 `app/build.gradle.kts` 里增大 `versionCode`，修改 `versionName`，确保提交已合入 `main`。
 2. 打标签并推送，例如 `git tag v0.1.0 && git push origin v0.1.0`。
 
 发布流程和 `main` 上的 CI 需要两个仓库 Secret：
@@ -211,7 +218,17 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 | `SIGNING_KEYSTORE_BASE64` | PKCS12 密钥库的 base64 编码，密钥别名为 `bilienhancer`。 |
 | `SIGNING_PASSWORD` | 密钥库和密钥的密码。 |
 
-本地构建时设置环境变量 `SIGNING_STORE_FILE`（密钥库路径）和 `SIGNING_PASSWORD`，即可用同一个 release 密钥签名。
+CI 中的 `EXPECTED_SHA256` 固定为现有正式证书的指纹。更换密钥时需要单独核验指纹和升级兼容性。本地构建时设置环境变量 `SIGNING_STORE_FILE`（密钥库路径）和 `SIGNING_PASSWORD`，即可用同一个 release 密钥签名。
+
+工作流不会给 PR 构建注入签名 Secret，但仓库写入者可以修改工作流本身。开放协作时，应另行保护 `main`、发布标签及签名环境。
+
+### Lint 检查范围
+
+不使用全局基线。以下例外只标在对应的声明或方法上：
+
+- 模块只支持宿主使用的 arm64-v8a；宿主的资源 ID 必须动态查找。没有可用的应用上下文时，`currentApplication()` 的反射调用允许失败并返回空值。
+- `ReportProvider`、`ConfigProvider` 需要跨进程调用，各入口按调用方 UID 校验宿主包名。AndroidX 的启动 Provider 在 UI dex 中，`ProfileInstallReceiver` 在清单合并时移除。
+- `Glyph` 是仅由代码创建的私有视图，不通过 XML 构造。
 
 ### 代码结构
 

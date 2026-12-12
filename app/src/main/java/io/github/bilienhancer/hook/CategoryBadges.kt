@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.withTranslation
 import io.github.bilienhancer.core.Category
 import kotlin.math.roundToInt
 
@@ -99,11 +100,10 @@ private class BadgeDrawable(
 
         val iconSize = boxSize * (20f / 38f)
         val scale = iconSize / 24f
-        val saved = canvas.save()
-        canvas.translate(cx - iconSize / 2f, cy - iconSize / 2f)
-        canvas.scale(scale, scale)
-        drawIcon(canvas)
-        canvas.restoreToCount(saved)
+        canvas.withTranslation(cx - iconSize / 2f, cy - iconSize / 2f) {
+            scale(scale, scale)
+            drawIcon(this)
+        }
     }
 
     private fun drawIcon(canvas: Canvas) {

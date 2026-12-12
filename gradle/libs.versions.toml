@@ -1,13 +1,15 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 miuix = "0.9.4"
 activityCompose = "1.13.0"
+coreKtx = "1.19.1"
+lifecycle = "2.11.1"
 composeIcons = "1.7.8"
 libxposed = "102.0.0"
 npatchRemote = "v1.0.1"
 junit = "4.13.2"
-orgJson = "20240303"
+orgJson = "20260814"
 dexkit = "2.3.1"
 
 [libraries]
@@ -15,6 +17,8 @@ android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref 
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "lifecycle" }
 compose-material-icons-core = { module = "androidx.compose.material:material-icons-core", version.ref = "composeIcons" }
 libxposed-api = { module = "io.github.libxposed:api", version.ref = "libxposed" }
 libxposed-aidl = { module = "io.github.libxposed:interface", version.ref = "libxposed" }

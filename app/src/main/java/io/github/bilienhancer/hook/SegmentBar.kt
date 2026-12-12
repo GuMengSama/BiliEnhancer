@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.SeekBar
+import androidx.core.graphics.withSave
 import io.github.bilienhancer.core.Segment
 
 /** Which bar a [SegmentBar] colors, which says where its track is. */
@@ -37,18 +38,18 @@ internal class SegmentBar(
             if (!live()) return
             val (segments, duration) = snapshot()
             if (segments.isEmpty() || duration <= 0 || !measure()) return
-            canvas.save()
-            (view as? SeekBar)?.let(::clipOutThumb)?.let { canvas.clipOutRect(it) }
-            for (s in segments) {
-                canvas.drawRect(
-                    rect.left + rect.width() * s.start / duration,
-                    rect.top,
-                    rect.left + rect.width() * minOf(s.end, duration) / duration,
-                    rect.bottom,
-                    paint,
-                )
+            canvas.withSave {
+                (view as? SeekBar)?.let(::clipOutThumb)?.let { clipOutRect(it) }
+                for (segment in segments) {
+                    drawRect(
+                        rect.left + rect.width() * segment.start / duration,
+                        rect.top,
+                        rect.left + rect.width() * minOf(segment.end, duration) / duration,
+                        rect.bottom,
+                        paint,
+                    )
+                }
             }
-            canvas.restore()
         } catch (t: Throwable) {
             fail(t)
         }

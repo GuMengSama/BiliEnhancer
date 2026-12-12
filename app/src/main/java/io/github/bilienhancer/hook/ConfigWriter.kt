@@ -1,10 +1,10 @@
 package io.github.bilienhancer.hook
 
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.core.net.toUri
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.PutResult
@@ -31,7 +31,7 @@ class ProviderChannel(private val context: () -> Context?) : PutChannel {
                 is Write.Number -> extras.putInt(Contract.EXTRA_VALUE, write.value)
                 is Write.Text -> extras.putString(Contract.EXTRA_VALUE, write.text)
             }
-            val reply = app.contentResolver.call(Uri.parse("content://${Contract.CONFIG_AUTHORITY}"), Contract.METHOD_PUT, write.key, extras)
+            val reply = app.contentResolver.call("content://${Contract.CONFIG_AUTHORITY}".toUri(), Contract.METHOD_PUT, write.key, extras)
                 ?: return PutResult(false, "BiliEnhancer 没有回应")
             PutResult(reply.getBoolean(Contract.EXTRA_SAVED), reply.getString(Contract.EXTRA_REASON))
         } catch (t: Throwable) {

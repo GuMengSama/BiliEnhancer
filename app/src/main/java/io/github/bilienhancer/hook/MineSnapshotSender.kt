@@ -1,8 +1,8 @@
 package io.github.bilienhancer.hook
 
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineSnapshot
@@ -79,7 +79,7 @@ open class MineSnapshotSender(
         try {
             val extras = Bundle().apply { putString(Contract.EXTRA_MINE_SNAPSHOT, payload) }
             app.contentResolver.call(
-                Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+                "content://${Contract.REPORT_AUTHORITY}".toUri(),
                 Contract.METHOD_PUBLISH_MINE_SNAPSHOT,
                 null,
                 extras,
@@ -92,7 +92,7 @@ open class MineSnapshotSender(
     /** The stored snapshot's text from the module app's provider, or null when it has none. */
     protected open fun readStored(app: Context): String? =
         app.contentResolver.call(
-            Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+            "content://${Contract.REPORT_AUTHORITY}".toUri(),
             Contract.METHOD_READ_MINE_SNAPSHOT,
             null,
             null,

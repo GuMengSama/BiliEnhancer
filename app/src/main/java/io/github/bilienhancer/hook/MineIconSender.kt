@@ -3,8 +3,9 @@ package io.github.bilienhancer.hook
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineIcons
@@ -167,7 +168,7 @@ open class MineIconSender(
                 putByteArray(Contract.EXTRA_MINE_ICON_BYTES, bytes)
             }
             app.contentResolver.call(
-                Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+                "content://${Contract.REPORT_AUTHORITY}".toUri(),
                 Contract.METHOD_PUBLISH_MINE_ICON,
                 null,
                 extras,
@@ -191,7 +192,7 @@ internal object MineIconBytes {
 
     private fun stored(context: Context, key: String): ByteArray? =
         context.contentResolver.call(
-            Uri.parse("content://${Contract.REPORT_AUTHORITY}"),
+            "content://${Contract.REPORT_AUTHORITY}".toUri(),
             Contract.METHOD_READ_MINE_ICON,
             null,
             Bundle().apply { putString(Contract.EXTRA_MINE_ICON_KEY, key) },
@@ -200,7 +201,7 @@ internal object MineIconBytes {
     private fun drawResource(context: Context, resId: Int): Bitmap? {
         val drawable = context.getDrawable(resId) ?: return null
         val own = drawable.constantState?.newDrawable()?.mutate() ?: drawable
-        val bitmap = Bitmap.createBitmap(LOCAL_PX, LOCAL_PX, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(LOCAL_PX, LOCAL_PX)
         own.setBounds(0, 0, LOCAL_PX, LOCAL_PX)
         own.draw(Canvas(bitmap))
         return bitmap
