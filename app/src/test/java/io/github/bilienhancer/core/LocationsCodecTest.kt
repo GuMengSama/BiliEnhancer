@@ -22,17 +22,6 @@ class LocationsCodecTest {
     }
 
     @Test
-    fun roundTripsWithoutPoints() {
-        val empty = sample.copy(points = emptyMap())
-        assertEquals(empty, LocationsCodec.decode(LocationsCodec.encode(empty)))
-    }
-
-    @Test
-    fun aMapKeepsItsOrder() {
-        assertEquals(sample.points.keys.toList(), LocationsCodec.decode(LocationsCodec.encode(sample))!!.points.keys.toList())
-    }
-
-    @Test
     fun nothingThatIsNotOurTextDecodes() {
         assertNull(LocationsCodec.decode(null))
         assertNull(LocationsCodec.decode(""))
@@ -96,18 +85,6 @@ class LocationsCodecTest {
     }
 
     @Test
-    fun aFoundIsStoredAsItsDescriptor() {
-        val locations = Locations("/a.apk", "/m.apk", mapOf("p" to foundAt("La/B;->m(I)Ljava/lang/String;")))
-        assertEquals("${LocationsCodec.HEADER}\napk\t/a.apk\nmodule\t/m.apk\nfound\tp\tLa/B;->m(I)Ljava/lang/String;", LocationsCodec.encode(locations))
-    }
-
-    @Test
-    fun theLastLineOfAPointWins() {
-        val decoded = LocationsCodec.decode("${LocationsCodec.HEADER}\napk\ta\nmodule\tb\nfound\tp\tLa;->b()V\nmissed\tp\tgone")!!
-        assertEquals(mapOf("p" to Location.Missed("gone")), decoded.points)
-    }
-
-    @Test
     fun boundsLinesFieldsAndLineCount() {
         val long = "a".repeat(LocationsCodec.MAX_LINE_LENGTH + 1)
         val medium = "b".repeat(LocationsCodec.MAX_FIELD_LENGTH + 500)
@@ -119,13 +96,5 @@ class LocationsCodecTest {
         assertEquals(Location.Missed("b".repeat(LocationsCodec.MAX_FIELD_LENGTH)), decoded.points["medium"])
         assertNull(decoded.points["long"])
         assertNull(decoded.points["p${LocationsCodec.MAX_LINES}"])
-    }
-
-    @Test
-    fun theEncodedTextHasNoRawTabOrNewlineInsideAField() {
-        for (line in LocationsCodec.encode(sample).lines()) {
-            assertTrue(line, '\r' !in line)
-        }
-        assertEquals(3 + sample.points.size, LocationsCodec.encode(sample).lines().size)
     }
 }

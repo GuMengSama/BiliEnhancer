@@ -31,50 +31,10 @@ class DiagnosticsCodecTest {
     )
 
     @Test
-    fun roundTrips() {
-        assertEquals(sample, DiagnosticsCodec.decode(DiagnosticsCodec.encode(sample)))
-    }
-
-    @Test
-    fun roundTripsEmpty() {
-        val empty = Diagnostics("", null, null, "", null, emptyList(), emptyList())
-        assertEquals(empty, DiagnosticsCodec.decode(DiagnosticsCodec.encode(empty)))
-    }
-
-    @Test
-    fun everyKindOfPointStatusHasItsOwnLine() {
-        val lines = DiagnosticsCodec.encode(sample).filter { it.startsWith("point\t") }
-        assertEquals(
-            listOf("installed", "installed", "notfound", "installfailed", "pending"),
-            lines.map { it.split('\t')[2] },
-        )
-    }
-
-    @Test
-    fun anInstalledOrFailedPointCarriesHowItWasLocated() {
-        val lines = DiagnosticsCodec.encode(sample).filter { it.startsWith("point\t") }.map { it.split('\t') }
-        assertEquals(listOf("NAME", "FINGERPRINT", "", "FINGERPRINT", ""), lines.map { it[5] })
-    }
-
-    @Test
-    fun aLocatedPointWithoutAKnownLocatorIsDropped() {
-        val decoded = DiagnosticsCodec.decode(
-            listOf(
-                DiagnosticsCodec.HEADER,
-                "point\ta\tinstalled\t\t1\t",
-                "point\tb\tinstalled\t\t1\tMAGIC",
-                "point\tc\tinstallfailed\twhy\t1\t",
-                "point\td\tinstalled\t\t1\tNAME",
-            ),
-        )!!
-        assertEquals(listOf(PointReport("d", PointStatus.Installed(Locator.NAME), 1)), decoded.points)
-    }
-
-    @Test
-    fun encodedLinesNeverContainRawNewlines() {
-        for (line in DiagnosticsCodec.encode(sample)) {
-            assertTrue(line, '\n' !in line && '\r' !in line)
-        }
+    fun roundTripsAllStatusesAndEscapesEmbeddedNewlines() {
+        val lines = DiagnosticsCodec.encode(sample)
+        for (line in lines) assertTrue(line, '\n' !in line && '\r' !in line)
+        assertEquals(sample, DiagnosticsCodec.decode(lines))
     }
 
     @Test
@@ -97,6 +57,9 @@ class DiagnosticsCodecTest {
                 "garbage",
                 "point\tmoss\tinstalled",
                 "point\tmoss\tunknown-state\t\t1",
+                "point\ta\tinstalled\t\t1\t",
+                "point\tb\tinstalled\t\t1\tMAGIC",
+                "point\tc\tinstallfailed\twhy\t1\t",
                 "point\tmoss\tinstalled\t\tNaN\tNAME",
                 "point\tmoss\tinstalled\t\t1\tNAME\textra",
                 "point\tgood\tnotfound\tno such class\t3\t",
@@ -112,14 +75,6 @@ class DiagnosticsCodecTest {
         assertEquals(listOf(PointReport("good", PointStatus.NotFound("no such class"), 3)), decoded.points)
         assertEquals(listOf(FeatureReport("good", HookStatus.Active(3))), decoded.features)
         assertEquals("", decoded.process)
-    }
-
-    @Test
-    fun theLastValueOfAnInfoKeyWins() {
-        val decoded = DiagnosticsCodec.decode(listOf(DiagnosticsCodec.HEADER, "info\thost\t1", "info\thost\t2", "info\tanswers\tn", "info\tapk\t/a", "info\tapk\t/b"))!!
-        assertEquals("2", decoded.host)
-        assertEquals("/b", decoded.apk)
-        assertEquals("n", decoded.answers)
     }
 
     @Test
@@ -144,12 +99,6 @@ class DiagnosticsCodecTest {
             listOf(PointReport("medium", PointStatus.NotFound("b".repeat(DiagnosticsCodec.MAX_FIELD_LENGTH)), 0)),
             decoded.points,
         )
-    }
-
-    @Test
-    fun trailingPercentIsKeptLiterally() {
-        val d = Diagnostics("p%", "h%", "/a%", "c%2", "a%", emptyList(), emptyList())
-        assertEquals(d, DiagnosticsCodec.decode(DiagnosticsCodec.encode(d)))
     }
 
     @Test

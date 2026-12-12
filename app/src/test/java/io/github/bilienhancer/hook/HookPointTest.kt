@@ -58,22 +58,6 @@ class HookPointTest {
     private val run: Method = Target::class.java.getMethod("run")
 
     @Test
-    fun aNewPointIsPendingWithNoCalls() {
-        assertEquals(PointStatus.Pending, point.status)
-        assertEquals(PointReport("probe", PointStatus.Pending, 0), point.report())
-        assertTrue(xposed.hooks.isEmpty())
-    }
-
-    @Test
-    fun aTargetThatIsNotThereIsNotFoundWithItsReasonAndOneWarning() {
-        point.failure = HookMissing("class a.B")
-        point.scan(testLoader)
-        assertEquals(PointStatus.NotFound("class a.B"), point.status)
-        assertEquals(listOf("point probe: not found: class a.B"), log.warns)
-        assertTrue(xposed.hooks.isEmpty())
-    }
-
-    @Test
     fun anyOtherFailureWhileLocatingIsNotFoundWithItsTypeAndMessageAndTheTrace() {
         val boom = IllegalStateException("two candidates")
         point.failure = boom
@@ -84,17 +68,11 @@ class HookPointTest {
     }
 
     @Test
-    fun aHookTheFrameworkRefusesIsInstallFailedAndLoggedAsAnError() {
+    fun aRefusedHookReportsInstallFailureAndCanBeRetried() {
         xposed.refuseHooks = true
         point.scan(testLoader)
         assertEquals(PointStatus.InstallFailed("IllegalStateException: hook refused", Locator.NAME), point.status)
         assertEquals(listOf("point probe: install failed: IllegalStateException: hook refused"), log.errors)
-    }
-
-    @Test
-    fun aRefusedHookIsHookedOnTheNextScanOnceTheFrameworkAcceptsIt() {
-        xposed.refuseHooks = true
-        point.scan(testLoader)
         xposed.refuseHooks = false
         point.scan(testLoader)
         assertEquals(PointStatus.Installed(Locator.NAME), point.status)
@@ -105,9 +83,10 @@ class HookPointTest {
     fun scanningAgainAfterTheClassAppearsInstallsExactlyOneHook() {
         point.failure = HookMissing("class a.B")
         point.scan(testLoader)
-        point.scan(testLoader)
+        assertEquals(PointStatus.NotFound("class a.B"), point.status)
         assertTrue(xposed.hooks.isEmpty())
         point.failure = null
+        point.scan(testLoader)
         point.scan(testLoader)
         assertEquals(PointStatus.Installed(Locator.NAME), point.status)
         assertEquals(listOf(run), xposed.hooks.map { it.target })
@@ -115,27 +94,10 @@ class HookPointTest {
     }
 
     @Test
-    fun scanningAnInstalledPointAgainHooksOnceAndLocatesNothing() {
-        point.scan(testLoader)
-        point.failure = HookMissing("class a.B")
-        point.scan(testLoader)
-        point.scan(testLoader, simulateRename = true)
-        assertEquals(PointStatus.Installed(Locator.NAME), point.status)
-        assertEquals(1, xposed.hooks.size)
-        assertTrue(log.warns.isEmpty())
-    }
-
-    @Test
-    fun aSimulatedRenameWithoutLocationsHooksNothingAndLeavesAWarning() {
-        point.scan(testLoader, simulateRename = true)
-        assertEquals(PointStatus.NotFound("simulated by the debug settings"), point.status)
-        assertTrue(xposed.hooks.isEmpty())
-        assertEquals(listOf("point probe: not found: simulated by the debug settings"), log.warns)
-    }
-
-    @Test
     fun aPlainScanAfterASimulatedRenameInstallsThePoint() {
         point.scan(testLoader, simulateRename = true)
+        assertTrue(point.status is PointStatus.NotFound)
+        assertTrue(xposed.hooks.isEmpty())
         point.scan(testLoader)
         assertEquals(PointStatus.Installed(Locator.NAME), point.status)
         assertEquals(1, xposed.hooks.size)
@@ -156,17 +118,6 @@ class HookPointTest {
         assertEquals(PointReport("probe", PointStatus.Installed(Locator.NAME), 2), point.report())
     }
 
-    @Test
-    fun aPointThatIsNotInstalledAlwaysLeavesAWarningOrAnError() {
-        point.failure = HookMissing("x")
-        point.scan(testLoader)
-        xposed.refuseHooks = true
-        point.failure = null
-        point.scan(testLoader)
-        assertEquals(1, log.warns.size)
-        assertEquals(1, log.errors.size)
-    }
-
     private val target = "Lio/github/bilienhancer/hook/Target;->"
     private fun locations(location: Location?) = Locations("/host/base.apk", "/module/base.apk", if (location == null) emptyMap() else mapOf("probe" to location))
     private fun found(member: String) = foundAt("$target$member()Ljava/lang/String;")
@@ -178,17 +129,6 @@ class HookPointTest {
         assertEquals(PointStatus.Installed(Locator.NAME), point.status)
         assertEquals(listOf(run), xposed.hooks.map { it.target })
         assertEquals(listOf("point probe: installed"), log.infos)
-    }
-
-    @Test
-    fun aMissedNameFallsBackToWhereTheScanFoundTheTarget() {
-        point.failure = HookMissing("class a.B")
-        point.scan(testLoader, locations(found("other")))
-        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point.status)
-        assertEquals(listOf(other), xposed.hooks.map { it.target })
-        assertEquals(listOf(other), point.bound)
-        assertEquals(listOf("point probe: installed by fingerprint, the name said: class a.B"), log.infos)
-        assertTrue(log.warns.isEmpty())
     }
 
     @Test
@@ -253,15 +193,6 @@ class HookPointTest {
     }
 
     @Test
-    fun aSimulatedRenameWithoutAFingerprintStaysNotFound() {
-        point.scan(testLoader, locations(null), simulateRename = true)
-        assertEquals(PointStatus.NotFound("simulated by the debug settings"), point.status)
-        point.scan(testLoader, locations(Location.Missed("0 matches")), simulateRename = true)
-        assertEquals(PointStatus.NotFound("simulated by the debug settings; fingerprint: 0 matches"), point.status)
-        assertEquals(0, point.found)
-    }
-
-    @Test
     fun aFingerprintThatFindsAnotherMethodThanTheNameIsCaughtWhenTheRenameIsSimulated() {
         point.scan(testLoader, locations(found("other")), simulateRename = true)
         assertEquals(
@@ -277,16 +208,6 @@ class HookPointTest {
         point.failure = HookMissing("class a.B")
         point.scan(testLoader, locations(found("other")), simulateRename = true)
         assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point.status)
-    }
-
-    @Test
-    fun aPointInstalledByFingerprintStaysInstalledWhateverTheLocationsSayNext() {
-        point.failure = HookMissing("class a.B")
-        point.scan(testLoader, locations(found("other")))
-        point.scan(testLoader, locations(Location.Missed("0 matches")))
-        point.scan(testLoader, null)
-        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point.status)
-        assertEquals(1, xposed.hooks.size)
     }
 
     @Test

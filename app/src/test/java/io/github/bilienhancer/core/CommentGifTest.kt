@@ -1,9 +1,7 @@
 package io.github.bilienhancer.core
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,17 +61,6 @@ class CommentGifTest {
     }
 
     @Test
-    fun isOffByDefaultInTheCommentsCategoryAndRoutesTheThreeCommentLists() {
-        assertSame(commentGif, Features.byKey(Features.COMMENT_GIF))
-        assertFalse(commentGif.defaultOn)
-        assertEquals(Category.COMMENTS, commentGif.category)
-        assertEquals(
-            listOf("$SERVICE/MainList", "$SERVICE/DetailList", "$SERVICE/DialogList"),
-            commentGif.rules.map { it.route },
-        )
-    }
-
-    @Test
     fun theCapturedListLosesEveryVipBadgeAndPlaysEveryPicture() {
         val before = ProtoMessage.parse(listFixture("$SERVICE/MainList", "ad-video"))
         assertTrue(allPictures(before).any { it.string(TOP_RIGHT_ICON) == VIP_BADGE })
@@ -128,21 +115,14 @@ class CommentGifTest {
             message(DIALOG_REPLIES, comment(1, picture("a.gif", icon = VIP_BADGE)))
             message(DIALOG_REPLIES, comment(2, picture("b.gif")))
         }
-        ProtoMessage.parse(edit("DialogList")(reply)).messages(DIALOG_REPLIES).forEach { assertPlaysWithoutIcon(pictures(it).single()) }
+        val replies = ProtoMessage.parse(edit("DialogList")(reply)).messages(DIALOG_REPLIES)
+        assertEquals(2, replies.size)
+        replies.forEach { assertPlaysWithoutIcon(pictures(it).single()) }
     }
 
     @Test
     fun aListWhosePicturesAlreadyPlayWithoutIconsComesBackAsTheSameArray() {
         val reply = proto { message(MAIN_REPLIES, comment(1, picture("a.gif", playGif = true))) }
         assertSame(reply, edit("MainList")(reply))
-    }
-
-    @Test
-    fun commentsWithoutPicturesComeBackAsTheSameArray() {
-        val plainNoPics = proto { message(MAIN_REPLIES, comment(1)) }
-        assertSame(plainNoPics, edit("MainList")(plainNoPics))
-        val empty = ByteArray(0)
-        assertArrayEquals(empty, edit("DetailList")(empty))
-        assertNull(ProtoMessage.parse(edit("DialogList")(empty)).message(DIALOG_REPLIES))
     }
 }

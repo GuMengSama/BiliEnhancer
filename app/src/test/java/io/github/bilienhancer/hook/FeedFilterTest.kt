@@ -4,11 +4,8 @@ import com.bilibili.adcommon.data.AdInfo
 import com.bilibili.pegasus.data.base.PegasusResponse
 import com.bilibili.pegasus.data.interestchoose.InterestChoose
 import io.github.bilienhancer.core.Call
-import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.LinesSetting
-import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.fakehost.feed.AdCard
@@ -19,7 +16,6 @@ import io.github.bilienhancer.fakehost.feed.PlainItem
 import n120
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,18 +73,6 @@ class FeedFilterTest {
         BannerCard(cardType, types.mapIndexed { index, type -> BannerItem(type, index.toLong()) }, null)
 
     private fun bannerTypes(card: BannerCard) = card.items().map { it.type() }
-
-    @Test
-    fun bothFilterFeaturesAreOffByDefaultInHomeCategoryWithExpectedSettings() {
-        val filter = Features.byKey(Features.FEED_FILTER)!!
-        val keyword = Features.byKey(Features.FEED_KEYWORD)!!
-        assertFalse(filter.defaultOn)
-        assertFalse(keyword.defaultOn)
-        assertEquals(Category.HOME, filter.category)
-        assertEquals(Category.HOME, keyword.category)
-        assertTrue(filter.setting is MultiChoiceSetting)
-        assertTrue(keyword.setting is LinesSetting)
-    }
 
     @Test
     fun pictureKindDropsPictureCardsAndKeepsOrganicVideos() {

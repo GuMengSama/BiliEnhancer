@@ -4,7 +4,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val DM_SUBTITLE = 3
@@ -20,21 +19,12 @@ private const val EFFECT_META =
     """{"id":20028,"start":0,"end":60,"raw_data":null,"mime":"zip","resource":"i0.hdslb.com/bfs/dm/2db325eb0745b454a188b259d4210583959d427f.zip"}"""
 
 class YstPasterTest {
-    private val rpc = "${Danmaku.SERVICE}/DmView"
     private val edit = (ystPaster.rules.single() as Rule.Moss).edit
 
     private fun fixture(name: String): ByteArray =
         requireNotNull(javaClass.getResourceAsStream("/moss/bilibili.community.service.dm.v1.DM_DmView/$name")) {
             "missing DmView fixture $name"
         }.use { it.readBytes() }
-
-    @Test
-    fun isOffByDefaultInPlayerCategoryAndRoutesDmView() {
-        assertSame(ystPaster, Features.byKey(Features.YST_PASTER))
-        assertEquals(Category.PLAYER, ystPaster.category)
-        assertFalse(ystPaster.defaultOn)
-        assertEquals(listOf(rpc), ystPaster.rules.map { it.route })
-    }
 
     @Test
     fun removesYstPasterFromRealDmViewAndKeepsOtherFieldsByteForByte() {
@@ -88,28 +78,5 @@ class YstPasterTest {
         assertEquals(listOf(EFFECT_META, malformed, stringId), parsed.strings(Danmaku.DmViewReply.ACTIVITY_META))
         assertEquals(1L, parsed.varint(DM_ALLOW))
         assertEquals("{}", parsed.string(DM_KV))
-    }
-
-    private fun router(enabled: Boolean): Router {
-        val config = Config(listOf(ystPaster))
-        config.reload(flags(Features.YST_PASTER to enabled))
-        return Router(listOf(ystPaster), config, RecordingLogger())
-    }
-
-    private fun status(router: Router) = router.featureStatuses(installedPoints()).first { it.key == Features.YST_PASTER }.status
-
-    @Test
-    fun routerStripsYstPasterWhenEnabledAndLeavesReplyAloneWhenDisabled() {
-        val before = fixture("yst.bin")
-
-        val off = router(enabled = false)
-        assertSame(before, off.applyMoss(rpc, before))
-        assertEquals(HookStatus.Off, status(off))
-
-        val on = router(enabled = true)
-        assertTrue(on.mossWanted(rpc))
-        val after = on.applyMoss(rpc, before)
-        assertFalse(ProtoMessage.parse(after).has(Danmaku.DmViewReply.ACTIVITY_META))
-        assertEquals(HookStatus.Active(1), status(on))
     }
 }

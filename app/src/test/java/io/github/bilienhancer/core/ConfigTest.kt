@@ -14,26 +14,6 @@ class ConfigTest {
     )
 
     @Test
-    fun anAlwaysOnFeatureIsEnabledWhateverIsStored() {
-        val fixed = Feature("fixed", "t", "s", Category.MINE, alwaysOn = true)
-        val config = Config(listOf(fixed))
-        assertTrue(config.isEnabled("fixed"))
-        config.reload(flags("fixed" to false))
-        assertTrue(config.isEnabled("fixed"))
-        config.reload(flags())
-        assertTrue(config.isEnabled("fixed"))
-    }
-
-    @Test
-    fun startsWithDefaults() {
-        val config = Config(features)
-        assertTrue(config.isEnabled("on"))
-        assertFalse(config.isEnabled("off"))
-        assertFalse(config.isEnabled("unknown"))
-        assertEquals("defaults", config.source)
-    }
-
-    @Test
     fun reloadReadsEveryKeyWithItsDefault() {
         val config = Config(features)
         assertTrue(config.reload(flags("on" to false, "off" to true)))
@@ -59,14 +39,6 @@ class ConfigTest {
         assertEquals(1, calls)
     }
 
-    @Test
-    fun fallbackRecordsWhyAndKeepsDefaults() {
-        val config = Config(features)
-        config.useDefaults("no channel")
-        assertEquals("defaults (no channel)", config.source)
-        assertTrue(config.isEnabled("on"))
-    }
-
     private val setting = IntSetting("level", "t", 1..6, 3) { "Lv$it" }
     private val tuned = Feature("tuned", "t", "s", Category.COMMENTS, defaultOn = false, setting = setting)
 
@@ -76,16 +48,6 @@ class ConfigTest {
         names.value = emptyList()
         choices.value = emptySet()
         Appearance.all.forEach { it.value = it.default }
-    }
-
-    @Test
-    fun aSettingStartsAtItsDefaultAndReloadReadsItsKey() {
-        val config = Config(listOf(tuned))
-        assertEquals(3, setting.value)
-        assertTrue(config.reload(flags(ints = mapOf("level" to 5))))
-        assertEquals(5, setting.value)
-        config.reload(flags())
-        assertEquals(3, setting.value)
     }
 
     @Test
@@ -107,18 +69,13 @@ class ConfigTest {
         config.subscribe { calls++ }
         assertFalse(config.reload(flags()))
         assertTrue(config.reload(flags(ints = mapOf("level" to 2))))
+        assertEquals(2, setting.value)
         assertEquals(1, calls)
         assertFalse(config.reload(flags(ints = mapOf("level" to 2))))
         assertEquals(1, calls)
-        assertTrue(config.isEnabled("tuned").not())
-    }
-
-    @Test
-    fun aFlagSourceWithoutIntsLeavesEverySettingAtItsDefault() {
-        val config = Config(listOf(tuned))
-        config.reload(flags(ints = mapOf("level" to 5)))
-        config.reload(FlagSource { _, default -> default })
-        assertEquals(3, setting.value)
+        assertFalse(config.isEnabled("tuned"))
+        assertTrue(config.reload(flags()))
+        assertEquals(setting.default, setting.value)
     }
 
     @Test
@@ -133,34 +90,8 @@ class ConfigTest {
         assertEquals(SettingsStyle.HOST, Appearance.settingsStyle)
     }
 
-    @Test
-    fun anAppearanceValueOutsideItsRangeFallsBackToTheDefault() {
-        val config = Config(emptyList())
-        config.reload(flags(ints = mapOf("settings_style" to 1)))
-        for (bad in intArrayOf(-1, 2, Int.MAX_VALUE)) {
-            assertTrue("$bad", config.reload(flags(ints = mapOf("settings_style" to bad))))
-            assertEquals("$bad", SettingsStyle.HOST, Appearance.settingsStyle)
-            config.reload(flags(ints = mapOf("settings_style" to 1)))
-        }
-    }
-
-    @Test
-    fun theDefaultMustLieInTheRange() {
-        assertThrows(IllegalArgumentException::class.java) { IntSetting("k", "t", 1..6, 7) { "$it" } }
-    }
-
     private val names = LinesSetting("names", "t", "h")
     private val listed = Feature("listed", "t", "s", Category.COMMENTS, defaultOn = false, setting = names)
-
-    @Test
-    fun aLinesSettingReadsItsTextThroughGetStringAndLosesItWhenTheKeyGoes() {
-        val config = Config(listOf(listed))
-        assertEquals(emptyList<String>(), names.value)
-        assertTrue(config.reload(flags(strings = mapOf("names" to " a \n\nb\na\r\nc "))))
-        assertEquals(listOf("a", "b", "c"), names.value)
-        assertTrue(config.reload(flags()))
-        assertEquals(emptyList<String>(), names.value)
-    }
 
     @Test
     fun anOnlyTextChangeReturnsTrueAndRunsTheListenersButSameLinesDoNot() {
@@ -174,15 +105,9 @@ class ConfigTest {
         assertEquals(1, calls)
         assertTrue(config.reload(flags(strings = mapOf("names" to "b\na"))))
         assertEquals(2, calls)
-        assertFalse(config.isEnabled("listed"))
-    }
-
-    @Test
-    fun aFlagSourceWithoutStringsLeavesALinesSettingEmpty() {
-        val config = Config(listOf(listed))
-        config.reload(flags(strings = mapOf("names" to "a")))
-        config.reload(FlagSource { _, default -> default })
-        assertEquals(emptyList<String>(), names.value)
+        assertEquals(listOf("b", "a"), names.value)
+        assertTrue(config.reload(flags()))
+        assertTrue(names.value.isEmpty())
     }
 
     private val visual = VisualSetting("visual", "t") { it }

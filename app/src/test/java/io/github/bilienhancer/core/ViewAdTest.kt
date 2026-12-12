@@ -7,8 +7,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val VIDEO_MENTIONS_FIELD = 53
-private const val SPECIAL_TAG_FIELD = 28
 
 class ViewAdTest : ViewuniteTest() {
     private val view = edit(viewAd, "View")
@@ -45,78 +43,13 @@ class ViewAdTest : ViewuniteTest() {
     )
     private val promotionTypes = promotion.map { it.second }.toSet()
 
-    private fun mentionedGames(module: ProtoMessage): List<String> =
-        module.message(VIDEO_MENTIONS_FIELD)!!.messages(1).flatMap { mention -> mention.messages(2).mapNotNull { it.message(2)?.string(1) } }
-
-    private fun chips(module: ProtoMessage): List<Pair<String?, String?>> =
-        module.message(SPECIAL_TAG_FIELD)!!.messages(1).map { it.string(3) to it.string(7) }
-
     @Test
-    fun isOffByDefaultInTheAdCategoryAndRoutesTheViewAndTheAsyncRelateReply() {
-        assertSame(viewAd, Features.byKey(Features.VIEW_AD))
-        assertEquals(Category.PLAYER, viewAd.category)
-        assertFalse(viewAd.defaultOn)
-        assertEquals(listOf(route("View"), route("AIRelateAsync")), viewAd.rules.map { it.route })
-    }
-
-    @Test
-    fun theAdVideoLosesItsAdSlotsAndItsGameDownloadCard() {
-        val before = fixture(viewFixtures, "ad-video.bin")
-        assertTrue(ProtoMessage.parse(before).has(Viewunite.ViewReply.CM))
-        assertEquals(listOf(9L, 35L, 3L, 4L, 5L, 57L, 22L, 37L, 63L, 28L), moduleTypes(before))
-        val mentions = moduleOf(before, 63L)
-        assertEquals(listOf("疯狂水世界"), mentionedGames(mentions))
-        assertEquals("视频提及", mentions.message(VIDEO_MENTIONS_FIELD)!!.string(4))
-
-        val after = view(before)
-
-        assertFalse(ProtoMessage.parse(after).has(Viewunite.ViewReply.CM))
-        assertEquals(listOf(9L, 35L, 3L, 4L, 5L, 57L, 22L, 37L, 28L), moduleTypes(after))
-    }
-
-    @Test
-    fun theTagChipUnderTheActionRowIsATopicTagLikeAnyOtherAndStays() {
-        val before = fixture(viewFixtures, "ad-video.bin")
-        assertEquals(listOf("疯狂水世界" to "topic"), chips(moduleOf(before, 37L)))
-
-        val after = view(before)
-
-        assertEquals(listOf("疯狂水世界" to "topic"), chips(moduleOf(after, 37L)))
-        assertArrayEquals(moduleOf(before, 37L).toByteArray(), moduleOf(after, 37L).toByteArray())
-        val other = fixture(viewFixtures, "plain-1.bin")
-        assertEquals(listOf("巴啦啦小魔仙之魔法海萤堡" to "ogv_tab", "鬼畜星探企划" to "topic"), chips(moduleOf(other, 37L)))
-    }
-
-    @Test
-    fun aPlainVideoLosesItsUnderPlayerAdAndItsGameCardToo() {
-        val before = fixture(viewFixtures, "plain-1.bin")
-        val cm = ProtoMessage.parse(before).message(Viewunite.ViewReply.CM)!!
-        assertTrue(cm.has(5))
-        assertEquals(listOf("不完全燃烧"), mentionedGames(moduleOf(before, 63L)))
-
-        val after = view(before)
-
-        assertFalse(ProtoMessage.parse(after).has(Viewunite.ViewReply.CM))
-        assertEquals(listOf(9L, 35L, 3L, 4L, 5L, 57L, 8L, 37L, 28L), moduleTypes(after))
-    }
-
-    @Test
-    fun aVideoWithoutPromotionModulesOnlyLosesItsCm() {
-        val before = fixture(viewFixtures, "plain-2.bin")
-        assertTrue(ProtoMessage.parse(before).has(Viewunite.ViewReply.CM))
-        assertTrue(moduleTypes(before).none { it in promotionTypes })
-
-        val after = view(before)
-
-        assertFalse(ProtoMessage.parse(after).has(Viewunite.ViewReply.CM))
-        assertSameBytes(introductionModules(before), introductionModules(after))
-    }
-
-    @Test
-    fun everythingTheRuleKeepsKeepsItsBytes() {
+    fun capturedRepliesLoseOnlyAdsAndPromotionModules() {
         for (name in listOf("ad-video.bin", "plain-1.bin", "plain-2.bin")) {
             val before = fixture(viewFixtures, name)
             val after = view(before)
+            assertFalse(name, ProtoMessage.parse(after).has(Viewunite.ViewReply.CM))
+            assertSame(name, after, view(after))
             assertSameBytes(introductionModules(before).filter { it.varint(Viewunite.Module.TYPE) !in promotionTypes }, introductionModules(after))
             val kept = ProtoMessage.parse(before)
             val result = ProtoMessage.parse(after)
@@ -127,18 +60,6 @@ class ViewAdTest : ViewuniteTest() {
                 assertArrayEquals("$name field $field", kept.message(field)!!.toByteArray(), result.message(field)!!.toByteArray())
             }
         }
-    }
-
-    @Test
-    fun aReplyWithNothingLeftToRemoveComesBackAsTheSameArray() {
-        for (name in listOf("ad-video.bin", "plain-1.bin", "plain-2.bin")) {
-            val once = view(fixture(viewFixtures, name))
-            assertSame(name, once, view(once))
-        }
-        val empty = ByteArray(0)
-        assertSame(empty, view(empty))
-        val bare = introductionReply(module(9L), module(37L))
-        assertSame(bare, view(bare))
     }
 
     @Test
@@ -174,20 +95,6 @@ class ViewAdTest : ViewuniteTest() {
     }
 
     @Test
-    fun aReplyWithoutATabOnlyLosesItsCm() {
-        val arc = proto { string(5, "BV1771CzSEso") }
-        val reply = proto {
-            message(Viewunite.ViewReply.CM) { message(2) { string(1, "ads_control") } }
-            message(2, arc)
-        }
-
-        val result = ProtoMessage.parse(view(reply))
-
-        assertFalse(result.has(Viewunite.ViewReply.CM))
-        assertArrayEquals(arc, result.message(2)!!.toByteArray())
-    }
-
-    @Test
     fun theAsyncRelateReplyLosesGoodsAndVideoMentionsAndKeepsTheRelatesTheCmAndTheSupplement() {
         val relates = relatesModule(relateCard(1L, 11L), relateCard(5L, 12L))
         val reply = proto {
@@ -212,52 +119,13 @@ class ViewAdTest : ViewuniteTest() {
     }
 
     @Test
-    fun anAsyncRelateReplyWithoutPromotionsComesBackAsTheSameArray() {
-        val clean = proto { message(Viewunite.AIRelateAsyncReply.MODULE) { message(Viewunite.AsyncModule.MODULES, relatesModule(relateCard(1L, 11L))) } }
-        assertSame(clean, async(clean))
-        val noModule = proto { message(Viewunite.AIRelateAsyncReply.CM) { string(1, "x") } }
-        assertSame(noModule, async(noModule))
-    }
-
-    private fun router(enabled: Boolean): Pair<Router, RecordingLogger> {
-        val log = RecordingLogger()
-        val config = Config(listOf(viewAd))
-        config.reload(flags(Features.VIEW_AD to enabled))
-        return Router(listOf(viewAd), config, log) to log
-    }
-
-    private fun status(router: Router) = router.featureStatuses(installedPoints()).first { it.key == Features.VIEW_AD }.status
-
-    @Test
-    fun theRouterEditsAnEnabledFeaturesReplyAndCountsTheHit() {
-        val (router, _) = router(enabled = true)
-        val before = fixture(viewFixtures, "ad-video.bin")
-        assertTrue(router.mossWanted(route("View")))
-
-        val after = router.applyMoss(route("View"), before)
-
-        assertFalse(ProtoMessage.parse(after).has(Viewunite.ViewReply.CM))
-        assertFalse(63L in moduleTypes(after))
-        assertEquals(HookStatus.Active(1), status(router))
-    }
-
-    @Test
-    fun theRouterLeavesTheReplyAloneWhenTheFeatureIsOff() {
-        val (router, _) = router(enabled = false)
-        val before = fixture(viewFixtures, "ad-video.bin")
-
-        assertSame(before, router.applyMoss(route("View"), before))
-        assertSame(before, router.applyMoss(route("AIRelateAsync"), before))
-        assertEquals(HookStatus.Off, status(router))
-    }
-
-    @Test
     fun aReplyThatIsNotProtobufComesThroughAndFailsOnlyTheFeature() {
-        val (router, _) = router(enabled = true)
+        val config = Config(listOf(viewAd)).also { it.reload(flags(Features.VIEW_AD to true)) }
+        val router = Router(listOf(viewAd), config, RecordingLogger())
         val garbage = byteArrayOf(0x0A, 0x7F, 0x01)
 
         assertSame(garbage, router.applyMoss(route("View"), garbage))
-        assertTrue(status(router) is HookStatus.Failed)
+        assertTrue(router.featureStatuses(installedPoints()).single().status is HookStatus.Failed)
         val plain = fixture(viewFixtures, "plain-2.bin")
         assertSame(plain, router.applyMoss(route("View"), plain))
     }

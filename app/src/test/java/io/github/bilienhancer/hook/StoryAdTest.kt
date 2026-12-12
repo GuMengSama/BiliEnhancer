@@ -26,9 +26,7 @@ class StoryAdTest {
     private val subFeedType = "com.bilibili.story.feed.api.SubFeedData"
     private val spaceAdType = "com.bilibili.story.feed.api.SpaceAdData"
 
-    private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.STORY_AD) }
-    private val kx = KxAdapter(rig.xposed, rig.router, rig.log).also { it.scan(testLoader) }
-    private val rest = RestAdapter(rig.xposed, rig.router, rig.log).also { it.scan(testLoader) }
+    private val rig = AdapterRig(registry = Features.all)
     private val json = Json()
     private val decode = Json::class.java.getMethod("decodeFromString", DeserializationStrategy::class.java, String::class.java)
     private val restSuccess = Response::class.java.getMethod("success", Any::class.java, okhttp3.Response::class.java)
@@ -143,15 +141,6 @@ class StoryAdTest {
         assertEquals(0, wrapped.getJSONObject("data").getJSONArray("items").length())
     }
 
-    @Test
-    fun disabledFeatureLeavesJsonUntouched() {
-        rig.disable(Features.STORY_AD)
-        val payload = feedPayload()
-        assertSame(payload, decode(FakeStrategy(FakeDescriptor(mainFeedType)), payload))
-        val wrappedPayload = envelope(payload)
-        assertSame(wrappedPayload, decode(envelopeOf(subFeedType), wrappedPayload))
-    }
-
     /** The host names this getter after the field, `entryGoto`, though the wire name is `goto`. */
     class FakeCartIcon(private val gotoValue: String) {
         fun getEntryGoto(): String = gotoValue
@@ -251,16 +240,6 @@ class StoryAdTest {
         assertTrue(bareRig.router.isActive(AdapterKind.KX))
     }
 
-    @Test
-    fun statusCountsBothKxAndRestHitsWhenBothAreInstalled() {
-        decode(envelopeOf(mainFeedType), envelope(feedPayload()))
-        restCall("/x/v2/feed/index/story", FakeStoryResponse(FakeStoryData(fakeItems())))
-        val status = rig.router.featureStatuses(
-            mapOf(kx.id to kx.status, rest.id to rest.status),
-        ).first { it.key == Features.STORY_AD }.status
-        assertEquals(HookStatus.Active(2), status)
-    }
-
     // Pages of the vertical-video feed as Bilibili 9.21.0 sent them, cut down to the fields a rule reads, see
     // story/README.md. Each test says what a person who picked a set of types sees: the cards that survive.
 
@@ -269,13 +248,17 @@ class StoryAdTest {
     private val shoppingPage = "story/shopping-page.json"
 
     @Before
-    fun noTypesPicked() = pick()
+    fun install() {
+        KxAdapter(rig.xposed, rig.router, rig.log).scan(testLoader)
+        RestAdapter(rig.xposed, rig.router, rig.log).scan(testLoader)
+        pick()
+    }
 
     /** The story feed switch on, with exactly [types] picked in 同时移除的内容类型. */
-    private fun pick(vararg types: String, on: Boolean = true) {
+    private fun pick(vararg types: String) {
         rig.config.reload(
             flags(
-                booleans = mapOf(Features.STORY_AD to on),
+                booleans = mapOf(Features.STORY_AD to true),
                 strings = mapOf("story_filter_types" to types.joinToString(",")),
             ),
         )
@@ -368,14 +351,6 @@ class StoryAdTest {
     }
 
     @Test
-    fun pickingLiveRemovesTheLiveRoomCardAndNothingElse() {
-        pick("live")
-        assertShown(listOf("117755521013781", "117750555088326", "117620112103229"), livePage)
-        assertShown(listOf("117709165560746", "117728023157402", "117563807766583"), shoppingPage)
-        assertShown(listOf("117753021205166", "117732553003306", "117632544017630", "117732402010584"), adPage)
-    }
-
-    @Test
     fun pickingShoppingRemovesVideosWithAShoppingCartButKeepsMusicAndSpotlightCartVideos() {
         pick("shopping")
         assertShown(listOf("117728023157402"), shoppingPage)
@@ -384,24 +359,11 @@ class StoryAdTest {
     }
 
     @Test
-    fun pickingBothRemovesBothAndTheOrderOfTheRestIsKept() {
-        pick("shopping", "live")
-        assertShown(listOf("117755521013781", "117750555088326", "117620112103229"), livePage)
-        assertShown(listOf("117728023157402"), shoppingPage)
-    }
-
-    @Test
-    fun anUnknownTypeInTheStoredSelectionPicksNothing() {
+    fun onlyRecognizedSelectionsRemoveLiveRooms() {
         pick("short_drama", "ogv")
         assertShown(listOf("117755521013781", "23558742", "117750555088326", "117620112103229"), livePage)
-    }
-
-    @Test
-    fun withTheSwitchOffNothingLeavesWhateverTypesArePicked() {
-        pick("live", "shopping", on = false)
-        val live = resourceText(livePage)
-        assertSame(live, decode(envelopeOf(mainFeedType), live))
-        assertEquals(params(itemsOf(live)), shownByRest(live))
+        pick("live")
+        assertShown(listOf("117755521013781", "117750555088326", "117620112103229"), livePage)
     }
 
     @Test

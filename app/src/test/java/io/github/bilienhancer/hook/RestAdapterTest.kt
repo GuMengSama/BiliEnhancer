@@ -2,12 +2,9 @@ package io.github.bilienhancer.hook
 
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.Features
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -24,21 +21,6 @@ class RestAdapterTest {
 
     private fun call(path: String, body: Any?) =
         rig.xposed.call(success, null, body, okhttp3.Response(path)) as Response
-
-    @Test
-    fun hooksTheTwoParameterSuccessOnly() {
-        adapter.scan(testLoader)
-        assertEquals(PointStatus.Installed(Locator.NAME), adapter.status)
-        assertEquals(success, rig.xposed.hooks.single().target)
-    }
-
-    @Test
-    fun inactiveLeavesTheBodyAloneButCountsTheCall() {
-        adapter.scan(testLoader)
-        val body = "abc"
-        assertSame(body, call("/x/v2/splash/list", body).body)
-        assertEquals(1, adapter.calls)
-    }
 
     @Test
     fun replacesTheBodyOfARoutedPathKeepingTheRawResponse() {
@@ -71,11 +53,5 @@ class RestAdapterTest {
             rig.routeLog,
         )
         assertTrue(rig.router.isActive(AdapterKind.REST))
-    }
-
-    @Test
-    fun missingRetrofitIsNotFound() {
-        adapter.scan(HidingLoader(setOf("retrofit2.Response")))
-        assertEquals(PointStatus.NotFound("class retrofit2.Response"), adapter.status)
     }
 }

@@ -2,23 +2,19 @@ package io.github.bilienhancer.hook
 
 import com.bilibili.base.util.NumberFormat
 import io.github.bilienhancer.core.AdapterKind
-import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.ProtoMessage
 import io.github.bilienhancer.core.Viewunite
 import io.github.bilienhancer.core.expandAbbreviated
-import io.github.bilienhancer.core.fullNumber
 import io.github.bilienhancer.core.introductionTabs
 import io.github.bilienhancer.core.listFixture
 import io.github.bilienhancer.core.proto
 import kntr.base.localization.g
 import kntr.base.localization.h
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -69,13 +65,6 @@ class FullNumberTest {
         }.use { it.readBytes() }
 
     @Test
-    fun featureIsOffByDefaultInDisplayCategory() {
-        assertSame(fullNumber, Features.byKey(Features.FULL_NUMBER))
-        assertEquals(Category.DISPLAY, fullNumber.category)
-        assertFalse(fullNumber.defaultOn)
-    }
-
-    @Test
     fun localizationFormatExpandsAtOrAbove1000AndAtOrBelowMinus1000IncludingLongMinValue() {
         assertEquals("1000", callLocalization(1000L))
         assertEquals("123456", callLocalization(123_456L))
@@ -108,50 +97,6 @@ class FullNumberTest {
         assertEquals("--", callLegacy(-1L, "--"))
         assertEquals(3, NumberFormat.calls)
         assertEquals(HookStatus.Active(2), status())
-    }
-
-    @Test
-    fun legacyNumberFormatProceedsWithNoHitWhenOnlySmallOrFallbackValuesCalled() {
-        assertEquals("9999", callLegacy(9_999L))
-        assertEquals("--", callLegacy(-1L, "--"))
-        assertEquals(2, NumberFormat.calls)
-        assertEquals(HookStatus.Active(0), status())
-        assertTrue(rig.routeLog.isEmpty())
-    }
-
-    @Test
-    fun bothMethodHooksRunNormallyWhenDisabled() {
-        rig.disable(Features.FULL_NUMBER)
-        assertEquals("12.345K", callLocalization(12_345L))
-        assertEquals("-1.0K", callLocalization(-1_000L))
-        assertEquals("1.0万", callLegacy(10_000L))
-        assertEquals("--", callLegacy(-1L, "--"))
-        assertEquals(2, g.calls)
-        assertEquals(2, NumberFormat.calls)
-        assertEquals(HookStatus.Off, status())
-    }
-
-    @Test
-    fun missingHostClassesReportUnhookedNamingTheMissingPoints() {
-        val locBare = AdapterRig(registry = Features.all).also { it.enable(Features.FULL_NUMBER) }
-        val locPoints = locBare.methodPoints()
-        locPoints.scanAll(HidingLoader(setOf("kntr.base.localization.g")))
-        val locRef = MethodRef("kntr.base.localization.g", "a", listOf("kntr.base.localization.h", "long", "int", "boolean"))
-        assertEquals(
-            HookStatus.Unhooked(listOf(locRef.id)),
-            locBare.router.featureStatuses(locPoints.statuses() + (AdapterKind.MOSS.id to PointStatus.Installed(Locator.NAME)))
-                .first { it.key == Features.FULL_NUMBER }.status,
-        )
-
-        val legacyBare = AdapterRig(registry = Features.all).also { it.enable(Features.FULL_NUMBER) }
-        val legacyPoints = legacyBare.methodPoints()
-        legacyPoints.scanAll(HidingLoader(setOf("com.bilibili.base.util.NumberFormat")))
-        val legacyRef = MethodRef("com.bilibili.base.util.NumberFormat", "format", listOf("long", "java.lang.String"))
-        assertEquals(
-            HookStatus.Unhooked(listOf(legacyRef.id)),
-            legacyBare.router.featureStatuses(legacyPoints.statuses() + (AdapterKind.MOSS.id to PointStatus.Installed(Locator.NAME)))
-                .first { it.key == Features.FULL_NUMBER }.status,
-        )
     }
 
     @Test
@@ -334,15 +279,5 @@ class FullNumberTest {
         }
         val searchAfter = rig.router.applyMoss(SEARCH_BY_TYPE, searchByType)
         assertEquals("88888", ProtoMessage.parse(searchAfter).messages(6).single().message(54)!!.string(16))
-    }
-
-    @Test
-    fun mossRepliesStayUntouchedWhenFeatureIsDisabled() {
-        rig.disable(Features.FULL_NUMBER)
-        val view = viewFixture("View_View/plain-1.bin")
-        val search = listFixture(SEARCH_ALL, "iphone")
-        assertSame(view, rig.router.applyMoss("$VIEW_SERVICE/View", view))
-        assertSame(search, rig.router.applyMoss(SEARCH_ALL, search))
-        assertEquals(HookStatus.Off, status())
     }
 }

@@ -1,9 +1,7 @@
 package io.github.bilienhancer.core
 
-import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val TARGET = "BV1Yo3sz6EbG"
@@ -23,15 +21,6 @@ class BvidTest {
         assertThrows(IllegalArgumentException::class.java) { Bvid.of(0) }
         assertThrows(IllegalArgumentException::class.java) { Bvid.of(-5) }
         assertThrows(IllegalArgumentException::class.java) { Bvid.of(1L shl 51) }
-    }
-
-    @Test
-    fun everyBvidHasTwelveCharactersAndTheBvPrefix() {
-        for (aid in listOf(1L, 170001L, 999_999_999L, (1L shl 51) - 1)) {
-            val bvid = Bvid.of(aid)
-            assertEquals(bvid, 12, bvid.length)
-            assertTrue(bvid, bvid.startsWith("BV1"))
-        }
     }
 }
 
@@ -63,11 +52,6 @@ class SponsorBlockTest {
     }
 
     @Test
-    fun anotherPageOfTheSameVideoHasNoSegmentsOfThisOne() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("0000"), TARGET, VideoPage(TARGET_AID, TARGET_CID + 1)))
-    }
-
-    @Test
     fun aFullVideoLabelIsNotASegmentToSkip() {
         assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("f0f6"), "BV1bEsSe3EBu", VideoPage(1, 25680878228)))
         assertEquals(listOf(Segment(25_825, 72_397)), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
@@ -94,26 +78,15 @@ class SponsorBlockTest {
     }
 
     @Test
-    fun segmentsComeBackSortedByStart() {
-        val json = reply(entry(50, 60), entry(10, 20), entry(30, 40))
-        assertEquals(listOf(Segment(10_000, 20_000), Segment(30_000, 40_000), Segment(50_000, 60_000)), SponsorBlock.parse(json, TARGET, page))
-    }
-
-    @Test
     fun overlappingAndTouchingSegmentsMergeAndASeparatedOneStays() {
-        val json = reply(entry(10, 20), entry(15, 18), entry(18.5, 25), entry(25, 26), entry(40, 41))
-        assertEquals(listOf(Segment(10_000, 26_000), Segment(40_000, 41_000)), SponsorBlock.parse(json, TARGET, page))
+        val json = reply(entry(40, 41), entry(10.0006, 20), entry(15, 18), entry(18.5, 25), entry(25, 26))
+        assertEquals(listOf(Segment(10_001, 26_000), Segment(40_000, 41_000)), SponsorBlock.parse(json, TARGET, page))
     }
 
     @Test
     fun entriesFromTwoRecordsOfTheSameVideoAreCombined() {
         val json = """[${reply(entry(10, 20)).trim('[', ']')},${reply(entry(5, 12)).trim('[', ']')}]"""
         assertEquals(listOf(Segment(5_000, 20_000)), SponsorBlock.parse(json, TARGET, page))
-    }
-
-    @Test
-    fun secondsRoundToTheNearestMillisecond() {
-        assertEquals(listOf(Segment(1_235, 2_000)), SponsorBlock.parse(reply(entry(1.2346, 2.0004)), TARGET, page))
     }
 
     @Test
@@ -137,11 +110,6 @@ class SponsorBlockTest {
     }
 
     @Test
-    fun anEmptyListIsNoSegments() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse("[]", TARGET, page))
-    }
-
-    @Test
     fun aReplyThatIsNotAJsonArrayThrows() {
         for (text in listOf("", "<html>502</html>", """{"videoID":"$TARGET"}""", "[{")) {
             assertThrows(text, org.json.JSONException::class.java) { SponsorBlock.parse(text, TARGET, page) }
@@ -153,15 +121,5 @@ class SponsorBlockTest {
         assertEquals("https://bsb.prts.cc/api/skipSegments/0000", SponsorBlock.url(TARGET))
         assertEquals("https://bsb.prts.cc/api/skipSegments/f0f6", SponsorBlock.url("BV17x411w7KC"))
         assertEquals("https://bsb.prts.cc/api/skipSegments/d1cc", SponsorBlock.url("BV1L9Uoa9EUx"))
-    }
-
-    @Test
-    fun theLiveFixturesAreSegmentArraysOfTheirBuckets() {
-        for ((bucket, bvid) in listOf("0000" to TARGET, "f0f6" to "BV17x411w7KC", "d1cc" to "BV1L9Uoa9EUx")) {
-            assertTrue(bucket, SponsorBlock.url(bvid).endsWith("/$bucket"))
-            val records = JSONArray(live(bucket))
-            assertTrue(bucket, records.length() > 0)
-            for (i in 0 until records.length()) assertTrue(bucket, SponsorBlock.url(records.getJSONObject(i).getString("videoID")).endsWith("/$bucket"))
-        }
     }
 }

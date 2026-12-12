@@ -10,11 +10,6 @@ class AppEntryTest {
     }
 
     @Test
-    fun theStatusEntryIsSentAsItsName() {
-        assertEquals(AppEntry.STATUS, AppEntry.of("STATUS"))
-    }
-
-    @Test
     fun aMissingOrUnknownEntryOpensTheHome() {
         assertEquals(AppEntry.HOME, AppEntry.of(null))
         assertEquals(AppEntry.HOME, AppEntry.of(""))

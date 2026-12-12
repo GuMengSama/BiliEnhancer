@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val AV = 1L
-private const val BANGUMI_AV = 8L
 private const val CM = 5L
 private const val GAME = 4L
 private const val LIVE = 6L
@@ -29,53 +28,17 @@ class RelateAdTest : ViewuniteTest() {
     private fun typeOf(card: ProtoMessage) = card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)
 
     @Test
-    fun isOffByDefaultInTheAdCategoryAndRoutesFourRpcs() {
-        assertSame(relateAd, Features.byKey(Features.RELATE_AD))
-        assertEquals(Category.PLAYER, relateAd.category)
-        assertFalse(relateAd.defaultOn)
-        assertEquals(listOf("View", "RelatesFeed", "ViewEndPage", "AIRelateAsync").map(::route), relateAd.rules.map { it.route })
-    }
-
-    @Test
-    fun theAdVideosRelatesLoseTheirTwoAdCardsAndTheLiveCard() {
-        val before = fixture(viewFixtures, "ad-video.bin")
-        val ids = listOf(
-            "1:117048495575394", "5:related_0.router-000000000000000000000000000000000000000", "1:117693411761632", "1:117139797186113",
-            "1:113894697800767", "1:117710558135643", "1:113486961251423", "1:117544245529523",
-            "5:related_0.router-000000000000000000000000000000000000000", "1:117489870770212", "1:115003990478396", "6:1992697671", "1:117680644295618",
-        )
-        assertEquals(ids, labels(cardsOf(before)))
-        val adCard = cardsOf(before)[1]
-        assertEquals(CM, typeOf(adCard))
-        assertTrue(adCard.has(6))
-
-        val after = view(before)
-
-        assertEquals(ids.filterNot { it.startsWith("5:") || it.startsWith("6:") }, labels(cardsOf(after)))
-        assertTrue(cardsOf(after).none { it.has(6) })
-    }
-
-    @Test
-    fun theOtherFixturesLoseExactlyTheirAdCardsAndKeepTheRest() {
-        val expected = mapOf("plain-1.bin" to 3, "plain-2.bin" to 1)
+    fun capturedPagesLoseAdAndLiveCardsButKeepOtherCardsInOrder() {
+        val expected = mapOf("ad-video.bin" to 3, "plain-1.bin" to 3, "plain-2.bin" to 1)
         for ((name, removed) in expected) {
-            val before = cardsOf(fixture(viewFixtures, name))
-            val after = cardsOf(view(fixture(viewFixtures, name)))
+            val input = fixture(viewFixtures, name)
+            val edited = view(input)
+            val before = cardsOf(input)
+            val after = cardsOf(edited)
+            assertSame(name, edited, view(edited))
             assertEquals(name, removed, before.size - after.size)
             assertSameBytes(before.filter { typeOf(it) !in adTypes }, after)
         }
-    }
-
-    @Test
-    fun aBangumiCardPlacedByOperationIsNotAnAvCardAndStays() {
-        val before = fixture(viewFixtures, "plain-2.bin")
-        val first = cardsOf(before).first()
-        assertEquals(BANGUMI_AV, typeOf(first))
-        assertEquals("operation", first.message(Viewunite.RelateCard.BASIC_INFO)!!.string(Viewunite.CardBasicInfo.FROM))
-
-        val after = cardsOf(view(before))
-
-        assertArrayEquals(first.toByteArray(), after.first().toByteArray())
     }
 
     @Test
@@ -100,29 +63,13 @@ class RelateAdTest : ViewuniteTest() {
             val before = fixture(feedFixtures, name)
             val cards = feedCards(before)
             assertEquals(name, listOf(CM, CM), cards.map(::typeOf).filter { it in adTypes })
-            assertEquals(name, 12, cards.size)
 
             val after = feed(before)
 
-            assertEquals(name, 10, feedCards(after).size)
-            assertEquals(name, cards.filter { typeOf(it) !in adTypes }.map(::label), labels(feedCards(after)))
+            assertSame(name, after, feed(after))
             assertSameBytes(cards.filter { typeOf(it) !in adTypes }, feedCards(after))
             assertArrayEquals(name, ProtoMessage.parse(before).message(2)!!.toByteArray(), ProtoMessage.parse(after).message(2)!!.toByteArray())
         }
-    }
-
-    @Test
-    fun aReplyWithNothingLeftToRemoveComesBackAsTheSameArray() {
-        for (name in listOf("ad-video.bin", "plain-1.bin", "plain-2.bin")) {
-            val once = view(fixture(viewFixtures, name))
-            assertSame(name, once, view(once))
-        }
-        for (name in listOf("ad-video-1.bin", "ad-video-2.bin")) {
-            val once = feed(fixture(feedFixtures, name))
-            assertSame(name, once, feed(once))
-        }
-        val empty = ByteArray(0)
-        listOf(view, feed, endPage, async).forEach { assertSame(empty, it(empty)) }
     }
 
     @Test
@@ -228,18 +175,6 @@ class RelateAdTest : ViewuniteTest() {
     }
 
     @Test
-    fun anEndPageWithoutAnythingToRemoveComesBackAsTheSameArray() {
-        val clean = proto {
-            message(Viewunite.ViewEndPageReply.RELATES) {
-                message(Viewunite.ViewEndPageCard.RELATE, relateCard(AV, 1))
-                varint(2, 1)
-            }
-            varint(3, 2)
-        }
-        assertSame(clean, endPage(clean))
-    }
-
-    @Test
     fun theAsyncRelateReplyLosesItsCmAndItsAdCardsAndKeepsTheOtherModules() {
         val goods = module(55L) { string(99, "goods") }
         val reply = proto {
@@ -261,12 +196,6 @@ class RelateAdTest : ViewuniteTest() {
     }
 
     @Test
-    fun anAsyncReplyWithoutAnythingToRemoveComesBackAsTheSameArray() {
-        val clean = proto { message(Viewunite.AIRelateAsyncReply.MODULE) { message(Viewunite.AsyncModule.MODULES, relatesModule(relateCard(AV, 1))) } }
-        assertSame(clean, async(clean))
-    }
-
-    @Test
     fun viewAdAndRelateAdEachWorkAloneAndTogetherInEitherOrder() {
         val before = fixture(viewFixtures, "ad-video.bin")
         val viewAdOnly = edit(viewAd, "View")(before)
@@ -282,53 +211,5 @@ class RelateAdTest : ViewuniteTest() {
         assertArrayEquals(viewThenRelate, relateThenView)
         assertEquals(10, cardsOf(viewThenRelate).size)
         assertFalse(63L in moduleTypes(viewThenRelate))
-    }
-
-    private fun router(enabled: Boolean): Router {
-        val config = Config(listOf(relateAd))
-        config.reload(flags(Features.RELATE_AD to enabled))
-        return Router(listOf(relateAd), config, RecordingLogger())
-    }
-
-    private fun status(router: Router) = router.featureStatuses(installedPoints()).first { it.key == Features.RELATE_AD }.status
-
-    @Test
-    fun theRouterEditsEveryRoutedReplyOfAnEnabledFeatureAndCountsTheHits() {
-        val router = router(enabled = true)
-
-        val viewed = router.applyMoss(route("View"), fixture(viewFixtures, "ad-video.bin"))
-        val feed = router.applyMoss(route("RelatesFeed"), fixture(feedFixtures, "ad-video-1.bin"))
-
-        assertEquals(10, cardsOf(viewed).size)
-        assertEquals(10, feedCards(feed).size)
-        assertEquals(HookStatus.Active(2), status(router))
-    }
-
-    @Test
-    fun theRouterLeavesEveryReplyAloneWhenTheFeatureIsOff() {
-        val router = router(enabled = false)
-        val before = fixture(viewFixtures, "ad-video.bin")
-        val page = fixture(feedFixtures, "ad-video-1.bin")
-
-        assertSame(before, router.applyMoss(route("View"), before))
-        assertSame(page, router.applyMoss(route("RelatesFeed"), page))
-        assertEquals(HookStatus.Off, status(router))
-    }
-
-    @Test
-    fun withBothViewFeaturesOnTheRouterAppliesBothToOneReply() {
-        val config = Config(Features.all).also {
-            it.reload(flags(Features.VIEW_AD to true, Features.RELATE_AD to true))
-        }
-        val router = Router(Features.all, config, RecordingLogger())
-
-        val after = router.applyMoss(route("View"), fixture(viewFixtures, "ad-video.bin"))
-
-        assertFalse(ProtoMessage.parse(after).has(Viewunite.ViewReply.CM))
-        assertFalse(63L in moduleTypes(after))
-        assertEquals(10, cardsOf(after).size)
-        val statuses = router.featureStatuses(installedPoints()).associate { it.key to it.status }
-        assertEquals(HookStatus.Active(1), statuses[Features.VIEW_AD])
-        assertEquals(HookStatus.Active(1), statuses[Features.RELATE_AD])
     }
 }

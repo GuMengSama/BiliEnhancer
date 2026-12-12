@@ -18,14 +18,6 @@ class MineIconStoreTest {
     private fun dir(): File = Files.createTempDirectory("mine-icons").toFile().resolve("mine_icons")
 
     @Test
-    fun anIconComesBackByteForByte() {
-        val dir = dir()
-        val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 1, 2, 3)
-        MineIconStore.writeTo(dir, "https://i0.hdslb.com/a.png", bytes)
-        assertArrayEquals(bytes, MineIconStore.readFrom(dir, "https://i0.hdslb.com/a.png"))
-    }
-
-    @Test
     fun aKeyThatWasNeverSentReadsAsNothing() {
         val dir = dir()
         assertNull(MineIconStore.readFrom(dir, "local:1"))

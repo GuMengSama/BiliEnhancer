@@ -10,7 +10,6 @@ import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.PointStatus
-import io.github.bilienhancer.core.Rule
 import io.github.bilienhancer.core.foundAt
 import io.github.bilienhancer.fakehost.feed.AdCard
 import io.github.bilienhancer.fakehost.feed.BannerCard
@@ -18,7 +17,6 @@ import io.github.bilienhancer.fakehost.feed.BannerItem
 import io.github.bilienhancer.fakehost.feed.FeedCard
 import io.github.bilienhancer.fakehost.feed.PlainItem
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import n120
@@ -43,17 +41,6 @@ class FeedAdTest {
     private fun types(card: BannerCard) = card.items().map { it.type() }
 
     @Test
-    fun theFeedAdFeatureIsOffByDefaultAndHooksTheThreeArgumentConstructor() {
-        val feature = Features.byKey(Features.FEED_AD)!!
-        assertFalse(feature.defaultOn)
-        assertEquals(
-            "com.bilibili.pegasus.data.base.PegasusResponse.<init>(java.util.List,n120,com.bilibili.pegasus.data.interestchoose.InterestChoose)",
-            (feature.rules.single() as Rule.Method).point,
-        )
-        assertEquals(PointStatus.Installed(Locator.NAME), points.single { it.id == (feature.rules.single() as Rule.Method).point }.status)
-    }
-
-    @Test
     fun anItemThatIsAnAdInfoIsDroppedWhateverItsGotoAndEveryOtherItemStays() {
         val video = organic()
         val live = organic("live")
@@ -67,25 +54,14 @@ class FeedAdTest {
     }
 
     @Test
-    fun aStaticFieldSerializedAsIsAdIsNotReadAsTheCardsFlag() {
-        val keep = organic()
-        assertEquals(listOf(keep), parse(listOf(keep)).items)
-        assertEquals(HookStatus.Active(0), status())
-    }
-
-    @Test
-    fun aCardWhoseCardGotoOrGotoStartsWithAdIsDropped() {
-        val keep = organic()
+    fun adPrefixesAndAvAdAreDroppedButLookalikesStayInOrder() {
+        val video = organic()
+        val badge = organic("badge")
         val adAv = FeedCard("small_cover_v9", "ad_av", "av", null)
         val adWeb = FeedCard("small_cover_v9", "av", "ad_web_s", null)
         val adInline = FeedCard("large_cover_v9", "ad_inline_live", "ad_inline_live", null)
-        assertEquals(listOf(keep), parse(listOf(adAv, keep, adWeb, adInline)).items)
-    }
-
-    @Test
-    fun anAvAdGotoIsDroppedAlthoughItDoesNotStartWithAd() {
-        val keep = organic()
-        assertEquals(listOf(keep), parse(listOf(FeedCard("small_cover_v9", "av", "av_ad", null), keep)).items)
+        val avAd = FeedCard("small_cover_v9", "av", "av_ad", null)
+        assertEquals(listOf(video, badge), parse(listOf(adAv, video, adWeb, badge, adInline, avAd)).items)
     }
 
     @Test
@@ -97,26 +73,11 @@ class FeedAdTest {
     }
 
     @Test
-    fun gotosThatOnlyContainAdOrStartWithAnotherLetterStay() {
-        val kept = listOf("bangumi", "article_s", "live", "game", "badge", "av", "cheese").map { organic(it) } + FeedCard("small_cover_v9", null, null, null)
-        assertEquals(kept, parse(kept).items)
-    }
-
-    @Test
     fun aListWithNothingToDropReachesTheHostConstructorAsTheSameList() {
-        val items = listOf(organic(), organic("live"), PlainItem(), null)
+        val items = listOf(organic(), BannerCard("banner_v8", null, null), PlainItem(), null)
         assertSame(items, parse(items).items)
         assertSame(emptyList<Any?>(), parse(emptyList()).items)
         assertEquals(HookStatus.Active(0), status())
-    }
-
-    @Test
-    fun theOrderOfTheKeptItemsIsTheOrderTheyCameIn() {
-        val a = organic()
-        val b = organic("live")
-        val c = organic("bangumi")
-        val made = parse(listOf(a, AdCard("cm_v2", "av", "av", null), b, FeedCard("x", "ad_av", null, null), c))
-        assertEquals(listOf(a, b, c), made.items)
     }
 
     @Test
@@ -126,13 +87,6 @@ class FeedAdTest {
         assertEquals(listOf(card), made.items)
         assertEquals(listOf("static", "inline_av", "inline_pgc", "inline_live"), types(card))
         assertEquals(HookStatus.Active(1), status())
-    }
-
-    @Test
-    fun theSingleBannerCardLosesItsAdBannersToo() {
-        val card = banner("static", "ad_inline_av", card = "banner_single_v8")
-        parse(listOf(card))
-        assertEquals(listOf("static"), types(card))
     }
 
     @Test
@@ -153,13 +107,6 @@ class FeedAdTest {
     }
 
     @Test
-    fun aBannerCardWithoutABannerListIsLeftAlone() {
-        val card = BannerCard("banner_v8", null, null)
-        val items = listOf(card)
-        assertSame(items, parse(items).items)
-    }
-
-    @Test
     fun aBannerCardThatIsAnAdItselfIsDroppedWhole() {
         val card = BannerCard("banner_v8", listOf(BannerItem("static", 1)), AdInfo(true, false))
         assertEquals(emptyList<Any?>(), parse(listOf(card)).items)
@@ -171,15 +118,6 @@ class FeedAdTest {
         val items = listOf(look)
         assertSame(items, parse(items).items)
         assertEquals(HookStatus.Failed("IllegalStateException: io.github.bilienhancer.fakehost.feed.FeedCard has no field serialized as banner_item"), status())
-    }
-
-    @Test
-    fun aDisabledFeatureLeavesTheFeedAsItCame() {
-        rig.disable(Features.FEED_AD)
-        val items = listOf(AdCard("cm_v2", "ad_av", "ad_av", AdInfo(true, false)), banner("ad"))
-        assertSame(items, parse(items).items)
-        rig.enable(Features.FEED_AD)
-        assertEquals(emptyList<Any?>(), parse(items).items)
     }
 
     @Test

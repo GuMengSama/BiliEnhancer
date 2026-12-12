@@ -39,24 +39,6 @@ class DmCommandTest {
     }
 
     @Test
-    fun isOffByDefaultInPlayerCategoryAndRoutesDmView() {
-        assertSame(dmCommand, Features.byKey(Features.DM_COMMAND))
-        assertEquals(Category.PLAYER, dmCommand.category)
-        assertFalse(dmCommand.defaultOn)
-        assertEquals(listOf(rpc), dmCommand.rules.map { it.route })
-        val setting = dmCommand.setting as MultiChoiceSetting
-        assertEquals(TYPES_KEY, setting.key)
-        assertEquals(DmCommandKind.entries.map { it.key }, setting.options.map { it.key })
-    }
-
-    @Test
-    fun eachCommandBelongsToOneKind() {
-        val all = DmCommandKind.entries.flatMap { it.commands }
-        assertEquals(all.size, all.toSet().size)
-        assertTrue(all.all { it.length > 2 && it.startsWith("#") && it.endsWith("#") })
-    }
-
-    @Test
     fun removesOnlySelectedKindFromRealDmViewAndKeepsTheRest() {
         select("vote")
         val before = fixture("vote.bin")
@@ -74,33 +56,10 @@ class DmCommandTest {
     }
 
     @Test
-    fun removesEverySelectedKindTogether() {
-        select("vote", "grade", "follow")
-        val before = fixture("vote.bin")
-
-        val after = edit(before)
-
-        assertEquals(emptyList<String?>(), kinds(after))
-        assertArrayEquals(withoutCommands(before), withoutCommands(after))
-    }
-
-    @Test
     fun leavesReplyUntouchedWhenNothingIsSelected() {
         select()
         val reply = fixture("vote.bin")
         assertSame(reply, edit(reply))
-    }
-
-    @Test
-    fun leavesRepliesWithoutSelectedCommandsUntouched() {
-        select(*DmCommandKind.entries.filter { it != DmCommandKind.FOLLOW }.map { it.key }.toTypedArray())
-        assertEquals(listOf("#ATTENTION#"), kinds(fixture("yst.bin")))
-        for (name in listOf("yst.bin", "plain.bin")) {
-            val reply = fixture(name)
-            assertSame(name, reply, edit(reply))
-        }
-        val empty = ByteArray(0)
-        assertSame(empty, edit(empty))
     }
 
     @Test

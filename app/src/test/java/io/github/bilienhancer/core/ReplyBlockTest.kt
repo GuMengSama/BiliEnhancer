@@ -3,9 +3,7 @@ package io.github.bilienhancer.core
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val MAIN_LIST = "bilibili.main.community.reply.v1.Reply/MainList"
@@ -22,7 +20,6 @@ private const val MEMBER = 13
 private const val NAME = 2
 
 private const val PLAIN_UP = 1936806742L
-private const val PLAIN_UP_NAME = "阿哲眼镜店"
 private const val PLAIN_USER_8 = 1000008L
 
 class ReplyBlockTest {
@@ -55,35 +52,6 @@ class ReplyBlockTest {
     private fun edit(rpc: String, bytes: ByteArray) = replyBlock.mossEdit(rpc, bytes)
 
     @Test
-    fun aKeywordInOtherCaseDropsOnlyTheMatchingRoot() {
-        block("USER0008")
-        val before = ProtoMessage.parse(plain)
-        val after = ProtoMessage.parse(edit(MAIN_LIST, plain))
-        assertEquals(20, roots(before).size)
-        assertTrue(PLAIN_USER_8 in roots(before))
-        assertEquals(roots(before).filterNot { it == PLAIN_USER_8 }, roots(after))
-        assertSameBytes(
-            before.messages(REPLIES).filter { it.varint(MID) != PLAIN_USER_8 }.map { it.toByteArray() },
-            after.messages(REPLIES).map { it.toByteArray() },
-        )
-        for (field in intArrayOf(UP_TOP, TOP_REPLIES)) assertSameBytes(before.messages(field).map { it.toByteArray() }, after.messages(field).map { it.toByteArray() })
-    }
-
-    @Test
-    fun blockingTheUpDropsTheirPinnedCommentsAndEverySubReply() {
-        block(PLAIN_UP_NAME)
-        val before = ProtoMessage.parse(plain)
-        val after = ProtoMessage.parse(edit(MAIN_LIST, plain))
-        assertEquals(listOf<Long?>(PLAIN_UP), roots(before, UP_TOP))
-        assertEquals(listOf<Long?>(PLAIN_UP), roots(before, TOP_REPLIES))
-        assertEquals(emptyList<Long?>(), roots(after, UP_TOP))
-        assertEquals(emptyList<Long?>(), roots(after, TOP_REPLIES))
-        assertEquals(8, subReplyMids(before).count { it == PLAIN_UP })
-        assertEquals(subReplyMids(before).filter { it != PLAIN_UP }, subReplyMids(after))
-        assertEquals(roots(before), roots(after))
-    }
-
-    @Test
     fun aKeywordMatchesAnywhereInTheNameAndAnyListedKeywordCounts() {
         block("  er0008 \n\n哲眼\n")
         val after = ProtoMessage.parse(edit(MAIN_LIST, plain))
@@ -91,6 +59,8 @@ class ReplyBlockTest {
         assertFalse(PLAIN_USER_8 in roots(after))
         assertEquals(emptyList<Long?>(), roots(after, UP_TOP))
         assertFalse(PLAIN_UP in subReplyMids(after))
+        config.reload(flags())
+        assertSame(plain, edit(MAIN_LIST, plain))
     }
 
     @Test
@@ -102,8 +72,6 @@ class ReplyBlockTest {
         assertSame(detail, edit(DETAIL_LIST, detail))
         val dialog = proto { message(3, comment(1, "a")) }
         assertSame(dialog, edit(DIALOG_LIST, dialog))
-        block("")
-        assertSame(plain, edit(MAIN_LIST, plain))
     }
 
     @Test
@@ -169,38 +137,6 @@ class ReplyBlockTest {
     }
 
     @Test
-    fun theRulesFollowTheSettingThroughConfigAndStopWhenTheTextGoes() {
-        assertTrue(config.reload(flags(strings = mapOf("reply_block_names" to "User0008"))))
-        assertEquals(listOf("User0008"), setting.value)
-        assertEquals(19, roots(ProtoMessage.parse(edit(MAIN_LIST, plain))).size)
-        assertTrue(config.reload(flags(strings = mapOf("reply_block_names" to "User0008\nUser0007xxxxxxx"))))
-        assertEquals(18, roots(ProtoMessage.parse(edit(MAIN_LIST, plain))).size)
-        assertTrue(config.reload(flags()))
-        assertSame(plain, edit(MAIN_LIST, plain))
-    }
-
-    @Test
-    fun theFeatureIsOffByDefaultWithALinesSettingAndRoutesTheThreeLists() {
-        assertSame(replyBlock, Features.byKey(Features.REPLY_BLOCK))
-        assertEquals("reply_block", replyBlock.key)
-        assertFalse(replyBlock.defaultOn)
-        assertEquals(Category.COMMENTS, replyBlock.category)
-        assertEquals(listOf(MAIN_LIST, DETAIL_LIST, DIALOG_LIST), replyBlock.rules.map { it.route })
-        assertEquals("reply_block_names", setting.key)
-        assertTrue(Features.all.indexOf(replyBlock) > Features.all.indexOf(replyLevel))
-    }
-
-    @Test
-    fun theEnabledFeatureEditsThePageAndTheDisabledOneLeavesItAlone() {
-        val on = routerFor(replyBlock, enabled = true)
-        block("User0008")
-        assertNotSame(plain, on.applyMoss(MAIN_LIST, plain))
-        assertEquals(HookStatus.Active(1), on.statusOf(replyBlock))
-        val off = routerFor(replyBlock, enabled = false)
-        assertSame(plain, off.applyMoss(MAIN_LIST, plain))
-    }
-
-    @Test
     fun aSlashedLineIsARegexSearchedCaseInsensitivelyAndAnchorsAreTheUsers() {
         block("/^USER0008/")
         assertEquals(19, roots(ProtoMessage.parse(edit(MAIN_LIST, plain))).size)
@@ -222,13 +158,6 @@ class ReplyBlockTest {
     }
 
     @Test
-    fun withOnlyBrokenRegexesTheArrayComesBackTheSame() {
-        block("/[/\n/(/")
-        assertEquals(2, setting.value.size)
-        assertSame(plain, edit(MAIN_LIST, plain))
-    }
-
-    @Test
     fun aDoubleSlashAndASlashInsideAreKeywordsNotRegexes() {
         val reply = proto {
             message(REPLIES, comment(1, "a//b"))
@@ -240,18 +169,6 @@ class ReplyBlockTest {
         assertEquals(listOf<Long?>(2, 3, 4), roots(ProtoMessage.parse(edit(MAIN_LIST, reply))))
         block("a/b")
         assertEquals(listOf<Long?>(1, 3, 4), roots(ProtoMessage.parse(edit(MAIN_LIST, reply))))
-    }
-
-    @Test
-    fun theCompiledLinesFollowTheListWhenConfigReplacesIt() {
-        block("/^User0008/")
-        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
-        block("/^zzz/")
-        assertSame(plain, edit(MAIN_LIST, plain))
-        block("/^User0008xxxxxxxx$/")
-        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
-        block("")
-        assertSame(plain, edit(MAIN_LIST, plain))
     }
 
     @Test

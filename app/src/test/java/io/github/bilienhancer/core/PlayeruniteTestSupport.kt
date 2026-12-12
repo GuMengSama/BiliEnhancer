@@ -1,5 +1,9 @@
 package io.github.bilienhancer.core
 
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+
 abstract class PlayeruniteTest {
     protected val playViewDir = "bilibili.app.playerunite.v1.Player_PlayViewUnite"
     protected val halfChannelsDir = "bilibili.app.playerunite.v1.Player_PlayHalfChannels"
@@ -37,4 +41,30 @@ abstract class PlayeruniteTest {
     protected fun row(reply: ByteArray, type: Long): ProtoMessage = rows(reply).single { type(it) == type }
 
     protected fun hasControl(row: ProtoMessage) = row.message(Playerunite.SettingItem.BASE)!!.has(Playerunite.SettingBase.CONTROL)
+
+    protected fun assertOnlyUnlocks(feature: Feature, setting: Long, vararg types: Long) {
+        val unlockedTypes = types.toSet()
+        fun otherConfs(bytes: ByteArray) = arcConfs(bytes).filterNot { key(it) in unlockedTypes }.map { it.toByteArray() }
+        fun otherRows(bytes: ByteArray) = rows(bytes).filterNot { type(it) == setting }.map { it.toByteArray() }
+
+        for (name in listOf("copyright.bin", "plain.bin")) {
+            val before = fixture(playViewDir, name)
+            val after = edit(feature, "PlayViewUnite")(before)
+            for (type in types) {
+                assertArrayEquals("$name conf $type", supported(), arcConf(after, type).toByteArray())
+            }
+            assertSameBytes(otherConfs(before), otherConfs(after))
+        }
+
+        val before = fixture(halfChannelsDir, "copyright.bin")
+        val after = edit(feature, "PlayHalfChannels")(before)
+        val original = row(before, setting)
+        val unlocked = row(after, setting)
+        assertTrue(hasControl(original))
+        assertFalse(hasControl(unlocked))
+        val base = original.message(Playerunite.SettingItem.BASE)!!
+        base.remove(Playerunite.SettingBase.CONTROL)
+        assertArrayEquals(base.toByteArray(), unlocked.message(Playerunite.SettingItem.BASE)!!.toByteArray())
+        assertSameBytes(otherRows(before), otherRows(after))
+    }
 }

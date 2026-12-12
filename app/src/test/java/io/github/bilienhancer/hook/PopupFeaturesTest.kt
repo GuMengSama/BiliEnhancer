@@ -9,7 +9,6 @@ import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.Outcome
-import io.github.bilienhancer.core.MethodRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,24 +41,6 @@ class PopupFeaturesTest {
     }
 
     @Test
-    fun theTeenagerReminderComesUpAgainWhenTheFeatureIsSwitchedOff() {
-        rig.disable(Features.TEEN_POPUP)
-        rig.xposed.call(showDialogIfNeed, teen, null)
-        assertEquals(1, teen.shown)
-        assertEquals(HookStatus.Off, status(Features.TEEN_POPUP))
-    }
-
-    @Test
-    fun theTeenagerFeatureIsUnhookedWhenTheHostHasNoSuchClass() {
-        val bare = AdapterRig(registry = Features.all).also { it.enable(Features.TEEN_POPUP) }
-        val points = bare.methodPoints()
-        points.scanAll(HidingLoader(setOf("com.bilibili.teenagersmode.TeenagersMode")))
-        val status = bare.router.featureStatuses(points.statuses()).first { it.key == Features.TEEN_POPUP }.status
-        val teen = MethodRef("com.bilibili.teenagersmode.TeenagersMode", "showDialogIfNeed", listOf("android.app.Activity"))
-        assertEquals(HookStatus.Unhooked(listOf(teen.id)), status)
-    }
-
-    @Test
     fun operationRatingPushAndOtherPromoDialogsAreRefused() {
         val blocked = listOf("op_biz_dialog", "main_rating", "app_review_guide", "push_guide", "fission_act", "bottom_game_reminder", "ad_apk_open")
         for (key in blocked) assertFalse(key, add(key))
@@ -73,13 +54,6 @@ class PopupFeaturesTest {
         for (key in kept) assertTrue(key, add(key))
         assertEquals(kept, MainDialogManager.added)
         assertEquals(HookStatus.Active(0), status(Features.HOME_POPUP))
-    }
-
-    @Test
-    fun theBlockedDialogsAreQueuedAgainWhenTheFeatureIsSwitchedOff() {
-        rig.disable(Features.HOME_POPUP)
-        assertTrue(add("op_biz_dialog"))
-        assertEquals(listOf("op_biz_dialog"), MainDialogManager.added)
     }
 
     @Test

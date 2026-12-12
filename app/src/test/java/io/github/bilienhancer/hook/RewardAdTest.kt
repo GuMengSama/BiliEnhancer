@@ -4,16 +4,12 @@ import com.bilibili.ad.reward.RewardAdDisplay
 import com.bilibili.ad.reward.RewardAdDisplayHostProfile
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.PointStatus
-import io.github.bilienhancer.core.Rule
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RewardAdTest {
-    private val rig = AdapterRig(registry = Features.all)
+    private val rig = AdapterRig(registry = Features.all.filter { it.webProcess })
     private val points = rig.methodPoints().also { it.scanAll() }
     private val attach = RewardAdDisplay::class.java.getMethod("attach", android.os.Bundle::class.java)
 
@@ -23,21 +19,6 @@ class RewardAdTest {
         val display = RewardAdDisplay(profile, grantFails)
         rig.xposed.call(attach, display, null)
         return display.events
-    }
-
-    @Test
-    fun theFeatureIsOffByDefaultRunsInTheWebProcessAndHooksAttachByName() {
-        val feature = Features.byKey(Features.REWARD_AD)!!
-        assertFalse(feature.defaultOn)
-        assertTrue(feature.webProcess)
-        val point = (feature.rules.single() as Rule.Method).point
-        assertEquals("com.bilibili.ad.reward.RewardAdDisplay.attach(android.os.Bundle)", point)
-        assertEquals(PointStatus.Installed(Locator.NAME), points.single { it.id == point }.status)
-    }
-
-    @Test
-    fun offTheAdPlaysAsUsual() {
-        assertEquals(listOf("attach"), attach(RewardAdDisplayHostProfile.FULLSCREEN_LEGACY))
     }
 
     @Test

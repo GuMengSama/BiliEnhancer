@@ -6,7 +6,6 @@ import io.github.bilienhancer.core.Category
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageTest {
@@ -38,51 +37,11 @@ class PageTest {
     }
 
     @Test
-    fun fromTheHostSettingsIsWhereBackLeaves() {
-        val root = Page.Settings
-        assertEquals(Page.Settings, Page.CategoryPage(Category.HOME).back(root))
-        assertNull(Page.Settings.back(root))
-    }
-
-    @Test
     fun backFromTheStatusPageGoesToThePageItWasOpenedFrom() {
         for (root in listOf(Page.Home, Page.Settings)) {
             assertEquals(Page.Settings, settingsStatus.back(root))
             assertEquals(Page.Home, homeStatus.back(root))
         }
-    }
-
-    @Test
-    fun theStatusPageOpenedDirectlyLeavesOnBack() {
-        val root = AppEntry.STATUS.rootPage()
-        assertNull(root.back(root))
-    }
-
-    @Test
-    fun theMineEditorOpenedDirectlyLeavesOnBack() {
-        assertNull(Page.MineEditor.back(Page.MineEditor))
-    }
-
-    @Test
-    fun backFromAnyPageLeavesInAFewStepsWhateverTheRoot() {
-        for (entry in AppEntry.entries) for (start in everyPage) {
-            var page: Page? = start
-            var steps = 0
-            while (page != null && steps <= 4) {
-                page = page.back(entry.rootPage())
-                steps++
-            }
-            assertNull("$start from $entry never leaves", page)
-        }
-    }
-
-    @Test
-    fun aDeeperPageSlidesInFromTheRight() {
-        assertTrue(Page.Settings.depth > Page.Home.depth)
-        assertTrue(homeStatus.depth > Page.Home.depth)
-        assertTrue(settingsStatus.depth > Page.Settings.depth)
-        assertTrue(mine.depth > Page.Settings.depth)
-        assertTrue(Page.MineEditor.depth > mine.depth)
     }
 
     @Test

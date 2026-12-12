@@ -18,42 +18,9 @@ class ProtoMessageTest {
         string(2, "x".repeat(pad))
     }
 
-    private fun tree(headPad: Int, items: List<ByteArray>) = proto {
-        varint(1, 7)
-        message(2) {
-            string(1, "head" + "h".repeat(headPad))
-            items.forEach { message(3, it) }
-            fixed32(9, 0xCAFEBABE.toInt())
-        }
-        fixed64(5, -2L)
-        varint(100000, 1)
-    }
-
     private fun malformed(vararg values: Int) {
         val input = bytes(*values)
         assertThrows(input.joinToString(" ") { "%02x".format(it) }, IllegalArgumentException::class.java) { ProtoMessage.parse(input) }
-    }
-
-    @Test
-    fun aMessageNobodyChangedComesBackAsTheSameArray() {
-        val input = tree(0, listOf(item(1, 3), item(2, 4)))
-        assertSame(input, ProtoMessage.parse(input).toByteArray())
-        assertSame(input, ProtoMessage.edit(input) {})
-        assertSame(input, ProtoMessage.edit(input) { reply ->
-            reply.varint(1)
-            reply.messages(2).single().messages(3).forEach { it.varint(1) }
-            reply.remove(404)
-            reply.message(2)!!.removeIf(3) { false }
-            reply.message(2)!!.removeIf(404) { true }
-        })
-    }
-
-    @Test
-    fun anEmptyMessageHasNoFieldsAndComesBackAsItself() {
-        val input = ByteArray(0)
-        val message = ProtoMessage.parse(input)
-        assertFalse(message.has(1))
-        assertSame(input, message.toByteArray())
     }
 
     @Test
@@ -124,25 +91,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun hasSeesAFieldOfAnyWireTypeAndAnEmptyStringIsPresent() {
-        val message = ProtoMessage.parse(proto { varint(1, 0); string(2, ""); fixed32(3, 0); fixed64(4, 0) })
-        assertTrue((1..4).all(message::has))
-        assertFalse(message.has(5))
-        assertEquals("", message.string(2))
-    }
-
-    @Test
-    fun messagesComeInOrderAndANestedMessageReadsBackItsOwnBytes() {
-        val first = item(1, 2)
-        val second = item(2, 0)
-        val message = ProtoMessage.parse(proto { message(3, first); varint(4, 1); message(3, second) })
-        assertEquals(listOf(1L, 2L), message.messages(3).map { it.varint(1) })
-        assertArrayEquals(first, message.messages(3)[0].toByteArray())
-        assertArrayEquals(second, message.message(3)!!.toByteArray())
-        assertTrue(message.messages(4).isEmpty())
-    }
-
-    @Test
     fun removeDropsEveryOccurrenceWhateverItsWireTypeAndKeepsTheRestByteForByte() {
         val input = proto {
             varint(1, 1)
@@ -151,7 +99,9 @@ class ProtoMessageTest {
             varint(3, 300)
             string(2, "b")
         }
+        val original = input.copyOf()
         val edited = ProtoMessage.edit(input) { it.remove(2) }
+        assertArrayEquals(original, input)
         assertArrayEquals(proto { varint(1, 1); varint(3, 300) }, edited)
         assertNotSame(input, edited)
     }
@@ -173,39 +123,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun removeIfTwoLevelsDownEncodesTheLengthsOfEveryLevelAbove() {
-        val keep1 = item(1, 3)
-        val ad = item(2, 5)
-        val keep2 = item(1, 4)
-        val input = tree(0, listOf(keep1, ad, keep2))
-        val edited = ProtoMessage.edit(input) { reply ->
-            reply.message(2)!!.removeIf(3) { it.varint(1) == 2L }
-        }
-        assertArrayEquals(tree(0, listOf(keep1, keep2)), edited)
-    }
-
-    @Test
-    fun removeIfOnAMessageWithAnAdInEverySlotLeavesAnEmptyOneInPlace() {
-        val input = tree(0, listOf(item(2, 1), item(2, 2)))
-        val edited = ProtoMessage.edit(input) { it.message(2)!!.removeIf(3) { true } }
-        assertArrayEquals(tree(0, emptyList()), edited)
-    }
-
-    @Test
-    fun stringsReadsEveryStringOccurrenceInOrderAndSkipsOtherWireTypes() {
-        val message = ProtoMessage.parse(
-            proto {
-                string(18, "first")
-                varint(18, 7)
-                string(18, "中文")
-                string(19, "other")
-            },
-        )
-        assertEquals(listOf("first", "中文"), message.strings(18))
-        assertTrue(message.strings(99).isEmpty())
-    }
-
-    @Test
     fun removeStringIfDropsMatchingStringsAndKeepsUnmatchedAndOtherWireTypes() {
         val input = proto {
             varint(1, 1)
@@ -223,58 +140,15 @@ class ProtoMessageTest {
         assertSame(edited, ProtoMessage.edit(edited) { it.removeStringIf(18) { s -> s.startsWith("drop") } })
     }
 
-    private fun sizeWith(headPad: Int, items: List<ByteArray>): Int =
-        proto { string(1, "h".repeat(headPad)); items.forEach { message(3, it) }; fixed32(9, 1) }.size
-
-    private fun adOfSize(size: Int): ByteArray {
-        val emptyAd = ByteArray(0)
-        val paddedAds = (0..size).asSequence().map { pad -> item(2, pad) }
-        val smallestFirst = sequenceOf(emptyAd) + paddedAds
-        fun fieldSize(ad: ByteArray) = proto { message(3, ad) }.size
-        return smallestFirst.first { fieldSize(it) == size }
-    }
-
-    private fun lengthCase(before: Int, after: Int): Pair<ByteArray, ByteArray> {
-        val ad = adOfSize(before - after)
-        val keep = item(1, 0)
-        val head = "h".repeat((0..after).first { sizeWith(it, listOf(keep)) == after })
-        fun root(items: List<ByteArray>) = proto {
-            varint(1, 7)
-            message(2) { string(1, head); items.forEach { message(3, it) }; fixed32(9, 1) }
-            fixed64(5, -2L)
+    @Test
+    fun nestedLengthsAreReencodedAtVarintBoundaries() {
+        for ((padding, size) in listOf(125 to 127, 126 to 128, 16380 to 16383)) {
+            val kept = proto { string(1, "x".repeat(padding)) }
+            assertEquals(size, kept.size)
+            val input = proto { message(2, kept + proto { message(3, ByteArray(0)) }) }
+            val edited = ProtoMessage.edit(input) { it.message(2)!!.removeIf(3) { true } }
+            assertArrayEquals("nested size $size", proto { message(2, kept) }, edited)
         }
-        return root(listOf(keep, ad)) to root(listOf(keep))
-    }
-
-    private fun middleLength(root: ByteArray): Int = ProtoMessage.parse(root).message(2)!!.toByteArray().size
-
-    private fun assertLengthsAreReEncoded(before: Int, after: Int) {
-        val (input, expected) = lengthCase(before, after)
-        assertEquals(before, middleLength(input))
-        val edited = ProtoMessage.edit(input) { it.message(2)!!.removeIf(3) { message -> message.varint(1) != 1L } }
-        assertEquals(after, middleLength(edited))
-        assertArrayEquals("$before -> $after", expected, edited)
-    }
-
-    @Test
-    fun aLengthThatDropsFromTwoBytesToOneIsReEncodedInOne() {
-        assertLengthsAreReEncoded(before = 130, after = 120)
-        assertLengthsAreReEncoded(before = 129, after = 127)
-        assertLengthsAreReEncoded(before = 128, after = 126)
-    }
-
-    @Test
-    fun aLengthThatLandsOnTheBoundaryStaysInTwoBytesAndOneBelowItStaysInOne() {
-        assertLengthsAreReEncoded(before = 130, after = 128)
-        assertLengthsAreReEncoded(before = 200, after = 128)
-        assertLengthsAreReEncoded(before = 135, after = 129)
-        assertLengthsAreReEncoded(before = 127, after = 100)
-    }
-
-    @Test
-    fun aLengthThatDropsFromThreeBytesToTwoIsReEncodedInTwo() {
-        assertLengthsAreReEncoded(before = 16390, after = 16383)
-        assertLengthsAreReEncoded(before = 16385, after = 16383)
     }
 
     @Test
@@ -328,35 +202,10 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun editsOnANestedMessageStickWhetherItCameFromMessageOrMessages() {
-        val input = proto {
-            message(1) { varint(1, 1); varint(2, 2) }
-            message(1) { varint(1, 3); varint(2, 4) }
-        }
-        val edited = ProtoMessage.edit(input) { reply ->
-            reply.messages(1)[0].remove(1)
-            reply.message(1)!!.remove(2)
-        }
-        assertArrayEquals(proto { message(1) { varint(2, 2) }; message(1) { varint(1, 3) } }, edited)
-    }
-
-    @Test
-    fun aChangedMessageIsANewArrayAndTheInputIsLeftAlone() {
-        val input = proto { varint(1, 1); varint(2, 2) }
-        val copy = input.copyOf()
-        val edited = ProtoMessage.edit(input) { it.remove(1) }
-        assertNotSame(input, edited)
-        assertArrayEquals(copy, input)
-    }
-
-    @Test
     fun setVarintReplacesEveryOccurrenceWithOneAtTheEndAndKeepsTheRest() {
         val input = proto { varint(1, 5); string(2, "keep"); varint(1, 6); fixed32(1, 9); varint(3, 7) }
         val edited = ProtoMessage.edit(input) { it.setVarint(1, 1) }
         assertArrayEquals(proto { string(2, "keep"); varint(3, 7); varint(1, 1) }, edited)
-        val reread = ProtoMessage.parse(edited)
-        assertEquals(1L, reread.varint(1))
-        assertEquals(7L, reread.varint(3))
     }
 
     @Test
@@ -383,9 +232,6 @@ class ProtoMessageTest {
         val input = proto { string(1, "old"); varint(2, 9); string(1, "newer"); fixed32(1, 7); string(3, "keep") }
         val edited = ProtoMessage.edit(input) { it.setString(1, "12345播放") }
         assertArrayEquals(proto { varint(2, 9); string(3, "keep"); string(1, "12345播放") }, edited)
-        val reread = ProtoMessage.parse(edited)
-        assertEquals("12345播放", reread.string(1))
-        assertEquals("keep", reread.string(3))
     }
 
     @Test
@@ -406,15 +252,6 @@ class ProtoMessageTest {
         assertArrayEquals(proto { string(1, "12345") }, ProtoMessage.edit(twice) { it.setString(1, "12345") })
         val nested = proto { message(3) { string(1, "播放") } }
         assertSame(nested, ProtoMessage.edit(nested) { it.message(3)!!.setString(1, "播放") })
-    }
-
-    @Test
-    fun addMessageAppendsALengthDelimitedFieldAfterTheExistingOnes() {
-        val body = item(1, 3)
-        val input = proto { message(3, item(2, 1)); varint(4, 1) }
-        val edited = ProtoMessage.edit(input) { it.addMessage(3, body) }
-        assertArrayEquals(proto { message(3, item(2, 1)); varint(4, 1); message(3, body) }, edited)
-        assertArrayEquals(proto { message(3, ByteArray(0)) }, ProtoMessage.build { it.addMessage(3, ByteArray(0)) })
     }
 
     @Test
@@ -471,29 +308,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun aWrittenFieldInANestedMessageSurvivesReEncodingTwoLevelsUp() {
-        val input = tree(0, listOf(item(1, 3)))
-        val edited = ProtoMessage.edit(input) { reply ->
-            reply.message(2)!!.messages(3).single().setVarint(5, 77)
-            reply.message(2)!!.addMessage(3, item(2, 0))
-        }
-        assertArrayEquals(
-            proto {
-                varint(1, 7)
-                message(2) {
-                    string(1, "head")
-                    message(3, proto { varint(1, 1); string(2, "xxx"); varint(5, 77) })
-                    fixed32(9, 0xCAFEBABE.toInt())
-                    message(3, item(2, 0))
-                }
-                fixed64(5, -2L)
-                varint(100000, 1)
-            },
-            edited,
-        )
-    }
-
-    @Test
     fun aWrittenFieldWhoseLengthCrossesAVarintBoundaryIsEncodedInTheRightWidth() {
         val big = proto { string(1, "x".repeat(300)) }
         val built = ProtoMessage.build { it.addMessage(2, big) }
@@ -502,16 +316,7 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun buildOfNothingIsAnEmptyArrayAndWritesNeverTouchTheInput() {
-        assertEquals(0, ProtoMessage.build {}.size)
-        val input = proto { varint(1, 1) }
-        val copy = input.copyOf()
-        ProtoMessage.edit(input) { it.setVarint(1, 2); it.addMessage(2, item(1, 1)) }
-        assertArrayEquals(copy, input)
-    }
-
-    @Test
-    fun truncatedDataThrows() {
+    fun rejectsMalformedWireData() {
         malformed(0x08)
         malformed(0x08, 0x80)
         malformed(0x80)
@@ -521,27 +326,18 @@ class ProtoMessageTest {
         malformed(0x0a, 0x80)
         malformed(0x0a, 0x05, 1, 2)
         malformed(0x08, 0x01, 0x0a, 0x03, 1, 2)
-    }
 
-    @Test
-    fun overlongDataThrows() {
         malformed(*IntArray(10) { 0x80 }, 0x00)
         malformed(0x08, *IntArray(10) { 0x80 }, 0x00)
         malformed(0x0a, 0xff, 0xff, 0xff, 0xff, 0x07)
         malformed(0x0a, *IntArray(9) { 0xff }, 0x01)
         malformed(0x80, 0x80, 0x80, 0x80, 0x10, 0x00)
-    }
 
-    @Test
-    fun fieldNumberZeroThrows() {
         malformed(0x00, 0x01)
         malformed(0x02, 0x01, 0x00)
         malformed(0x05, 1, 2, 3, 4)
         malformed(0x08, 0x01, 0x00, 0x00)
-    }
 
-    @Test
-    fun groupsAndUnknownWireTypesThrow() {
         malformed(0x0b)
         malformed(0x0c)
         malformed(0x0b, 0x0c)

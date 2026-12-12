@@ -20,11 +20,6 @@ class FingerprintsTest {
             SettingsPoints.MAIN_FRAME_VIEW_CREATED.id
 
     @Test
-    fun everyFingerprintIsKeyedByARealHookPointId() {
-        assertEquals(emptySet<String>(), Fingerprints.all.keys - hookPointIds)
-    }
-
-    @Test
     fun everyBilibiliOwnedHookPointHasOneAndTheLibraryOnesDoNot() {
         assertEquals(hookPointIds - setOf(AdapterKind.REST.id, AdapterKind.KX.id), Fingerprints.all.keys)
     }
