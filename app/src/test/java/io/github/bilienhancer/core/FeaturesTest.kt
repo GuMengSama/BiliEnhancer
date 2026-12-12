@@ -46,7 +46,7 @@ class FeaturesTest {
             assertFalse(feature.key, feature.defaultOn)
             assertEquals(feature.key, feature.alwaysOn, config.isEnabled(feature.key))
         }
-        assertEquals(listOf(Features.MINE_PURIFY), Features.all.filter { it.alwaysOn }.map { it.key })
+        assertEquals(listOf(Features.MINE_PURIFY, Features.SECURITY_DEFEND), Features.all.filter { it.alwaysOn }.map { it.key })
     }
 
     @Test

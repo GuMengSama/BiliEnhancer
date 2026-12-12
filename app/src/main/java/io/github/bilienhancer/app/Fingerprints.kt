@@ -155,6 +155,14 @@ object Fingerprints {
                 modifiers(Modifier.STATIC)
             }
         }
+        put(point(LIB_BILI, "d", "long", "$LIB_BILI_PACKAGE.Rt")) {
+            matcher {
+                declaredClass { usingEqStrings(listOf("bili", "AES")) }
+                paramTypes("long", null)
+                returnType("void")
+                modifiers(Modifier.STATIC or Modifier.NATIVE)
+            }
+        }
         put(point(LIVE_P2P_TYPE, "create", "int")) {
             matcher {
                 declaredClass { usingStrings("P2PType{ from:") }
@@ -201,7 +209,9 @@ object Fingerprints {
     private const val FUNCTION_WIDGET = "tv.danmaku.biliplayerv2.widget.AbsFunctionWidget"
     private const val PLAYER_CONTAINER = "tv.danmaku.biliplayerv2.PlayerContainer"
     private const val IJK_P2P = "tv.danmaku.ijk.media.player.P2P"
-    private const val LIVE_P2P_TYPE = "com.bilibili.bililive.playercore.p2p.P2PType"
+    private const val LIB_BILI_PACKAGE = "com.bilibili.nativelibrary"
+    private const val LIB_BILI = "$LIB_BILI_PACKAGE.LibBili"
+    private const val LIVE_P2P_TYPE ="com.bilibili.bililive.playercore.p2p.P2PType"
     private const val LOCALIZATION_NUMBER_FORMAT = "kntr.base.localization.g"
     private const val LOCALIZATION_NUMBER_FORMAT_RULE = "kntr.base.localization.h"
     private const val LEGACY_NUMBER_FORMAT = "com.bilibili.base.util.NumberFormat"

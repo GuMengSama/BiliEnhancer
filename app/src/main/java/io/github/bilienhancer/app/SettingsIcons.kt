@@ -88,6 +88,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.COMMENT_GIF -> SettingsIcons.ImagePlay
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.FULL_NUMBER -> SettingsIcons.Hash
+    Features.SECURITY_DEFEND -> SettingsIcons.Bug
     Features.TRACE -> SettingsIcons.Terminal
     else -> SettingsIcons.Sliders
 }

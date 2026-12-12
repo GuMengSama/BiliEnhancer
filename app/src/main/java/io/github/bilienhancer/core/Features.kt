@@ -34,6 +34,7 @@ object Features {
     const val MINE_PURIFY = "mine_purify"
     const val MINE_PURIFY_HIDDEN = "mine_purify_hidden"
     const val FULL_NUMBER = "full_number"
+    const val SECURITY_DEFEND = "security_defend"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -73,6 +74,7 @@ object Features {
         blockP2p,
         minePurify,
         fullNumber,
+        securityDefend,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }

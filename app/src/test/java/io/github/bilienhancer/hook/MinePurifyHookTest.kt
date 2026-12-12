@@ -766,7 +766,7 @@ class MinePurifyHookTest {
     fun hostRuntimeKeepsASingleMinePointAndReportsMinePurify() {
         val runtime = runtime()
         val ids = runtime.points.map { it.id }
-        assertEquals(ids.joinToString("\n"), 26, ids.size)
+        assertEquals(ids.joinToString("\n"), 27, ids.size)
         assertEquals(ids.size, ids.toSet().size)
         assertEquals(1, ids.count { it == SettingsPoints.MINE_SECTIONS_UPDATE.id })
         val unhooked = mineStatus(runtime) as HookStatus.Unhooked
