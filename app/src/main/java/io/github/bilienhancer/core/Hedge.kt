@@ -40,24 +40,31 @@ sealed interface HedgeAction {
     /** Nothing to do until the next reply or the hedge timer. */
     data object Wait : HedgeAction
 
-    /** The result: [body] from [server]. */
-    data class Done(val server: String, val body: String) : HedgeAction
+    /** The result: [body] from [server]. [found] is true when [body] holds segment data rather than an empty reply. */
+    data class Done(val server: String, val body: String) : HedgeAction {
+        val found: Boolean get() = body != "[]"
+    }
 
     /** Every request failed: throw [error], the last one. */
     data class Fail(val error: Exception) : HedgeAction
 }
 
 /**
- * Decides which of [candidates] to ask, and when, for one lookup. Asks the first; asks the next when the hedge timer
- * fires with no decision since the last launch, or at once when a request fails, so a dead or slow server costs one
- * hedge delay instead of a timeout while normally only one request is sent. A [Reply.Found] wins at once. A
- * [Reply.Empty] is held, and ends the launching: the held one is the result when every launched request has finished,
- * unless a Found comes first. Pure and thread-free: the driver owns the threads and the clock, and feeds every event
- * to one instance from one thread. Events after the decision are ignored and answer [HedgeAction.Wait].
+ * Decides which of [candidates] to ask, and when, for one lookup, keeping at most [maxInFlight] concurrent requests.
+ * Asks the first; asks the next when the hedge timer fires with no decision since the last launch (and a slot is free),
+ * or at once when a request fails, so a dead or slow server costs one hedge delay instead of a timeout while normally
+ * only one request is sent. A [Reply.Found] wins at once. A [Reply.Empty] is held, and ends the launching: the held one
+ * is the result when every launched request has finished, unless a Found comes first. Pure and thread-free: the driver
+ * owns the threads and the clock, and feeds every event to one instance from one thread. Events after the decision are
+ * ignored and answer [HedgeAction.Wait].
  */
-class Hedge(private val candidates: List<String>) {
+class Hedge(
+    private val candidates: List<String>,
+    private val maxInFlight: Int = candidates.size,
+) {
     init {
         require(candidates.isNotEmpty() && candidates.distinct().size == candidates.size) { "candidates $candidates" }
+        require(maxInFlight >= 1) { "maxInFlight $maxInFlight" }
     }
 
     private var launched = 0
@@ -72,7 +79,8 @@ class Hedge(private val candidates: List<String>) {
     }
 
     /** The hedge delay passed since the last launch. */
-    fun hedgeTimer(): HedgeAction = if (decided || held != null) HedgeAction.Wait else launchNext()
+    fun hedgeTimer(): HedgeAction =
+        if (decided || held != null || inFlight >= maxInFlight) HedgeAction.Wait else launchNext()
 
     /** The request to [server], one of those launched, ended with [reply]. */
     fun replied(server: String, reply: Reply): HedgeAction {
@@ -87,7 +95,7 @@ class Hedge(private val candidates: List<String>) {
         val empty = held
         return when {
             empty != null -> if (inFlight == 0) decide(HedgeAction.Done(empty, "[]")) else HedgeAction.Wait
-            launched < candidates.size -> launch()
+            launched < candidates.size && inFlight < maxInFlight -> launch()
             inFlight == 0 -> decide(HedgeAction.Fail(checkNotNull(lastError)))
             else -> HedgeAction.Wait
         }

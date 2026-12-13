@@ -15,40 +15,53 @@ import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** One GET of the BilibiliSponsorBlock reply for a hash prefix, hedged across servers. Blocks, so never call it on the main thread. */
+/**
+ * One GET of the BilibiliSponsorBlock reply for a hash prefix, hedged across servers with per-server backoff.
+ * Blocks, so never call it on the main thread.
+ */
 internal object SponsorFetch {
     private const val TIMEOUT_MS = 5_000
     private const val MAX_BYTES = 1 shl 20
-    private const val MAX_PARALLEL = 3
+    private const val MAX_DRAIN_BYTES = 4 * 1024
+    private const val MAX_IN_FLIGHT = 3
+    private const val MAX_ATTEMPTS = 6
     private const val HEDGE_MS = 1_500L
 
     private val rotation = ServerRotation(SponsorBlock.SERVERS)
     private val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
 
     /**
-     * The reply text, `[]` when nothing is marked. Asks the server that answered last; asks the next of the first
-     * [MAX_PARALLEL] only when there is no decision within [HEDGE_MS] or a request fails (see [Hedge]). Throws the last
-     * error when all fail. Logs the server that answered when it is not the first asked.
+     * The reply text, `[]` when nothing is marked. Starts with the healthiest preferred server and hedges up to
+     * [MAX_IN_FLIGHT] concurrent requests (up to [MAX_ATTEMPTS] servers on failures), putting failing servers into
+     * exponential backoff and cancelling slower in-flight attempts once a winner decides. Throws the last error when
+     * all attempted servers fail.
      */
     fun get(bvid: String, log: Logger): String {
-        val candidates = rotation.order().take(MAX_PARALLEL)
-        val hedge = Hedge(candidates)
+        val candidates = rotation.order().take(MAX_ATTEMPTS)
+        val hedge = Hedge(candidates, maxInFlight = MAX_IN_FLIGHT)
         val replies = LinkedBlockingQueue<Pair<String, Reply>>()
+        val active = HashMap<String, Attempt>()
         var action = hedge.start()
         var deadline = System.nanoTime()
         while (true) {
             when (action) {
                 is HedgeAction.Launch -> {
                     val server = action.server
-                    pool.execute { replies.put(server to request(SponsorBlock.url(server, bvid))) }
+                    val attempt = Attempt(SponsorBlock.url(server, bvid))
+                    active[server] = attempt
+                    pool.execute { replies.put(server to attempt.run()) }
                     deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
                 }
                 is HedgeAction.Done -> {
+                    cancelRemaining(active, keep = action.server)
                     if (action.server != candidates.first()) log.info("sponsor: server ${action.server}")
-                    rotation.worked(action.server)
+                    rotation.worked(action.server, prefer = action.found)
                     return action.body
                 }
-                is HedgeAction.Fail -> throw action.error
+                is HedgeAction.Fail -> {
+                    cancelRemaining(active, keep = null)
+                    throw action.error
+                }
                 HedgeAction.Wait -> Unit
             }
             val reply = replies.poll(maxOf(deadline - System.nanoTime(), 0), TimeUnit.NANOSECONDS)
@@ -56,23 +69,72 @@ internal object SponsorFetch {
                 deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
                 action = hedge.hedgeTimer()
             } else {
-                action = hedge.replied(reply.first, reply.second)
+                val (server, outcome) = reply
+                active.remove(server)
+                when (outcome) {
+                    is Reply.Failed -> {
+                        rotation.failed(server)
+                        log.info("sponsor: $server failed (${outcome.error.message})")
+                    }
+                    is Reply.Found, Reply.Empty -> rotation.worked(server, prefer = false)
+                }
+                action = hedge.replied(server, outcome)
             }
         }
     }
 
-    private fun request(url: String): Reply {
-        var connection: HttpURLConnection? = null
-        return try {
-            connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.setRequestProperty("Accept", "application/json")
-            Reply.of(connection.responseCode) { connection.inputStream.use { read(it) } }
-        } catch (e: Exception) {
-            Reply.Failed(e)
-        } finally {
-            connection?.disconnect()
+    private fun cancelRemaining(active: MutableMap<String, Attempt>, keep: String?) {
+        val toCancel = active.entries.filter { it.key != keep }.map { it.value }
+        active.clear()
+        for (attempt in toCancel) {
+            attempt.markCancelled()
+            pool.execute { attempt.disconnect() }
+        }
+    }
+
+    private class Attempt(private val url: String) {
+        @Volatile private var cancelled = false
+        @Volatile private var connection: HttpURLConnection? = null
+
+        fun run(): Reply {
+            if (cancelled) return Reply.Failed(IOException("cancelled"))
+            var conn: HttpURLConnection? = null
+            var keepAlive = false
+            return try {
+                conn = (URL(url).openConnection() as HttpURLConnection).also { connection = it }
+                if (cancelled) return Reply.Failed(IOException("cancelled"))
+                conn.connectTimeout = TIMEOUT_MS
+                conn.readTimeout = TIMEOUT_MS
+                conn.setRequestProperty("Accept", "application/json")
+                val code = conn.responseCode
+                var drained = true
+                val reply = when (code) {
+                    200 -> Reply.of(200) { conn.inputStream.use(::read) }
+                    404 -> {
+                        drained = drainSmall(conn.errorStream)
+                        Reply.Empty
+                    }
+                    else -> Reply.of(code) { "" }
+                }
+                keepAlive = !cancelled && drained && reply !is Reply.Failed
+                reply
+            } catch (e: Exception) {
+                Reply.Failed(e)
+            } finally {
+                connection = null
+                if (!keepAlive) conn?.disconnect()
+            }
+        }
+
+        fun markCancelled() {
+            cancelled = true
+        }
+
+        fun disconnect() {
+            try {
+                connection?.disconnect()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -86,5 +148,23 @@ internal object SponsorFetch {
             if (out.size() > MAX_BYTES) throw IOException("reply over $MAX_BYTES bytes")
         }
         return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun drainSmall(stream: InputStream?): Boolean {
+        if (stream == null) return true
+        return try {
+            stream.use { input ->
+                val buffer = ByteArray(1024)
+                var total = 0
+                while (total <= MAX_DRAIN_BYTES) {
+                    val n = input.read(buffer)
+                    if (n < 0) return true
+                    total += n
+                }
+                false
+            }
+        } catch (_: IOException) {
+            false
+        }
     }
 }

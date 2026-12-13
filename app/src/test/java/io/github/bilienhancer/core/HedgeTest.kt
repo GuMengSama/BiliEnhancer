@@ -187,6 +187,36 @@ class HedgeTest {
         assertThrows(IllegalStateException::class.java) { hedge.start() }
         assertThrows(IllegalArgumentException::class.java) { Hedge(emptyList()) }
         assertThrows(IllegalArgumentException::class.java) { Hedge(listOf(a, a)) }
+        assertThrows(IllegalArgumentException::class.java) { Hedge(listOf(a), maxInFlight = 0) }
+    }
+
+    @Test
+    fun maxInFlightCapsConcurrentHedgesButFailuresBackfillRemainingCandidates() {
+        val d = "https://d"
+        val e = "https://e"
+        val hedge = Hedge(listOf(a, b, c, d, e), maxInFlight = 2)
+        assertEquals(Launch(a), hedge.start())
+        assertEquals(Launch(b), hedge.hedgeTimer())
+        // Concurrency cap reached: timer does not launch a third while 2 are in flight.
+        assertEquals(Wait, hedge.hedgeTimer())
+        // Failure frees a slot and immediately launches the next candidate.
+        assertEquals(Launch(c), hedge.replied(a, failed))
+        assertEquals(Wait, hedge.hedgeTimer())
+        assertEquals(Launch(d), hedge.replied(b, failed))
+        assertEquals(Launch(e), hedge.replied(c, failed))
+        val done = hedge.replied(e, found) as Done
+        assertEquals(Done(e, found.body), done)
+        assertEquals(true, done.found)
+    }
+
+    @Test
+    fun doneReportsWhetherResultHasSegments() {
+        val h1 = hedge()
+        h1.start()
+        assertEquals(true, (h1.replied(a, found) as Done).found)
+        val h2 = hedge()
+        h2.start()
+        assertEquals(false, (h2.replied(a, Reply.Empty) as Done).found)
     }
 }
 
