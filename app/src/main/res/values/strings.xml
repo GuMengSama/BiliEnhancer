@@ -21,7 +21,7 @@
 
     <string name="bento_waiting">等待报告</string>
     <string name="bento_inactive">未启用</string>
-    <string name="bento_hits">功能命中</string>
+    <string name="bento_blocked">累计屏蔽</string>
     <string name="bento_no_data">暂无数据</string>
 
     <string name="framework_version">%1$s %2$s (API %3$d)</string>
@@ -87,8 +87,10 @@
     <string name="copy_report">复制报告</string>
     <string name="report_copied">已复制报告</string>
     <string name="broken_title">未生效</string>
-    <string name="features_title">功能</string>
-    <string name="feature_hits">命中 %d 次</string>
+    <string name="feature_items">已屏蔽 %d 条</string>
+    <string name="feature_blocks">已拦截 %d 次</string>
+    <string name="feature_skips">已跳过 %d 次</string>
+    <string name="status_active">已生效</string>
     <string name="tech_details">技术细节</string>
     <string name="cause_not_found">这版哔哩哔哩改了相关代码，BiliEnhancer 找不到要改的地方。等 BiliEnhancer 更新适配，其他功能不受影响。</string>
     <string name="cause_install_failed">找到了要改的地方，但框架没能装上。试试重新扫描，或重启哔哩哔哩。</string>

@@ -26,13 +26,15 @@ private fun stripCommands(reply: ProtoMessage) {
     val selected = dmCommandTypes.value
     if (selected.isEmpty()) return
     val blocked = DmCommandKind.entries.filter { it.key in selected }.flatMapTo(HashSet()) { it.commands }
-    reply.message(Danmaku.DmViewReply.COMMAND)?.removeIf(Danmaku.Command.COMMAND_DMS) {
+    val removed = reply.message(Danmaku.DmViewReply.COMMAND)?.removeIf(Danmaku.Command.COMMAND_DMS) {
         it.string(Danmaku.CommandDm.COMMAND) in blocked
     }
+    Blocked.add(removed ?: 0)
 }
 
 internal val dmCommand = Feature(
     key = Features.DM_COMMAND,
+    tally = Tally.ITEMS,
     title = "屏蔽互动弹幕",
     summary = "按类型移除 UP 主在视频里加的投票、评分、关注提示、关联视频等互动弹窗。",
     category = Category.PLAYER,

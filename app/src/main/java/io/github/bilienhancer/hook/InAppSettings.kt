@@ -154,7 +154,10 @@ class InAppSettings(
                 }
                 w.category(screen, key("group:${sectionGroup.group.name}"), sectionGroup.title) to categoryNodes
             } + listOf(w.category(screen, key("group:appearance"), APPEARANCE_TITLE) to listOf(styleRow()))
-            render(w, screen, groups)
+            val status = w.plain(screen, key("status"), "运行状态", "屏蔽统计 · 未生效原因 · Hook 点状态")
+            guarded(Unit) { w.icon(status, statusBadge(activity)) }
+            w.onClick(status) { guarded(Unit) { moduleApp.openStatus(activity) } }
+            render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status)) + groups)
             registerIndexPage(this)
         }
 

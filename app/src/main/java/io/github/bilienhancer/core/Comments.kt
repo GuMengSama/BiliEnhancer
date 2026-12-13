@@ -50,7 +50,7 @@ internal fun interface CommentFilter {
 private fun ProtoMessage.upMid(subjectControl: Int): Long? = message(subjectControl)?.varint(SubjectControlFields.UP_MID)
 
 private fun dropSubReplies(comment: ProtoMessage, filter: CommentFilter, upMid: Long?) {
-    comment.removeIf(CommentFields.REPLIES) { !filter.keeps(it, upMid) }
+    Blocked.add(comment.removeIf(CommentFields.REPLIES) { !filter.keeps(it, upMid) })
 }
 
 /**
@@ -61,7 +61,7 @@ internal fun filterMainList(bytes: ByteArray, filter: CommentFilter, pinnedRoots
     ProtoMessage.edit(bytes) { reply ->
         val upMid = reply.upMid(MainListFields.SUBJECT_CONTROL)
         val rootLists = if (pinnedRoots) intArrayOf(MainListFields.REPLIES, *MainListFields.PINNED) else intArrayOf(MainListFields.REPLIES)
-        for (field in rootLists) reply.removeIf(field) { !filter.keeps(it, upMid) }
+        for (field in rootLists) Blocked.add(reply.removeIf(field) { !filter.keeps(it, upMid) })
         for (field in intArrayOf(MainListFields.REPLIES, *MainListFields.PINNED)) {
             reply.messages(field).forEach { dropSubReplies(it, filter, upMid) }
         }
@@ -78,7 +78,7 @@ internal fun filterDetailList(bytes: ByteArray, filter: CommentFilter): ByteArra
 internal fun filterDialogList(bytes: ByteArray, filter: CommentFilter): ByteArray =
     ProtoMessage.edit(bytes) { reply ->
         val upMid = reply.upMid(DialogListFields.SUBJECT_CONTROL)
-        reply.removeIf(DialogListFields.REPLIES) { !filter.keeps(it, upMid) }
+        Blocked.add(reply.removeIf(DialogListFields.REPLIES) { !filter.keeps(it, upMid) })
     }
 
 private fun editThread(comment: ProtoMessage, edit: (ProtoMessage) -> Unit) {

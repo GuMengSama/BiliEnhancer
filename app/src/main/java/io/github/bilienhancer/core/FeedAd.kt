@@ -45,6 +45,7 @@ internal fun stripBannerItems(card: Any, drop: (Any) -> Boolean): Banners {
     val field = pegasusSerialized(card, PegasusSerialName.BANNER_ITEM)
     val banners = field.get(card) as? List<*> ?: return Banners.UNTOUCHED
     val organic = banners.filterNot { it != null && drop(it) }
+    Blocked.add(banners.size - organic.size)
     return when {
         organic.size == banners.size -> Banners.UNTOUCHED
         organic.isEmpty() -> Banners.EMPTIED
@@ -86,7 +87,10 @@ private fun dropAds(call: Call): Outcome {
     for (item in items) {
         when {
             item == null -> kept.add(null)
-            host.isAd(item) -> changed = true
+            host.isAd(item) -> {
+                Blocked.add(1)
+                changed = true
+            }
             host.isBanner(item) -> when (host.stripAdBanners(item)) {
                 Banners.UNTOUCHED -> kept.add(item)
                 Banners.STRIPPED -> {
@@ -103,6 +107,7 @@ private fun dropAds(call: Call): Outcome {
 
 internal val feedAd = Feature(
     key = Features.FEED_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽推荐流广告",
     summary = "移除首页推荐流与轮播图中的广告卡片。",
     category = Category.HOME,

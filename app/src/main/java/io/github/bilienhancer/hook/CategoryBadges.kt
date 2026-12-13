@@ -22,6 +22,7 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
         Category.HOME -> BadgeKind.HOME
         Category.SEARCH -> BadgeKind.SEARCH
         Category.PLAYER -> BadgeKind.PLAYER
+        Category.STORY -> BadgeKind.STORY
         Category.COMMENTS -> BadgeKind.COMMENTS
         Category.DYNAMIC -> BadgeKind.DYNAMIC
         Category.MINE -> BadgeKind.MINE
@@ -31,14 +32,17 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
 
 internal fun settingsStyleBadge(context: Context): Drawable = createBadge(context, BadgeKind.SETTINGS_STYLE)
 
+internal fun statusBadge(context: Context): Drawable = createBadge(context, BadgeKind.STATUS)
 
 private enum class BadgeKind {
+    STATUS,
     STARTUP,
     DISPLAY,
     DEBUG,
     HOME,
     SEARCH,
     PLAYER,
+    STORY,
     COMMENTS,
     DYNAMIC,
     MINE,
@@ -51,9 +55,9 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
         BadgeKind.STARTUP, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
-        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
+        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.STORY, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
-        BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
+        BadgeKind.STATUS, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
     }
     val bgAlpha = if (dark) 46 else 31
     return BadgeDrawable(kind, accent, bgAlpha, density)
@@ -150,12 +154,13 @@ private class BadgeDrawable(
                 canvas.drawCircle(11f, 11f, 7f, strokePaint)
                 canvas.drawLine(21f, 21f, 16.65f, 16.65f, strokePaint)
             }
-            BadgeKind.PLAYER -> {
-                rect.set(3f, 3f, 21f, 21f)
+            BadgeKind.PLAYER, BadgeKind.STORY -> {
+                val portrait = kind == BadgeKind.STORY
+                if (portrait) rect.set(5.5f, 2.5f, 18.5f, 21.5f) else rect.set(3f, 3f, 21f, 21f)
                 canvas.drawRoundRect(rect, 2.5f, 2.5f, strokePaint)
                 scratchPath.reset()
                 scratchPath.moveTo(10f, 8.5f)
-                scratchPath.lineTo(16f, 12f)
+                scratchPath.lineTo(if (portrait) 15.5f else 16f, 12f)
                 scratchPath.lineTo(10f, 15.5f)
                 scratchPath.close()
                 canvas.drawPath(scratchPath, strokePaint)
@@ -192,6 +197,16 @@ private class BadgeDrawable(
                 rect.set(12f, 16f, 20f, 24f)
                 scratchPath.arcTo(rect, 270f, 90f, false)
                 scratchPath.lineTo(20f, 21f)
+                canvas.drawPath(scratchPath, strokePaint)
+            }
+            BadgeKind.STATUS -> {
+                scratchPath.reset()
+                scratchPath.moveTo(2f, 12f)
+                scratchPath.lineTo(7f, 12f)
+                scratchPath.lineTo(10f, 4f)
+                scratchPath.lineTo(14f, 20f)
+                scratchPath.lineTo(17f, 12f)
+                scratchPath.lineTo(22f, 12f)
                 canvas.drawPath(scratchPath, strokePaint)
             }
             BadgeKind.SETTINGS_STYLE -> {

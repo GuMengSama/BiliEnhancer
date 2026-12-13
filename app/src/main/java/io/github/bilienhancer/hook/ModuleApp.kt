@@ -21,6 +21,8 @@ open class ModuleApp(
     /** Opens the module's settings page. Some systems hide the module from the host. Then a toast says where to go instead, and the result is false. */
     open fun openSettings(context: Context): Boolean = launch(context, AppEntry.SETTINGS)
 
+    fun openStatus(context: Context): Boolean = launch(context, AppEntry.STATUS)
+
     /** Opens the module's Mine page visual editor directly. */
     open fun openMineEditor(context: Context) {
         launch(context, AppEntry.MINE_EDITOR)

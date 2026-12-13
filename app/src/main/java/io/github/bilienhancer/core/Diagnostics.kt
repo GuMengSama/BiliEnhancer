@@ -45,7 +45,7 @@ object DiagnosticsCodec {
         for (f in diagnostics.features) {
             val (state, detail) = when (val s = f.status) {
                 HookStatus.Off -> "off" to ""
-                is HookStatus.Active -> "active" to s.hits.toString()
+                is HookStatus.Active -> "active" to s.blocked.toString()
                 is HookStatus.Unhooked -> "unhooked" to s.points.joinToString(" ")
                 is HookStatus.Failed -> "failed" to s.error
                 HookStatus.NotApplicable -> "notapplicable" to ""
@@ -91,7 +91,7 @@ object DiagnosticsCodec {
                 "feature" -> if (p.size == 4) {
                     val status = when (p[2]) {
                         "off" -> HookStatus.Off
-                        "active" -> HookStatus.Active(p[3].toIntOrNull() ?: continue)
+                        "active" -> HookStatus.Active(p[3].toLongOrNull() ?: continue)
                         "unhooked" -> HookStatus.Unhooked(p[3].split(' ').filter { it.isNotEmpty() })
                         "failed" -> HookStatus.Failed(p[3])
                         "notapplicable" -> HookStatus.NotApplicable

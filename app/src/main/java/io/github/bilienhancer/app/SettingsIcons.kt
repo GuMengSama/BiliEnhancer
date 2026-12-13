@@ -36,6 +36,7 @@ fun Category.icon(): ImageVector = when (this) {
     Category.HOME -> SettingsIcons.Home
     Category.SEARCH -> SettingsIcons.Search
     Category.PLAYER -> SettingsIcons.PlaySquare
+    Category.STORY -> SettingsIcons.PlayPortrait
     Category.COMMENTS -> SettingsIcons.MessageSquare
     Category.DYNAMIC -> SettingsIcons.DynamicLines
     Category.MINE -> SettingsIcons.User

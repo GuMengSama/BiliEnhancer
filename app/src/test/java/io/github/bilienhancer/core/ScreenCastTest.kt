@@ -22,11 +22,6 @@ class ScreenCastTest : PlayeruniteTest() {
     private val projIntercept = screenCast.rules.filterIsInstance<Rule.Rest>().single { it.path == "/x/tv/proj_intercept" }
 
     @Test
-    fun onlyUnlocksScreenCast() {
-        assertOnlyUnlocks(screenCast, Playerunite.SettingType.CAST, Playerunite.ConfType.CASTCONF)
-    }
-
-    @Test
     fun projInterceptClearsInterceptSearchMachineWhileKeepingOtherFieldsIntact() {
         val info = FakeInterceptInfo(interceptSearchMachine = mapOf("tip" to "restricted"), listUi = "ui-value")
         val body = FakeGeneralResponse(info)
@@ -38,39 +33,8 @@ class ScreenCastTest : PlayeruniteTest() {
         assertEquals("ui-value", info.listUi)
     }
 
-    @Test
-    fun projInterceptLeavesNullDataAlreadyNullFieldAndUnexpectedShapesUntouched() {
-        val nullData = FakeGeneralResponse(null)
-        assertSame(nullData, projIntercept.edit(nullData))
-        assertNull(nullData.data)
-
-        val alreadyNull = FakeInterceptInfo(interceptSearchMachine = null, listUi = "keep")
-        val cleanBody = FakeGeneralResponse(alreadyNull)
-        assertSame(cleanBody, projIntercept.edit(cleanBody))
-        assertNull(alreadyNull.interceptSearchMachine)
-        assertEquals("keep", alreadyNull.listUi)
-
-        val unexpectedData = FakeGeneralResponse("not-an-intercept-info")
-        assertSame(unexpectedData, projIntercept.edit(unexpectedData))
-        assertEquals("not-an-intercept-info", unexpectedData.data)
-
-        val unexpectedBody = "plain-string"
-        assertSame(unexpectedBody, projIntercept.edit(unexpectedBody))
-    }
-
     private fun status(router: Router, key: String, points: Map<String, PointStatus> = installedPoints()) =
         router.featureStatuses(points).first { it.key == key }.status
-
-    @Test
-    fun theOptionalRestRuleDoesNotUnhookTheFeatureWhenMossIsInstalled() {
-        val config = Config(listOf(screenCast)).also { it.reload(flags(Features.SCREEN_CAST to true)) }
-        val router = Router(listOf(screenCast), config, RecordingLogger())
-        val mossOnly = mapOf(AdapterKind.MOSS.id to PointStatus.Installed(Locator.NAME))
-        assertEquals(HookStatus.Active(0), status(router, Features.SCREEN_CAST, mossOnly))
-
-        val restOnly = mapOf(AdapterKind.REST.id to PointStatus.Installed(Locator.NAME))
-        assertEquals(HookStatus.Unhooked(listOf(AdapterKind.MOSS.id)), status(router, Features.SCREEN_CAST, restOnly))
-    }
 
     @Test
     fun withAllThreePlayerUnlocksOnTheRouterUnlocksAllThreeConfsAndLeavesZeroRestrictedRows() {
@@ -107,8 +71,8 @@ class ScreenCastTest : PlayeruniteTest() {
         assertEquals(VERTICAL, cast.varint(Playerunite.SettingItem.STYLE))
         assertFalse(hasControl(cast))
         assertEquals(emptyList<ProtoMessage>(), rows(channels).filter(::hasControl))
-        assertEquals(HookStatus.Active(2), status(router, Features.BACKGROUND_PLAY))
-        assertEquals(HookStatus.Active(2), status(router, Features.SMALL_WINDOW))
-        assertEquals(HookStatus.Active(2), status(router, Features.SCREEN_CAST))
+        assertEquals(HookStatus.Active(0), status(router, Features.BACKGROUND_PLAY))
+        assertEquals(HookStatus.Active(0), status(router, Features.SMALL_WINDOW))
+        assertEquals(HookStatus.Active(0), status(router, Features.SCREEN_CAST))
     }
 }

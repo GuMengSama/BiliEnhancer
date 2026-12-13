@@ -26,9 +26,9 @@ class BiliEnhancerModule : XposedModule() {
         try {
             val app = param.applicationInfo
             if (processName == Contract.WEB_PROCESS) {
-                webRuntime = WebRuntime(this, app.sourceDir, app.hostVersionCode(), param.classLoader).also { it.start() }
+                webRuntime = WebRuntime(this, app.sourceDir, app.hostVersionCode(), param.classLoader, app.dataDir).also { it.start() }
             } else {
-                runtime = HostRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader).also { it.start() }
+                runtime = HostRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader, app.dataDir).also { it.start() }
             }
         } catch (t: Throwable) {
             Log.e(AndroidLogger.TAG, "startup failed", t)

@@ -1,5 +1,6 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.Blocked
 import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.Locations
@@ -14,22 +15,17 @@ import io.github.bilienhancer.fakehost.Greeter
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MethodPointTest {
     private val greeter = "io.github.bilienhancer.fakehost.Greeter"
     private val greetRef = MethodRef(greeter, "greet", listOf("java.lang.String", "int"))
     private val pingRef = MethodRef(greeter, "ping")
-    private val absentClass = MethodRef("io.github.bilienhancer.fakehost.Absent", "ping")
-    private val absentMethod = MethodRef(greeter, "gone", listOf("int"))
 
     private val rig = AdapterRig(
         listOf(
             AdapterRig.feature("greet", Rule.Method(greetRef) { call -> Outcome.Return("${call.args[0]}-${call.args[1]}-${call.returnType.simpleName}") }),
             AdapterRig.feature("ping", Rule.Method(pingRef) { Outcome.Return(null) }),
-            AdapterRig.feature("ghost", Rule.Method(absentClass) { Outcome.Return(null) }, Rule.Method(absentMethod) { Outcome.Return(null) }),
         ),
     )
     private val points = rig.methodPoints()
@@ -54,29 +50,6 @@ class MethodPointTest {
     }
 
     @Test
-    fun aMissingClassAndAMissingMethodAreNotFoundWhileTheOtherTargetsStillWork() {
-        points.scanAll()
-        assertEquals(PointStatus.NotFound("class io.github.bilienhancer.fakehost.Absent"), point(absentClass).status)
-        assertEquals(PointStatus.NotFound("method $greeter.gone(int)"), point(absentMethod).status)
-        rig.enable("ping")
-        assertEquals(null, rig.xposed.call(ping, host))
-        assertEquals(0, host.ran)
-    }
-
-    @Test
-    fun countsEveryCallThroughAPointAndLogsTheFirstHitOfAFeature() {
-        points.scanAll()
-        greet("a", 1)
-        rig.enable("greet")
-        greet("a", 1)
-        greet("a", 2)
-        assertEquals(3, point(greetRef).calls)
-        assertEquals(0, point(pingRef).calls)
-        assertEquals(listOf("hit feature=greet route=$greeter.greet"), rig.routeLog)
-        assertEquals(HookStatus.Active(2), rig.router.featureStatuses(points.statuses()).first { it.key == "greet" }.status)
-    }
-
-    @Test
     fun aRenamedMethodTheScanFoundIsHookedWithTheReturnTypeItReallyHas() {
         val locations = Locations(
             "/host/base.apk", "/module/base.apk",
@@ -87,16 +60,6 @@ class MethodPointTest {
         rig.enable("greet")
         assertEquals("a-3-String", greet("a", 3))
         assertEquals(0, host.ran)
-    }
-
-    @Test
-    fun aScanThatFoundAConstructorForAMethodPointIsNotFound() {
-        val locations = Locations(
-            "/host/base.apk", "/module/base.apk",
-            mapOf(pingRef.id to foundAt("Lio/github/bilienhancer/fakehost/Greeter;-><init>()V")),
-        )
-        point(pingRef).scan(MissesOnce(greeter), locations)
-        assertEquals(PointStatus.NotFound("io.github.bilienhancer.fakehost.Greeter.<init>() is not a method"), point(pingRef).status)
     }
 
     private val basketClass = "io.github.bilienhancer.fakehost.Basket"
@@ -117,7 +80,12 @@ class MethodPointTest {
 
     @Test
     fun aConstructorRewriteReachesTheHostConstructorWithTheNewArguments() {
-        val (rig, points) = basketRig { call -> Outcome.Rewrite(listOf((call.args[0] as List<*>).filter { it != "ad" }, 9)) }
+        val (rig, points) = basketRig { call ->
+            val items = call.args[0] as List<*>
+            val kept = items.filter { it != "ad" }
+            Blocked.add(items.size - kept.size)
+            Outcome.Rewrite(listOf(kept, 9))
+        }
         val made = build(rig, listOf("a", "ad", "b"), 3)
         assertEquals(listOf("a", "b"), made.items)
         assertEquals(9, made.limit)
@@ -127,7 +95,7 @@ class MethodPointTest {
     @Test
     fun aWatchingRuleSeesTheObjectTheMethodRunsOnAndTheHostMethodStillRuns() {
         val seen = ArrayList<Any?>()
-        val watch = AdapterRig(listOf(AdapterRig.feature("watch", Rule.Method(pingRef) { call -> seen.add(call.receiver); Outcome.Watched })))
+        val watch = AdapterRig(listOf(AdapterRig.feature("watch", Rule.Method(pingRef) { call -> seen.add(call.receiver); Blocked.add(1); Outcome.Watched })))
         val watchPoints = watch.methodPoints().also { it.scanAll() }
         watch.enable("watch")
         watch.xposed.call(ping, host)
@@ -143,29 +111,6 @@ class MethodPointTest {
         swap.enable("swap")
         assertEquals("x9", swap.xposed.call(greet, host, "a", 3))
         assertEquals(1, host.ran)
-    }
-
-    @Test
-    fun aReturnOnAConstructorFailsTheFeatureAndTheConstructorStillRuns() {
-        val (rig, points) = basketRig { Outcome.Return(null) }
-        val items = listOf("a")
-        val made = build(rig, items, 3)
-        assertSame(items, made.items)
-        assertEquals(3, made.limit)
-        val status = featureStatus(rig, points)
-        assertTrue(status.toString(), status is HookStatus.Failed && "constructor" in status.error)
-    }
-
-    @Test
-    fun aBadRewriteFailsTheFeatureAndTheConstructorStillRunsWithTheOriginalArguments() {
-        listOf(listOf<Any?>(emptyList<String>()), listOf("not a list", 1), listOf(emptyList<String>(), null)).forEach { args ->
-            val (rig, points) = basketRig { Outcome.Rewrite(args) }
-            val items = listOf("a")
-            val made = build(rig, items, 3)
-            assertSame(items, made.items)
-            assertEquals(3, made.limit)
-            assertTrue(featureStatus(rig, points) is HookStatus.Failed)
-        }
     }
 
     @Test

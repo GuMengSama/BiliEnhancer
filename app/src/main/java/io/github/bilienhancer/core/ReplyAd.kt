@@ -67,11 +67,12 @@ private fun carriesAdLink(comment: ProtoMessage): Boolean =
     }
 
 private fun clearRecommendComponent(comment: ProtoMessage) {
-    comment.message(ReplyInfo.REPLY_CONTROL)?.remove(ReplyControl.CM_RECOMMEND_COMPONENT)
+    Blocked.add(comment.message(ReplyInfo.REPLY_CONTROL)?.remove(ReplyControl.CM_RECOMMEND_COMPONENT) ?: 0)
 }
 
 internal val replyAd = Feature(
     key = Features.REPLY_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽评论区广告",
     summary = "移除评论区顶部广告条、商品挂件及带商业链接的推广评论。",
     category = Category.COMMENTS,
@@ -79,10 +80,10 @@ internal val replyAd = Feature(
     rules = listOf(
         Rule.Moss("bilibili.main.community.reply.v1.Reply/MainList") { bytes ->
             ProtoMessage.edit(bytes) { reply ->
-                MainListReply.CLEARED.forEach(reply::remove)
-                reply.removeIf(MainListReply.SUBJECT_TOP_CARDS, ::isAdTopCard)
+                MainListReply.CLEARED.forEach { Blocked.add(reply.remove(it)) }
+                Blocked.add(reply.removeIf(MainListReply.SUBJECT_TOP_CARDS, ::isAdTopCard))
                 for (field in MainListReply.COMMENTS) {
-                    reply.removeIf(field, ::carriesAdLink)
+                    Blocked.add(reply.removeIf(field, ::carriesAdLink))
                     reply.messages(field).forEach(::clearRecommendComponent)
                 }
             }

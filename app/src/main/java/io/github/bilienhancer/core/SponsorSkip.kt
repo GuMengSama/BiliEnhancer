@@ -20,6 +20,7 @@ object SponsorSkip {
 
 internal val sponsorSkip = Feature(
     key = Features.SPONSOR_SKIP,
+    tally = Tally.SKIPS,
     title = "跳过恰饭片段",
     summary = "标绿并自动跳过社区标记的恰饭片段，查询仅发哈希前缀。",
     category = Category.PLAYER,

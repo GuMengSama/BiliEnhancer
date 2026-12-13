@@ -21,10 +21,11 @@ private object SearchItem {
 private fun isPromoted(item: ProtoMessage): Boolean = SearchItem.PROMOTED.any(item::has)
 
 private fun dropPromoted(bytes: ByteArray, items: Int): ByteArray =
-    ProtoMessage.edit(bytes) { it.removeIf(items, ::isPromoted) }
+    ProtoMessage.edit(bytes) { Blocked.add(it.removeIf(items, ::isPromoted)) }
 
 internal val searchAd = Feature(
     key = Features.SEARCH_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽搜索广告",
     summary = "移除搜索结果中的广告、商品、游戏和课程卡片。",
     category = Category.SEARCH,

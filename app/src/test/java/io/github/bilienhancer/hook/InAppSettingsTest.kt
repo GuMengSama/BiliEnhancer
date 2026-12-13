@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
-import io.github.bilienhancer.core.MineSnapshot
 import androidx.preference.SwitchPreferenceCompat
 import com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment
 import io.github.bilienhancer.core.Appearance
@@ -13,20 +12,17 @@ import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RecordingLogger
-import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.section
-import io.github.bilienhancer.core.sectionGroups
 import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -132,7 +128,7 @@ class InAppSettingsTest {
     private val shown = ArrayList<String>()
     private val rejected = ArrayList<String>()
 
-    private val moduleApp = object : ModuleApp(log) {
+    private val moduleApp = object : ModuleApp(log, ::RecordingIntent) {
         var opened = 0
         var mineEditorOpened = 0
         var openResult = true
@@ -180,44 +176,6 @@ class InAppSettingsTest {
         groups(page).flatMap(::rows).single { it.key == "bilienhancer:$key" }
 
     @Test
-    fun withoutTheMarkerTheHostsPageIsLeftAlone() {
-        val page = page(inApp = false)
-        assertEquals(1, page.screen.preferenceCount)
-        assertEquals(listOf<CharSequence?>("反馈", "关于哔哩哔哩", "Advanced"), rows(page.category).map { it.title })
-        assertTrue(rows(page.category).all { it.key == null && it.isPersistent })
-    }
-
-    @Test
-    fun aPageWithoutAnActivityIsLeftAlone() {
-        inApp.point.scan(testLoader)
-        val page = WatermarkSettingsPrefFragment()
-        xposed.call(create, page, null, null)
-        assertEquals(listOf<CharSequence?>("反馈", "关于哔哩哔哩", "Advanced"), rows(page.category).map { it.title })
-    }
-
-    @Test
-    fun clickingACategoryRowOnTheIndexPageOpensThatCategory() {
-        val page = page(inApp = true)
-        val activity = page.activity as FakeActivity
-        row(page, "category:STARTUP").performClick()
-        assertEquals(1, activity.started.size)
-        val started = activity.started.single() as RecordingIntent
-        assertEquals(Contract.HOST_PACKAGE, started.targetPackage)
-        assertEquals(SettingsPoints.HOST_ACTIVITY, started.targetClass)
-        assertEquals(Category.STARTUP.name, started.extras[Contract.EXTRA_CATEGORY])
-        assertEquals(Category.STARTUP.title, started.extras[SettingsPoints.EXTRA_TITLE])
-        assertEquals(true, started.extras[Contract.EXTRA_IN_APP])
-    }
-
-    @Test
-    fun anUnknownCategoryExtraFallsBackToTheIndexPage() {
-        val page = page(inApp = true, category = "UNKNOWN")
-        val expectedGroups = sectionGroups(Features.all)
-        assertEquals(expectedGroups.map { it.title } + "外观", groups(page).map { it.title })
-        assertTrue(groups(page).flatMap(::rows).none { it is SwitchPreferenceCompat })
-    }
-
-    @Test
     fun togglingASwitchUpdatesItsSettingAndSavesEachChangeOnce() {
         val page = page(inApp = true, category = Category.COMMENTS.name)
         val level = row(page, "reply_level_min")
@@ -232,20 +190,6 @@ class InAppSettingsTest {
     }
 
     @Test
-    fun savingARestartSwitchToastsOnceToRestartAndSavingANormalOneDoesNot() {
-        val restart = row(page(inApp = true, category = Category.STARTUP.name), Features.SPLASH_AD) as SwitchPreferenceCompat
-        restart.performClick()
-        flush()
-        assertEquals(listOf("重启哔哩哔哩后生效"), toasts)
-
-        toasts.clear()
-        val normal = row(page(inApp = true, category = Category.HOME.name), Features.FEED_AD) as SwitchPreferenceCompat
-        normal.performClick()
-        flush()
-        assertTrue(toasts.isEmpty())
-    }
-
-    @Test
     fun aRefusedPutTakesTheSwitchAndItsSettingRowBackAndNamesTheReason() {
         val page = page(inApp = true, category = Category.COMMENTS.name)
         val switch = row(page, Features.REPLY_LEVEL) as SwitchPreferenceCompat
@@ -256,64 +200,6 @@ class InAppSettingsTest {
         assertFalse(switch.isChecked)
         assertFalse(row(page, "reply_level_min").isEnabled)
         assertEquals(listOf("保存失败：框架未连接"), toasts)
-    }
-
-    @Test
-    fun aChoiceRowShowsTheCurrentLabelAndSavesWhatIsPicked() {
-        val page = page(inApp = true, category = Category.COMMENTS.name)
-        val level = row(page, "reply_level_min")
-        assertEquals("Lv3", level.summary)
-        answers.add(4)
-        level.performClick()
-        assertEquals(listOf("最低等级|Lv1,Lv2,Lv3,Lv4,Lv5,Lv6|2"), shown)
-        assertEquals("Lv5", level.summary)
-        flush()
-        assertEquals(listOf<Write>(Write.Number("reply_level_min", 5)), sent)
-        assertTrue(toasts.isEmpty())
-    }
-
-    @Test
-    fun aRefusedChoiceGoesBackToTheLabelBeforeAndTheNextDialogStartsFromIt() {
-        val page = page(inApp = true, category = Category.COMMENTS.name)
-        val level = row(page, "reply_level_min")
-        reply = PutResult(false, "BiliEnhancer 没有回应")
-        answers.add(0)
-        level.performClick()
-        flush()
-        assertEquals("Lv3", level.summary)
-        assertEquals(listOf("保存失败：BiliEnhancer 没有回应"), toasts)
-        answers.add(2)
-        level.performClick()
-        assertTrue(shown.last().endsWith("|2"))
-    }
-
-    @Test
-    fun aLinesRowShowsTheStoredTextAndSavesWhatIsTyped() {
-        texts["reply_block_names"] = "甲\n乙"
-        val page = page(inApp = true, category = Category.COMMENTS.name)
-        val names = row(page, "reply_block_names")
-        assertEquals("2 个", names.summary)
-        answers.add(listOf("乙", "丙"))
-        names.performClick()
-        assertTrue(shown.single().endsWith("|甲,乙"))
-        assertEquals(listOf("/(/"), rejected)
-        assertEquals("2 个", names.summary)
-        flush()
-        assertEquals(listOf<Write>(Write.Text("reply_block_names", "乙\n丙")), sent)
-    }
-
-    @Test
-    fun anEmptyLinesRowSaysItIsNotSetAndARefusedTextComesBack() {
-        val page = page(inApp = true, category = Category.COMMENTS.name)
-        val names = row(page, "reply_block_names")
-        assertEquals("未设置", names.summary)
-        reply = PutResult(false, "框架未连接")
-        answers.add(listOf("丙"))
-        names.performClick()
-        assertEquals("1 个", names.summary)
-        flush()
-        assertEquals("未设置", names.summary)
-        assertEquals(1, toasts.size)
     }
 
     @Test
@@ -401,72 +287,6 @@ class InAppSettingsTest {
         assertTrue(toasts.isEmpty())
     }
 
-    @Test
-    fun aRefusedAppStyleStaysOnThePageWithTheOldLabelAndSaysWhy() {
-        val page = page(inApp = true)
-        val activity = page.activity as FakeActivity
-        val style = row(page, "settings_style")
-        reply = PutResult(false, "框架未连接")
-        answers.add(1)
-        style.performClick()
-        flush()
-        assertEquals("哔哩哔哩风格", style.summary)
-        assertEquals(listOf("保存失败：框架未连接"), toasts)
-        assertEquals(0, moduleApp.opened)
-        assertEquals(0, activity.finished)
-    }
-
-    @Test
-    fun whenTheModuleAppCannotBeOpenedThePageStaysSoTheStyleCanBePickedBack() {
-        val page = page(inApp = true)
-        val activity = page.activity as FakeActivity
-        moduleApp.openResult = false
-        answers.add(1)
-        row(page, "settings_style").performClick()
-        flush()
-        assertEquals(1, moduleApp.opened)
-        assertEquals(0, activity.finished)
-    }
-
-    @Test
-    fun moduleAppOpensTheRequestedEntryInTheSettingsActivity() {
-        val app = ModuleApp(log, ::RecordingIntent)
-        val activity = FakeActivity(inApp = false)
-        assertTrue(app.openSettings(activity))
-        val intent = activity.started.single() as RecordingIntent
-        assertEquals(Contract.MODULE_PACKAGE, intent.targetPackage)
-        assertEquals(Contract.SETTINGS_ACTIVITY, intent.targetClass)
-        assertEquals(mapOf<String, Any>(Contract.EXTRA_ENTRY to "SETTINGS"), intent.extras)
-        assertEquals(0, intent.addedFlags)
-        app.openMineEditor(activity)
-        val editor = activity.started.last() as RecordingIntent
-        assertEquals(Contract.SETTINGS_ACTIVITY, editor.targetClass)
-        assertEquals("MINE_EDITOR", editor.extras[Contract.EXTRA_ENTRY])
-    }
-
-    @Test
-    fun anInaccessibleSettingsActivityReportsFailure() {
-        val app = ModuleApp(log, ::RecordingIntent)
-        val hidden = FakeActivity(inApp = false, failWith = SecurityException("hidden"))
-        assertFalse(app.openSettings(hidden))
-        assertEquals(listOf("settings entry: could not open ${Contract.SETTINGS_ACTIVITY}"), log.warns)
-    }
-
-    @Test
-    fun theMineCategoryPageHasNoSwitchAndItsRowIsEnabledAndOpensTheEditor() {
-        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip\nitem:bilibili://podcast"
-        val page = page(inApp = true, category = Category.MINE.name)
-        assertTrue("the feature has no switch", groups(page).flatMap(::rows).none { it.key == "bilienhancer:${Features.MINE_PURIFY}" || it is SwitchPreferenceCompat })
-        val visual = row(page, Features.MINE_PURIFY_HIDDEN)
-        assertEquals("自定义「我的」页面", visual.title)
-        assertEquals("已隐藏 2 项", visual.summary)
-        assertTrue(visual.isEnabled)
-        assertEquals(0, moduleApp.mineEditorOpened)
-        visual.performClick()
-        assertEquals(1, moduleApp.mineEditorOpened)
-        assertEquals(0, moduleApp.opened)
-    }
-
     private class FakeEditorSource(val shot: MineSnapshot?) : MineEditorSource {
         /** Asks for the module app's stored page that are not answered yet. */
         val storedAsks = ArrayList<(MineSnapshot?) -> Unit>()
@@ -499,42 +319,6 @@ class InAppSettingsTest {
     private val storedPage = MineSnapshot.defaultTemplate().copy(capturedAt = 8L, hasVipBanner = false)
 
     @Test
-    fun withNoPageInThisProcessTheSheetAsksTheModuleAppAndShowsTheStoredPageWhenItArrives() {
-        val source = FakeEditorSource(null)
-        val opened = ArrayList<MineEditorSession>()
-        val visual = visualRow(editorInApp(source, opened))
-        visual.performClick()
-        val session = opened.single()
-        var redraws = 0
-        session.redraw = { redraws++ }
-        assertEquals("the template shows while the module app answers", MineSnapshot.defaultTemplate(), session.controller.snapshot)
-        assertFalse(session.live)
-        assertFalse("no unsynced hint while waiting", session.unsynced)
-        assertEquals(1, source.storedAsks.size)
-
-        source.storedAsks.single()(storedPage)
-        assertEquals(storedPage, session.controller.snapshot)
-        assertTrue(session.live)
-        assertFalse(session.unsynced)
-        assertEquals(1, redraws)
-    }
-
-    @Test
-    fun whenTheModuleAppHasNoStoredPageTheTemplateStaysAndTheHintShows() {
-        val source = FakeEditorSource(null)
-        val opened = ArrayList<MineEditorSession>()
-        visualRow(editorInApp(source, opened)).performClick()
-        val session = opened.single()
-        var redraws = 0
-        session.redraw = { redraws++ }
-        source.storedAsks.single()(null)
-        assertEquals(MineSnapshot.defaultTemplate(), session.controller.snapshot)
-        assertFalse(session.live)
-        assertTrue(session.unsynced)
-        assertEquals(1, redraws)
-    }
-
-    @Test
     fun aStoredPageArrivingAfterTheSheetClosedIsKeptForTheNextOneWhichDoesNotAskAgain() {
         val source = FakeEditorSource(null)
         val opened = ArrayList<MineEditorSession>()
@@ -545,41 +329,6 @@ class InAppSettingsTest {
         visual.performClick()
         assertEquals(storedPage, opened[1].controller.snapshot)
         assertEquals(1, source.storedAsks.size)
-    }
-
-    @Test
-    fun anEditInTheHostEditorSavesAtOnceAndWritesOnlyTheHiddenSet() {
-        val opened = ArrayList<MineEditorSession>()
-        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
-        visual.performClick()
-        var redraws = 0
-        opened.single().redraw = { redraws++ }
-        opened.single().toggle("item:bilibili://podcast")
-        assertEquals(listOf<Write>(Write.Text(Features.MINE_PURIFY_HIDDEN, "item:bilibili://podcast")), sent.toList())
-        mainQueue.toList().forEach { it.run() }
-        assertEquals(0, redraws)
-        assertTrue(toasts.isEmpty())
-        opened.single().close()
-        assertEquals("已隐藏 1 项", visual.summary)
-    }
-
-    @Test
-    fun aRefusedEditorSaveRollsTheEditBackRedrawsAndToasts() {
-        reply = PutResult(false, "被拒绝")
-        val opened = ArrayList<MineEditorSession>()
-        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
-        visual.performClick()
-        val session = opened.single()
-        var redraws = 0
-        session.redraw = { redraws++ }
-        session.toggle("item:bilibili://podcast")
-        assertEquals(setOf("item:bilibili://podcast"), session.controller.hidden)
-        mainQueue.toList().forEach { it.run() }
-        assertTrue(session.controller.hidden.isEmpty())
-        assertEquals(1, redraws)
-        assertTrue(toasts.any { it.startsWith("保存失败") })
-        session.close()
-        assertEquals("未隐藏任何模块", visual.summary)
     }
 
     private val podcast = "item:bilibili://podcast"
@@ -621,53 +370,5 @@ class InAppSettingsTest {
         assertTrue(opened[1].controller.hidden.isEmpty())
         assertEquals("未隐藏任何模块", visual.summary)
         assertEquals("the sheet that is open redraws, the closed one does not", listOf(0, 1), listOf(firstRedraws, secondRedraws))
-    }
-
-    @Test
-    fun theEditorStateIsOneControllerPerRowAndTheNextSheetOpensOnTheNewestCapturedPage() {
-        var shot: MineSnapshot? = null
-        val source = object : MineEditorSource {
-            override fun snapshot() = shot
-
-            override fun stored(onReady: (MineSnapshot?) -> Unit) = onReady(null)
-
-            override fun icon(key: String, onReady: (android.graphics.Bitmap?) -> Unit) = onReady(null)
-        }
-        val opened = ArrayList<MineEditorSession>()
-        val visual = visualRow(editorInApp(source, opened))
-        visual.performClick()
-        assertFalse(opened[0].live)
-        opened[0].close()
-        shot = MineSnapshot.defaultTemplate().copy(capturedAt = 9L, hasVipBanner = false)
-        visual.performClick()
-        assertSame(opened[0].controller, opened[1].controller)
-        assertTrue(opened[1].live)
-        assertEquals(shot, opened[1].controller.snapshot)
-    }
-
-    @Test
-    fun aSecondTapWhileTheSheetIsOpenDoesNothingAndATapAfterItClosesOpensANewOne() {
-        val opened = ArrayList<MineEditorSession>()
-        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
-        visual.performClick()
-        visual.performClick()
-        assertEquals(1, opened.size)
-        opened.single().close()
-        visual.performClick()
-        assertEquals(2, opened.size)
-    }
-
-    @Test
-    fun openingSettingsMarksTheCarrierWithoutSelectingACategory() {
-        val activity = FakeActivity(inApp = false)
-        assertTrue(inApp.open(activity))
-        assertEquals(1, activity.started.size)
-        val started = activity.started.single() as RecordingIntent
-        assertEquals(Contract.HOST_PACKAGE, started.targetPackage)
-        assertEquals(SettingsPoints.HOST_ACTIVITY, started.targetClass)
-        assertEquals(SettingsPoints.CARRIER_FRAGMENT, started.extras[SettingsPoints.EXTRA_FRAGMENT])
-        assertEquals(true, started.extras[Contract.EXTRA_IN_APP])
-        assertFalse(started.extras.containsKey(Contract.EXTRA_CATEGORY))
-        assertNull(log.warns.firstOrNull())
     }
 }

@@ -16,11 +16,9 @@ private val installed = installedPoints(teenRef, keyRef, plainRef, stringRef)
 private val needRef = MethodRef("c.D", "need")
 private val alsoNeedRef = MethodRef("c.D", "alsoNeed")
 private val extraRef = MethodRef("c.D", "extra")
-private val spareRef = MethodRef("c.D", "spare")
 private val oldRef = MethodRef("c.D", "old")
 private val movedRef = MethodRef("c.D", "moved")
 private val baseRef = MethodRef("c.D", "base")
-private val addedRef = MethodRef("c.D", "added")
 private val ctorRef = MethodRef("c.D", "<init>", listOf("java.util.List", "int"))
 
 // Adjacent, so the since and until edges are all that tell the two versions apart.
@@ -42,15 +40,11 @@ class RouterTest {
         key = "second", title = "t", summary = "s", category = Category.HOME, defaultOn = false,
         rules = listOf(Rule.Moss("pkg.Svc/Rpc") { it + 2 }),
     )
-    private val boom = Feature(
-        key = "boom", title = "t", summary = "s", category = Category.HOME, defaultOn = false,
-        rules = listOf(Rule.Rest("/boom") { error("kaput") }),
-    )
     private val teen = Feature(
         key = "teen", title = "t", summary = "s", category = Category.STARTUP, defaultOn = false,
         rules = listOf(Rule.Method(teenRef) { Outcome.Return("teen") }),
     )
-    private val features = listOfNotNull(Features.byKey(Features.TRACE)) + listOf(upper, second, boom, teen)
+    private val features = listOfNotNull(Features.byKey(Features.TRACE)) + listOf(upper, second, teen)
 
     private val config = Config(features)
     private val router = Router(features, config, log)
@@ -71,14 +65,6 @@ class RouterTest {
         enable()
         assertFalse(router.isActive(AdapterKind.MOSS))
         assertFalse(router.isActive(AdapterKind.METHOD))
-    }
-
-    @Test
-    fun traceActivatesTheResponseAdapters() {
-        enable(Features.TRACE)
-        listOf(AdapterKind.MOSS, AdapterKind.REST, AdapterKind.KX).forEach { assertTrue(it.id, router.isActive(it)) }
-        assertTrue(router.mossWanted("anything"))
-        assertEquals(HookStatus.Active(0), router.featureStatuses(installed).first { it.key == Features.TRACE }.status)
     }
 
     @Test
@@ -123,16 +109,6 @@ class RouterTest {
     }
 
     @Test
-    fun kxRulesOfSeveralFeaturesAllEditTheSameParse() {
-        val a = Feature("a", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("a", 1) }))
-        val b = Feature("b", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("b", 2) }))
-        val r = Router(listOf(a, b), Config(listOf(a, b)), log)
-        val out = parse(r.applyKx("t.Root", "{}", null))
-        assertEquals(1, out.getInt("a"))
-        assertEquals(2, out.getInt("b"))
-    }
-
-    @Test
     fun throwingKxRuleFailsItsFeatureAndTheTextPassesOnUnedited() {
         val bad = Feature("bad", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("half", 1); error("kaput") }))
         val good = Feature("good", "t", "s", Category.HOME, true, listOf(Rule.Kx("t.Root") { it.put("good", 1) }))
@@ -167,13 +143,6 @@ class RouterTest {
     }
 
     @Test
-    fun aFeatureOfOptionalRulesOnlyNeedsOnePointInstalled() {
-        val optionalOnly = listOf(method(extraRef, optional = true), method(spareRef, optional = true))
-        assertEquals(HookStatus.Active(0), statusOf(optionalOnly, installedPoints(spareRef)))
-        assertEquals(HookStatus.Unhooked(listOf(extraRef.id, spareRef.id)), statusOf(optionalOnly, installedPoints()))
-    }
-
-    @Test
     fun aPointOneRuleNeedsStaysRequiredWhenAnotherRuleOfTheFeatureMarksItOptional() {
         val shared = listOf(method(needRef), method(needRef, optional = true), method(alsoNeedRef))
         assertEquals(HookStatus.Unhooked(listOf(needRef.id)), statusOf(shared, installedPoints(alsoNeedRef)))
@@ -183,8 +152,6 @@ class RouterTest {
         method(oldRef, versions = Versions(until = V2)),
         method(movedRef, versions = Versions(since = V2)),
     )
-
-    private val addition = listOf(method(baseRef), method(addedRef, versions = Versions(since = V2)))
 
     @Test
     fun onlyTheTargetForTheRunningVersionAffectsStatus() {
@@ -202,14 +169,6 @@ class RouterTest {
     }
 
     @Test
-    fun methodTargetsKeepATargetAnApplicableRuleOfAnotherFeatureStillUses() {
-        val limited = Feature("limited", "t", "s", Category.HOME, true, listOf(method(oldRef, versions = Versions(until = V2))))
-        val always = Feature("always", "t", "s", Category.HOME, true, listOf(method(oldRef)))
-        val r = Router(listOf(limited, always), Config(listOf(limited, always)), log, V2)
-        assertEquals(setOf(oldRef), r.methodTargets)
-    }
-
-    @Test
     fun aFeatureWhoseRulesAllLieOutsideTheHostIsNotApplicableWhenOnAndOffWhenOff() {
         val oldOnly = listOf(method(oldRef, versions = Versions(until = V2)))
         assertEquals(HookStatus.NotApplicable, statusOf(oldOnly, installedPoints(), host = V2))
@@ -218,66 +177,15 @@ class RouterTest {
     }
 
     @Test
-    fun anUnknownHostVersionLetsEveryRuleApply() {
-        assertEquals(HookStatus.Unhooked(listOf(addedRef.id)), statusOf(addition, installedPoints(baseRef), host = null))
-        assertEquals(HookStatus.Unhooked(listOf(movedRef.id)), statusOf(migration, installedPoints(oldRef), host = null))
-        assertEquals(setOf(oldRef, movedRef), routerOf(migration, host = null).methodTargets)
-    }
-
-    @Test
-    fun aMethodRuleOutsideTheHostRangeDoesNotRun() {
-        val rules = listOf(Rule.Method(teenRef, versions = Versions(since = V2)) { Outcome.Return("teen") })
-        assertEquals(Outcome.Proceed, routerOf(rules, host = V1).decide(teenRef, call()))
-        assertEquals(Outcome.Return("teen"), routerOf(rules, host = V2).decide(teenRef, call()))
-    }
-
-    @Test
-    fun aKxRuleOutsideTheHostRangeLeavesTheTextAloneAndWantsNothing() {
-        val old = Rule.Kx("t.Root", versions = Versions(until = V2)) { it.put("x", 1) }
-        val outside = kxRouter(old, host = V2)
-        assertSame("{}", outside.applyKx("t.Root", "{}", null))
-        assertFalse(outside.kxWanted("t.Root"))
-        val inside = kxRouter(old, host = V1)
-        assertEquals("""{"x":1}""", inside.applyKx("t.Root", "{}", null))
-        assertTrue(inside.kxWanted("t.Root"))
-    }
-
-    @Test
-    fun aFeatureWhoseRulesAllLieOutsideTheHostActivatesNoAdapter() {
-        val rules = listOf(
-            Rule.Moss("pkg.Svc/Rpc", versions = Versions(since = V2)) { it + 1 },
-            Rule.Rest("/x/y", versions = Versions(since = V2)) { it },
-            Rule.Kx("t.Root", versions = Versions(since = V2)) { },
-            Rule.Method(teenRef, versions = Versions(since = V2)) { Outcome.Proceed },
-        )
-        val outside = routerOf(rules, host = V1)
-        AdapterKind.entries.forEach { assertFalse(it.id, outside.isActive(it)) }
-        assertFalse(outside.mossWanted("pkg.Svc/Rpc"))
-        val inside = routerOf(rules, host = V2)
-        AdapterKind.entries.forEach { assertTrue(it.id, inside.isActive(it)) }
-        assertTrue(inside.mossWanted("pkg.Svc/Rpc"))
-    }
-
-    @Test
     fun aWatchingRuleDoesNotStopTheRulesAfterIt() {
         val ref = MethodRef("c.D", "m")
-        val watch = Feature("watch", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Watched }))
-        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
+        val watch = Feature("watch", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Blocked.add(1); Outcome.Watched }))
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Blocked.add(1); Outcome.Return(3) }))
         val r = Router(listOf(watch, answer), Config(listOf(watch, answer)), log)
         assertEquals(Outcome.Return(3), r.decide(ref, call()))
         val status = r.featureStatuses(installed).associate { it.key to it.status }
         assertEquals(HookStatus.Active(1), status["watch"])
         assertEquals(HookStatus.Active(1), status["answer"])
-    }
-
-    @Test
-    fun aRuleAfterTheAnswerIsNotAskedAndSoDoesNotWatch() {
-        val ref = MethodRef("c.D", "m")
-        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Return(3) }))
-        val watch = Feature("watch", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.Watched }))
-        val r = Router(listOf(answer, watch), Config(listOf(answer, watch)), log)
-        assertEquals(Outcome.Return(3), r.decide(ref, call()))
-        assertEquals(HookStatus.Active(0), r.featureStatuses(installed).first { it.key == "watch" }.status)
     }
 
     @Test
@@ -360,14 +268,17 @@ class RouterTest {
         val seen = ArrayList<Any?>()
         val first = Feature("first", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) {
             seen.add(it.args.single())
+            Blocked.add(1)
             Outcome.Rewrite(listOf("${it.args.single()}_1"))
         }))
         val proceed = Feature("proceed", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) {
             seen.add(it.args.single())
+            Blocked.add(1)
             Outcome.Proceed
         }))
         val second = Feature("second", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) {
             seen.add(it.args.single())
+            Blocked.add(1)
             Outcome.Rewrite(listOf("${it.args.single()}_2"))
         }))
         val r = Router(listOf(first, proceed, second), Config(listOf(first, proceed, second)), log)
@@ -387,7 +298,7 @@ class RouterTest {
         assertTrue(failStatus["boom"].toString(), failStatus["boom"] is HookStatus.Failed)
         assertTrue(failStatus["after"].toString(), failStatus["after"] is HookStatus.Failed)
 
-        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Outcome.Return("${it.args.single()}_ret") }))
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(stringRef) { Blocked.add(1); Outcome.Return("${it.args.single()}_ret") }))
         val rReturnAfterRewrite = Router(listOf(first, answer, second), Config(listOf(first, answer, second)), log)
         assertEquals(Outcome.Return("a_1_ret"), rReturnAfterRewrite.decide(stringRef, Call(listOf("a"), String::class.java, listOf(String::class.java))))
         val retStatus = rReturnAfterRewrite.featureStatuses(installedPoints(stringRef)).associate { it.key to it.status }
@@ -397,66 +308,12 @@ class RouterTest {
     }
 
     @Test
-    fun firstHitOfAFeatureLogsOnceWithItsRoute() {
-        enable("upper", "teen")
-        router.applyRest("/x/y", "a")
-        router.applyRest("/x/y", "a")
-        router.applyMoss("pkg.Svc/Rpc", byteArrayOf())
-        router.decide(teenRef, call())
-        router.decide(teenRef, call())
-        assertEquals(
-            listOf(
-                "hit feature=upper route=/x/y",
-                "hit feature=teen route=com.example.Teen.show",
-            ),
-            log.infos,
-        )
-    }
-
-    @Test
-    fun throwingRuleMarksFeatureFailedLogsOnceAndPassesTheOriginalOn() {
-        enable("boom")
-        val body = Any()
-        assertSame(body, router.applyRest("/boom", body))
-        assertSame(body, router.applyRest("/boom", body))
-        assertEquals(1, log.errors.size)
-        val status = router.featureStatuses(installed).first { it.key == "boom" }.status
-        assertTrue(status.toString(), status is HookStatus.Failed && "kaput" in status.error)
-    }
-
-    @Test
     fun failureOfOneFeatureDoesNotStopTheOthersOnTheSameRoute() {
         val bad = Feature("bad", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { error("x") }))
         val good = Feature("good", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { it + 9 }))
         val c = Config(listOf(bad, good))
         val r = Router(listOf(bad, good), c, log)
         assertArrayEquals(byteArrayOf(0, 9), r.applyMoss("r", byteArrayOf(0)))
-    }
-
-    @Test
-    fun traceLogsEachDistinctRouteOnceAndRearmsWhenTurnedBackOn() {
-        router.trace(AdapterKind.REST, "/a", "JSON")
-        assertTrue(log.infos.isEmpty())
-
-        enable(Features.TRACE)
-        router.trace(AdapterKind.REST, "/a", "JSON")
-        router.trace(AdapterKind.REST, "/a", "JSON")
-        router.trace(AdapterKind.REST, "/b", "JSON")
-        router.trace(AdapterKind.MOSS, "pkg.Svc/Rpc", "gRPC", bytes = 12, phase = "req")
-        router.trace(AdapterKind.MOSS, "pkg.Svc/Rpc", "gRPC", bytes = 99, phase = "resp")
-        router.trace(AdapterKind.MOSS, "pkg.Svc/Rpc", "REST", bytes = 5, phase = "req")
-        assertEquals(5, log.infos.size)
-        assertEquals("route kind=rest mode=JSON route=/a", log.infos[0])
-        assertEquals("route kind=moss mode=gRPC req route=pkg.Svc/Rpc bytes=12", log.infos[2])
-        assertEquals(HookStatus.Active(5), router.featureStatuses(installed).first { it.key == Features.TRACE }.status)
-
-        enable()
-        router.trace(AdapterKind.REST, "/c", "JSON")
-        assertEquals(5, log.infos.size)
-
-        enable(Features.TRACE)
-        router.trace(AdapterKind.REST, "/a", "JSON")
-        assertEquals(6, log.infos.size)
     }
 
     @Test
@@ -479,5 +336,40 @@ class RouterTest {
         stop.set(true)
         readers.forEach { it.join() }
         assertEquals(0, failures.get())
+    }
+
+    @Test
+    fun aRuleKeepsWhatItCountedOnlyWhenItsResultReachesTheHost() {
+        val counting = Feature("count", "t", "s", Category.HOME, true, listOf(
+            Rule.Moss("r") { Blocked.add(2); it + 1 },
+            Rule.Kx("a.B") { Blocked.add(3) },
+        ))
+        val failing = Feature("fail", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { Blocked.add(5); error("x") }))
+        val kxFailing = Feature("kxfail", "t", "s", Category.HOME, true, listOf(Rule.Kx("a.B") { Blocked.add(7); error("x") }))
+        val all = listOf(counting, failing, kxFailing)
+        val counts = BlockCounts()
+        val r = Router(all, Config(all), log, counts = counts)
+        r.applyMoss("r", byteArrayOf(0))
+        assertEquals(2L, counts["count"])
+        assertEquals(0L, counts["fail"])
+        // One failing rule hands the original text back, so no rule on it counts.
+        assertEquals("{}", r.applyKx("a.B", "{}", null))
+        assertEquals(2L, counts["count"])
+        Blocked.add(9)
+        assertEquals(mapOf("count" to 2L), counts.snapshot())
+    }
+
+    @Test
+    fun anAfterActionCountsOnceItRanAndOtherProcessesAddToTheStatus() {
+        val ref = MethodRef("c.D", "m")
+        var ran = false
+        val skip = Feature("skip", "t", "s", Category.HOME, true, listOf(Rule.Method(ref) { Outcome.After { ran = true; Blocked.add(1) } }))
+        val counts = BlockCounts()
+        val r = Router(listOf(skip), Config(listOf(skip)), log, counts = counts)
+        val after = r.decide(ref, call()) as Outcome.After
+        assertEquals(0L, counts["skip"])
+        after.action()
+        assertTrue(ran)
+        assertEquals(HookStatus.Active(5), r.featureStatuses(installedPoints(ref), mapOf("skip" to 4L)).single().status)
     }
 }

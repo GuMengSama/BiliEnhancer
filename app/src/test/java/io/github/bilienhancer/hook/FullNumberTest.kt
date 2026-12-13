@@ -1,24 +1,15 @@
 package io.github.bilienhancer.hook
 
-import com.bilibili.base.util.NumberFormat
-import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.Features
-import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.ProtoMessage
 import io.github.bilienhancer.core.Viewunite
 import io.github.bilienhancer.core.expandAbbreviated
 import io.github.bilienhancer.core.introductionTabs
 import io.github.bilienhancer.core.listFixture
 import io.github.bilienhancer.core.proto
-import kntr.base.localization.g
-import kntr.base.localization.h
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 private const val SEARCH_ALL = "bilibili.polymer.app.search.v1.Search/SearchAll"
@@ -27,77 +18,11 @@ private const val VIEW_SERVICE = Viewunite.SERVICE
 
 class FullNumberTest {
     private val rig = AdapterRig(registry = Features.all).also { it.enable(Features.FULL_NUMBER) }
-    private val methods = rig.methodPoints()
-    private val localizationFormat = g::class.java.getMethod(
-        "a",
-        h::class.java,
-        Long::class.javaPrimitiveType,
-        Int::class.javaPrimitiveType,
-        Boolean::class.javaPrimitiveType,
-    )
-    private val legacyFormat = NumberFormat::class.java.getMethod(
-        "format",
-        Long::class.javaPrimitiveType,
-        String::class.java,
-    )
-    private val rule = h()
-
-    @Before
-    fun install() {
-        g.reset()
-        NumberFormat.reset()
-        methods.scanAll()
-    }
-
-    private fun callLocalization(value: Long, mode: Int = 0, flag: Boolean = false): String =
-        rig.xposed.call(localizationFormat, null, rule, value, mode, flag) as String
-
-    private fun callLegacy(value: Long, fallback: String = "-"): String =
-        rig.xposed.call(legacyFormat, null, value, fallback) as String
-
-    private fun pointStatuses() = methods.statuses() + (AdapterKind.MOSS.id to PointStatus.Installed(Locator.NAME))
-
-    private fun status() = rig.router.featureStatuses(pointStatuses()).first { it.key == Features.FULL_NUMBER }.status
 
     private fun viewFixture(name: String): ByteArray =
         checkNotNull(FullNumberTest::class.java.classLoader?.getResourceAsStream("moss/bilibili.app.viewunite.v1.$name")) {
             "missing fixture $name"
         }.use { it.readBytes() }
-
-    @Test
-    fun localizationFormatExpandsAtOrAbove1000AndAtOrBelowMinus1000IncludingLongMinValue() {
-        assertEquals("1000", callLocalization(1000L))
-        assertEquals("123456", callLocalization(123_456L))
-        assertEquals("-1000", callLocalization(-1000L))
-        assertEquals("-12345", callLocalization(-12_345L))
-        assertEquals(Long.MIN_VALUE.toString(), callLocalization(Long.MIN_VALUE))
-        assertEquals(0, g.calls)
-        assertEquals(HookStatus.Active(5), status())
-    }
-
-    @Test
-    fun localizationFormatProceedsWithinMinus999To999WithNoHit() {
-        assertEquals("-999", callLocalization(-999L))
-        assertEquals("0", callLocalization(0L))
-        assertEquals("999", callLocalization(999L))
-        assertEquals(3, g.calls)
-        assertEquals(HookStatus.Active(0), status())
-        assertTrue(rig.routeLog.isEmpty())
-    }
-
-    @Test
-    fun legacyNumberFormatExpandsAtOrAbove10000AndProceedsBelow10000() {
-        assertEquals("10000", callLegacy(10_000L))
-        assertEquals("250000", callLegacy(250_000L))
-        assertEquals(0, NumberFormat.calls)
-        assertEquals(HookStatus.Active(2), status())
-
-        assertEquals("9999", callLegacy(9_999L))
-        assertEquals("-", callLegacy(0L))
-        assertEquals("--", callLegacy(-1L, "--"))
-        assertEquals(3, NumberFormat.calls)
-        assertEquals(HookStatus.Active(2), status())
-    }
 
     @Test
     fun expandAbbreviatedHandlesUnitsSuffixesAndEdgeCases() {

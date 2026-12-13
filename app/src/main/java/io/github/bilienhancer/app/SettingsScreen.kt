@@ -200,8 +200,7 @@ fun SettingsScreen(
     ) {
         val settingsScroll = MiuixScrollBehavior()
         val active = when (val current = page) {
-            Page.Home, Page.Settings, Page.MineEditor -> current
-            is Page.Status -> if (report == null) current.from else current
+            Page.Home, Page.Settings, Page.MineEditor, is Page.Status -> current
             is Page.CategoryPage -> if (section(Features.all, current.category) == null) Page.Settings else current
         }
         val back = active.back(root)
@@ -241,9 +240,7 @@ fun SettingsScreen(
                         onOpenStatus = { page = Page.Status(Page.Settings) },
                         onOpenCategory = { page = Page.CategoryPage(it) },
                     )
-                    is Page.Status -> report?.let {
-                        StatusPage(link, it, rescan, onBack = goBack, onRescan, onSimulateRename)
-                    }
+                    is Page.Status -> StatusPage(link, report, rescan, onBack = goBack, onRescan, onSimulateRename)
                     is Page.CategoryPage -> section(Features.all, target.category)?.let { categorySection ->
                         CategoryDetailPage(
                             section = categorySection,

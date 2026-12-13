@@ -1,12 +1,20 @@
 package io.github.bilienhancer.core
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONException
 import org.json.JSONObject
 
-/** [host] is the running Bilibili's versionCode, null when unknown, and then every rule applies. */
-class Router(features: List<Feature>, private val config: Config, private val log: Logger, host: Long? = null) {
+/**
+ * [host] is the running Bilibili's versionCode, null when unknown, and then every rule applies. [counts] collects what the
+ * rules count through [Blocked] whenever their result reaches the host.
+ */
+class Router(
+    features: List<Feature>,
+    private val config: Config,
+    private val log: Logger,
+    host: Long? = null,
+    private val counts: BlockCounts = BlockCounts(),
+) {
     private class Entry<R : Rule>(val feature: Feature, val rule: R)
 
     private val applicable: Map<String, List<Rule>> =
@@ -23,7 +31,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     val methodTargets: Set<MethodRef> get() = method.keys
 
     private val featureList = features
-    private val hits: Map<String, AtomicInteger> = features.associate { it.key to AtomicInteger() }
+    private val seen = ConcurrentHashMap.newKeySet<String>()
     private val failures = ConcurrentHashMap<String, String>()
     private val traced = ConcurrentHashMap.newKeySet<String>()
 
@@ -73,16 +81,17 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         }
         val target = if (field == null) root else root.optJSONObject(field) ?: return text
         var broken = false
-        for (entry in entries) {
+        val counted = LongArray(entries.size)
+        entries.forEachIndexed { i, entry ->
             try {
-                entry.rule.edit(target)
+                counted[i] = Blocked.tally { entry.rule.edit(target) }.second
             } catch (t: Throwable) {
                 fail(entry.feature.key, t)
                 broken = true
             }
         }
         if (broken) return text
-        entries.forEach(::hit)
+        entries.forEachIndexed { i, entry -> hit(entry, counted[i]) }
         return root.toString()
     }
 
@@ -94,7 +103,8 @@ class Router(features: List<Feature>, private val config: Config, private val lo
      * rule that answers [Outcome.Watched] counts a hit and leaves the decision to the rules after it. A rule that
      * throws, answers a constructor with [Outcome.Return], answers with a value the method cannot return, or rewrites
      * to arguments it cannot take fails its feature, preserving any earlier rewrite while letting later rules decide.
-     * Besides the rules that watched or rewrote, only the rule that wins counts as a hit.
+     * Besides the rules that watched or rewrote, only the rule that wins counts as a hit, and only a hit keeps what its rule
+     * counted. What an [Outcome.After] action counts is kept once it ran.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
@@ -103,31 +113,32 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         for (entry in entries) {
             if (!usable(entry)) continue
             try {
-                when (val outcome = entry.rule.decide(current)) {
+                val (outcome, counted) = Blocked.tally { entry.rule.decide(current) }
+                when (outcome) {
                     Outcome.Proceed -> continue
                     Outcome.Watched -> {
-                        hit(entry)
+                        hit(entry, counted)
                         continue
                     }
                     is Outcome.Return -> {
                         check(!ref.isConstructor) { "answered a constructor, which would leave the object unbuilt" }
                         check(fits(outcome.value, current.returnType)) { "answered ${outcome.value?.javaClass?.name} for ${current.returnType.name}" }
-                        hit(entry)
+                        hit(entry, counted)
                         return outcome
                     }
                     is Outcome.Rewrite -> {
                         checkRewrite(outcome.args, current.params)
-                        hit(entry)
+                        hit(entry, counted)
                         current = Call(outcome.args, current.returnType, current.params, current.loader, current.owner, current.receiver)
                         rewritten = true
                     }
                     is Outcome.After -> {
                         check(!rewritten) { "cannot mix Outcome.After after Outcome.Rewrite" }
-                        hit(entry)
+                        hit(entry, counted)
                         val key = entry.feature.key
                         return Outcome.After {
                             try {
-                                outcome.action()
+                                counts.add(key, Blocked.tally(outcome.action).second)
                             } catch (t: Throwable) {
                                 fail(key, t)
                             }
@@ -145,16 +156,16 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     fun trace(kind: AdapterKind, route: String, mode: String, bytes: Int? = null, phase: String = "") {
         if (!traceOn) return
         if (!traced.add("${kind.id}|$mode|$phase|$route")) return
-        hits[Features.TRACE]?.incrementAndGet()
         val size = if (bytes == null) "" else " bytes=$bytes"
         val where = if (phase.isEmpty()) "" else " $phase"
         log.info("route kind=${kind.id} mode=$mode$where route=$route$size")
     }
 
-    fun featureStatuses(points: Map<String, PointStatus>): List<FeatureReport> =
-        featureList.map { FeatureReport(it.key, statusOf(it, points)) }
+    /** [elsewhere] holds what other processes of the host counted, added to this one's. */
+    fun featureStatuses(points: Map<String, PointStatus>, elsewhere: Map<String, Long> = emptyMap()): List<FeatureReport> =
+        featureList.map { FeatureReport(it.key, statusOf(it, points, elsewhere[it.key] ?: 0)) }
 
-    private fun statusOf(feature: Feature, points: Map<String, PointStatus>): HookStatus {
+    private fun statusOf(feature: Feature, points: Map<String, PointStatus>, elsewhere: Long): HookStatus {
         if (!config.isEnabled(feature.key)) return HookStatus.Off
         failures[feature.key]?.let { return HookStatus.Failed(it) }
         val rules = applicable.getValue(feature.key)
@@ -164,7 +175,7 @@ class Router(features: List<Feature>, private val config: Config, private val lo
         val required = rules.filterNot { it.optional }.mapTo(HashSet()) { it.point }
         val unhooked = if (missing.size == all.size) missing else missing.filter { it in required }
         if (unhooked.isNotEmpty()) return HookStatus.Unhooked(unhooked)
-        return HookStatus.Active(hits.getValue(feature.key).get())
+        return HookStatus.Active(counts[feature.key] + elsewhere)
     }
 
     private fun refresh() {
@@ -180,14 +191,15 @@ class Router(features: List<Feature>, private val config: Config, private val lo
     private fun anyEnabled(table: Map<*, List<Entry<*>>>): Boolean =
         table.values.any { entries -> entries.any { config.isEnabled(it.feature.key) } }
 
-    private inline fun <R : Rule, T : Any> apply(entries: List<Entry<R>>?, value: T, edit: (R, T) -> T): T {
+    private inline fun <R : Rule, T : Any> apply(entries: List<Entry<R>>?, value: T, crossinline edit: (R, T) -> T): T {
         if (entries == null) return value
         var current = value
         for (entry in entries) {
             if (!usable(entry)) continue
             try {
-                current = edit(entry.rule, current)
-                hit(entry)
+                val (edited, counted) = Blocked.tally { edit(entry.rule, current) }
+                current = edited
+                hit(entry, counted)
             } catch (t: Throwable) {
                 fail(entry.feature.key, t)
             }
@@ -197,6 +209,11 @@ class Router(features: List<Feature>, private val config: Config, private val lo
 
     /** True while the feature is switched on and none of its rules or host-side work has failed. */
     fun live(key: String): Boolean = config.isEnabled(key) && !failures.containsKey(key)
+
+    /** For host-side work outside a hook call, such as a tick or a draw: counts what [key] kept from the user. */
+    fun count(key: String, count: Long = 1) {
+        counts.add(key, count)
+    }
 
     /** For host-side work outside a hook call, such as a tick or a draw: fails [key] once, logs it, and turns it off in place. */
     fun fail(key: String, error: Throwable) {
@@ -208,9 +225,10 @@ class Router(features: List<Feature>, private val config: Config, private val lo
 
     private fun usable(entry: Entry<*>): Boolean = live(entry.feature.key)
 
-    private fun hit(entry: Entry<*>) {
+    private fun hit(entry: Entry<*>, counted: Long) {
         val key = entry.feature.key
-        if (hits.getValue(key).incrementAndGet() == 1) log.info("hit feature=$key route=${entry.rule.route}")
+        if (seen.add(key)) log.info("hit feature=$key route=${entry.rule.route}")
+        counts.add(key, counted)
     }
 
     private fun checkRewrite(args: List<Any?>, params: List<Class<*>>) {

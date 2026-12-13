@@ -38,6 +38,7 @@ private val blockedWords = BlockList(
 
 internal val replyBlock = Feature(
     key = Features.REPLY_BLOCK,
+    tally = Tally.ITEMS,
     title = "按用户名屏蔽评论",
     summary = "按关键词或 /…/ 正则屏蔽对应用户名的全部评论。",
     category = Category.COMMENTS,
@@ -48,6 +49,7 @@ internal val replyBlock = Feature(
 
 internal val replyKeyword = Feature(
     key = Features.REPLY_KEYWORD,
+    tally = Tally.ITEMS,
     title = "按关键词屏蔽评论",
     summary = "按关键词或 /…/ 正则屏蔽内容匹配的评论。",
     category = Category.COMMENTS,

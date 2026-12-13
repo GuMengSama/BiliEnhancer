@@ -27,6 +27,7 @@ class SponsorPlayers(
     private val log: Logger,
     private val live: () -> Boolean,
     private val fail: (Throwable) -> Unit,
+    private val skipped: () -> Unit,
 ) : Players {
     private val api by lazy { PlayerApi(classLoader) }
     private val sessions = WeakHashMap<Any, Session>()
@@ -142,6 +143,7 @@ class SponsorPlayers(
             val to = if (duration > 0) minOf(segment.end, duration) else segment.end
             log.info("sponsor: skip ${segment.start}..${segment.end} to $to")
             api.seekTo(core, to)
+            skipped()
             bars.firstNotNullOfOrNull { it.get() }?.let { Toast.makeText(it.context, "已跳过恰饭片段", Toast.LENGTH_SHORT).show() }
         }
 

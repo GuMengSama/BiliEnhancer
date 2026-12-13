@@ -2,11 +2,15 @@ package io.github.bilienhancer.hook
 
 import android.util.Log
 import io.github.bilienhancer.BuildConfig
+import io.github.bilienhancer.core.BlockCounts
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Router
 import io.github.libxposed.api.XposedModule
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Bilibili's [Contract.WEB_PROCESS] runs mini-games and shows their reward ads there. Only the method rules of features with
@@ -17,11 +21,19 @@ class WebRuntime(
     hostApk: String,
     hostVersionCode: Long?,
     classLoader: ClassLoader,
+    dataDir: String,
 ) {
     private val log = AndroidLogger(module)
     private val features = Features.all.filter { it.webProcess }
     private val config = Config(features)
-    private val router = Router(features, config, log, hostVersionCode)
+    private val counts = BlockCounts()
+    private val router = Router(features, config, log, hostVersionCode, counts)
+    private val worker by lazy {
+        Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "BiliEnhancer-counts").apply { isDaemon = true } }
+    }
+    private val blockFile = BlockFile(File(dataDir, BlockFile.DIR), Contract.WEB_PROCESS, counts, log) { delayMs, task ->
+        worker.schedule(task, delayMs, TimeUnit.MILLISECONDS)
+    }
     private val points = router.methodTargets.map { MethodPoint(it, module, router, log) }
     private val remoteConfig: RemoteConfig = RemoteConfig(module, config, log) { scanner.onChange(null) }
     private val scanner: HookScanner = HookScanner(
@@ -37,6 +49,7 @@ class WebRuntime(
     fun start() {
         if (BuildConfig.EMPTY) return
         try {
+            blockFile.start()
             remoteConfig.start()
             scanner.start(null)
             log.info("start process=${Contract.WEB_PROCESS} points=${points.size} config=${config.source}")

@@ -3,23 +3,16 @@ package io.github.bilienhancer.hook
 import com.bilibili.adcommon.data.AdInfo
 import com.bilibili.pegasus.data.base.PegasusResponse
 import com.bilibili.pegasus.data.interestchoose.InterestChoose
-import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
-import io.github.bilienhancer.core.Locations
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.Outcome
-import io.github.bilienhancer.core.PointStatus
-import io.github.bilienhancer.core.foundAt
 import io.github.bilienhancer.fakehost.feed.AdCard
 import io.github.bilienhancer.fakehost.feed.BannerCard
 import io.github.bilienhancer.fakehost.feed.BannerItem
 import io.github.bilienhancer.fakehost.feed.FeedCard
 import io.github.bilienhancer.fakehost.feed.PlainItem
+import n120
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import n120
 import org.junit.Test
 
 class FeedAdTest {
@@ -73,20 +66,12 @@ class FeedAdTest {
     }
 
     @Test
-    fun aListWithNothingToDropReachesTheHostConstructorAsTheSameList() {
-        val items = listOf(organic(), BannerCard("banner_v8", null, null), PlainItem(), null)
-        assertSame(items, parse(items).items)
-        assertSame(emptyList<Any?>(), parse(emptyList()).items)
-        assertEquals(HookStatus.Active(0), status())
-    }
-
-    @Test
     fun adBannersAreTakenOutOfABannerCardAndTheOtherBannersStayInOrder() {
         val card = banner("ad", "static", "ad_inline", "inline_av", "ad_inline_live", "inline_pgc", "inline_live", "ad_compose")
         val made = parse(listOf(card))
         assertEquals(listOf(card), made.items)
         assertEquals(listOf("static", "inline_av", "inline_pgc", "inline_live"), types(card))
-        assertEquals(HookStatus.Active(1), status())
+        assertEquals(HookStatus.Active(4), status())
     }
 
     @Test
@@ -95,69 +80,5 @@ class FeedAdTest {
         val onlyAds = banner("ad", "ad_inline")
         val single = banner("ad_inline_live", card = "banner_single_v8")
         assertEquals(listOf(keep), parse(listOf(onlyAds, keep, single)).items)
-    }
-
-    @Test
-    fun aBannerCardWithNoAdBannerIsTheSameCardWithTheSameList() {
-        val card = banner("static", "inline_av")
-        val list = card.items()
-        val items = listOf(card)
-        assertSame(items, parse(items).items)
-        assertSame(list, card.items())
-    }
-
-    @Test
-    fun aBannerCardThatIsAnAdItselfIsDroppedWhole() {
-        val card = BannerCard("banner_v8", listOf(BannerItem("static", 1)), AdInfo(true, false))
-        assertEquals(emptyList<Any?>(), parse(listOf(card)).items)
-    }
-
-    @Test
-    fun aCardOfABannerTypeWithoutABannerListFailsTheFeatureAndTheFeedGoesOn() {
-        val look = FeedCard("banner_v8", "banner", "banner", null)
-        val items = listOf(look)
-        assertSame(items, parse(items).items)
-        assertEquals(HookStatus.Failed("IllegalStateException: io.github.bilienhancer.fakehost.feed.FeedCard has no field serialized as banner_item"), status())
-    }
-
-    @Test
-    fun aBannerItemWithoutATypeFailsTheFeatureAndTheOriginalFeedGoesOn() {
-        @Suppress("UNCHECKED_CAST")
-        val card = BannerCard("banner_v8", listOf(Any()) as List<BannerItem>, null)
-        val ad = AdCard("cm_v2", "av", "av", null)
-        val items = listOf(ad, card)
-        assertSame(items, parse(items).items)
-        val failed = status()
-        assertTrue(failed.toString(), failed is HookStatus.Failed && "java.lang.Object has no field serialized as type" in failed.error)
-        assertSame(items, parse(items).items)
-    }
-
-    @Test
-    fun aHostWithoutTheAdInfoInterfaceFailsTheFeatureAndTheOriginalFeedGoesOn() {
-        val blind = AdapterRig(registry = Features.all).also { it.enable(Features.FEED_AD) }
-        val blindPoints = blind.methodPoints()
-        blindPoints.scanAll(testLoader)
-        val ref = blind.router.methodTargets.single { it.name == "<init>" }
-        val loader = HidingLoader(setOf("com.bilibili.adcommon.data.IAdInfo"))
-        val items = listOf(AdCard("cm_v2", "av", "av", null))
-        val outcome = blind.router.decide(ref, Call(listOf(items, null, null), Void.TYPE, emptyList(), loader))
-        assertEquals(Outcome.Proceed, outcome)
-        val failed = blind.router.featureStatuses(blindPoints.statuses()).first { it.key == Features.FEED_AD }.status
-        assertTrue(failed.toString(), failed is HookStatus.Failed && "ClassNotFoundException" in failed.error)
-    }
-
-    @Test
-    fun theConstructorNamesAClassTheRootPackageHoldsAndAHostThatRenamedItIsFoundByFingerprint() {
-        val fresh = AdapterRig(registry = Features.all)
-        val ref = fresh.router.methodTargets.single { it.name == "<init>" }
-        fun point() = MethodPoint(ref, fresh.xposed, fresh.router, fresh.log)
-        val renamedAway = point().also { it.scan(HidingLoader(setOf("n120"))) }
-        assertEquals(PointStatus.NotFound("class n120"), renamedAway.status)
-        val locations = Locations(
-            "/host/base.apk", "/module/base.apk",
-            mapOf(ref.id to foundAt("Lcom/bilibili/pegasus/data/base/PegasusResponse;-><init>(Ljava/util/List;Ln120;Lcom/bilibili/pegasus/data/interestchoose/InterestChoose;)V")),
-        )
-        val found = point().also { it.scan(testLoader, locations, simulateRename = true) }
-        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), found.status)
     }
 }

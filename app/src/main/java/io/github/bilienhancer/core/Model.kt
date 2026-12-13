@@ -15,7 +15,8 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "详情页 · 竖屏 · 暂停 · 恰饭 · 后台、小窗、投屏与 P2P", CategoryGroup.PAGE),
+    PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 后台、小窗、投屏与 P2P", CategoryGroup.PAGE),
+    STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
     MINE("我的", "自定义 · 工具栏 · 会员卡 · 服务菜单", CategoryGroup.PAGE),
@@ -230,6 +231,8 @@ class Feature(
     val webProcess: Boolean = false,
     /** Bilibili reads it only while starting, so a change shows from its next cold start. Settings pages say so. */
     val needsRestart: Boolean = false,
+    /** What its rules count through [Blocked]; null for a feature that changes how something works instead of removing it. */
+    val tally: Tally? = null,
 )
 
 enum class Locator { NAME, FINGERPRINT }
@@ -248,7 +251,8 @@ val PointStatus.isInstalled: Boolean get() = this is PointStatus.Installed
 
 sealed interface HookStatus {
     data object Off : HookStatus
-    data class Active(val hits: Int) : HookStatus
+    /** [blocked] is what the feature has counted through [Blocked] since it was installed, restarts included. */
+    data class Active(val blocked: Long) : HookStatus
 
     data class Unhooked(val points: List<String>) : HookStatus
 
