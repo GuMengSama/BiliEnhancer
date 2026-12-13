@@ -32,13 +32,15 @@ class ConfigProvider : ContentProvider() {
             else -> {
                 @Suppress("DEPRECATION")
                 val value = extras?.get(Contract.EXTRA_VALUE)
-                put(Features.all, arg, value) { ConfigChannel.awaitPrefs(app, FRAMEWORK_WAIT_MS) }
+                val onlyIfUnset = extras?.getBoolean(Contract.EXTRA_IF_EMPTY) == true
+                put(Features.all, arg, value, onlyIfUnset) { ConfigChannel.awaitPrefs(app, FRAMEWORK_WAIT_MS) }
             }
         }
         if (!result.saved) Log.w(Contract.LOG_TAG, "put $arg refused: ${result.reason}")
         return Bundle().apply {
             putBoolean(Contract.EXTRA_SAVED, result.saved)
             putString(Contract.EXTRA_REASON, result.reason)
+            result.kept?.let { putString(Contract.EXTRA_KEPT, it) }
         }
     }
 
@@ -60,19 +62,41 @@ class ConfigProvider : ContentProvider() {
     }
 }
 
+/**
+ * Serializes conditional text writes with the account sheet so a generated id and an import cannot pass each other.
+ * Held only around the read-and-write, never across the framework wait.
+ */
+internal val configWriteLock = Any()
+
+/** Shown when a conditional put finds a value already stored. [PutResult.kept] carries that value. */
+internal const val ALREADY_SET_REASON = "已有设置"
+
 /** Saves [value] under [key] when [Write.parse] accepts it. [prefs] is asked for only then, and null means no framework link. */
-internal fun put(features: List<Feature>, key: String, value: Any?, prefs: () -> SharedPreferences?): PutResult {
+internal fun put(
+    features: List<Feature>,
+    key: String,
+    value: Any?,
+    onlyIfUnset: Boolean = false,
+    prefs: () -> SharedPreferences?,
+): PutResult {
     val write = Write.parse(features, key, value) ?: return PutResult(false, "未知设置或值无效")
     val target = prefs() ?: return PutResult(false, "框架未连接")
     return try {
-        target.edit {
-            when (write) {
-                is Write.Flag -> putBoolean(write.key, write.on)
-                is Write.Number -> putInt(write.key, write.value)
-                is Write.Text -> putString(write.key, write.text)
+        synchronized(configWriteLock) {
+            if (onlyIfUnset && write is Write.Text) {
+                val existing = target.getString(write.key, null)
+                if (!existing.isNullOrBlank()) return@synchronized PutResult(false, ALREADY_SET_REASON, existing)
             }
+            // commit when the write is conditional so the next reader, still waiting on [configWriteLock], sees it.
+            target.edit(commit = onlyIfUnset) {
+                when (write) {
+                    is Write.Flag -> putBoolean(write.key, write.on)
+                    is Write.Number -> putInt(write.key, write.value)
+                    is Write.Text -> putString(write.key, write.text)
+                }
+            }
+            PutResult(true)
         }
-        PutResult(true)
     } catch (t: Throwable) {
         PutResult(false, t.message ?: t.javaClass.simpleName)
     }

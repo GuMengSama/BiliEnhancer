@@ -3,6 +3,12 @@ package io.github.bilienhancer.core
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -116,6 +122,7 @@ class SponsorContributorTest {
         val api = SponsorApi(
             servers = listOf("https://mirror.test", "https://primary.test"),
             primaryHint = "https://mirror.test",
+            trustedWriteServers = setOf("https://mirror.test", "https://primary.test"),
             transport = { method, url, _, _, _ ->
                 calls += "$method $url"
                 when {
@@ -143,6 +150,7 @@ class SponsorContributorTest {
         val api5xx = SponsorApi(
             servers = listOf("https://p1.test", "https://p2.test"),
             primaryHint = "https://p1.test",
+            trustedWriteServers = setOf("https://p1.test", "https://p2.test"),
             transport = { method, url, _, _, _ ->
                 calls += "$method $url"
                 when {
@@ -161,6 +169,7 @@ class SponsorContributorTest {
         val apiTimeout = SponsorApi(
             servers = listOf("https://p1.test", "https://p2.test"),
             primaryHint = "https://p1.test",
+            trustedWriteServers = setOf("https://p1.test", "https://p2.test"),
             transport = { method, url, _, _, _ ->
                 calls += "$method $url"
                 when {
@@ -177,6 +186,7 @@ class SponsorContributorTest {
         val apiConnect = SponsorApi(
             servers = listOf("https://p1.test", "https://p2.test"),
             primaryHint = "https://p1.test",
+            trustedWriteServers = setOf("https://p1.test", "https://p2.test"),
             transport = { method, url, _, _, _ ->
                 calls += "$method $url"
                 when {
@@ -242,5 +252,166 @@ class SponsorContributorTest {
             },
         )
         assertTrue(api400.getUserInfo("bad").isFailure)
+    }
+
+    @Test
+    fun untrustedMirrorNeverReceivesWritesEvenWhenItClaimsPrimary() {
+        val calls = ArrayList<String>()
+        val api = SponsorApi(
+            servers = listOf("https://mirror.test", "https://primary.test"),
+            primaryHint = "https://primary.test",
+            transport = { method, url, _, _, _ ->
+                calls += "$method $url"
+                when {
+                    url.startsWith("https://mirror.test/") -> HttpReply(200, """{"role":"primary","readOnly":false}""")
+                    url.endsWith("/api/capabilities") -> throw ConnectException("down")
+                    else -> throw ConnectException("down")
+                }
+            },
+        )
+        assertFalse(api.vote("uuid-1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertTrue(calls.none { it.startsWith("POST ") })
+        assertTrue(calls.none { "mirror.test" in it })
+    }
+
+    @Test
+    fun postSendSslExceptionDoesNotFailOverButPreSendDoes() {
+        val sslCalls = ArrayList<String>()
+        val ssl = SponsorApi(
+            servers = listOf("https://p1.test", "https://p2.test"),
+            primaryHint = "https://p1.test",
+            trustedWriteServers = setOf("https://p1.test", "https://p2.test"),
+            transport = { _, url, _, _, _ ->
+                sslCalls += url
+                when {
+                    url.endsWith("/api/capabilities") -> HttpReply(200, """{"role":"primary","readOnly":false}""")
+                    url.startsWith("https://p1.test/api/voteOnSponsorTime") -> throw SSLException("connection reset")
+                    else -> HttpReply(200, "")
+                }
+            },
+        )
+        assertFalse(ssl.vote("u1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertTrue(sslCalls.none { it.startsWith("https://p2.test/api/voteOnSponsorTime") })
+
+        val calls = ArrayList<String>()
+        val api = SponsorApi(
+            servers = listOf("https://p1.test", "https://p2.test"),
+            primaryHint = "https://p1.test",
+            trustedWriteServers = setOf("https://p1.test", "https://p2.test"),
+            transport = { _, url, _, _, _ ->
+                calls += url
+                when {
+                    url.endsWith("/api/capabilities") -> HttpReply(200, """{"role":"primary","readOnly":false}""")
+                    url.startsWith("https://p1.test/api/voteOnSponsorTime") -> throw PreSendIOException(ConnectException("refused"))
+                    url.startsWith("https://p2.test/api/voteOnSponsorTime") -> HttpReply(200, "")
+                    else -> HttpReply(500, url)
+                }
+            },
+        )
+        assertTrue(api.vote("u1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertTrue(calls.any { it.startsWith("https://p2.test/api/voteOnSponsorTime") })
+    }
+
+    @Test
+    fun readOnlyMirrorRequiresTheJsonErrorField() {
+        val calls = ArrayList<String>()
+        val api = SponsorApi(
+            servers = listOf("https://p1.test", "https://p2.test"),
+            primaryHint = "https://p1.test",
+            trustedWriteServers = setOf("https://p1.test", "https://p2.test"),
+            transport = { _, url, _, _, _ ->
+                calls += url
+                when {
+                    url.endsWith("/api/capabilities") -> HttpReply(200, """{"role":"primary","readOnly":false}""")
+                    url.startsWith("https://p1.test/api/voteOnSponsorTime") -> HttpReply(405, """{"message":"read_only_mirror"}""")
+                    else -> HttpReply(200, "")
+                }
+            },
+        )
+        val res = api.vote("u1", "a".repeat(36), type = VoteType.UPVOTE)
+        assertFalse(res.success)
+        assertEquals(405, res.httpCode)
+        assertTrue(calls.none { it.startsWith("https://p2.test/api/voteOnSponsorTime") })
+    }
+
+    @Test
+    fun writeErrorsRedactPrivateUserIdButKeepPublicUserId() {
+        val secret = "a".repeat(36)
+        val api = SponsorApi(
+            servers = listOf("https://p1.test"),
+            primaryHint = "https://p1.test",
+            transport = { _, url, _, _, _ ->
+                when {
+                    url.endsWith("/api/capabilities") -> HttpReply(200, """{"role":"primary","readOnly":false}""")
+                    else -> HttpReply(400, """{"userID":"$secret","error":"bad"} userID=$secret publicUserID=abc123 privateUserId=$secret""")
+                }
+            },
+        )
+        val res = api.vote("uuid-1", secret, type = VoteType.UPVOTE)
+        assertFalse(res.success)
+        assertFalse(res.message.contains(secret))
+        assertTrue(res.message.contains("\"userID\":\"***\""))
+        assertTrue(res.message.contains("userID=***"))
+        assertTrue(res.message.contains("privateUserId=***"))
+        assertTrue(res.message.contains("publicUserID=abc123"))
+    }
+
+    @Test
+    fun latePrimaryProbeDoesNotOverwriteANewerReadOnlyClassification() {
+        val now = AtomicLong(10_000L)
+        val posts = AtomicInteger()
+        val sawFirstProbe = AtomicBoolean(false)
+        val postParked = CountDownLatch(1)
+        val releasePost = CountDownLatch(1)
+        val probeParked = CountDownLatch(1)
+        val releaseProbe = CountDownLatch(1)
+        val api = SponsorApi(
+            servers = listOf("https://p1.test"),
+            primaryHint = "https://p1.test",
+            clock = { now.get() },
+            transport = { _, url, _, _, _ ->
+                when {
+                    url.endsWith("/api/capabilities") -> {
+                        if (!sawFirstProbe.getAndSet(true)) {
+                            HttpReply(200, """{"role":"primary","readOnly":false}""")
+                        } else {
+                            probeParked.countDown()
+                            assertTrue(releaseProbe.await(5, TimeUnit.SECONDS))
+                            HttpReply(200, """{"role":"primary","readOnly":false}""")
+                        }
+                    }
+                    else -> when (posts.incrementAndGet()) {
+                        1 -> HttpReply(200, "")
+                        else -> {
+                            postParked.countDown()
+                            assertTrue(releasePost.await(5, TimeUnit.SECONDS))
+                            HttpReply(405, """{"error":"read_only_mirror"}""")
+                        }
+                    }
+                }
+            },
+        )
+        assertTrue(api.reportViewed("u1"))
+        val writerOk = AtomicBoolean(true)
+        val writer = Thread { writerOk.set(api.reportViewed("u2")) }
+        val prober = Thread { api.reportViewed("u3") }
+        try {
+            writer.start()
+            assertTrue(postParked.await(5, TimeUnit.SECONDS))
+            now.addAndGet(SponsorApi.MIRROR_TTL_MS + 1)
+            prober.start()
+            assertTrue(probeParked.await(5, TimeUnit.SECONDS))
+            releasePost.countDown()
+            writer.join(5_000)
+            assertFalse(writer.isAlive)
+            assertFalse(writerOk.get())
+            releaseProbe.countDown()
+            prober.join(5_000)
+            assertFalse(prober.isAlive)
+            assertEquals(2, posts.get())
+        } finally {
+            releasePost.countDown()
+            releaseProbe.countDown()
+        }
     }
 }

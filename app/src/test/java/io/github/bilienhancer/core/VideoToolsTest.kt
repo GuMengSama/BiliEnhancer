@@ -2,6 +2,7 @@ package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -243,6 +244,208 @@ class VideoToolsTest {
         assertTrue((err as AiSummaryOutcome.Error).message.contains("-403"))
     }
 
+    private fun mossRule(suffix: String): Rule.Moss =
+        videoTools.rules.filterIsInstance<Rule.Moss>().first { it.rpc.endsWith(suffix) }
+
+    private fun withObserver(observer: VideoObserver, block: () -> Unit) {
+        VideoTools.observer = observer
+        try {
+            block()
+        } finally {
+            VideoTools.observer = null
+        }
+    }
+
+    private fun playInfo(videos: List<VideoStreamInfo>, audios: List<AudioStreamInfo>) = CapturedPlayInfo(
+        aid = 1L,
+        cid = 2L,
+        selectedQuality = 0,
+        selectedCodecId = 0,
+        format = "",
+        durationMs = 60_000L,
+        selectedVideo = null,
+        selectedAudio = null,
+        videos = videos,
+        audios = audios,
+    )
+
+    private fun video(qn: Int, vararg urls: String) = VideoStreamInfo(
+        quality = qn,
+        description = "",
+        format = "",
+        bandwidth = 1_000_000L,
+        width = 1920,
+        height = 1080,
+        codecId = 12,
+        frameRate = "30",
+        sizeBytes = 0L,
+        baseUrl = urls.first(),
+        backupUrls = urls.drop(1),
+    )
+
+    @Test
+    fun malformedNestedProtobufYieldsNullAndMossRulesPassBytesUntouched() {
+        // The outer frame is valid; the nested VodInfo / Arc payload is a truncated varint that only fails on access.
+        val bytes = ProtoMessage.build { reply ->
+            reply.addMessage(Playerunite.PlayViewUniteReply.VOD_INFO, byteArrayOf(0x08, 0x80.toByte()))
+        }
+        val viewBytes = ProtoMessage.build { reply ->
+            reply.addMessage(Viewunite.ViewReply.ARC, byteArrayOf(0x08, 0x80.toByte()))
+        }
+        assertNull(VideoToolsCodec.parsePlayViewUnite(bytes))
+        assertNull(VideoToolsCodec.parseLegacyPlayView(bytes))
+        assertNull(VideoToolsCodec.parseViewReply(viewBytes))
+
+        var notified = false
+        withObserver(object : VideoObserver {
+            override fun onPlayView(info: CapturedPlayInfo) {
+                notified = true
+            }
+
+            override fun onViewMeta(meta: CapturedVideoMeta) {
+                notified = true
+            }
+
+            override fun onSeekBar(bar: Any, container: Any) = Unit
+        }) {
+            assertArrayEquals(bytes, mossRule("/PlayViewUnite").edit(bytes))
+            assertArrayEquals(bytes, mossRule("/PlayView").edit(bytes))
+            assertArrayEquals(viewBytes, mossRule("/View").edit(viewBytes))
+        }
+        assertFalse(notified)
+    }
+
+    @Test
+    fun throwingObserverNeverFailsMossRule() {
+        val bytes = ProtoMessage.build { reply ->
+            reply.addMessage(
+                Playerunite.PlayViewUniteReply.VOD_INFO,
+                ProtoMessage.build { vod ->
+                    vod.addMessage(
+                        Playerunite.VodInfo.DASH_AUDIO,
+                        ProtoMessage.build { audio ->
+                            audio.setVarint(Playerunite.DashItem.ID, 30280L)
+                            audio.setString(Playerunite.DashItem.BASE_URL, "https://cdn.example/a.m4s")
+                        },
+                    )
+                },
+            )
+        }
+        withObserver(object : VideoObserver {
+            override fun onPlayView(info: CapturedPlayInfo): Unit = error("observer bug")
+            override fun onViewMeta(meta: CapturedVideoMeta) = Unit
+            override fun onSeekBar(bar: Any, container: Any) = Unit
+        }) {
+            assertArrayEquals(bytes, mossRule("/PlayViewUnite").edit(bytes))
+        }
+    }
+
+    @Test
+    fun legacyPlayViewIgnoresField6WhichIsEventNotPlayArc() {
+        val bytes = ProtoMessage.build { reply ->
+            reply.addMessage(
+                Playerunite.PlayViewUniteReply.VOD_INFO,
+                ProtoMessage.build { vod ->
+                    vod.setVarint(Playerunite.VodInfo.TIMELENGTH, 90_000L)
+                    vod.addMessage(
+                        Playerunite.VodInfo.DASH_AUDIO,
+                        ProtoMessage.build { audio ->
+                            audio.setVarint(Playerunite.DashItem.ID, 30280L)
+                            audio.setString(Playerunite.DashItem.BASE_URL, "https://cdn.example/a.m4s")
+                        },
+                    )
+                },
+            )
+            reply.addMessage(
+                Playerunite.PlayViewUniteReply.PLAY_ARC,
+                ProtoMessage.build { event ->
+                    event.setVarint(Playerunite.PlayArc.AID, 999L)
+                    event.setVarint(Playerunite.PlayArc.CID, 888L)
+                },
+            )
+        }
+        val legacy = VideoToolsCodec.parseLegacyPlayView(bytes)!!
+        assertEquals(0L, legacy.aid)
+        assertEquals(0L, legacy.cid)
+        assertEquals(90_000L, legacy.durationMs)
+        assertEquals(999L, VideoToolsCodec.parsePlayViewUnite(bytes)?.aid)
+
+        var observed: CapturedPlayInfo? = null
+        withObserver(object : VideoObserver {
+            override fun onPlayView(info: CapturedPlayInfo) {
+                observed = info
+            }
+
+            override fun onViewMeta(meta: CapturedVideoMeta) = Unit
+            override fun onSeekBar(bar: Any, container: Any) = Unit
+        }) {
+            assertArrayEquals(bytes, mossRule("PlayURL/PlayView").edit(bytes))
+        }
+        assertEquals(0L, observed?.aid)
+    }
+
+    @Test
+    fun wbiSignerKeepsTildeUnescapedLikeEncodeUriComponent() {
+        val signed = WbiSigner.signQuery(mapOf("q" to "a~b c"), "ea1db124af3c7062474693fa704f4ff8", 1702204169L)
+        assertTrue(signed, signed.startsWith("q=a~b%20c&wts=1702204169&w_rid="))
+        assertTrue(WbiSigner.isSignatureRejected("""{"code":-352,"message":"风控校验失败"}"""))
+        assertTrue(WbiSigner.isSignatureRejected("""{"code":-403,"message":"访问权限不足"}"""))
+        assertFalse(WbiSigner.isSignatureRejected("""{"code":0,"message":"-403"}"""))
+        assertFalse(WbiSigner.isSignatureRejected("not json"))
+    }
+
+    @Test
+    fun unknownHigherQnSortsAboveKnownTopTier() {
+        val json = """
+            {"code":0,"data":{"dash":{"duration":10,
+              "video":[
+                {"id":16,"codecid":7,"bandwidth":300000,"baseUrl":"https://v16.m4s"},
+                {"id":127,"codecid":12,"bandwidth":26000000,"baseUrl":"https://v127.m4s"},
+                {"id":129,"codecid":12,"bandwidth":40000000,"baseUrl":"https://v129.m4s"},
+                {"id":100,"codecid":7,"bandwidth":2000000,"baseUrl":"https://v100.m4s"}
+              ],
+              "audio":[{"id":30280,"bandwidth":192000,"baseUrl":"https://a.m4s"}]}}}
+        """.trimIndent()
+        val qns = VideoToolsCodec.parsePlayUrlOptions(json).getOrThrow().map { it.qn }
+        assertEquals(listOf(129, 127, 100, 16), qns)
+    }
+
+    @Test
+    fun capturedOptionsDropExpiredDeadlineUrls() {
+        val now = 1_000_000L
+        val play = playInfo(
+            videos = listOf(
+                video(80, "https://v80.m4s?deadline=${now - 10}", "https://v80b.m4s?x=1&deadline=${now + 3600}"),
+                video(64, "https://v64.m4s?deadline=${now + 3}"),
+                video(32, "https://v32.m4s"),
+            ),
+            audios = listOf(
+                AudioStreamInfo(30280, 192_000L, 0, 0L, "https://a192.m4s?deadline=$now"),
+                AudioStreamInfo(30216, 64_000L, 0, 0L, "https://a64.m4s?deadline=${now + 3600}"),
+            ),
+        )
+        val opts = VideoToolsCodec.optionsFromCaptured(play, nowSec = now)
+        assertEquals(listOf(80, 32), opts.map { it.qn })
+        assertEquals(listOf("https://v80b.m4s?x=1&deadline=${now + 3600}"), opts[0].videoUrls)
+        assertEquals(listOf("https://a64.m4s?deadline=${now + 3600}"), opts[0].audioUrls)
+    }
+
+    @Test
+    fun capturedOptionsNeverFallBackToNonAacAudio() {
+        val play = playInfo(
+            videos = listOf(video(80, "https://v80.m4s")),
+            audios = listOf(
+                AudioStreamInfo(30251, 1_400_000L, 0, 0L, "https://flac.m4s"),
+                AudioStreamInfo(30250, 640_000L, 0, 0L, "https://dolby.m4s"),
+                AudioStreamInfo(30280, 448_000L, 6, 0L, "https://eac3.m4s"),
+            ),
+        )
+        val opt = VideoToolsCodec.optionsFromCaptured(play).single()
+        assertTrue(opt.audioUrls.isEmpty())
+        assertEquals("无兼容 AAC 音轨（仅视频）", opt.audioLabel)
+        assertEquals(0L, opt.audioBandwidth)
+    }
+
     @Test
     fun normalizesCoverUrlsSanitizesFileNamesAndExtractsIds() {
         assertEquals(
@@ -264,5 +467,90 @@ class VideoToolsTest {
         assertEquals(170001L, VideoToolsCodec.extractAidFromUri("bilibili://video/av170001"))
         assertNull(VideoToolsCodec.extractBvidFromText("no id here"))
         assertEquals("1:01:05", VideoToolsCodec.formatTimestamp(3665))
+    }
+
+    @Test
+    fun applyLiveSelectionOverridesInitial480pWithActualPlayingStream() {
+        val v480 = VideoStreamInfo(
+            quality = 32,
+            description = "480P 标清",
+            format = "flv480",
+            bandwidth = 287_000L,
+            width = 852,
+            height = 480,
+            codecId = 12,
+            frameRate = "25",
+            sizeBytes = 0L,
+            baseUrl = "https://cdn-a.example/upgcxcode/137649199-1-100023.m4s?e=1",
+            audioId = 30216,
+        )
+        val v1080Hevc = VideoStreamInfo(
+            quality = 80,
+            description = "1080P 高清",
+            format = "hdflv2",
+            bandwidth = 749_000L,
+            width = 1920,
+            height = 1080,
+            codecId = 12,
+            frameRate = "25",
+            sizeBytes = 0L,
+            baseUrl = "https://cdn-a.example/upgcxcode/137649199-1-100026.m4s?e=1",
+            audioId = 30280,
+        )
+        val v1080Av1 = VideoStreamInfo(
+            quality = 80,
+            description = "1080P 高清",
+            format = "hdflv2",
+            bandwidth = 603_000L,
+            width = 1920,
+            height = 1080,
+            codecId = 13,
+            frameRate = "25",
+            sizeBytes = 0L,
+            baseUrl = "https://cdn-a.example/upgcxcode/137649199-1-100028.m4s?e=1",
+            audioId = 30280,
+        )
+        val a64 = AudioStreamInfo(30216, 43_000L, 1, 0L, "https://cdn-a.example/137649199-1-30216.m4s?e=1", label = "64K AAC")
+        val a192 = AudioStreamInfo(30280, 203_000L, 1, 0L, "https://cdn-a.example/137649199-1-30280.m4s?e=1", label = "192K AAC")
+        val initial = CapturedPlayInfo(
+            aid = 80433022L,
+            cid = 137649199L,
+            selectedQuality = 32,
+            selectedCodecId = 12,
+            format = "flv480",
+            durationMs = 212_000L,
+            selectedVideo = v480,
+            selectedAudio = a64,
+            videos = listOf(v1080Hevc, v1080Av1, v480),
+            audios = listOf(a64, a192),
+        )
+
+        // Matches exact codec (AV1) via stream filename even when CDN host/query differs, plus live audio ID.
+        val liveByUrl = VideoToolsCodec.applyLiveSelection(
+            play = initial,
+            liveQuality = 80,
+            liveAudioId = 30280,
+            liveVideoUrl = "https://cdn-mirror.example/other/137649199-1-100028.m4s?token=abc",
+            liveAudioUrl = "https://cdn-mirror.example/other/137649199-1-30280.m4s?token=abc",
+        )
+        assertEquals(80, liveByUrl.selectedQuality)
+        assertEquals(13, liveByUrl.selectedCodecId)
+        assertEquals("hdflv2", liveByUrl.format)
+        assertEquals(v1080Av1, liveByUrl.selectedVideo)
+        assertEquals(a192, liveByUrl.selectedAudio)
+
+        // Without a live URL, live QN still selects 1080P preferring the captured codec (HEVC) and its audioId.
+        val liveByQn = VideoToolsCodec.applyLiveSelection(play = initial, liveQuality = 80)
+        assertEquals(80, liveByQn.selectedQuality)
+        assertEquals(12, liveByQn.selectedCodecId)
+        assertEquals(v1080Hevc, liveByQn.selectedVideo)
+        assertEquals(a192, liveByQn.selectedAudio)
+
+        // If the live QN isn't in the captured stream list, clear stale 480P metrics instead of misreporting them.
+        val liveMissing = VideoToolsCodec.applyLiveSelection(play = initial, liveQuality = 112)
+        assertEquals(112, liveMissing.selectedQuality)
+        assertEquals(0, liveMissing.selectedCodecId)
+        assertEquals("", liveMissing.format)
+        assertNull(liveMissing.selectedVideo)
     }
 }

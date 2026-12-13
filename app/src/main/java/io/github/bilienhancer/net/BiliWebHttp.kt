@@ -11,10 +11,52 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Thrown when a user cancels an active media download. */
 class DownloadCancelledException : IOException("已取消下载")
+
+/**
+ * Cancellation token for [BiliWebHttp.downloadStream]. [cancel] also disconnects every tracked connection, so a
+ * download blocked in `read()` or `responseCode` on a stalled socket stops at once instead of waiting for a timeout.
+ */
+class DownloadCancelHandle {
+    private val cancelled = AtomicBoolean(false)
+    private val active = LinkedHashSet<HttpURLConnection>()
+
+    fun isCancelled(): Boolean = cancelled.get()
+
+    /** Marks cancelled and disconnects active connections off the calling thread (safe to call from the UI thread). */
+    fun cancel() {
+        if (!cancelled.compareAndSet(false, true)) return
+        disconnectAsync(synchronized(active) { active.toList() })
+    }
+
+    /** Registers [conn] until the returned handle closes. A connection tracked after [cancel] is disconnected at once. */
+    internal fun track(conn: HttpURLConnection): AutoCloseable {
+        synchronized(active) { active.add(conn) }
+        if (cancelled.get()) disconnectAsync(listOf(conn))
+        return AutoCloseable { synchronized(active) { active.remove(conn) } }
+    }
+
+    private fun disconnectAsync(conns: List<HttpURLConnection>) {
+        if (conns.isEmpty()) return
+        // disconnect() may close a TLS socket, which is network I/O and forbidden on the Android main thread.
+        val worker = Thread({
+            for (conn in conns) {
+                try {
+                    conn.disconnect()
+                } catch (_: Exception) {
+                    // Already closed or never connected.
+                }
+            }
+        }, "BiliEnhancer-download-cancel")
+        worker.isDaemon = true
+        worker.start()
+    }
+}
 
 /**
  * Outbound HTTP client for Bilibili web endpoints used by Video Tools (view metadata, WBI playurl, AI summary,
@@ -33,6 +75,8 @@ object BiliWebHttp {
     private const val API_TIMEOUT_MS = 12_000
     private const val STREAM_CONNECT_TIMEOUT_MS = 15_000
     private const val STREAM_READ_TIMEOUT_MS = 30_000
+    private const val STREAM_BUFFER_BYTES = 128 * 1024
+    private const val PROGRESS_INTERVAL_NS = 100_000_000L
     private const val MAX_JSON_BYTES = 2 * 1024 * 1024
     private const val MAX_COVER_BYTES = 16 * 1024 * 1024
     private const val WBI_TTL_MS = 60 * 60 * 1000L
@@ -40,14 +84,24 @@ object BiliWebHttp {
     @Volatile private var cachedMixinKey: String? = null
     @Volatile private var cachedMixinAtMs: Long = 0L
 
+    /** A bounded GET's outcome: the body, or why there is none (HTTP status, timeout, I/O error). */
+    private sealed interface HttpBytesResult {
+        class Ok(val bytes: ByteArray) : HttpBytesResult {
+            fun text(): String = bytes.toString(Charsets.UTF_8)
+        }
+
+        class Failure(val reason: String) : HttpBytesResult
+    }
+
     fun fetchViewMeta(bvid: String, cookies: String): CapturedVideoMeta? {
-        val body = getText("$VIEW_URL$bvid", cookies) ?: return null
-        return VideoToolsCodec.parseWebViewMeta(body)
+        val res = getBytes("$VIEW_URL$bvid", cookies, MAX_JSON_BYTES) as? HttpBytesResult.Ok ?: return null
+        return VideoToolsCodec.parseWebViewMeta(res.text())
     }
 
     /**
      * Fetches DASH download tiers up to 8K (`qn=127`, `fnval=4048`, `fourk=1`).
      * Uses WBI-signed `/x/player/wbi/playurl` first and falls back to `/x/player/playurl` if WBI fails.
+     * When both fail, the error names both causes.
      */
     fun fetchPlayUrlOptions(bvid: String, cid: Long, cookies: String): Result<List<DownloadOption>> {
         val params = mapOf(
@@ -58,20 +112,25 @@ object BiliWebHttp {
             "fnval" to VideoToolsCodec.MAX_FNVAL.toString(),
             "fourk" to "1",
         )
-        val mixin = resolveMixinKey(cookies)
-        if (mixin != null) {
-            val signed = WbiSigner.signQuery(params, mixin, System.currentTimeMillis() / 1000L)
-            val body = getText("$WBI_PLAYURL_URL?$signed", cookies)
-            if (body != null) {
-                val parsed = VideoToolsCodec.parsePlayUrlOptions(body)
+        val wbiError = when (val wbi = getWbiSigned(WBI_PLAYURL_URL, params, cookies)) {
+            is HttpBytesResult.Ok -> {
+                val parsed = VideoToolsCodec.parsePlayUrlOptions(wbi.text())
                 if (parsed.isSuccess) return parsed
+                parsed.exceptionOrNull()?.message ?: "解析失败"
             }
+            is HttpBytesResult.Failure -> wbi.reason
         }
         val legacyUrl = "$LEGACY_PLAYURL_URL?bvid=$bvid&cid=$cid&platform=web&qn=${VideoToolsCodec.MAX_QN}" +
             "&fnver=0&fnval=${VideoToolsCodec.MAX_FNVAL}&fourk=1"
-        val legacyBody = getText(legacyUrl, cookies)
-            ?: return Result.failure(IOException("无法连接 B 站播放流接口"))
-        return VideoToolsCodec.parsePlayUrlOptions(legacyBody)
+        val legacyError = when (val legacy = getBytes(legacyUrl, cookies, MAX_JSON_BYTES)) {
+            is HttpBytesResult.Ok -> {
+                val parsed = VideoToolsCodec.parsePlayUrlOptions(legacy.text())
+                if (parsed.isSuccess) return parsed
+                parsed.exceptionOrNull()?.message ?: "解析失败"
+            }
+            is HttpBytesResult.Failure -> legacy.reason
+        }
+        return Result.failure(IOException("获取播放流失败：$legacyError（WBI 接口：$wbiError）"))
     }
 
     /** Fetches official AI video summary and outline via WBI-signed `/x/web-interface/view/conclusion/get`. */
@@ -79,70 +138,45 @@ object BiliWebHttp {
         if (cookies.isBlank()) {
             return AiSummaryOutcome.Error("未检测到登录 Cookie，请先登录 B 站账号")
         }
-        return runCatching {
-            val mixin = resolveMixinKey(cookies)
-                ?: return AiSummaryOutcome.Error("获取 WBI 签名密钥失败")
-            val outcome = requestConclusion(bvid, cid, upMid, mixin, cookies)
-            if (outcome is AiSummaryOutcome.Error && outcome.message.contains("-403")) {
-                invalidateMixinKey()
-                val refreshed = resolveMixinKey(cookies)
-                if (refreshed != null && refreshed != mixin) {
-                    return requestConclusion(bvid, cid, upMid, refreshed, cookies)
-                }
-            }
-            outcome
-        }.getOrElse { t ->
-            AiSummaryOutcome.Error("获取 AI 总结异常：${t.message ?: t.javaClass.simpleName}")
+        val params = mapOf(
+            "bvid" to bvid,
+            "cid" to cid.toString(),
+            "up_mid" to upMid.toString(),
+        )
+        return when (val res = getWbiSigned(CONCLUSION_URL, params, cookies)) {
+            is HttpBytesResult.Ok -> VideoToolsCodec.parseAiSummary(res.text())
+            is HttpBytesResult.Failure -> AiSummaryOutcome.Error("请求 AI 总结接口失败：${res.reason}")
         }
     }
 
-    private fun requestConclusion(
-        bvid: String,
-        cid: Long,
-        upMid: Long,
-        mixinKey: String,
-        cookies: String,
-    ): AiSummaryOutcome {
-        val query = WbiSigner.signQuery(
-            params = mapOf(
-                "bvid" to bvid,
-                "cid" to cid.toString(),
-                "up_mid" to upMid.toString(),
-            ),
-            mixinKey = mixinKey,
-            wtsSec = System.currentTimeMillis() / 1000L,
-        )
-        val body = getText("$CONCLUSION_URL?$query", cookies)
-            ?: return AiSummaryOutcome.Error("请求 AI 总结接口失败")
-        return VideoToolsCodec.parseAiSummary(body)
-    }
-
     fun downloadCover(url: String): ByteArray? =
-        getBytes(url, cookies = "", maxBytes = MAX_COVER_BYTES)
+        (getBytes(url, cookies = "", maxBytes = MAX_COVER_BYTES) as? HttpBytesResult.Ok)?.bytes
 
     /**
      * Downloads a DASH media stream into [dest], failing over through [urls] (base + backups).
-     * Throws [DownloadCancelledException] promptly if [cancelled] becomes true.
+     * Throws [DownloadCancelledException] promptly once [cancel] fires, even mid-read on a stalled socket.
      */
     @Throws(IOException::class)
     fun downloadStream(
         urls: List<String>,
         dest: File,
-        cancelled: () -> Boolean,
+        cancel: DownloadCancelHandle,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
     ) {
         if (urls.isEmpty()) throw IOException("缺少流下载地址")
         var lastError: IOException? = null
         for (url in urls) {
-            if (cancelled()) throw DownloadCancelledException()
-            try {
-                downloadSingleUrl(url, dest, cancelled, onProgress)
-                return
-            } catch (e: DownloadCancelledException) {
+            if (cancel.isCancelled()) {
                 dest.delete()
-                throw e
+                throw DownloadCancelledException()
+            }
+            try {
+                downloadSingleUrl(url, dest, cancel, onProgress)
+                return
             } catch (e: IOException) {
                 dest.delete()
+                // A cancel-triggered disconnect surfaces as a plain SocketException; report it as a cancel.
+                if (e is DownloadCancelledException || cancel.isCancelled()) throw DownloadCancelledException()
                 lastError = e
             }
         }
@@ -152,59 +186,94 @@ object BiliWebHttp {
     private fun downloadSingleUrl(
         urlStr: String,
         dest: File,
-        cancelled: () -> Boolean,
+        cancel: DownloadCancelHandle,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
     ) {
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        val conn = URL(urlStr).openConnection() as? HttpURLConnection ?: throw IOException("非 HTTP 下载地址")
         var completed = false
-        try {
-            conn.requestMethod = "GET"
-            conn.connectTimeout = STREAM_CONNECT_TIMEOUT_MS
-            conn.readTimeout = STREAM_READ_TIMEOUT_MS
-            conn.setRequestProperty("Accept-Encoding", "identity")
-            conn.setRequestProperty("Referer", REFERER)
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            val code = conn.responseCode
-            if (code !in 200..299) throw IOException("HTTP $code")
-            val total = conn.contentLengthLong
-            dest.parentFile?.mkdirs()
-            conn.inputStream.buffered(128 * 1024).use { input ->
-                FileOutputStream(dest).buffered(128 * 1024).use { output ->
-                    val buffer = ByteArray(128 * 1024)
-                    var readTotal = 0L
-                    var lastPercent = -1
-                    while (true) {
-                        if (cancelled()) throw DownloadCancelledException()
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        readTotal += n
-                        val pct = if (total > 0L) ((readTotal * 100L) / total).toInt().coerceIn(0, 100) else -1
-                        if (pct != lastPercent || total <= 0L) {
-                            lastPercent = pct
-                            onProgress(pct, readTotal, total)
+        cancel.track(conn).use {
+            try {
+                conn.requestMethod = "GET"
+                conn.connectTimeout = STREAM_CONNECT_TIMEOUT_MS
+                conn.readTimeout = STREAM_READ_TIMEOUT_MS
+                conn.setRequestProperty("Accept-Encoding", "identity")
+                conn.setRequestProperty("Referer", REFERER)
+                conn.setRequestProperty("User-Agent", USER_AGENT)
+                val code = conn.responseCode
+                if (code !in 200..299) throw IOException("HTTP $code")
+                val total = conn.contentLengthLong
+                dest.parentFile?.mkdirs()
+                var readTotal = 0L
+                conn.inputStream.buffered(STREAM_BUFFER_BYTES).use { input ->
+                    FileOutputStream(dest).buffered(STREAM_BUFFER_BYTES).use { output ->
+                        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                        var reportedBytes = -1L
+                        var lastPercent = -1
+                        var lastReportNs = 0L
+                        while (true) {
+                            if (cancel.isCancelled()) throw DownloadCancelledException()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                            readTotal += n
+                            val pct = if (total > 0L) ((readTotal * 100L) / total).toInt().coerceIn(0, 100) else -1
+                            val now = System.nanoTime()
+                            val first = reportedBytes < 0L
+                            val finished = total > 0L && readTotal >= total
+                            val due = now - lastReportNs >= PROGRESS_INTERVAL_NS && (total <= 0L || pct != lastPercent)
+                            if (first || finished || due) {
+                                lastPercent = pct
+                                lastReportNs = now
+                                reportedBytes = readTotal
+                                onProgress(pct, readTotal, total)
+                            }
                         }
+                        output.flush()
+                        if (total <= 0L && reportedBytes != readTotal) onProgress(-1, readTotal, total)
                     }
-                    output.flush()
                 }
+                if (total > 0L && readTotal != total) throw IOException("下载不完整 ($readTotal/$total)")
+                if (dest.length() <= 0L) throw IOException("下载文件为空")
+                completed = true
+            } finally {
+                if (!completed) conn.disconnect()
             }
-            if (dest.length() <= 0L) throw IOException("下载文件为空")
-            completed = true
-        } finally {
-            if (!completed) conn.disconnect()
         }
     }
 
-    private fun resolveMixinKey(cookies: String): String? {
+    /** GETs [baseUrl] with WBI-signed [params]; on a `-403` / `-352` reply, refreshes the mixin key and retries once. */
+    private fun getWbiSigned(baseUrl: String, params: Map<String, String>, cookies: String): HttpBytesResult {
+        val first = requestSigned(baseUrl, params, cookies, resolveMixinKey(cookies))
+        if (first !is HttpBytesResult.Ok || !WbiSigner.isSignatureRejected(first.text())) return first
+        invalidateMixinKey()
+        val retry = requestSigned(baseUrl, params, cookies, resolveMixinKey(cookies))
+        return if (retry is HttpBytesResult.Ok) retry else first
+    }
+
+    private fun requestSigned(
+        baseUrl: String,
+        params: Map<String, String>,
+        cookies: String,
+        mixin: Result<String>,
+    ): HttpBytesResult {
+        val key = mixin.getOrElse { return HttpBytesResult.Failure("获取 WBI 签名密钥失败：${it.message}") }
+        val query = WbiSigner.signQuery(params, key, System.currentTimeMillis() / 1000L)
+        return getBytes("$baseUrl?$query", cookies, MAX_JSON_BYTES)
+    }
+
+    private fun resolveMixinKey(cookies: String): Result<String> {
         val now = System.currentTimeMillis()
         cachedMixinKey?.let { key ->
-            if (now - cachedMixinAtMs < WBI_TTL_MS) return key
+            if (now - cachedMixinAtMs < WBI_TTL_MS) return Result.success(key)
         }
-        val body = getText(NAV_URL, cookies) ?: return null
-        val key = WbiSigner.parseMixinKeyFromNav(body) ?: return null
+        val nav = when (val res = getBytes(NAV_URL, cookies, MAX_JSON_BYTES)) {
+            is HttpBytesResult.Ok -> res.text()
+            is HttpBytesResult.Failure -> return Result.failure(IOException(res.reason))
+        }
+        val key = WbiSigner.parseMixinKeyFromNav(nav) ?: return Result.failure(IOException("nav 响应缺少 wbi_img"))
         cachedMixinKey = key
         cachedMixinAtMs = now
-        return key
+        return Result.success(key)
     }
 
     private fun invalidateMixinKey() {
@@ -212,29 +281,39 @@ object BiliWebHttp {
         cachedMixinAtMs = 0L
     }
 
-    private fun getText(url: String, cookies: String): String? =
-        getBytes(url, cookies, MAX_JSON_BYTES)?.toString(Charsets.UTF_8)
-
-    private fun getBytes(url: String, cookies: String, maxBytes: Int): ByteArray? = runCatching {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        var completed = false
+    private fun getBytes(url: String, cookies: String, maxBytes: Int): HttpBytesResult {
         try {
-            conn.requestMethod = "GET"
-            conn.connectTimeout = API_TIMEOUT_MS
-            conn.readTimeout = API_TIMEOUT_MS
-            conn.setRequestProperty("Referer", REFERER)
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            if (cookies.isNotBlank()) conn.setRequestProperty("Cookie", cookies)
-            val code = conn.responseCode
-            if (code !in 200..299) return@runCatching null
-            if (conn.contentLength > maxBytes) return@runCatching null
-            val bytes = conn.inputStream.use { readLimited(it, maxBytes) }
-            completed = true
-            bytes
-        } finally {
-            if (!completed) conn.disconnect()
+            val conn = URL(url).openConnection() as? HttpURLConnection
+                ?: return HttpBytesResult.Failure("非 HTTP 地址")
+            var completed = false
+            try {
+                conn.requestMethod = "GET"
+                conn.connectTimeout = API_TIMEOUT_MS
+                conn.readTimeout = API_TIMEOUT_MS
+                conn.setRequestProperty("Referer", REFERER)
+                conn.setRequestProperty("User-Agent", USER_AGENT)
+                if (cookies.isNotBlank()) {
+                    // A redirect would resend the login cookie to whatever host it points at.
+                    conn.instanceFollowRedirects = false
+                    conn.setRequestProperty("Cookie", cookies)
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) return HttpBytesResult.Failure("HTTP $code")
+                if (conn.contentLengthLong > maxBytes) return HttpBytesResult.Failure("响应超过 $maxBytes 字节")
+                val bytes = conn.inputStream.use { readLimited(it, maxBytes) }
+                completed = true
+                return HttpBytesResult.Ok(bytes)
+            } finally {
+                if (!completed) conn.disconnect()
+            }
+        } catch (_: SocketTimeoutException) {
+            return HttpBytesResult.Failure("请求超时")
+        } catch (e: IOException) {
+            return HttpBytesResult.Failure("网络错误：${e.message ?: e.javaClass.simpleName}")
+        } catch (e: Exception) {
+            return HttpBytesResult.Failure("请求异常：${e.message ?: e.javaClass.simpleName}")
         }
-    }.getOrNull()
+    }
 
     private fun readLimited(input: InputStream, limit: Int): ByteArray {
         val out = ByteArrayOutputStream()
@@ -242,7 +321,7 @@ object BiliWebHttp {
         while (true) {
             val n = input.read(buf)
             if (n < 0) break
-            if (out.size() + n > limit) throw IOException("response exceeds $limit bytes")
+            if (out.size() + n > limit) throw IOException("响应超过 $limit 字节")
             out.write(buf, 0, n)
         }
         return out.toByteArray()

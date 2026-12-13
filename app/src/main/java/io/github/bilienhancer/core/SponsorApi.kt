@@ -6,8 +6,12 @@ import java.net.NoRouteToHostException
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
 import javax.net.ssl.SSLException
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Minimal HTTP response returned by [SponsorTransport]. */
 data class HttpReply(val code: Int, val body: String) {
@@ -21,13 +25,21 @@ fun interface SponsorTransport {
 }
 
 /**
+ * A connect/DNS/route/handshake failure that happened before any request byte was transmitted.
+ * [SponsorApi] may fail a write over onto another trusted server only for this (or the raw connect exceptions a
+ * unit-test transport throws). A later [SSLException] is ambiguous and is not retried.
+ */
+class PreSendIOException(cause: IOException) : IOException(cause.message, cause)
+
+/**
  * Pure-JVM SponsorBlock API client shared across host and module-app processes.
  *
  * - Reads (`fetchAllSegments`, `getUserInfo`): follow [ServerRotation] with exponential backoff; `getUserInfo` prefers
  *   the last write primary so username updates appear immediately.
- * - Writes (`reportViewed`, `submitSegments`, `vote`, `setUsername`): probe `/api/capabilities` with a short timeout,
- *   cache confirmed mirrors for 6h and transient read-only/unknown states for 5m, and fail over ONLY on pre-send
- *   connect/DNS/TLS errors or `405 read_only_mirror` (never retrying 5xx or read timeouts to avoid duplicate writes).
+ * - Writes (`reportViewed`, `submitSegments`, `vote`, `setUsername`): only ever go to [trustedWriteServers]. A
+ *   capabilities probe can downgrade a trusted server to read-only; it can never authorize an untrusted mirror.
+ *   Fail over ONLY on [PreSendIOException] or a pre-send connect/DNS/route error, or on `405` whose JSON `error` is
+ *   `read_only_mirror` (never on 5xx, read timeouts, or a post-send [SSLException]).
  */
 class SponsorApi(
     private val servers: List<String> = SponsorBlock.SERVERS,
@@ -35,12 +47,28 @@ class SponsorApi(
     private val transport: SponsorTransport,
     private val clock: () -> Long = System::currentTimeMillis,
     private val userAgent: String = DEFAULT_USER_AGENT,
+    private val trustedWriteServers: Set<String> = setOf(primaryHint),
 ) {
     private enum class NodeRole { PRIMARY, READ_ONLY, MIRROR, UNKNOWN }
-    private class CachedRole(val role: NodeRole, val expiresAt: Long)
+    private class CachedRole(val role: NodeRole, val expiresAt: Long, val recordedAt: Long, val seq: Long)
+    private class ProbeGate {
+        val lock = ReentrantLock()
+        val idle = lock.newCondition()
+        var running = false
+    }
+    private sealed class ProbeTicket {
+        class Cached(val result: ProbeResult) : ProbeTicket()
+        class Leader(val startedAt: Long, val startedSeq: Long) : ProbeTicket()
+    }
+    private sealed class ProbeFetch {
+        class Ready(val role: NodeRole, val ttlMs: Long) : ProbeFetch()
+        class Failed(val preSend: Boolean) : ProbeFetch()
+    }
 
     private val rotation = ServerRotation(servers)
     private val capabilities = ConcurrentHashMap<String, CachedRole>()
+    private val probeLocks = ConcurrentHashMap<String, ProbeGate>()
+    private val mutations = AtomicLong()
     @Volatile private var lastWritePrimary: String? = null
 
     /** Fetches all raw segments of [bvid] (optionally filtered by [cid]) across healthy servers. */
@@ -64,7 +92,7 @@ class SponsorApi(
                     }
                     !reply.isSuccessful -> {
                         rotation.worked(address, prefer = false)
-                        lastError = IOException(reply.body.trim().ifBlank { "HTTP ${reply.code}" })
+                        lastError = IOException(redactCredentials(reply.body.trim().ifBlank { "HTTP ${reply.code}" }))
                     }
                     else -> {
                         val parsed = SponsorBlock.parseAll(reply.body, target, cid)
@@ -109,10 +137,10 @@ class SponsorApi(
                     val uuid = runCatching { JSONArray(reply.body).optJSONObject(0)?.optString("UUID") }.getOrNull()
                     WriteResult(true, reply.code, uuid?.takeIf { it.isNotBlank() }, "提交成功")
                 } else {
-                    WriteResult(false, reply.code, null, reply.body.trim().take(300).ifBlank { "HTTP ${reply.code}" })
+                    WriteResult(false, reply.code, null, clipped(reply.body, reply.code))
                 }
             },
-            onFailure = { WriteResult(false, null, null, it.message ?: it.javaClass.simpleName) },
+            onFailure = { WriteResult(false, null, null, redactCredentials(it.message ?: it.javaClass.simpleName)) },
         )
     }
 
@@ -156,7 +184,7 @@ class SponsorApi(
                 }
                 if (!reply.isSuccessful) {
                     rotation.worked(address, prefer = false)
-                    return Result.failure(IOException(reply.body.trim().ifBlank { "HTTP ${reply.code}" }))
+                    return Result.failure(IOException(redactCredentials(reply.body.trim().ifBlank { "HTTP ${reply.code}" })))
                 }
                 val parsed = SponsorContributor.parseUserInfo(reply.body)
                 rotation.worked(address, prefer = false)
@@ -184,18 +212,16 @@ class SponsorApi(
         val ordered = writeCandidates(now)
         var lastError: Throwable = IOException("没有可写入的空降助手主站")
         for (address in ordered) {
+            if (address !in trustedWriteServers) continue
             val probe = resolveRole(address, now)
             if (probe == ProbeResult.SKIP_CONNECT_FAILED) continue
             if (probe == ProbeResult.MIRROR || probe == ProbeResult.READ_ONLY) continue
             if (probe == ProbeResult.UNKNOWN && address != primaryHint) continue
             try {
                 val reply = call(address)
-                if (reply.code == 405 && reply.body.contains(READ_ONLY_MIRROR)) {
+                if (reply.code == 405 && isReadOnlyMirror(reply.body)) {
                     val ttl = if (address == primaryHint) TRANSIENT_TTL_MS else MIRROR_TTL_MS
-                    capabilities[address] = CachedRole(
-                        if (address == primaryHint) NodeRole.READ_ONLY else NodeRole.MIRROR,
-                        clock() + ttl,
-                    )
+                    remember(address, if (address == primaryHint) NodeRole.READ_ONLY else NodeRole.MIRROR, ttl)
                     continue
                 }
                 if (reply.code in 200..299) {
@@ -206,11 +232,11 @@ class SponsorApi(
                 return Result.success(reply)
             } catch (e: IOException) {
                 rotation.failed(address, clock())
-                if (isPreSendFailure(e)) {
+                if (isWriteFailover(e)) {
                     lastError = e
                     continue
                 }
-                // Post-send I/O failure (e.g. read timeout): the server may have already applied the write.
+                // Post-send I/O failure (read timeout, SSLException after bytes left): the server may have applied it.
                 return Result.failure(e)
             }
         }
@@ -220,7 +246,7 @@ class SponsorApi(
     private enum class ProbeResult { PRIMARY, READ_ONLY, MIRROR, UNKNOWN, SKIP_CONNECT_FAILED }
 
     private fun writeCandidates(now: Long): List<String> {
-        val order = rotation.order(now)
+        val order = rotation.order(now).filter { it in trustedWriteServers }
         val primaries = ArrayList<String>()
         val unknowns = ArrayList<String>()
         for (address in order) {
@@ -237,50 +263,133 @@ class SponsorApi(
     }
 
     private fun resolveRole(address: String, now: Long): ProbeResult {
-        capabilities[address]?.takeIf { now < it.expiresAt }?.let { cached ->
-            return when (cached.role) {
-                NodeRole.PRIMARY -> ProbeResult.PRIMARY
-                NodeRole.READ_ONLY -> ProbeResult.READ_ONLY
-                NodeRole.MIRROR -> ProbeResult.MIRROR
-                NodeRole.UNKNOWN -> ProbeResult.UNKNOWN
+        readCached(address, now)?.let { return it }
+        return when (val ticket = acquireProbe(address)) {
+            is ProbeTicket.Cached -> ticket.result
+            is ProbeTicket.Leader -> {
+                val fetch = try {
+                    fetchCapabilities(address)
+                } catch (t: Throwable) {
+                    publishProbe(address, ticket.startedAt, ticket.startedSeq, ProbeFetch.Failed(preSend = false))
+                    throw t
+                }
+                publishProbe(address, ticket.startedAt, ticket.startedSeq, fetch)
             }
-        }
-        return try {
-            val reply = transport.execute("GET", "$address/api/capabilities", null, userAgent, PROBE_TIMEOUT_MS)
-            if (!reply.isSuccessful) {
-                capabilities[address] = CachedRole(NodeRole.UNKNOWN, now + TRANSIENT_TTL_MS)
-                return ProbeResult.UNKNOWN
-            }
-            when (SponsorContributor.parseCapabilityRole(reply.body)) {
-                SponsorContributor.CapabilityRole.PRIMARY -> {
-                    capabilities[address] = CachedRole(NodeRole.PRIMARY, now + MIRROR_TTL_MS)
-                    ProbeResult.PRIMARY
-                }
-                SponsorContributor.CapabilityRole.READ_ONLY_PRIMARY -> {
-                    capabilities[address] = CachedRole(NodeRole.READ_ONLY, now + TRANSIENT_TTL_MS)
-                    ProbeResult.READ_ONLY
-                }
-                SponsorContributor.CapabilityRole.MIRROR -> {
-                    capabilities[address] = CachedRole(NodeRole.MIRROR, now + MIRROR_TTL_MS)
-                    ProbeResult.MIRROR
-                }
-                SponsorContributor.CapabilityRole.UNKNOWN -> {
-                    capabilities[address] = CachedRole(NodeRole.UNKNOWN, now + TRANSIENT_TTL_MS)
-                    ProbeResult.UNKNOWN
-                }
-            }
-        } catch (e: IOException) {
-            rotation.failed(address, clock())
-            capabilities[address] = CachedRole(NodeRole.UNKNOWN, now + TRANSIENT_TTL_MS)
-            if (isPreSendFailure(e)) ProbeResult.SKIP_CONNECT_FAILED else ProbeResult.UNKNOWN
-        } catch (_: Exception) {
-            capabilities[address] = CachedRole(NodeRole.UNKNOWN, now + TRANSIENT_TTL_MS)
-            ProbeResult.UNKNOWN
         }
     }
 
-    private fun isPreSendFailure(e: IOException): Boolean =
-        e is ConnectException || e is UnknownHostException || e is NoRouteToHostException || e is SSLException
+    private fun acquireProbe(address: String): ProbeTicket {
+        val gate = probeLocks.computeIfAbsent(address) { ProbeGate() }
+        gate.lock.lock()
+        try {
+            while (true) {
+                readCached(address, clock())?.let { return ProbeTicket.Cached(it) }
+                if (!gate.running) {
+                    gate.running = true
+                    return ProbeTicket.Leader(clock(), mutations.get())
+                }
+                try {
+                    if (!gate.idle.await(PROBE_TIMEOUT_MS.toLong() * 2, TimeUnit.MILLISECONDS)) {
+                        return ProbeTicket.Cached(readCached(address, clock()) ?: ProbeResult.UNKNOWN)
+                    }
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return ProbeTicket.Cached(readCached(address, clock()) ?: ProbeResult.UNKNOWN)
+                }
+            }
+        } finally {
+            gate.lock.unlock()
+        }
+    }
+
+    private fun fetchCapabilities(address: String): ProbeFetch = try {
+        val reply = transport.execute("GET", "$address/api/capabilities", null, userAgent, PROBE_TIMEOUT_MS)
+        if (!reply.isSuccessful) {
+            ProbeFetch.Ready(NodeRole.UNKNOWN, TRANSIENT_TTL_MS)
+        } else {
+            val role = when (SponsorContributor.parseCapabilityRole(reply.body)) {
+                SponsorContributor.CapabilityRole.PRIMARY -> NodeRole.PRIMARY
+                SponsorContributor.CapabilityRole.READ_ONLY_PRIMARY -> NodeRole.READ_ONLY
+                SponsorContributor.CapabilityRole.MIRROR -> NodeRole.MIRROR
+                SponsorContributor.CapabilityRole.UNKNOWN -> NodeRole.UNKNOWN
+            }
+            val ttl = when (role) {
+                NodeRole.PRIMARY, NodeRole.MIRROR -> MIRROR_TTL_MS
+                NodeRole.READ_ONLY, NodeRole.UNKNOWN -> TRANSIENT_TTL_MS
+            }
+            ProbeFetch.Ready(role, ttl)
+        }
+    } catch (e: IOException) {
+        rotation.failed(address, clock())
+        ProbeFetch.Failed(isProbePreSend(e))
+    } catch (_: Exception) {
+        ProbeFetch.Failed(preSend = false)
+    }
+
+    private fun publishProbe(address: String, startedAt: Long, startedSeq: Long, fetch: ProbeFetch): ProbeResult {
+        val gate = probeLocks.getValue(address)
+        gate.lock.lock()
+        try {
+            val now = clock()
+            val current = capabilities[address]
+            val newer = current != null && now < current.expiresAt &&
+                (current.seq > startedSeq || current.recordedAt > startedAt)
+            if (!newer) {
+                val role = when (fetch) {
+                    is ProbeFetch.Ready -> fetch.role
+                    is ProbeFetch.Failed -> NodeRole.UNKNOWN
+                }
+                val ttl = when (fetch) {
+                    is ProbeFetch.Ready -> fetch.ttlMs
+                    is ProbeFetch.Failed -> TRANSIENT_TTL_MS
+                }
+                capabilities[address] = CachedRole(role, now + ttl, now, mutations.incrementAndGet())
+            }
+            gate.running = false
+            gate.idle.signalAll()
+        } finally {
+            gate.lock.unlock()
+        }
+        val visible = readCached(address, clock())
+        if (fetch is ProbeFetch.Failed && fetch.preSend && (visible == null || visible == ProbeResult.UNKNOWN)) {
+            return ProbeResult.SKIP_CONNECT_FAILED
+        }
+        return visible ?: ProbeResult.UNKNOWN
+    }
+
+    private fun remember(address: String, role: NodeRole, ttlMs: Long) {
+        val gate = probeLocks.computeIfAbsent(address) { ProbeGate() }
+        gate.lock.lock()
+        try {
+            val now = clock()
+            capabilities[address] = CachedRole(role, now + ttlMs, now, mutations.incrementAndGet())
+        } finally {
+            gate.lock.unlock()
+        }
+    }
+
+    private fun readCached(address: String, now: Long): ProbeResult? {
+        val cached = capabilities[address]?.takeIf { now < it.expiresAt } ?: return null
+        return when (cached.role) {
+            NodeRole.PRIMARY -> ProbeResult.PRIMARY
+            NodeRole.READ_ONLY -> ProbeResult.READ_ONLY
+            NodeRole.MIRROR -> ProbeResult.MIRROR
+            NodeRole.UNKNOWN -> ProbeResult.UNKNOWN
+        }
+    }
+
+    /** Connect/DNS/route failures, plus [PreSendIOException]. A bare [SSLException] is not pre-send. */
+    private fun isWriteFailover(e: IOException): Boolean =
+        e is PreSendIOException || e is ConnectException || e is UnknownHostException || e is NoRouteToHostException
+
+    /** Capability probes carry no private id, so a handshake failure can still skip the node. */
+    private fun isProbePreSend(e: IOException): Boolean = isWriteFailover(e) || e is SSLException
+
+    private fun isReadOnlyMirror(body: String): Boolean = try {
+        JSONObject(body).optString("error") == READ_ONLY_MIRROR
+    } catch (_: Exception) {
+        false
+    }
 
     private fun Result<HttpReply>.toWriteResult(
         successMessage: String,
@@ -290,11 +399,16 @@ class SponsorApi(
             when {
                 reply.isSuccessful -> WriteResult(true, reply.code, null, successMessage)
                 reply.code == 405 && duplicateMessage != null -> WriteResult(false, 405, null, duplicateMessage)
-                else -> WriteResult(false, reply.code, null, reply.body.trim().take(300).ifBlank { "HTTP ${reply.code}" })
+                else -> WriteResult(false, reply.code, null, clipped(reply.body, reply.code))
             }
         },
-        onFailure = { WriteResult(false, null, null, it.message ?: it.javaClass.simpleName) },
+        onFailure = { WriteResult(false, null, null, redactCredentials(it.message ?: it.javaClass.simpleName)) },
     )
+
+    private fun clipped(body: String, code: Int): String {
+        val redacted = redactCredentials(body.trim())
+        return redacted.take(300).ifBlank { "HTTP $code" }
+    }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
@@ -305,5 +419,19 @@ class SponsorApi(
         const val DEFAULT_TIMEOUT_MS = 10_000
         const val READ_ONLY_MIRROR = "read_only_mirror"
         const val DEFAULT_USER_AGENT = "BiliEnhancer"
+
+        private val USER_ID_QUERY = Regex("(?<![A-Za-z])userID=[^&\\s\"'<>]+")
+        private val USER_ID_JSON = Regex("(?<![A-Za-z])\"userID\"\\s*:\\s*\"[^\"]*\"")
+        private val PRIVATE_USER_ID = Regex("(?<![A-Za-z])privateUserId[=:][^&\\s\"'<>]+")
+        private val PRIVATE_USER_ID_JSON = Regex("(?<![A-Za-z])\"privateUserId\"\\s*:\\s*\"[^\"]*\"")
+
+        /** Strips private `userID` / `privateUserId` values from a message before it is logged or shown. */
+        fun redactCredentials(text: String): String {
+            var out = USER_ID_QUERY.replace(text, "userID=***")
+            out = USER_ID_JSON.replace(out, "\"userID\":\"***\"")
+            out = PRIVATE_USER_ID.replace(out, "privateUserId=***")
+            out = PRIVATE_USER_ID_JSON.replace(out, "\"privateUserId\":\"***\"")
+            return out
+        }
     }
 }

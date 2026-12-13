@@ -4,8 +4,10 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.ProtoMessage
 import io.github.bilienhancer.core.Rule
 import io.github.bilienhancer.core.foundAt
+import io.github.bilienhancer.core.proto
 import io.github.bilienhancer.fakehost.Ctx
 import io.github.bilienhancer.fakehost.Descriptor
 import io.github.bilienhancer.fakehost.MossCallback
@@ -42,6 +44,43 @@ class MossAdapterTest {
         pkg: String = "bilibili.app.dynamic.v2",
         rest: RestSpec? = null,
     ) = rig.xposed.call(publicA, engine, Ctx(), Descriptor(pkg, service, method), byteArrayOf(1, 2, 3), callback, rest)
+
+    @Test
+    fun qualityBindsRequestAndReplyPerCallWithoutSuppressingOtherRules() {
+        val rpc = "bilibili.app.playerunite.v1.Player/PlayViewUnite"
+        val playback = AdapterRig(listOf(Features.byKey(Features.VIDEO_QUALITY)!!,
+            AdapterRig.feature("other", Rule.Moss(rpc) { bytes -> ProtoMessage.edit(bytes) { it.setVarint(99, 1) } })))
+        MossAdapter(playback.xposed, playback.router, playback.log).scan(testLoader)
+        val descriptor = Descriptor("bilibili.app.playerunite.v1", "Player", "PlayViewUnite")
+        val detail = proto { message(1) { varint(3, 32) } }
+        val reply = proto { message(1) { varint(1, 32); message(5) { message(1) { varint(1, 120) }; message(2) { string(1, "url") } } } }
+        fun send(request: ByteArray, callback: MossCallback) {
+            playback.xposed.call(publicA, engine, Ctx(), descriptor, request, callback, null)
+        }
+        playback.enable("other")
+        send(detail, RecordingCallback())
+        assertSame(detail, engine.seenRequest)
+        playback.enable(Features.VIDEO_QUALITY)
+        val ordinary = RecordingCallback()
+        send(detail, ordinary)
+        val rewritten = engine.seenRequest!!
+        assertEquals(127L, ProtoMessage.parse(rewritten).message(1)!!.varint(3))
+        val wrapped = engine.seenCallback!!
+        send(rewritten, wrapped)
+        assertSame(rewritten, engine.seenRequest)
+        assertSame(wrapped, engine.seenCallback)
+        for (excluded in listOf(proto { message(1) { varint(6, 1) } }, proto { message(1) {}; string(2, "StoryActivity") })) {
+            val callback = RecordingCallback()
+            send(excluded, callback)
+            assertSame(excluded, engine.seenRequest)
+            engine.seenCallback!!.onNext(reply)
+            val result = ProtoMessage.parse(callback.replies.single())
+            assertEquals(32L, result.message(1)!!.varint(1))
+            assertEquals(1L, result.varint(99))
+        }
+        wrapped.onNext(reply)
+        assertEquals(120L, ProtoMessage.parse(ordinary.replies.single()).message(1)!!.varint(1))
+    }
 
     @Test
     fun rewritesTheReplyOfARoutedRpcAndForwardsEverythingElse() {

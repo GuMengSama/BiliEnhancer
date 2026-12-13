@@ -27,6 +27,20 @@ object VideoTools {
     val aiSummaryEnabled: Boolean get() = videoAiSummarySetting.value
 }
 
+/**
+ * Passive read-only tap: parses [bytes] and notifies the observer, but always returns [bytes] unchanged. A malformed
+ * reply or a throwing observer must never surface to [Router], which would permanently fail the feature.
+ */
+private fun <T : Any> observeReply(bytes: ByteArray, parse: (ByteArray) -> T?, notify: VideoObserver.(T) -> Unit): ByteArray {
+    val obs = VideoTools.observer ?: return bytes
+    try {
+        parse(bytes)?.let { obs.notify(it) }
+    } catch (_: Exception) {
+        // Observation is best-effort; the wire bytes below are what matters.
+    }
+    return bytes
+}
+
 internal val videoTools = Feature(
     key = Features.VIDEO_TOOLS,
     title = "视频下载与数据",
@@ -36,22 +50,13 @@ internal val videoTools = Feature(
     extraSettings = listOf(videoAiSummarySetting),
     rules = listOf(
         Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite") { bytes ->
-            VideoTools.observer?.let { obs ->
-                VideoToolsCodec.parsePlayViewUnite(bytes)?.let(obs::onPlayView)
-            }
-            bytes
+            observeReply(bytes, VideoToolsCodec::parsePlayViewUnite, VideoObserver::onPlayView)
         },
         Rule.Moss("${Playerunite.PLAYURL_SERVICE}/PlayView", optional = true) { bytes ->
-            VideoTools.observer?.let { obs ->
-                VideoToolsCodec.parsePlayViewUnite(bytes)?.let(obs::onPlayView)
-            }
-            bytes
+            observeReply(bytes, VideoToolsCodec::parseLegacyPlayView, VideoObserver::onPlayView)
         },
         Rule.Moss("${Viewunite.SERVICE}/View", optional = true) { bytes ->
-            VideoTools.observer?.let { obs ->
-                VideoToolsCodec.parseViewReply(bytes)?.let(obs::onViewMeta)
-            }
-            bytes
+            observeReply(bytes, VideoToolsCodec::parseViewReply, VideoObserver::onViewMeta)
         },
         Rule.Method(
             MethodRef(VIDEO_TOOLS_SEEK_WIDGET, "bindPlayerContainer", listOf(VIDEO_TOOLS_PLAYER_CONTAINER)),

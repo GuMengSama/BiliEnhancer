@@ -29,11 +29,18 @@ class ProviderChannel(private val context: () -> Context?) : PutChannel {
             when (write) {
                 is Write.Flag -> extras.putBoolean(Contract.EXTRA_VALUE, write.on)
                 is Write.Number -> extras.putInt(Contract.EXTRA_VALUE, write.value)
-                is Write.Text -> extras.putString(Contract.EXTRA_VALUE, write.text)
+                is Write.Text -> {
+                    extras.putString(Contract.EXTRA_VALUE, write.text)
+                    if (write.onlyIfUnset) extras.putBoolean(Contract.EXTRA_IF_EMPTY, true)
+                }
             }
             val reply = app.contentResolver.call("content://${Contract.CONFIG_AUTHORITY}".toUri(), Contract.METHOD_PUT, write.key, extras)
                 ?: return PutResult(false, "BiliEnhancer 没有回应")
-            PutResult(reply.getBoolean(Contract.EXTRA_SAVED), reply.getString(Contract.EXTRA_REASON))
+            PutResult(
+                reply.getBoolean(Contract.EXTRA_SAVED),
+                reply.getString(Contract.EXTRA_REASON),
+                reply.getString(Contract.EXTRA_KEPT),
+            )
         } catch (t: Throwable) {
             PutResult(false, t.message ?: t.javaClass.simpleName)
         }

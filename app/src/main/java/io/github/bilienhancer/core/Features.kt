@@ -29,6 +29,8 @@ object Features {
     const val DM_COMMAND = "dm_command"
     const val SPONSOR_SKIP = "sponsor_skip"
     const val VIDEO_TOOLS = "video_tools"
+    const val VIDEO_QUALITY = "video_quality"
+    const val FAKE_WIFI = "fake_wifi"
     const val BACKGROUND_PLAY = "background_play"
     const val SMALL_WINDOW = "small_window"
     const val SCREEN_CAST = "screen_cast"
@@ -71,6 +73,8 @@ object Features {
         ystPaster,
         dmCommand,
         sponsorSkip,
+        videoQuality,
+        fakeWifi,
         videoTools,
         backgroundPlay,
         smallWindow,

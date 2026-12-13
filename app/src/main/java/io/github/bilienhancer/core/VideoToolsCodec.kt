@@ -154,7 +154,13 @@ object WbiSigner {
     }
 
     private fun encodeRfc3986(value: String): String =
-        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20").replace("%7E", "~")
+
+    /** Whether a WBI reply's numeric `code` is `-403` / `-352`, meaning the mixin key is stale or the signature was rejected. */
+    fun isSignatureRejected(json: String): Boolean {
+        val code = runCatching { JSONObject(json) }.getOrNull()?.optInt("code", 0) ?: return false
+        return code == -403 || code == -352
+    }
 
     private fun md5Hex(input: String): String =
         MessageDigest.getInstance("MD5")
@@ -175,7 +181,8 @@ object VideoToolsCodec {
     private val BVID_REGEX = Regex("""BV1[a-zA-Z0-9]{9}""")
     private val AID_URI_REGEX = Regex("""(?i)(?:^|[^a-z0-9])av([0-9]+)""")
 
-    private val QUALITY_ORDER = intArrayOf(127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16)
+    private val DEADLINE_REGEX = Regex("""[?&]deadline=(\d+)""")
+    private const val DEADLINE_MARGIN_SEC = 5L
 
     private val QUALITY_NAMES = mapOf(
         127 to "8K 超高清",
@@ -199,12 +206,24 @@ object VideoToolsCodec {
         "gif" to "image/gif",
     )
 
-    /** Passively parses a `PlayViewUniteReply` (or `PlayViewReply`) protobuf payload. */
-    fun parsePlayViewUnite(bytes: ByteArray): CapturedPlayInfo? {
+    /** Passively parses a `playerunite.v1.PlayViewUniteReply`; null on any malformed (including nested) bytes. */
+    fun parsePlayViewUnite(bytes: ByteArray): CapturedPlayInfo? = parsePlayView(bytes, hasPlayArc = true)
+
+    /**
+     * Passively parses a legacy `playurl.v1.PlayViewReply`. Its field 1 shares the `VodInfo` layout, but field 6 is
+     * `Event`, not `PlayArc`, so aid/cid stay 0.
+     */
+    fun parseLegacyPlayView(bytes: ByteArray): CapturedPlayInfo? = parsePlayView(bytes, hasPlayArc = false)
+
+    private fun parsePlayView(bytes: ByteArray, hasPlayArc: Boolean): CapturedPlayInfo? {
         if (bytes.isEmpty()) return null
-        val reply = runCatching { ProtoMessage.parse(bytes) }.getOrNull() ?: return null
+        // Nested messages scan lazily on access, so the whole decode must sit inside the guard.
+        return runCatching { decodePlayView(ProtoMessage.parse(bytes), hasPlayArc) }.getOrNull()
+    }
+
+    private fun decodePlayView(reply: ProtoMessage, hasPlayArc: Boolean): CapturedPlayInfo? {
         val vod = reply.message(Playerunite.PlayViewUniteReply.VOD_INFO) ?: return null
-        val playArc = reply.message(Playerunite.PlayViewUniteReply.PLAY_ARC)
+        val playArc = if (hasPlayArc) reply.message(Playerunite.PlayViewUniteReply.PLAY_ARC) else null
 
         val aid = playArc?.varint(Playerunite.PlayArc.AID) ?: 0L
         val cid = playArc?.varint(Playerunite.PlayArc.CID) ?: 0L
@@ -292,6 +311,89 @@ object VideoToolsCodec {
         )
     }
 
+    /**
+     * Reconciles passively captured [CapturedPlayInfo] with the player's actual live stream selection.
+     *
+     * Bilibili's initial `PlayViewUnite` reply often carries `VodInfo.quality = 32` (480P portrait preload default)
+     * while returning all tiers in `stream_list`; the player core then picks the real stream locally without another
+     * RPC. Matching against [liveQuality], [liveAudioId], and the live tracker URLs surfaces the actual playing stream
+     * (including exact codec when multiple codecs share a QN).
+     */
+    fun applyLiveSelection(
+        play: CapturedPlayInfo,
+        liveQuality: Int = 0,
+        liveAudioId: Int = 0,
+        liveVideoUrl: String = "",
+        liveAudioUrl: String = "",
+    ): CapturedPlayInfo {
+        if (liveQuality <= 0 && liveAudioId <= 0 && liveVideoUrl.isBlank() && liveAudioUrl.isBlank()) return play
+
+        val resolvedVideo = when {
+            liveQuality > 0 -> {
+                val atQuality = play.videos.filter { it.quality == liveQuality }
+                matchStreamByUrl(atQuality, liveVideoUrl) { it.allUrls }
+                    ?: atQuality.firstOrNull { play.selectedCodecId > 0 && it.codecId == play.selectedCodecId }
+                    ?: atQuality.firstOrNull()
+            }
+            liveVideoUrl.isNotBlank() -> matchStreamByUrl(play.videos, liveVideoUrl) { it.allUrls } ?: play.selectedVideo
+            else -> play.selectedVideo
+        }
+
+        val resolvedAudio = when {
+            liveAudioId > 0 -> {
+                val atAudio = play.audios.filter { it.id == liveAudioId }
+                matchStreamByUrl(atAudio, liveAudioUrl) { it.allUrls }
+                    ?: atAudio.firstOrNull()
+                    ?: matchStreamByUrl(play.audios, liveAudioUrl) { it.allUrls }
+            }
+            liveAudioUrl.isNotBlank() -> {
+                matchStreamByUrl(play.audios, liveAudioUrl) { it.allUrls }
+                    ?: pickSelectedAudio(play.audios, resolvedVideo?.audioId ?: 0)
+            }
+            resolvedVideo != null && resolvedVideo !== play.selectedVideo -> {
+                pickSelectedAudio(play.audios, resolvedVideo.audioId)
+            }
+            else -> play.selectedAudio
+        }
+
+        val effectiveQuality = when {
+            liveQuality > 0 -> liveQuality
+            resolvedVideo != null -> resolvedVideo.quality
+            else -> play.selectedQuality
+        }
+        val effectiveCodec = when {
+            resolvedVideo != null -> resolvedVideo.codecId
+            liveQuality > 0 -> 0
+            else -> play.selectedCodecId
+        }
+        val effectiveFormat = when {
+            resolvedVideo != null -> resolvedVideo.format
+            liveQuality > 0 -> ""
+            else -> play.format
+        }
+        return play.copy(
+            selectedQuality = effectiveQuality,
+            selectedCodecId = effectiveCodec,
+            format = effectiveFormat,
+            selectedVideo = resolvedVideo,
+            selectedAudio = resolvedAudio,
+        )
+    }
+
+    private fun <T> matchStreamByUrl(items: List<T>, liveUrl: String, urlsOf: (T) -> List<String>): T? {
+        val target = liveUrl.trim()
+        if (target.isEmpty() || items.isEmpty()) return null
+        items.firstOrNull { item -> urlsOf(item).any { it == target } }?.let { return it }
+        val targetKey = streamFileKey(target) ?: return null
+        return items.firstOrNull { item -> urlsOf(item).any { streamFileKey(it) == targetKey } }
+    }
+
+    private fun streamFileKey(url: String): String? {
+        val path = url.substringBefore('?').substringBefore('#')
+        val name = path.substringAfterLast('/')
+        return name.takeIf { it.isNotEmpty() && '.' in it }
+    }
+
     private fun pickSelectedVideo(videos: List<VideoStreamInfo>, qn: Int, codecId: Int): VideoStreamInfo? {
         if (videos.isEmpty()) return null
         if (qn > 0 && codecId > 0) {
@@ -311,10 +413,13 @@ object VideoToolsCodec {
         return audios.maxByOrNull { it.bandwidth } ?: audios.first()
     }
 
-    /** Passively parses a `Viewunite/View` protobuf reply for aid/cid/bvid/cover/title/owner.mid. */
+    /** Passively parses a `Viewunite/View` protobuf reply for aid/cid/bvid/cover/title/owner.mid; null if malformed. */
     fun parseViewReply(bytes: ByteArray): CapturedVideoMeta? {
         if (bytes.isEmpty()) return null
-        val reply = runCatching { ProtoMessage.parse(bytes) }.getOrNull() ?: return null
+        return runCatching { decodeViewReply(ProtoMessage.parse(bytes)) }.getOrNull()
+    }
+
+    private fun decodeViewReply(reply: ProtoMessage): CapturedVideoMeta? {
         val arc = reply.message(Viewunite.ViewReply.ARC) ?: return null
         val aid = arc.varint(Viewunite.Arc.AID) ?: 0L
         val cid = arc.varint(Viewunite.Arc.CID) ?: 0L
@@ -432,25 +537,24 @@ object VideoToolsCodec {
         ordered
     }
 
-    /** Builds download options from passively captured gRPC `PlayViewUniteReply` streams as a fallback. */
-    fun optionsFromCaptured(play: CapturedPlayInfo): List<DownloadOption> {
+    /**
+     * Builds download options from passively captured gRPC streams as a fallback. Drops URLs whose `deadline` is past
+     * [nowSec], and never picks FLAC / Dolby audio: Android MediaMuxer cannot put them in MP4, so with no AAC track
+     * the option is video-only rather than failing after the whole video downloads.
+     */
+    fun optionsFromCaptured(play: CapturedPlayInfo, nowSec: Long = System.currentTimeMillis() / 1000L): List<DownloadOption> {
         val durationSec = play.durationMs / 1000L
-        // Prefer standard AAC tracks over FLAC (30251) / Dolby (30250) for Android MediaMuxer MP4 compatibility.
-        val standardAudios = play.audios.filter {
-            it.allUrls.isNotEmpty() &&
-                it.id != AUDIO_ID_DOLBY &&
-                it.id != AUDIO_ID_FLAC &&
-                it.codecId !in NON_AAC_AUDIO_CODECS
-        }
-        val audio = (standardAudios.ifEmpty { play.audios.filter { it.allUrls.isNotEmpty() } })
-            .maxByOrNull { it.bandwidth }
-        val audioUrls = audio?.allUrls.orEmpty()
-        val audioLabel = audio?.label ?: "无音轨"
-        val audioBandwidth = audio?.bandwidth ?: 0L
-        val audioSize = audio?.sizeBytes ?: 0L
+        val audio = play.audios
+            .filter { isAacAudio(it.id, it.codecId) }
+            .mapNotNull { a -> liveUrls(a.allUrls, nowSec).takeIf { it.isNotEmpty() }?.let { a to it } }
+            .maxByOrNull { (a, _) -> a.bandwidth }
+        val audioUrls = audio?.second.orEmpty()
+        val audioLabel = audio?.first?.label ?: if (play.audios.isEmpty()) "无音轨" else "无兼容 AAC 音轨（仅视频）"
+        val audioBandwidth = audio?.first?.bandwidth ?: 0L
+        val audioSize = audio?.first?.sizeBytes ?: 0L
 
         val options = play.videos.mapNotNull { v ->
-            val urls = v.allUrls
+            val urls = liveUrls(v.allUrls, nowSec)
             if (urls.isEmpty()) return@mapNotNull null
             val rawSize = if (v.sizeBytes > 0L) v.sizeBytes + audioSize else 0L
             DownloadOption(
@@ -471,6 +575,14 @@ object VideoToolsCodec {
         return sortAndDeduplicateOptions(options)
     }
 
+    private fun isAacAudio(id: Int, codecId: Int): Boolean =
+        id != AUDIO_ID_DOLBY && id != AUDIO_ID_FLAC && codecId !in NON_AAC_AUDIO_CODECS
+
+    private fun liveUrls(urls: List<String>, nowSec: Long): List<String> = urls.filter { url ->
+        val deadline = DEADLINE_REGEX.find(url)?.groupValues?.get(1)?.toLongOrNull()
+        deadline == null || deadline > nowSec + DEADLINE_MARGIN_SEC
+    }
+
     private fun bestStandardAudio(array: JSONArray?): AudioStreamInfo? {
         if (array == null || array.length() == 0) return null
         val items = ArrayList<AudioStreamInfo>(array.length())
@@ -479,11 +591,13 @@ object VideoToolsCodec {
             val urls = extractJsonUrls(obj)
             if (urls.isEmpty()) continue
             val id = obj.optInt("id", 0)
+            val codecId = obj.optInt("codecid", 0)
+            if (!isAacAudio(id, codecId)) continue
             items.add(
                 AudioStreamInfo(
                     id = id,
                     bandwidth = obj.optLong("bandwidth", 0L),
-                    codecId = obj.optInt("codecid", 0),
+                    codecId = codecId,
                     sizeBytes = obj.optLong("size", 0L),
                     baseUrl = urls.first(),
                     backupUrls = urls.drop(1),
@@ -511,17 +625,13 @@ object VideoToolsCodec {
             .values
             .map { group -> group.maxBy { it.bandwidth } }
             .sortedWith(
+                // Bilibili qn grows with quality, so descending qn also ranks future tiers (qn > 127) first.
                 compareBy<DownloadOption>(
-                    { qualityRank(it.qn) },
+                    { -it.qn },
                     { codecRank(it.codecId) },
                     { -it.bandwidth },
                 ),
             )
-
-    private fun qualityRank(qn: Int): Int {
-        val idx = QUALITY_ORDER.indexOf(qn)
-        return if (idx >= 0) idx else QUALITY_ORDER.size + (1000 - qn)
-    }
 
     /** Prefer HEVC/AVC before AV1 for broadest Android MediaMuxer & player compatibility. */
     private fun codecRank(codecId: Int): Int = when (codecId) {

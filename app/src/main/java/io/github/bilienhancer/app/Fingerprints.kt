@@ -2,6 +2,7 @@ package io.github.bilienhancer.app
 
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.MethodRef
+import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
@@ -13,6 +14,51 @@ typealias Fingerprint = FindMethod.() -> Unit
 
 object Fingerprints {
     val all: Map<String, Fingerprint> = buildMap {
+        put(QualityRanges.strategy.id) {
+            matcher {
+                declaredClass { usingStrings("auto quality range updated:") }
+                paramCount(0)
+                returnType("kotlin.ranges.ClosedRange")
+            }
+        }
+        put(QualityRanges.initial.id) {
+            matcher {
+                declaredClass { usingStrings("auto quality range updated:") }
+                paramCount(1)
+                returnType("int")
+            }
+        }
+        put(QualityRanges.legacy.id) {
+            matcher {
+                val flow = "kotlinx.coroutines.flow.MutableStateFlow"
+                paramTypes("boolean", flow, flow, "kotlin.jvm.internal.Ref\$BooleanRef", "kotlin.jvm.internal.Ref\$ObjectRef",
+                    null, null, null, "float", "boolean", "boolean")
+                modifiers(Modifier.STATIC)
+                returnType("void")
+            }
+        }
+        put(point("kntr.base.reachability.impl.a", "getCurrentState")) {
+            overrideOf("getCurrentState", { usingStrings("KReachability") })
+        }
+        put(point("com.bilibili.ijk.media.IJKNetworkManager", "getNetworkState")) {
+            overrideOf("getNetworkState", { usingStrings("IJKNetworkManager initialized") })
+        }
+        put(point("tv.danmaku.ijk.media.player.IjkNetworkUtils", "getNetworkState", "android.content.Context")) {
+            matcher {
+                name("getNetworkState")
+                paramTypes("android.content.Context")
+                returnType { usingStrings("WIFI_METERED") }
+                modifiers(Modifier.STATIC)
+            }
+        }
+        put(point("tv.danmaku.ijk.media.player.IjkNetworkUtils", "getNetworkType", "android.net.NetworkCapabilities")) {
+            matcher {
+                name("getNetworkType")
+                paramTypes("android.net.NetworkCapabilities")
+                returnType { usingStrings("WIFI_METERED") }
+                modifiers(Modifier.STATIC)
+            }
+        }
         put(AdapterKind.MOSS.id) {
             matcher {
                 usingStrings("Handler is null for ", "Building IgnetChain with ")

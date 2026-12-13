@@ -2,6 +2,7 @@ package io.github.bilienhancer.net
 
 import io.github.bilienhancer.core.HttpReply
 import io.github.bilienhancer.core.NewSegment
+import io.github.bilienhancer.core.PreSendIOException
 import io.github.bilienhancer.core.RawSegment
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorTransport
@@ -11,8 +12,12 @@ import io.github.bilienhancer.core.WriteResult
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
 import java.net.URL
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 /**
  * Process-shared SponsorBlock HTTP facade backed by [HttpURLConnection], kept outside `core/` so `core/` stays
@@ -56,14 +61,18 @@ private object DefaultSponsorTransport : SponsorTransport {
             conn.setRequestProperty("Origin", "BiliEnhancer")
             conn.setRequestProperty("User-Agent", userAgent)
             if (method == "POST") {
+                // A 3xx must not be followed: the next hop would receive the private userID.
+                conn.instanceFollowRedirects = false
                 conn.doOutput = true
                 if (jsonBody != null) {
                     val bytes = jsonBody.toByteArray(Charsets.UTF_8)
                     conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     conn.setFixedLengthStreamingMode(bytes.size)
+                    connectBeforeSend(conn)
                     conn.outputStream.use { it.write(bytes) }
                 } else {
                     conn.setFixedLengthStreamingMode(0)
+                    connectBeforeSend(conn)
                     conn.outputStream.close()
                 }
             }
@@ -75,6 +84,24 @@ private object DefaultSponsorTransport : SponsorTransport {
         } finally {
             // Preserve HTTP keep-alive on clean stream completion; only force disconnect on errors.
             if (!completed) conn.disconnect()
+        }
+    }
+
+    /**
+     * Opens the socket only. Failures here happen before headers or body are written, so they are safe to fail over.
+     * Anything thrown while writing the body stays a raw [IOException]: the server may already have seen the write.
+     */
+    private fun connectBeforeSend(conn: HttpURLConnection) {
+        try {
+            conn.connect()
+        } catch (e: ConnectException) {
+            throw PreSendIOException(e)
+        } catch (e: UnknownHostException) {
+            throw PreSendIOException(e)
+        } catch (e: NoRouteToHostException) {
+            throw PreSendIOException(e)
+        } catch (e: SSLHandshakeException) {
+            throw PreSendIOException(e)
         }
     }
 

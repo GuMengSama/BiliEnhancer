@@ -121,7 +121,7 @@ sealed interface Write {
 
     data class Number(override val key: String, val value: Int) : Write
 
-    data class Text(override val key: String, val text: String) : Write
+    data class Text(override val key: String, val text: String, val onlyIfUnset: Boolean = false) : Write
 
     companion object {
         /** Null for a key no feature or [Appearance] setting owns, for a [value] of the wrong type, and for an int outside [IntSetting.values]. */
@@ -143,5 +143,5 @@ sealed interface Write {
     }
 }
 
-/** The module app's answer to a put. [reason] says why it was not [saved]. */
-data class PutResult(val saved: Boolean, val reason: String? = null)
+/** The module app's answer to a put. [reason] says why it was not [saved]. [kept] is the value left in place. */
+data class PutResult(val saved: Boolean, val reason: String? = null, val kept: String? = null)

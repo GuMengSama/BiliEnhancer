@@ -1,13 +1,20 @@
 package io.github.bilienhancer.hook
 
+import android.Manifest
+import android.annotation.TargetApi
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import io.github.bilienhancer.core.VideoToolsCodec
+import io.github.bilienhancer.net.DownloadCancelledException
 import java.io.File
+import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -19,95 +26,125 @@ import java.io.IOException
 internal object VideoDownloadExporter {
     private const val SUB_DIR = "BiliEnhancer"
 
-    /** Saves [sourceMp4] into `Download/BiliEnhancer/[fileName]` and returns the display path. */
-    fun exportVideoToDownloads(context: Context, sourceMp4: File, fileName: String): Result<String> = runCatching {
-        if (!sourceMp4.exists() || sourceMp4.length() <= 0L) throw IOException("源视频文件不存在")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$SUB_DIR")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+    @TargetApi(Build.VERSION_CODES.Q)
+    fun muxVideoDirectlyToDownloads(
+        context: Context,
+        fileName: String,
+        cancelled: () -> Boolean,
+        muxIntoFd: (FileDescriptor) -> Result<Unit>,
+    ): Result<String> = runCatching {
+        if (cancelled()) throw DownloadCancelledException()
+        savePending(
+            context.contentResolver, MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            Environment.DIRECTORY_DOWNLOADS, fileName, "video/mp4", cancelled,
+        ) { resolver, uri ->
+            val descriptor = resolver.openFileDescriptor(uri, "rw") ?: throw IOException("无法打开下载文件")
+            descriptor.use {
+                muxIntoFd(it.fileDescriptor).getOrThrow()
+                if (it.statSize == 0L) throw IOException("混流输出的 MP4 文件为空")
             }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("无法写入系统下载目录")
-            try {
-                val out = resolver.openOutputStream(uri) ?: throw IOException("无法打开输出流")
-                out.buffered(128 * 1024).use { output ->
-                    FileInputStream(sourceMp4).buffered(128 * 1024).use { input ->
-                        input.copyTo(output, bufferSize = 128 * 1024)
-                    }
-                    output.flush()
-                }
-                resolver.update(
-                    uri,
-                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                    null,
-                    null,
-                )
-            } catch (t: Throwable) {
-                try {
-                    resolver.delete(uri, null, null)
-                } catch (_: Throwable) {
-                }
-                throw t
-            }
-            "${Environment.DIRECTORY_DOWNLOADS}/$SUB_DIR/$fileName"
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_DIR)
-            if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建目录 ${dir.absolutePath}")
-            val dest = uniqueFile(dir, fileName)
-            FileInputStream(sourceMp4).buffered(128 * 1024).use { input ->
-                FileOutputStream(dest).buffered(128 * 1024).use { output ->
-                    input.copyTo(output, bufferSize = 128 * 1024)
-                    output.flush()
-                }
-            }
-            MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf("video/mp4"), null)
-            "${Environment.DIRECTORY_DOWNLOADS}/$SUB_DIR/${dest.name}"
         }
     }
 
-    /** Saves cover [bytes] into `Pictures/BiliEnhancer/[bvid].[extension]` and returns the display path. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private fun savePending(
+        resolver: ContentResolver,
+        collection: Uri,
+        directory: String,
+        fileName: String,
+        mime: String,
+        cancelled: () -> Boolean,
+        write: (ContentResolver, Uri) -> Unit,
+    ): String {
+        val relativePath = "$directory/$SUB_DIR"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: throw IOException("无法写入 $relativePath")
+        try {
+            write(resolver, uri)
+            if (cancelled()) throw DownloadCancelledException()
+            val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            if (resolver.update(uri, publish, null, null) <= 0) throw IOException("无法发布文件到 $relativePath")
+        } catch (error: Throwable) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            }
+            throw error
+        }
+        val actualName = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()
+        return "$relativePath/${actualName ?: fileName}"
+    }
+
+    fun checkLegacyStorageAccess(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    fun exportVideoToDownloads(
+        context: Context,
+        sourceMp4: File,
+        fileName: String,
+        cancelled: () -> Boolean,
+    ): Result<String> = runCatching {
+        if (sourceMp4.length() <= 0L) throw IOException("源视频文件不存在")
+        saveLegacy(context, Environment.DIRECTORY_DOWNLOADS, fileName, "video/mp4") { dest ->
+            FileInputStream(sourceMp4).use { input ->
+                FileOutputStream(dest).use { output ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        if (cancelled()) throw DownloadCancelledException()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (cancelled()) throw DownloadCancelledException()
+        }
+    }
+
     fun exportCoverToPictures(context: Context, bytes: ByteArray, bvid: String, extension: String): Result<String> = runCatching {
         val fileName = "$bvid.$extension"
         val mime = VideoToolsCodec.coverMime(extension)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$SUB_DIR")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("无法写入相册")
-            try {
+            savePending(
+                context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                Environment.DIRECTORY_PICTURES, fileName, mime, { false },
+            ) { resolver, uri ->
                 (resolver.openOutputStream(uri) ?: throw IOException("无法打开输出流")).use { it.write(bytes) }
-                resolver.update(
-                    uri,
-                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                    null,
-                    null,
-                )
-            } catch (t: Throwable) {
-                try {
-                    resolver.delete(uri, null, null)
-                } catch (_: Throwable) {
-                }
-                throw t
             }
-            "${Environment.DIRECTORY_PICTURES}/$SUB_DIR/$fileName"
         } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), SUB_DIR)
-            if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建目录 ${dir.absolutePath}")
-            val dest = uniqueFile(dir, fileName)
-            dest.writeBytes(bytes)
-            MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mime), null)
-            "${Environment.DIRECTORY_PICTURES}/$SUB_DIR/${dest.name}"
+            saveLegacy(context, Environment.DIRECTORY_PICTURES, fileName, mime) { it.writeBytes(bytes) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveLegacy(context: Context, directory: String, fileName: String, mime: String, write: (File) -> Unit): String {
+        val public = checkLegacyStorageAccess(context)
+        val base = if (public) {
+            Environment.getExternalStoragePublicDirectory(directory)
+        } else {
+            context.getExternalFilesDir(directory) ?: throw IOException("应用外部存储不可用")
+        }
+        val dir = File(base, SUB_DIR)
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建目录 ${dir.absolutePath}")
+        val dest = uniqueFile(dir, fileName)
+        if (!dest.createNewFile()) throw IOException("文件已存在：${dest.name}")
+        try {
+            write(dest)
+            if (public) MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mime), null)
+            return dest.absolutePath
+        } catch (error: Throwable) {
+            dest.delete()
+            throw error
         }
     }
 

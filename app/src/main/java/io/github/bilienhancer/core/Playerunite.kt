@@ -4,10 +4,32 @@ internal object Playerunite {
     const val SERVICE = "bilibili.app.playerunite.v1.Player"
     const val PLAYURL_SERVICE = "bilibili.app.playurl.v1.PlayURL"
 
+    object PlayViewUniteReq {
+        const val VOD = 1
+        const val SPMID = 2
+        const val FROM_SPMID = 3
+        const val EXTRA_CONTENT = 4
+        const val FROM_SCENE = 8
+    }
+
+    object VideoVod {
+        const val QN = 3
+        const val FNVAL = 5
+        const val DOWNLOAD = 6
+        const val FOURK = 8
+        const val IS_NEED_TRIAL = 11
+    }
+
+    object LegacyPlayViewReq {
+        const val SPMID = 9
+        const val FROM_SPMID = 10
+    }
+
     object PlayViewUniteReply {
         const val VOD_INFO = 1
         const val PLAY_ARC_CONF = 2
         const val PLAY_ARC = 6
+        const val QN_TRIAL_INFO = 7
     }
 
     object PlayArc {
@@ -26,6 +48,19 @@ internal object Playerunite {
         const val DASH_AUDIO = 6
         const val DOLBY = 7
         const val LOSS_LESS_ITEM = 9
+        const val QN_PANEL = 12
+    }
+
+    object QnPanel {
+        const val ITEMS = 1
+        const val STREAM_INFO = 1
+        const val GROUP = 2
+    }
+
+    object QnGroup {
+        const val NEED_VIP = 1
+        const val VIP_FREE = 3
+        const val STREAM_INFOS = 6
     }
 
     object Stream {
@@ -42,10 +77,12 @@ internal object Playerunite {
         const val QUALITY = 1
         const val FORMAT = 2
         const val DESCRIPTION = 3
+        const val ERR_CODE = 4
         const val NEED_VIP = 6
         const val NEED_LOGIN = 7
         const val NEW_DESCRIPTION = 11
         const val DISPLAY_DESC = 12
+        const val VIP_FREE = 14
     }
 
     object DashVideo {

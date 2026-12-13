@@ -76,6 +76,8 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.YST_PASTER -> SettingsIcons.TvOff
     Features.DM_COMMAND -> SettingsIcons.ListChecks
     Features.SPONSOR_SKIP -> SettingsIcons.FastForward
+    Features.VIDEO_QUALITY -> SettingsIcons.Sliders
+    Features.FAKE_WIFI -> SettingsIcons.Cast
     Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
     Features.TEEN_POPUP -> SettingsIcons.ShieldCheck
     Features.HOME_POPUP -> SettingsIcons.BellOff

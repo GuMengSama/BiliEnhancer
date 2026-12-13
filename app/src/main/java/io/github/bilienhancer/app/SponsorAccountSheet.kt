@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.AccountSetting
 import io.github.bilienhancer.core.IdChangeCheck
+import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.SponsorUserInfo
 import io.github.bilienhancer.core.UserIdCheck
@@ -82,11 +83,22 @@ internal fun SponsorAccountPreference(
         startAction = startAction,
         enabled = enabled,
         onClick = {
-            if (activeId.isEmpty()) {
-                val generated = SponsorContributor.generateUserId()
-                if (!onSavePrivateId(generated)) return@ArrowPreference
-                activeId = generated
+            // Read the live preference under the same lock ConfigProvider uses, so a stale empty
+            // `activeId` cannot generate over an id imported while this composition was showing.
+            val chosen = synchronized(configWriteLock) {
+                val live = ConfigChannel.prefs()?.getString(setting.key, null)?.trim().orEmpty()
+                when {
+                    live.isNotEmpty() -> live
+                    storedPrivateId.trim().isNotEmpty() -> storedPrivateId.trim()
+                    activeId.trim().isNotEmpty() -> activeId.trim()
+                    else -> {
+                        val generated = SponsorContributor.generateUserId()
+                        if (onSavePrivateId(generated)) generated else null
+                    }
+                }
             }
+            if (chosen == null) return@ArrowPreference
+            activeId = chosen
             reloadSeq++
             showMain = true
         },
@@ -103,7 +115,7 @@ internal fun SponsorAccountPreference(
         }
         stats = result.fold(
             onSuccess = { AccountStats.Loaded(publicId, it) },
-            onFailure = { AccountStats.Failed(publicId, it.message ?: it.javaClass.simpleName) },
+            onFailure = { AccountStats.Failed(publicId, redactAccountError(it.message, targetId)) },
         )
     }
 
@@ -200,7 +212,8 @@ internal fun SponsorAccountPreference(
         warning = confirm?.warning,
         onDismiss = { subDialog = AccountSubDialog.None },
         onApply = { newId ->
-            if (!onSavePrivateId(newId)) return@ConfirmChangeSubDialog
+            val saved = synchronized(configWriteLock) { onSavePrivateId(newId) }
+            if (!saved) return@ConfirmChangeSubDialog
             activeId = newId
             subDialog = AccountSubDialog.None
             reloadSeq++
@@ -253,7 +266,7 @@ private fun UsernameSubDialog(
                                     onUpdated()
                                     onDismiss()
                                 } else {
-                                    error = "失败（${result.httpCode ?: "—"}）：${result.message}"
+                                    error = "失败（${result.httpCode ?: "—"}）：${redactAccountError(result.message, privateId)}"
                                 }
                             }
                         }
@@ -376,6 +389,12 @@ private fun ConfirmChangeSubDialog(
             )
         }
     }
+}
+
+private fun redactAccountError(message: String?, privateId: String): String {
+    val raw = message?.takeIf { it.isNotBlank() } ?: return ""
+    val out = SponsorApi.redactCredentials(raw)
+    return if (privateId.isNotEmpty() && privateId in out) out.replace(privateId, "***") else out
 }
 
 private fun copyToClipboard(context: Context, text: String, toastMessage: String, sensitive: Boolean) {

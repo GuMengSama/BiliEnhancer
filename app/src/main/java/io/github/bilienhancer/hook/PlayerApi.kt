@@ -22,6 +22,9 @@ internal class PlayerApi(private val loader: ClassLoader) {
     private val getPosition = core.publicMethod("getCurrentPosition")
     private val seek = core.publicMethod("seekTo", Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!)
     private val register = core.publicMethod("registerPlayerProgressObserver", observer)
+    private val getCurrentQuality = runCatching { core.publicMethod("getCurrentQuality") }.getOrNull()
+    private val getCurrentAudioStream = runCatching { core.publicMethod("getCurrentAudioStream") }.getOrNull()
+    private val getCurrentPlayUrl = runCatching { core.publicMethod("getCurrentPlayUrl", Boolean::class.javaPrimitiveType!!) }.getOrNull()
     private val getTag = widget.publicMethod("getTag")
     private val getView = absWidget.publicMethod("getView")
     private val getParams = loader.load("tv.danmaku.biliplayerv2.service.IPlayDirector").publicMethod("getCurrentPlayableParams")
@@ -37,6 +40,17 @@ internal class PlayerApi(private val loader: ClassLoader) {
     fun director(container: Any): Any = call(getDirector, null, container)!!
 
     fun position(core: Any): Int = call(getPosition, core) as Int
+
+    fun currentQuality(core: Any): Int =
+        getCurrentQuality?.let { runCatching { (call(it, core) as? Number)?.toInt() ?: 0 }.getOrDefault(0) }
+            ?.takeIf { it > 0 } ?: 0
+
+    fun currentAudioStream(core: Any): Int =
+        getCurrentAudioStream?.let { runCatching { (call(it, core) as? Number)?.toInt() ?: 0 }.getOrDefault(0) }
+            ?.takeIf { it > 0 } ?: 0
+
+    fun currentPlayUrl(core: Any, audio: Boolean): String =
+        getCurrentPlayUrl?.let { runCatching { call(it, core, audio) as? String }.getOrNull() }.orEmpty()
 
     fun seekTo(core: Any, ms: Int) {
         call(seek, core, ms, false)

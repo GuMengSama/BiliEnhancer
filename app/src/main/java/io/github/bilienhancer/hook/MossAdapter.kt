@@ -64,13 +64,17 @@ class MossAdapter(
         router.trace(AdapterKind.MOSS, rpc, "gRPC", request.size, "req")
         val callback = args[3] ?: return null
         if (CallbackProxy.isWrapped(callback) || !router.mossWanted(rpc)) return null
+        val call = router.prepareMoss(rpc, request)
         @Suppress("UNCHECKED_CAST")
         val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback) { reply ->
             router.trace(AdapterKind.MOSS, rpc, "gRPC", reply.size, "resp")
             dumpReply(rpc, reply)
-            router.applyMoss(rpc, reply)
+            call?.reply(reply) ?: router.applyMoss(rpc, reply)
         }
-        return args.toTypedArray().also { it[3] = wrapped }
+        return args.toTypedArray().also {
+            it[2] = call?.request ?: request
+            it[3] = wrapped
+        }
     }
 
     private fun dumpReply(rpc: String, reply: ByteArray) {

@@ -47,24 +47,17 @@ internal class VideoToolsTracker(
     private val playByAid = lruMap<Long, CapturedPlayInfo>(CACHE_SIZE)
     private val metaByBvid = lruMap<String, CapturedVideoMeta>(CACHE_SIZE)
     private val metaByAid = lruMap<Long, CapturedVideoMeta>(CACHE_SIZE)
-    @Volatile private var latestPlay: CapturedPlayInfo? = null
-    @Volatile private var latestMeta: CapturedVideoMeta? = null
 
     override fun onPlayView(info: CapturedPlayInfo) {
+        if (info.aid <= 0L || info.cid <= 0L) return
         synchronized(lock) {
-            latestPlay = info
-            if (info.aid > 0L && info.cid > 0L) {
-                playByPage[VideoPage(info.aid, info.cid)] = info
-            }
-            if (info.aid > 0L) {
-                playByAid[info.aid] = info
-            }
+            playByPage[VideoPage(info.aid, info.cid)] = info
+            playByAid[info.aid] = info
         }
     }
 
     override fun onViewMeta(meta: CapturedVideoMeta) {
         synchronized(lock) {
-            latestMeta = meta
             if (meta.bvid.isNotEmpty()) metaByBvid[meta.bvid] = meta
             if (meta.aid > 0L) metaByAid[meta.aid] = meta
         }
@@ -87,20 +80,32 @@ internal class VideoToolsTracker(
     }
 
     /** Seeks the player attached to [activity] to [positionMs]. Returns true when a bound player handled it. */
-    fun seekTo(activity: Activity, positionMs: Int): Boolean {
-        val core = synchronized(lock) { boundPlayers[activity]?.core?.get() } ?: return false
+    fun seekTo(activity: Activity, expectedBvid: String, expectedCid: Long, positionMs: Long): Boolean {
+        val bound = synchronized(lock) { boundPlayers[activity] } ?: return false
+        fun invalidate(): Boolean {
+            synchronized(lock) {
+                if (boundPlayers[activity] === bound) boundPlayers.remove(activity)
+            }
+            return false
+        }
+        if (positionMs !in 0L..Int.MAX_VALUE.toLong()) return invalidate()
+        val core = bound.core.get() ?: return invalidate()
         return try {
-            api.seekTo(core, positionMs.coerceAtLeast(0))
+            val page = bound.director.get()?.let(api::page) ?: return invalidate()
+            if (Bvid.of(page.aid) != expectedBvid || (expectedCid > 0L && page.cid != expectedCid)) return invalidate()
+            if (synchronized(lock) { boundPlayers[activity] !== bound }) return false
+            api.seekTo(core, positionMs.toInt())
             true
         } catch (t: Throwable) {
             log.warn("video tools: seekTo($positionMs) failed", t)
-            false
+            invalidate()
         }
     }
 
     /** Resolves the best available video identity and captured metadata for [activity]. */
     fun resolve(activity: Activity): VideoPageContext? {
-        val livePage = livePageOf(activity)
+        val live = livePlaybackOf(activity)
+        val livePage = live?.page ?: fallbackSnapshot(activity)?.page
         val intentIdentity = extractFromIntent(activity)
         val viewBvid = if (livePage == null && intentIdentity.bvid == null) extractBvidFromViews(activity) else null
 
@@ -109,15 +114,14 @@ internal class VideoToolsTracker(
                 ?: intentIdentity.aid?.takeIf { it in Bvid.AIDS }
                 ?: intentIdentity.bvid?.let { metaByBvid[it]?.aid }
                 ?: viewBvid?.let { metaByBvid[it]?.aid }
-                ?: latestMeta?.aid?.takeIf { it > 0L && livePage == null && intentIdentity.bvid == null && viewBvid == null }
                 ?: 0L
 
             val bvid = when {
                 aid in Bvid.AIDS -> Bvid.of(aid)
                 intentIdentity.bvid != null -> intentIdentity.bvid
                 viewBvid != null -> viewBvid
-                else -> latestMeta?.bvid?.takeIf { it.isNotEmpty() }
-            } ?: return null
+                else -> return null
+            }
 
             val meta = metaByBvid[bvid] ?: aid.takeIf { it > 0L }?.let { metaByAid[it] }
             val cid = livePage?.cid
@@ -125,11 +129,22 @@ internal class VideoToolsTracker(
                 ?: meta?.cid?.takeIf { it > 0L }
                 ?: 0L
 
-            val playInfo = when {
-                aid > 0L && cid > 0L -> playByPage[VideoPage(aid, cid)] ?: playByAid[aid]
+            val capturedPlay = when {
+                aid > 0L && cid > 0L -> playByPage[VideoPage(aid, cid)]
                 aid > 0L -> playByAid[aid]
-                else -> latestPlay?.takeIf { it.aid == 0L || (meta != null && it.aid == meta.aid) }
-            } ?: latestPlay?.takeIf { aid == 0L && cid == 0L }
+                else -> null
+            }
+            val playInfo = if (capturedPlay != null && live != null && live.page.aid == aid && (cid <= 0L || live.page.cid == cid)) {
+                VideoToolsCodec.applyLiveSelection(
+                    play = capturedPlay,
+                    liveQuality = live.quality,
+                    liveAudioId = live.audioId,
+                    liveVideoUrl = live.videoUrl,
+                    liveAudioUrl = live.audioUrl,
+                )
+            } else {
+                capturedPlay
+            }
 
             return VideoPageContext(
                 bvid = bvid,
@@ -141,12 +156,24 @@ internal class VideoToolsTracker(
         }
     }
 
-    private fun livePageOf(activity: Activity): VideoPage? {
-        val director = synchronized(lock) { boundPlayers[activity]?.director?.get() }
-        if (director != null) {
-            runCatching { api.page(director) }.getOrNull()?.let { return it }
-        }
-        return fallbackSnapshot(activity)?.page
+    private class LivePlayback(
+        val page: VideoPage,
+        val quality: Int,
+        val audioId: Int,
+        val videoUrl: String,
+        val audioUrl: String,
+    )
+
+    private fun livePlaybackOf(activity: Activity): LivePlayback? {
+        val bound = synchronized(lock) { boundPlayers[activity] } ?: return null
+        val director = bound.director.get() ?: return null
+        val page = runCatching { api.page(director) }.getOrNull() ?: return null
+        val core = bound.core.get()
+        val quality = core?.let(api::currentQuality) ?: 0
+        val audioId = core?.let(api::currentAudioStream) ?: 0
+        val videoUrl = core?.let { api.currentPlayUrl(it, false) }.orEmpty()
+        val audioUrl = core?.let { api.currentPlayUrl(it, true) }.orEmpty()
+        return LivePlayback(page, quality, audioId, videoUrl, audioUrl)
     }
 
     private class IntentIdentity(val bvid: String?, val aid: Long?, val cid: Long?)

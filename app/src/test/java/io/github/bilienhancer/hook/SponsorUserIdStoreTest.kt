@@ -120,10 +120,56 @@ class SponsorUserIdStoreTest {
         connected = true
         assertEquals(generated, store.resolve(ctx))
         assertEquals(1, sent.size)
-        assertEquals(Write.Text(sponsorAccountSetting.key, generated), sent.single())
+        assertEquals(Write.Text(sponsorAccountSetting.key, generated, onlyIfUnset = true), sent.single())
 
         assertEquals(generated, store.resolve(ctx))
         assertEquals("must not re-send on every resolve", 1, sent.size)
         assertFalse(log.warns.any { it.contains("failed") })
+    }
+
+    @Test
+    fun pendingOverrideDoesNotMaskANewerModuleId() {
+        val log = RecordingLogger()
+        val mainQueue = ArrayList<Runnable>()
+        var remote = "pre-save-id"
+        val writer = ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { mainQueue += it })
+        val ctx = PrefsContext(MemoryPrefs())
+        val store = SponsorUserIdStore(writer, log, remoteConnected = { true }, readRemote = { remote })
+
+        store.save(ctx, "pending-id") { _, _ -> }
+        while (mainQueue.isNotEmpty()) mainQueue.removeAt(0).run()
+        assertEquals("pending-id", store.resolve(ctx))
+
+        remote = ""
+        assertEquals("pending-id", store.resolve(ctx))
+        remote = "pre-save-id"
+        assertEquals("pending-id", store.resolve(ctx))
+
+        remote = "imported-module-id"
+        assertEquals("imported-module-id", store.resolve(ctx))
+        assertEquals("imported-module-id", store.resolve(ctx))
+    }
+
+    @Test
+    fun conditionalSyncAdoptsTheIdTheModuleAlreadyStored() {
+        val log = RecordingLogger()
+        val sent = ArrayList<Write>()
+        val kept = "imported-from-module-1234"
+        val writer = ConfigWriter(
+            log,
+            { sent += it; PutResult(false, "已有设置", kept) },
+            Executor { it.run() },
+            Executor { it.run() },
+        )
+        val prefs = MemoryPrefs()
+        val ctx = PrefsContext(prefs)
+        val store = SponsorUserIdStore(writer, log, remoteConnected = { true }, readRemote = { "" })
+
+        val generated = store.resolve(ctx)
+        assertTrue(generated != kept)
+        assertEquals(Write.Text(sponsorAccountSetting.key, generated, onlyIfUnset = true), sent.single())
+        assertEquals(kept, store.resolve(ctx))
+        assertEquals("must not push the generated id again", 1, sent.size)
+        assertEquals(kept, prefs.getString("private_user_id", null))
     }
 }

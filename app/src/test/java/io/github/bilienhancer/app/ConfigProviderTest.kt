@@ -51,7 +51,7 @@ class ConfigProviderTest {
         }
 
         override fun getAll(): MutableMap<String, *> = written
-        override fun getString(key: String, defValue: String?) = defValue
+        override fun getString(key: String, defValue: String?) = written[key] as? String ?: defValue
         override fun getStringSet(key: String, defValues: MutableSet<String>?) = defValues
         override fun getInt(key: String, defValue: Int) = defValue
         override fun getLong(key: String, defValue: Long) = defValue
@@ -106,5 +106,28 @@ class ConfigProviderTest {
             assertTrue(result.reason, !result.reason.isNullOrBlank())
         }
         assertFalse("the framework link is not awaited for a refused write", asked)
+    }
+
+    @Test
+    fun onlyIfUnsetPreservesAStoredAccountIdAndFillsABlankOne() {
+        val existing = RecordingPrefs()
+        existing.written["account_id"] = "imported-id-1234"
+        assertEquals(
+            PutResult(false, ALREADY_SET_REASON, "imported-id-1234"),
+            put(features, "account_id", "generated-id-567890", onlyIfUnset = true) { existing },
+        )
+        assertEquals("imported-id-1234", existing.written["account_id"])
+
+        assertEquals(PutResult(true), put(features, "account_id", "replaced-id-5678") { existing })
+        assertEquals("replaced-id-5678", existing.written["account_id"])
+
+        val empty = RecordingPrefs()
+        assertEquals(PutResult(true), put(features, "account_id", "generated-id-567890", onlyIfUnset = true) { empty })
+        assertEquals("generated-id-567890", empty.written["account_id"])
+
+        val blank = RecordingPrefs()
+        blank.written["account_id"] = "   "
+        assertTrue(put(features, "account_id", "generated-id-567890", onlyIfUnset = true) { blank }.saved)
+        assertEquals("generated-id-567890", blank.written["account_id"])
     }
 }

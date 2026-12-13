@@ -61,6 +61,26 @@ class Router(
     fun applyMoss(rpc: String, bytes: ByteArray): ByteArray =
         apply(moss[rpc], bytes) { rule, value -> rule.edit(value) }
 
+    internal class MossCall(val request: ByteArray, val reply: (ByteArray) -> ByteArray)
+
+    internal fun prepareMoss(rpc: String, request: ByteArray): MossCall? {
+        val entries = moss[rpc] ?: return null
+        if (entries.none { it.rule.prepare != null }) return null
+        var outgoing = request
+        val accepted = entries.filter { entry ->
+            val prepare = entry.rule.prepare ?: return@filter true
+            if (!usable(entry)) return@filter false
+            try {
+                outgoing = prepare(outgoing) ?: return@filter false
+                true
+            } catch (failure: Throwable) {
+                fail(entry.feature.key, failure)
+                false
+            }
+        }
+        return MossCall(outgoing) { bytes -> apply(accepted, bytes) { rule, value -> rule.edit(value) } }
+    }
+
     fun applyRest(path: String, body: Any): Any =
         apply(rest[path], body) { rule, value -> rule.edit(value) }
 
@@ -131,6 +151,20 @@ class Router(
                         hit(entry, counted)
                         current = Call(outcome.args, current.returnType, current.params, current.loader, current.owner, current.receiver)
                         rewritten = true
+                    }
+                    is Outcome.Transform -> {
+                        check(!rewritten && !ref.isConstructor) { "cannot transform a constructor or rewritten call" }
+                        return Outcome.Transform { original ->
+                            try {
+                                val result = outcome.result(original)
+                                check(fits(result, current.returnType)) { "invalid transformed return type" }
+                                if (result !== original) hit(entry, counted)
+                                result
+                            } catch (failure: Throwable) {
+                                fail(entry.feature.key, failure)
+                                original
+                            }
+                        }
                     }
                     is Outcome.After -> {
                         check(!rewritten) { "cannot mix Outcome.After after Outcome.Rewrite" }

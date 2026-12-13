@@ -27,6 +27,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.NewSegment
 import io.github.bilienhancer.core.RawSegment
 import io.github.bilienhancer.core.SegmentDraft
+import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorBlock
 import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.SponsorSkip
@@ -44,9 +45,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Resolves and persists the SponsorBlock private user ID inside the Bilibili host process.
  *
- * - Keeps a [pendingOverride] so a just-saved ID is never reverted by a stale remote snapshot before reload.
- * - Never pushes a locally generated ID back to the module app unless remote preferences are confirmed connected
- *   and empty, preventing overwriting a contributor ID configured in the module app.
+ * - Keeps a pending id so a just-saved ID is not reverted by the pre-save remote snapshot, but drops it as soon as
+ *   the remote value changes to a different non-empty id (a newer import wins immediately).
+ * - Pushes a locally generated ID only when remote preferences are confirmed connected and empty, and only with
+ *   [Write.Text.onlyIfUnset] so an id imported in the module app is preserved and returned.
  * - Caches the local SharedPreferences value in memory to avoid repeated main-thread disk reads.
  */
 internal class SponsorUserIdStore(
@@ -55,18 +57,20 @@ internal class SponsorUserIdStore(
     private val remoteConnected: () -> Boolean = { true },
     private val readRemote: () -> String = { SponsorSkip.privateUserId },
 ) {
-    @Volatile private var pendingOverride: String? = null
+    private class Pending(val id: String, val baseline: String)
+
+    @Volatile private var pending: Pending? = null
     @Volatile private var localCache: String? = null
     private val syncedLocalOnce = AtomicBoolean(false)
 
     fun resolve(context: Context): String {
         val remote = readRemote().trim()
-        pendingOverride?.let { pending ->
-            if (remote == pending) {
-                pendingOverride = null
-            } else {
-                return pending
-            }
+        val held = pending
+        if (held != null) {
+            val caughtUp = remote == held.id
+            val superseded = remote.isNotEmpty() && remote != held.baseline && remote != held.id
+            if (!caughtUp && !superseded) return held.id
+            if (pending === held) pending = null
         }
         if (remote.isNotEmpty()) {
             writeLocal(context, remote)
@@ -75,27 +79,28 @@ internal class SponsorUserIdStore(
         val local = readLocal(context)
         if (local.isNotEmpty()) {
             if (remoteConnected() && syncedLocalOnce.compareAndSet(false, true)) {
-                syncToModule(local)
+                syncToModule(context, local)
             }
             return local
         }
         val generated = SponsorContributor.generateUserId()
         writeLocal(context, generated)
         if (remoteConnected() && syncedLocalOnce.compareAndSet(false, true)) {
-            syncToModule(generated)
+            syncToModule(context, generated)
         }
         return generated
     }
 
     fun save(context: Context, newId: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
         val trimmed = newId.trim()
-        pendingOverride = trimmed
+        val next = Pending(trimmed, readRemote().trim())
+        pending = next
         writer.send(Write.Text(sponsorAccountSetting.key, trimmed)) { result ->
             if (result.saved) {
                 writeLocal(context, trimmed)
-            } else {
-                if (pendingOverride == trimmed) pendingOverride = null
-                log.warn("sponsor: failed to sync private user id: ${result.reason}")
+            } else if (pending === next) {
+                pending = null
+                log.warn("sponsor: failed to sync private user id: ${redactUserText(result.reason, trimmed)}")
             }
             onDone(result.saved, result.reason)
         }
@@ -128,12 +133,16 @@ internal class SponsorUserIdStore(
         }
     }
 
-    private fun syncToModule(id: String) {
-        writer.send(Write.Text(sponsorAccountSetting.key, id)) { result ->
-            if (!result.saved) {
+    private fun syncToModule(context: Context, id: String) {
+        writer.send(Write.Text(sponsorAccountSetting.key, id, onlyIfUnset = true)) { result ->
+            if (result.saved) return@send
+            val kept = result.kept?.trim().orEmpty()
+            if (kept.isNotEmpty()) {
+                if (kept != id) writeLocal(context, kept)
+            } else {
                 syncedLocalOnce.set(false)
-                log.info("sponsor: private id kept locally (${result.reason})")
             }
+            log.info("sponsor: private id kept locally (${redactUserText(result.reason, id)})")
         }
     }
 
@@ -154,6 +163,13 @@ internal object SponsorDialogs {
     private val io = Executors.newCachedThreadPool { task -> Thread(task, "BiliEnhancer-sb-ui").apply { isDaemon = true } }
     private val drafts = object : LinkedHashMap<String, MutableList<SegmentDraft>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableList<SegmentDraft>>) = size > MAX_DRAFT_VIDEOS
+    }
+    private val inFlightSubmits = HashSet<String>()
+
+    private sealed interface ExistingState {
+        data object Loading : ExistingState
+        data class Loaded(val segments: List<RawSegment>) : ExistingState
+        data class Failed(val message: String) : ExistingState
     }
 
     fun showSegmentList(
@@ -211,7 +227,7 @@ internal object SponsorDialogs {
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
                 result.fold(
                     onSuccess = { render(it, null) },
-                    onFailure = { render(null, it.message ?: it.javaClass.simpleName) },
+                    onFailure = { render(null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) },
                 )
             }
         }
@@ -292,13 +308,14 @@ internal object SponsorDialogs {
         val appContext = activity.applicationContext
         io.execute {
             val result = runCatching { SponsorHttp.vote(segment.uuid, userId, type, category) }
-                .getOrElse { WriteResult(false, null, null, it.message ?: it.javaClass.simpleName) }
-            log.info("sponsor: vote ${segment.uuid} type=$type category=$category -> ${result.httpCode} ${result.message}")
+                .getOrElse { WriteResult(false, null, null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) }
+            val detail = redactUserText(result.message, userId)
+            log.info("sponsor: vote ${segment.uuid} type=$type category=$category -> ${result.httpCode} $detail")
             main.post {
                 val message = when {
                     result.success -> if (category != null) "已提交改分类" else "投票成功"
                     result.httpCode == 405 -> "已经投过票了"
-                    else -> "失败（${result.httpCode ?: "网络错误"}）：${result.message}"
+                    else -> "失败（${result.httpCode ?: "网络错误"}）：$detail"
                 }
                 Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
             }
@@ -325,9 +342,13 @@ internal object SponsorDialogs {
             }
         }
 
-        val existing = AtomicReference<List<RawSegment>>(emptyList())
+        val existing = AtomicReference<ExistingState>(ExistingState.Loading)
         io.execute {
-            SponsorHttp.fetchAllSegments(bvid, cid).getOrNull()?.let(existing::set)
+            val loaded = SponsorHttp.fetchAllSegments(bvid, cid).fold(
+                onSuccess = { ExistingState.Loaded(it) },
+                onFailure = { ExistingState.Failed(redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) },
+            )
+            existing.set(loaded)
         }
 
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -405,17 +426,31 @@ internal object SponsorDialogs {
                     if (SponsorContributor.checkUserId(userId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
                         add("私人 ID 少于 ${SponsorContributor.SERVER_MIN_USER_ID_LENGTH} 位，服务器很可能拒绝。")
                     }
-                    SponsorContributor.findDuplicateWarning(candidates, existing.get())?.let(::add)
+                    when (val state: ExistingState = existing.get() ?: ExistingState.Loading) {
+                        ExistingState.Loading -> add("已有片段还在加载，暂时无法检查是否与别人的提交重复。")
+                        is ExistingState.Failed -> add("已有片段加载失败（${state.message}），暂时无法检查是否重复。")
+                        is ExistingState.Loaded -> SponsorContributor.findDuplicateWarning(candidates, state.segments)?.let(::add)
+                    }
                 }
                 val send = {
-                    button.isEnabled = false
-                    submitAsync(activity, snapshot, durationSec ?: 0.0, userId, candidates, log) { ok ->
-                        if (ok) {
-                            synchronized(drafts) { drafts.remove(key) }
-                            onSubmitted(snapshot)
-                            safeDismiss(activity, dialog)
-                        } else if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
-                            button.isEnabled = true
+                    val started = synchronized(inFlightSubmits) { inFlightSubmits.add(key) }
+                    if (!started) {
+                        toast(activity, "这个视频正在提交，请稍候")
+                    } else {
+                        button.isEnabled = false
+                        val submittedDrafts = videoDrafts.toList()
+                        submitAsync(activity, snapshot, durationSec ?: 0.0, userId, candidates, log) { ok ->
+                            synchronized(inFlightSubmits) { inFlightSubmits.remove(key) }
+                            if (ok) {
+                                synchronized(drafts) {
+                                    videoDrafts.removeAll { draft -> submittedDrafts.any { it === draft } }
+                                    if (videoDrafts.isEmpty()) drafts.remove(key)
+                                }
+                                onSubmitted(snapshot)
+                                safeDismiss(activity, dialog)
+                            } else if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
+                                button.isEnabled = true
+                            }
                         }
                     }
                 }
@@ -448,15 +483,17 @@ internal object SponsorDialogs {
             val result = runCatching {
                 SponsorHttp.submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
             }.getOrElse {
-                log.warn("sponsor: submit failed", it)
-                WriteResult(false, null, null, it.message ?: it.javaClass.simpleName)
+                val detail = redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }
+                log.warn("sponsor: submit failed: $detail")
+                WriteResult(false, null, null, detail)
             }
-            log.info("sponsor: submit ${snapshot.bvid} cid=${snapshot.page.cid} n=${segments.size} -> ${result.httpCode} ${result.message}")
+            val detail = redactUserText(result.message, userId)
+            log.info("sponsor: submit ${snapshot.bvid} cid=${snapshot.page.cid} n=${segments.size} -> ${result.httpCode} $detail")
             main.post {
                 val message = if (result.success) {
                     "提交成功，感谢贡献！"
                 } else {
-                    "提交失败（${result.httpCode ?: "网络错误"}）：${result.message}"
+                    "提交失败（${result.httpCode ?: "网络错误"}）：$detail"
                 }
                 Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
                 onDone(result.success)
@@ -615,7 +652,7 @@ internal object SponsorDialogs {
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
                 status.text = info.fold(
                     onSuccess = { user -> "${SponsorContributor.formatUserInfo(user)}\n\n公开 ID：$publicId" },
-                    onFailure = { "获取失败：${it.message ?: it.javaClass.simpleName}" },
+                    onFailure = { "获取失败：${redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }}" },
                 )
             }
         }
@@ -648,10 +685,11 @@ internal object SponsorDialogs {
                         val appContext = activity.applicationContext
                         io.execute {
                             val result = runCatching { SponsorHttp.setUsername(privateId, name) }
-                                .getOrElse { WriteResult(false, null, null, it.message ?: it.javaClass.simpleName) }
-                            log.info("sponsor: setUsername -> ${result.httpCode} ${result.message}")
+                                .getOrElse { WriteResult(false, null, null, redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }) }
+                            val detail = redactUserText(result.message, privateId)
+                            log.info("sponsor: setUsername -> ${result.httpCode} $detail")
                             main.post {
-                                val msg = if (result.success) "用户名已更新" else "失败（${result.httpCode ?: "—"}）：${result.message}"
+                                val msg = if (result.success) "用户名已更新" else "失败（${result.httpCode ?: "—"}）：$detail"
                                 Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
                                 if (result.success) {
                                     safeDismiss(activity, dialog)
@@ -735,7 +773,7 @@ internal object SponsorDialogs {
             }
             .setPositiveButton("确认更换") { _, _ ->
                 userIdStore.save(appContext, newId) { saved, reason ->
-                    val text = if (saved) "私人 ID 已更换" else "保存失败：${reason ?: "未知原因"}"
+                    val text = if (saved) "私人 ID 已更换" else "保存失败：${redactUserText(reason, newId).ifBlank { "未知原因" }}"
                     Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
                 }
             }
@@ -801,4 +839,11 @@ internal object SponsorDialogs {
 
     private const val MAX_DRAFT_VIDEOS = 16
     private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+}
+
+private fun redactUserText(message: String?, userId: String = ""): String {
+    val raw = message?.takeIf { it.isNotBlank() } ?: return ""
+    var out = SponsorApi.redactCredentials(raw)
+    if (userId.isNotEmpty() && userId in out) out = out.replace(userId, "***")
+    return out
 }

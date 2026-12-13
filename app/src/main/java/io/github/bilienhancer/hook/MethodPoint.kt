@@ -4,6 +4,7 @@ import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.Outcome
+import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.Router
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
@@ -21,7 +22,15 @@ class MethodPoint(
     private lateinit var loader: ClassLoader
     private lateinit var owner: Class<*>
 
-    override fun find(classLoader: ClassLoader): Executable = classLoader.resolve(target)
+    override fun find(classLoader: ClassLoader): Executable = when (target) {
+        QualityRanges.initial -> classLoader.load(target.className).declaredMethods.singleOrNull {
+            it.parameterCount == 1 && !it.parameterTypes[0].isPrimitive && it.returnType == Int::class.javaPrimitiveType
+        } ?: throw HookMissing("unique initial quality method in ${target.className}")
+        QualityRanges.legacy -> runCatching { classLoader.resolve(target) }.getOrElse {
+            classLoader.resolve(target.copy(className = "z052"))
+        }
+        else -> classLoader.resolve(target)
+    }
 
     override fun bind(target: Executable, classLoader: ClassLoader) {
         returnType = when {
@@ -39,6 +48,7 @@ class MethodPoint(
             is Outcome.Return -> outcome.value
             is Outcome.Rewrite -> chain.proceed(outcome.args.toTypedArray())
             is Outcome.After -> chain.proceed().also { outcome.action() }
+            is Outcome.Transform -> outcome.result(chain.proceed())
             Outcome.Proceed, Outcome.Watched -> chain.proceed()
         }
 }

@@ -31,6 +31,15 @@ object Contract {
     const val EXTRA_SAVED = "saved"
     const val EXTRA_REASON = "reason"
 
+    /**
+     * Optional boolean on a put. When true, a text value is stored only if the current one is missing or blank,
+     * so a generated id cannot overwrite one the module app already imported.
+     */
+    const val EXTRA_IF_EMPTY = "ifEmpty"
+
+    /** Optional string on a put reply: the value left in place when [EXTRA_IF_EMPTY] refuses an overwrite. */
+    const val EXTRA_KEPT = "kept"
+
     /** Boolean extra of the host's settings activity: show BiliEnhancer's page in it. */
     const val EXTRA_IN_APP = "io.github.bilienhancer.in_app"
 

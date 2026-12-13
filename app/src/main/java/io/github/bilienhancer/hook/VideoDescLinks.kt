@@ -3,12 +3,14 @@ package io.github.bilienhancer.hook
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
+import android.text.Layout
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.TextView
 import io.github.bilienhancer.core.Logger
 import io.github.libxposed.api.XposedInterface
@@ -76,11 +78,11 @@ internal class VideoDescLinks(
         val activity = unwrapActivity(tv.context) ?: return null
         if (!isVideoDetailActivity(activity)) return null
         if (!isDescriptionView(tv)) return null
-        if (!claimForActivity(activity, tv)) return null
         val raw = text.toString()
         if (raw.isBlank()) return null
         if ((text as? Spanned)?.getSpans(0, text.length, LinkMarkerSpan::class.java)?.isNotEmpty() == true) return null
         if (raw.contains(SENTINEL)) return null
+        if (!claimForActivity(activity, tv)) return null
 
         installSpanTouchListener(tv)
         val builder = SpannableStringBuilder(text).append("\n\n").append(SENTINEL).append(" ")
@@ -112,46 +114,80 @@ internal class VideoDescLinks(
     @SuppressLint("ClickableViewAccessibility")
     private fun installSpanTouchListener(tv: TextView) {
         if (tv.getTag(TAG_KEY) === TOUCH_TAG) return
+        val previous = runCatching {
+            val info = View::class.java.getDeclaredField("mListenerInfo").apply { isAccessible = true }.get(tv)
+                ?: return@runCatching null
+            info.javaClass.getDeclaredField("mOnTouchListener").apply { isAccessible = true }.get(info) as? View.OnTouchListener
+        }.getOrNull()
         tv.setTag(TAG_KEY, TOUCH_TAG)
+        val slop = ViewConfiguration.get(tv.context).scaledTouchSlop.toFloat()
         var downSpan: LinkMarkerSpan? = null
+        var downX = 0f
+        var downY = 0f
+        var moved = false
+        fun outsideSlop(touchX: Float, touchY: Float): Boolean {
+            val deltaX = touchX - downX
+            val deltaY = touchY - downY
+            return deltaX * deltaX + deltaY * deltaY > slop * slop
+        }
         tv.setOnTouchListener { view, event ->
-            if (!anyEnabled()) return@setOnTouchListener false
-            val textView = view as? TextView ?: return@setOnTouchListener false
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                downSpan = spanAtTouch(tv, event)?.takeIf { it.entry.isEnabled() }
+                downX = event.x
+                downY = event.y
+                moved = false
+            }
+            val pressed = downSpan ?: return@setOnTouchListener previous?.onTouch(view, event) ?: false
+            moved = moved || event.pointerCount != 1 || outsideSlop(event.x, event.y) ||
+                (0 until event.historySize).any { outsideSlop(event.getHistoricalX(it), event.getHistoricalY(it)) }
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downSpan = spanAtTouch(textView, event)
-                    downSpan != null
-                }
                 MotionEvent.ACTION_UP -> {
-                    val pressed = downSpan
                     downSpan = null
-                    val hit = if (pressed != null) spanAtTouch(textView, event) else null
-                    if (pressed != null && hit === pressed && pressed.entry.isEnabled()) {
-                        unwrapActivity(textView.context)?.let(pressed.entry.onClick)
-                        true
-                    } else {
-                        false
+                    val elapsed = event.eventTime - event.downTime
+                    if (!moved && elapsed in 0L until ViewConfiguration.getLongPressTimeout().toLong() &&
+                        pressed.entry.isEnabled() && spanAtTouch(tv, event) === pressed
+                    ) {
+                        unwrapActivity(tv.context)?.let(pressed.entry.onClick)
                     }
                 }
-                MotionEvent.ACTION_CANCEL -> {
-                    downSpan = null
-                    false
-                }
-                else -> downSpan != null
+                MotionEvent.ACTION_CANCEL -> downSpan = null
             }
+            true
         }
     }
 
     private fun spanAtTouch(tv: TextView, event: MotionEvent): LinkMarkerSpan? {
         val spanned = tv.text as? Spanned ?: return null
         val layout = tv.layout ?: return null
-        val x = (event.x - tv.totalPaddingLeft + tv.scrollX).toInt()
-        val y = (event.y - tv.totalPaddingTop + tv.scrollY).toInt()
-        if (x < 0 || y < 0 || y > layout.height) return null
-        val line = layout.getLineForVertical(y)
-        if (x > layout.getLineRight(line)) return null
-        val offset = layout.getOffsetForHorizontal(line, x.toFloat())
-        return spanned.getSpans(offset, offset, LinkMarkerSpan::class.java).firstOrNull()
+        val touchX = event.x - tv.totalPaddingLeft + tv.scrollX
+        val touchY = event.y - tv.totalPaddingTop + tv.scrollY
+        if (touchY < 0 || touchY >= layout.height) return null
+        val line = layout.getLineForVertical(touchY.toInt())
+        if (touchX < layout.getLineLeft(line) || touchX > layout.getLineRight(line)) return null
+        val offset = layout.getOffsetForHorizontal(line, touchX)
+        val lineStart = layout.getLineStart(line)
+        val lineEnd = layout.getLineEnd(line)
+        val hiddenStart = lineStart + layout.getEllipsisStart(line)
+        val hiddenEnd = hiddenStart + layout.getEllipsisCount(line)
+        return spanned.getSpans(offset, offset, LinkMarkerSpan::class.java).firstOrNull { span ->
+            var start = maxOf(lineStart, spanned.getSpanStart(span))
+            var end = minOf(lineEnd, spanned.getSpanEnd(span))
+            if (hiddenEnd > hiddenStart) {
+                when {
+                    offset <= hiddenStart -> end = minOf(end, hiddenStart)
+                    offset >= hiddenEnd -> start = maxOf(start, hiddenEnd)
+                    else -> return@firstOrNull false
+                }
+            }
+            if (start >= end) return@firstOrNull false
+            val left = layout.getPrimaryHorizontal(start)
+            val right = when {
+                layout.getLineForOffset(end) == line -> layout.getPrimaryHorizontal(end)
+                layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT -> layout.getLineLeft(line)
+                else -> layout.getLineRight(line)
+            }
+            touchX in minOf(left, right)..maxOf(left, right)
+        }
     }
 
     private fun isDescriptionView(tv: TextView): Boolean {
@@ -175,7 +211,7 @@ internal class VideoDescLinks(
 
     private companion object {
         const val TAG_KEY = 0x5342_454E
-        const val SENTINEL = "\u200B"
+        const val SENTINEL = "\u200B\u2060\u200B"
         val TOUCH_TAG = Any()
         val LINK_COLOR = Color.parseColor("#FB7299")
 

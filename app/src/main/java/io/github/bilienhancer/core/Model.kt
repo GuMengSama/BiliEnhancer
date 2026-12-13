@@ -15,7 +15,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 下载与数据 · 后台、小窗、投屏与 P2P", CategoryGroup.PAGE),
+    PLAYER("视频播放", "画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
@@ -66,6 +66,8 @@ sealed interface Outcome {
 
     /** Run the host method unchanged, then [action], unless the method threw. */
     data class After(val action: () -> Unit) : Outcome
+
+    data class Transform(val result: (Any?) -> Any?) : Outcome
 }
 
 /** Host versionCodes a rule applies to, from [since] up to but not including [until]. Null leaves that end open. */
@@ -94,7 +96,13 @@ sealed interface Rule {
     val versions: Versions
 
     /** [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. */
-    data class Moss(val rpc: String, override val optional: Boolean = false, override val versions: Versions = Versions.ALL, val edit: (ByteArray) -> ByteArray) : Rule {
+    data class Moss(
+        val rpc: String,
+        override val optional: Boolean = false,
+        override val versions: Versions = Versions.ALL,
+        val prepare: ((ByteArray) -> ByteArray?)? = null,
+        val edit: (ByteArray) -> ByteArray,
+    ) : Rule {
         override val kind get() = AdapterKind.MOSS
         override val route get() = rpc
         override val point get() = kind.id
