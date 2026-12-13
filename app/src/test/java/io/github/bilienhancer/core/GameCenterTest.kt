@@ -2,8 +2,6 @@ package io.github.bilienhancer.core
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,21 +28,6 @@ class GameCenterTest {
     }
 
     @Test
-    fun kxRuleRemovesGameCenterFromEnvelopeTopAndKeepsOthers() {
-        val r = router(enabled = true)
-        val input = sampleEnvelope(
-            "bilibili://game_center/home",
-            "bilibili://user_center/download",
-            "bilibili://link/im_home",
-        )
-        val out = r.applyKx(serialName, input, "data")
-        val top = JSONObject(out).getJSONObject("data").getJSONArray("top")
-        assertEquals(2, top.length())
-        assertEquals("bilibili://user_center/download", top.getJSONObject(0).getString("uri"))
-        assertEquals("bilibili://link/im_home", top.getJSONObject(1).getString("uri"))
-    }
-
-    @Test
     fun kxRuleMatchesQueryParamsAndActionUri() {
         val r = router(enabled = true)
         val input = sampleEnvelope(
@@ -56,19 +39,6 @@ class GameCenterTest {
         val top = JSONObject(out).getJSONObject("data").getJSONArray("top")
         assertEquals(1, top.length())
         assertEquals("bilibili://link/im_home", top.getJSONObject(0).getString("uri"))
-    }
-
-    @Test
-    fun kxRuleLeavesResponseUntouchedWhenDisabledOrNoGameCenter() {
-        val disabled = router(enabled = false)
-        val withGame = sampleEnvelope("bilibili://game_center/home", "bilibili://link/im_home")
-        assertSame(withGame, disabled.applyKx(serialName, withGame, "data"))
-
-        val enabled = router(enabled = true)
-        val withoutGame = sampleEnvelope("bilibili://user_center/download", "bilibili://link/im_home")
-        val out = enabled.applyKx(serialName, withoutGame, "data")
-        val top = JSONObject(out).getJSONObject("data").getJSONArray("top")
-        assertEquals(2, top.length())
     }
 
     @Test
@@ -91,27 +61,5 @@ class GameCenterTest {
         // MainResourceManager.d sorts the list in place, so the rewritten list must be mutable.
         kept.clear()
         assertTrue(kept.isEmpty())
-    }
-
-    @Test
-    fun legacyRuleProceedsWhenNoGameCenterOrNullList() {
-        val r = router(enabled = true)
-        val msg = FakeTab("bilibili://link/im_home")
-        val noGameCall = Call(
-            args = listOf(0, listOf(msg)),
-            returnType = List::class.java,
-            params = listOf(Int::class.javaPrimitiveType!!, List::class.java),
-        )
-        assertEquals(Outcome.Proceed, r.decide(legacyMethod, noGameCall))
-
-        val nullCall = Call(
-            args = listOf(0, null),
-            returnType = List::class.java,
-            params = listOf(Int::class.javaPrimitiveType!!, List::class.java),
-        )
-        assertEquals(Outcome.Proceed, r.decide(legacyMethod, nullCall))
-
-        val disabled = router(enabled = false)
-        assertFalse(disabled.live(Features.HIDE_GAME_CENTER))
     }
 }

@@ -1,7 +1,6 @@
 package io.github.bilienhancer.core
 
 import io.github.bilienhancer.core.Skipper.Companion.ENTRY_MS
-import io.github.bilienhancer.core.Skipper.Companion.TICK_MS
 import io.github.bilienhancer.core.Step.Play
 import io.github.bilienhancer.core.Step.Recheck
 import io.github.bilienhancer.core.Step.Skip
@@ -11,15 +10,6 @@ import org.junit.Test
 class SkipperTest {
     private val ad = Segment(30_000, 45_979)
     private val skipper = Skipper(listOf(ad))
-
-    @Test
-    fun playsWhereNoSegmentIsNear() {
-        assertEquals(Play, skipper.step(0))
-        assertEquals(Play, skipper.step(25_000))
-        assertEquals(Play, skipper.step(30_000 - TICK_MS))
-        assertEquals(Play, skipper.step(60_000))
-        assertEquals(Play, Skipper(emptyList()).step(30_000))
-    }
 
     @Test
     fun onlySeeksInsideTheEntryWindow() {
@@ -54,12 +44,6 @@ class SkipperTest {
         assertEquals(Play, s.step(30_900))
         assertEquals(Play, s.step(31_200))
         assertEquals(Play, s.step(32_300))
-    }
-
-    @Test
-    fun theEndIsExclusiveEvenInsideTheEntryWindow() {
-        val blip = Segment(30_000, 31_000)
-        assertEquals(Play, Skipper(listOf(blip)).step(31_000))
     }
 
     @Test

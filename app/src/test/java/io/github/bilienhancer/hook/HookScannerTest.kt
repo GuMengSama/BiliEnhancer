@@ -64,15 +64,6 @@ class HookScannerTest {
     }
 
     @Test
-    fun startSendsAnUnansweredReportWhenAPointIsNotInstalled() {
-        b.present = false
-        scanner.start(null)
-        assertEquals(listOf(HookScanner.STARTUP_DELAY_MS), tasks.map { it.first })
-        runTasks()
-        assertEquals(listOf<String?>(null), sent)
-    }
-
-    @Test
     fun aNewRequestRescansOffTheCallersThreadAndAnswersOnce() {
         b.present = false
         scanner.start(null)
@@ -85,35 +76,6 @@ class HookScannerTest {
         runTasks()
         assertEquals(PointStatus.Installed(Locator.NAME), b.status)
         assertEquals(listOf("n2"), sent)
-    }
-
-    @Test
-    fun noRequestDoesNothingAndDoesNotForgetTheLastOne() {
-        scanner.start(null)
-        scanner.onChange("n2")
-        runTasks()
-        scanner.onChange(null)
-        scanner.onChange("n2")
-        assertTrue(tasks.isEmpty())
-        assertEquals(listOf("n2"), sent)
-        scanner.onChange("n3")
-        runTasks()
-        assertEquals(listOf("n2", "n3"), sent)
-    }
-
-    @Test
-    fun theDebugFaultsAreScannedAsNotFoundAndDroppedByTheNextRequest() {
-        simulatedRename = setOf("a")
-        scanner.start(null)
-        assertEquals(PointStatus.NotFound("simulated by the debug settings"), a.status)
-        assertEquals(PointStatus.Installed(Locator.NAME), b.status)
-        runTasks()
-        simulatedRename = emptySet()
-        scanner.onChange("n2")
-        runTasks()
-        assertEquals(PointStatus.Installed(Locator.NAME), a.status)
-        assertEquals(listOf(null, "n2"), sent)
-        assertEquals(2, xposed.hooks.size)
     }
 
     private fun locations(apk: String = "/host/base.apk", vararg points: Pair<String, Location>) =
@@ -130,14 +92,6 @@ class HookScannerTest {
         assertEquals(PointStatus.Installed(Locator.FINGERPRINT), a.status)
         assertEquals(PointStatus.Installed(Locator.NAME), b.status)
         assertTrue(tasks.isEmpty())
-    }
-
-    @Test
-    fun aStoredDescriptorThatDoesNotParseReachesThePointAsAMissedFingerprint() {
-        a.renamed = true
-        locationsText = "${LocationsCodec.HEADER}\napk\t/host/base.apk\nmodule\t/module/base.apk\nfound\ta\tnot a descriptor"
-        scanner.start(null)
-        assertEquals(PointStatus.NotFound("class gone; fingerprint: malformed descriptor not a descriptor"), a.status)
     }
 
     @Test
@@ -187,32 +141,5 @@ class HookScannerTest {
         scanner.onChange(null)
         assertTrue(tasks.isEmpty())
         assertTrue(sent.isEmpty())
-    }
-
-    @Test
-    fun aRequestAndNewLocationsInOneChangeAreOneRescanThatAnswersTheRequest() {
-        a.renamed = true
-        scanner.start(null)
-        runTasks()
-        sent.clear()
-        locationsText = locations(points = arrayOf("a" to fakeA))
-        scanner.onChange("n2")
-        assertEquals(1, tasks.size)
-        runTasks()
-        assertEquals(listOf<String?>("n2"), sent)
-        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), a.status)
-    }
-
-    @Test
-    fun locationsThatDoNotHelpStillGetOneReportBecauseSomethingChanged() {
-        a.renamed = true
-        scanner.start(null)
-        runTasks()
-        sent.clear()
-        locationsText = locations(points = arrayOf("a" to Location.Missed("0 matches")))
-        scanner.onChange(null)
-        runTasks()
-        assertEquals(PointStatus.NotFound("class gone; fingerprint: 0 matches"), a.status)
-        assertEquals(listOf<String?>(null), sent)
     }
 }

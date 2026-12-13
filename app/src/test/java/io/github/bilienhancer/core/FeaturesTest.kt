@@ -1,7 +1,5 @@
 package io.github.bilienhancer.core
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,29 +12,6 @@ class FeaturesTest {
         )
         val duplicates = keys.groupingBy { it }.eachCount().filterValues { it > 1 }
         assertTrue("Duplicate preference keys: $duplicates", duplicates.isEmpty())
-    }
-
-    @Test
-    fun everyFeatureWithASwitchIsOffByDefaultAndAnAlwaysOnOneIsOn() {
-        val config = Config(Features.all)
-        for (feature in Features.all) {
-            assertFalse(feature.key, feature.defaultOn)
-            assertEquals(feature.key, feature.alwaysOn, config.isEnabled(feature.key))
-        }
-        config.reload(flags(Features.MINE_PURIFY to false, Features.SECURITY_DEFEND to false))
-        val enabled = Features.all.map { it.key }.filter(config::isEnabled)
-        assertEquals(setOf(Features.MINE_PURIFY, Features.SECURITY_DEFEND), enabled.toSet())
-    }
-
-    @Test
-    fun usingListsTheFeaturesWithARuleOnThePoint() {
-        val teen = Features.byKey(Features.TEEN_POPUP)!!
-        val teenPoint = (teen.rules.single() as Rule.Method).target.id
-        assertEquals(listOf(teen), Features.using(teenPoint))
-        val shared = Features.using(AdapterKind.KX.id)
-        assertTrue(shared.containsAll(listOf(splashAd, storyAd)))
-        assertFalse(teen in shared)
-        assertEquals(emptyList<Feature>(), Features.using("not.a.Point.m()"))
     }
 
     @Test

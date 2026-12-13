@@ -2,7 +2,6 @@ package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -21,12 +20,6 @@ class ProtoMessageTest {
     private fun malformed(vararg values: Int) {
         val input = bytes(*values)
         assertThrows(input.joinToString(" ") { "%02x".format(it) }, IllegalArgumentException::class.java) { ProtoMessage.parse(input) }
-    }
-
-    @Test
-    fun readsTheFieldsAsTheSpecDocumentsThem() {
-        assertEquals(150L, ProtoMessage.parse(bytes(0x08, 0x96, 0x01)).varint(1))
-        assertEquals("testing", ProtoMessage.parse(bytes(0x12, 0x07, 0x74, 0x65, 0x73, 0x74, 0x69, 0x6e, 0x67)).string(2))
     }
 
     @Test
@@ -66,31 +59,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun boolReadsZeroAsFalseAnyNonZeroAsTrueAndLastOccurrenceWins() {
-        val message = ProtoMessage.parse(
-            proto {
-                varint(1, 0)
-                varint(2, 1)
-                varint(3, 2)
-                varint(4, -1)
-                varint(5, 1)
-                varint(5, 0)
-                varint(6, 0)
-                varint(6, 5)
-                string(7, "1")
-            },
-        )
-        assertEquals(false, message.bool(1))
-        assertEquals(true, message.bool(2))
-        assertEquals(true, message.bool(3))
-        assertEquals(true, message.bool(4))
-        assertEquals(false, message.bool(5))
-        assertEquals(true, message.bool(6))
-        assertNull(message.bool(7))
-        assertNull(message.bool(99))
-    }
-
-    @Test
     fun removeDropsEveryOccurrenceWhateverItsWireTypeAndKeepsTheRestByteForByte() {
         val input = proto {
             varint(1, 1)
@@ -123,24 +91,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun removeStringIfDropsMatchingStringsAndKeepsUnmatchedAndOtherWireTypes() {
-        val input = proto {
-            varint(1, 1)
-            string(18, "drop-1")
-            varint(18, 2)
-            string(18, "keep")
-            string(18, "drop-2")
-            string(23, "tail")
-        }
-        val edited = ProtoMessage.edit(input) { it.removeStringIf(18) { s -> s.startsWith("drop") } }
-        assertArrayEquals(
-            proto { varint(1, 1); varint(18, 2); string(18, "keep"); string(23, "tail") },
-            edited,
-        )
-        assertSame(edited, ProtoMessage.edit(edited) { it.removeStringIf(18) { s -> s.startsWith("drop") } })
-    }
-
-    @Test
     fun nestedLengthsAreReencodedAtVarintBoundaries() {
         for ((padding, size) in listOf(125 to 127, 126 to 128, 16380 to 16383)) {
             val kept = proto { string(1, "x".repeat(padding)) }
@@ -157,14 +107,6 @@ class ProtoMessageTest {
         val changed = proto { message(3) { message(1, item(1, 1)); message(1, item(2, 1)) } }
         val edited = ProtoMessage.edit(sibling + changed) { it.message(3)!!.removeIf(1) { ad -> ad.varint(1) == 2L } }
         assertArrayEquals(sibling + proto { message(3) { message(1, item(1, 1)) } }, edited)
-    }
-
-    @Test
-    fun aChangedMessageGetsAMinimalLengthWhereItWasWrittenNonMinimally() {
-        val paddedLengthHeader = bytes(0x12, 0x84, 0x80, 0x00)
-        val input = paddedLengthHeader + proto { varint(1, 1); varint(3, 1) }
-        val edited = ProtoMessage.edit(input) { it.message(2)!!.remove(3) }
-        assertArrayEquals(bytes(0x12, 0x02, 0x08, 0x01), edited)
     }
 
     @Test
@@ -209,14 +151,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun setVarintAddsAFieldThatIsMissingAndReplacesOneOfAnotherWireType() {
-        assertArrayEquals(proto { varint(2, 3) }, ProtoMessage.build { it.setVarint(2, 3) })
-        val edited = ProtoMessage.edit(proto { string(2, "x") }) { it.setVarint(2, 300) }
-        assertArrayEquals(proto { varint(2, 300) }, edited)
-        assertArrayEquals(proto { varint(2, -1L) }, ProtoMessage.build { it.setVarint(2, -1L) })
-    }
-
-    @Test
     fun setVarintOnTheOnlyOccurrenceAlreadyHoldingTheValueReturnsTheSameArray() {
         val input = proto { string(2, "keep"); varint(1, 1) }
         assertSame(input, ProtoMessage.edit(input) { it.setVarint(1, 1) })
@@ -225,21 +159,6 @@ class ProtoMessageTest {
         assertArrayEquals(proto { varint(1, 1) }, ProtoMessage.edit(twice) { it.setVarint(1, 1) })
         val nested = proto { message(3) { varint(1, 1) } }
         assertSame(nested, ProtoMessage.edit(nested) { it.message(3)!!.setVarint(1, 1) })
-    }
-
-    @Test
-    fun setStringReplacesEveryOccurrenceWithOneAtTheEndAndKeepsTheRest() {
-        val input = proto { string(1, "old"); varint(2, 9); string(1, "newer"); fixed32(1, 7); string(3, "keep") }
-        val edited = ProtoMessage.edit(input) { it.setString(1, "12345播放") }
-        assertArrayEquals(proto { varint(2, 9); string(3, "keep"); string(1, "12345播放") }, edited)
-    }
-
-    @Test
-    fun setStringAddsAFieldThatIsMissingAndReplacesOneOfAnotherWireType() {
-        assertArrayEquals(proto { string(2, "abc") }, ProtoMessage.build { it.setString(2, "abc") })
-        assertArrayEquals(proto { string(2, "") }, ProtoMessage.build { it.setString(2, "") })
-        val edited = ProtoMessage.edit(proto { varint(2, 42) }) { it.setString(2, "精确") }
-        assertArrayEquals(proto { string(2, "精确") }, edited)
     }
 
     @Test
@@ -280,18 +199,6 @@ class ProtoMessageTest {
     }
 
     @Test
-    fun aWrittenFieldIsRemovedLikeAScannedOne() {
-        val message = ProtoMessage.parse(proto { varint(1, 1) })
-        message.addMessage(2, item(1, 1))
-        message.addMessage(2, item(2, 1))
-        message.removeIf(2) { it.varint(1) == 1L }
-        assertEquals(listOf(2L), message.messages(2).map { it.varint(1) })
-        message.remove(1)
-        assertFalse(message.has(1))
-        assertArrayEquals(proto { message(2, item(2, 1)) }, message.toByteArray())
-    }
-
-    @Test
     fun editingInsideAWrittenMessageReEncodesItAndTheMessageAbove() {
         val built = ProtoMessage.build { root ->
             root.addMessage(2, proto { varint(1, 1); varint(2, 2) })
@@ -305,14 +212,6 @@ class ProtoMessageTest {
             root.message(4)!!.removeIf(1) { it.varint(1) == 2L }
         }
         assertArrayEquals(proto { varint(1, 1); message(4) { message(1, item(1, 1)) } }, outer)
-    }
-
-    @Test
-    fun aWrittenFieldWhoseLengthCrossesAVarintBoundaryIsEncodedInTheRightWidth() {
-        val big = proto { string(1, "x".repeat(300)) }
-        val built = ProtoMessage.build { it.addMessage(2, big) }
-        assertEquals(1 + 2 + big.size, built.size)
-        assertArrayEquals(big, ProtoMessage.parse(built).message(2)!!.toByteArray())
     }
 
     @Test

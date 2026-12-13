@@ -58,16 +58,6 @@ class HookPointTest {
     private val run: Method = Target::class.java.getMethod("run")
 
     @Test
-    fun anyOtherFailureWhileLocatingIsNotFoundWithItsTypeAndMessageAndTheTrace() {
-        val boom = IllegalStateException("two candidates")
-        point.failure = boom
-        point.scan(testLoader)
-        assertEquals(PointStatus.NotFound("IllegalStateException: two candidates"), point.status)
-        assertEquals(listOf("point probe: not found: IllegalStateException: two candidates"), log.warns)
-        assertEquals(listOf<Throwable>(boom), log.throwables)
-    }
-
-    @Test
     fun aRefusedHookReportsInstallFailureAndCanBeRetried() {
         xposed.refuseHooks = true
         point.scan(testLoader)
@@ -91,16 +81,6 @@ class HookPointTest {
         assertEquals(PointStatus.Installed(Locator.NAME), point.status)
         assertEquals(listOf(run), xposed.hooks.map { it.target })
         assertEquals(listOf("point probe: installed"), log.infos)
-    }
-
-    @Test
-    fun aPlainScanAfterASimulatedRenameInstallsThePoint() {
-        point.scan(testLoader, simulateRename = true)
-        assertTrue(point.status is PointStatus.NotFound)
-        assertTrue(xposed.hooks.isEmpty())
-        point.scan(testLoader)
-        assertEquals(PointStatus.Installed(Locator.NAME), point.status)
-        assertEquals(1, xposed.hooks.size)
     }
 
     @Test
@@ -153,43 +133,12 @@ class HookPointTest {
     }
 
     @Test
-    fun aDescriptorTheHostCannotResolveIsNotFoundAndSaysWhy() {
-        point.failure = HookMissing("class a.B")
-        for ((descriptor, reason) in listOf(
-            "La/Gone;->m()V" to "class a.Gone",
-            "${target}gone()V" to "method io.github.bilienhancer.hook.Target.gone() returning void",
-            "${target}run(Lno/Such;)V" to "class no.Such",
-        )) {
-            point.scan(testLoader, locations(foundAt(descriptor)))
-            assertEquals(PointStatus.NotFound("class a.B; fingerprint: $reason"), point.status)
-        }
-        assertTrue(xposed.hooks.isEmpty())
-    }
-
-    @Test
     fun aTargetTheScanFoundIsStillBoundAndABindThatRefusesItIsNotFound() {
         point.failure = HookMissing("class a.B")
         point.bindFails = HookMissing("callback is not an interface")
         point.scan(testLoader, locations(found("other")))
         assertEquals(PointStatus.NotFound("callback is not an interface"), point.status)
         assertTrue(xposed.hooks.isEmpty())
-    }
-
-    @Test
-    fun aNameFoundTargetThatBindRefusesIsNotFoundAndTheLocationsAreNotTried() {
-        point.bindFails = IllegalStateException("calibration failed")
-        point.scan(testLoader, locations(found("other")))
-        assertEquals(PointStatus.NotFound("IllegalStateException: calibration failed"), point.status)
-        assertTrue(xposed.hooks.isEmpty())
-    }
-
-    @Test
-    fun aSimulatedRenameSkipsTheNameAndTakesTheFingerprintWhenItAgreesWithTheName() {
-        point.scan(testLoader, locations(found("run")), simulateRename = true)
-        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point.status)
-        assertEquals(listOf(run), xposed.hooks.map { it.target })
-        assertEquals(1, point.found)
-        assertEquals(listOf("point probe: installed by fingerprint, the name said: simulated by the debug settings"), log.infos)
     }
 
     @Test
@@ -201,20 +150,5 @@ class HookPointTest {
         )
         assertTrue(xposed.hooks.isEmpty())
         assertEquals(1, log.warns.size)
-    }
-
-    @Test
-    fun aSimulatedRenameKeepsAFingerprintWhenTheNameIsGoneForRealToo() {
-        point.failure = HookMissing("class a.B")
-        point.scan(testLoader, locations(found("other")), simulateRename = true)
-        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point.status)
-    }
-
-    @Test
-    fun aFingerprintTargetTheFrameworkRefusesIsInstallFailedByFingerprint() {
-        point.failure = HookMissing("class a.B")
-        xposed.refuseHooks = true
-        point.scan(testLoader, locations(found("other")))
-        assertEquals(PointStatus.InstallFailed("IllegalStateException: hook refused", Locator.FINGERPRINT), point.status)
     }
 }

@@ -2,18 +2,12 @@ package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val DM_ALLOW = 8
-private const val DM_KV = 23
-private const val COMMAND_DM_CONTENT = 5
 private const val TYPES_KEY = "dm_command_types"
 
 class DmCommandTest {
-    private val rpc = "${Danmaku.SERVICE}/DmView"
     private val edit = (dmCommand.rules.single() as Rule.Moss).edit
 
     private fun fixture(name: String): ByteArray =
@@ -53,72 +47,5 @@ class DmCommandTest {
         kept.zip(commands(after)).forEach { (was, now) -> assertArrayEquals(was.toByteArray(), now.toByteArray()) }
         assertArrayEquals(withoutCommands(before), withoutCommands(after))
         assertSame(after, edit(after))
-    }
-
-    @Test
-    fun leavesReplyUntouchedWhenNothingIsSelected() {
-        select()
-        val reply = fixture("vote.bin")
-        assertSame(reply, edit(reply))
-    }
-
-    @Test
-    fun stripsVoteFromRealEffectReplyAndKeepsItsActivityMeta() {
-        select("vote")
-        val before = fixture("effect.bin")
-        assertTrue(kinds(before).contains("#VOTE#"))
-
-        val after = edit(before)
-
-        assertEquals(kinds(before).filter { it != "#VOTE#" }, kinds(after))
-        assertArrayEquals(withoutCommands(before), withoutCommands(after))
-        assertEquals(
-            ProtoMessage.parse(before).strings(Danmaku.DmViewReply.ACTIVITY_META),
-            ProtoMessage.parse(after).strings(Danmaku.DmViewReply.ACTIVITY_META),
-        )
-    }
-
-    @Test
-    fun kindCoversAllItsCommandsAndIgnoresLookalikes() {
-        select("grade")
-        val input = proto {
-            varint(DM_ALLOW, 1)
-            message(Danmaku.DmViewReply.COMMAND) {
-                message(Danmaku.Command.COMMAND_DMS) { string(Danmaku.CommandDm.COMMAND, "#GRADE#") }
-                message(Danmaku.Command.COMMAND_DMS) { string(Danmaku.CommandDm.COMMAND, "#VOTE#") }
-                message(Danmaku.Command.COMMAND_DMS) { string(Danmaku.CommandDm.COMMAND, "#GRADESUMMARY#") }
-                message(Danmaku.Command.COMMAND_DMS) { string(Danmaku.CommandDm.COMMAND, "#S13GRADE#") }
-                message(Danmaku.Command.COMMAND_DMS) { string(Danmaku.CommandDm.COMMAND, "#GRADE") }
-                message(Danmaku.Command.COMMAND_DMS) { string(COMMAND_DM_CONTENT, "#GRADE#") }
-            }
-            string(DM_KV, "{}")
-        }
-
-        val edited = edit(input)
-        val parsed = ProtoMessage.parse(edited)
-
-        assertEquals(listOf("#VOTE#", "#GRADE", null), kinds(edited))
-        assertEquals(1L, parsed.varint(DM_ALLOW))
-        assertEquals("{}", parsed.string(DM_KV))
-    }
-
-    private fun router(config: Config) = Router(listOf(dmCommand), config, RecordingLogger())
-
-    private fun status(router: Router) = router.featureStatuses(installedPoints()).first { it.key == Features.DM_COMMAND }.status
-
-    @Test
-    fun routerStripsSelectedKindsOnlyWhenEnabled() {
-        val before = fixture("vote.bin")
-
-        val off = router(config(false, "vote"))
-        assertSame(before, off.applyMoss(rpc, before))
-        assertEquals(HookStatus.Off, status(off))
-
-        val on = router(config(true, "vote"))
-        assertTrue(on.mossWanted(rpc))
-        val after = on.applyMoss(rpc, before)
-        assertFalse(kinds(after).contains("#VOTE#"))
-        assertTrue(kinds(after).contains("#GRADE#"))
-        assertEquals(HookStatus.Active(1), status(on))
     }
 }

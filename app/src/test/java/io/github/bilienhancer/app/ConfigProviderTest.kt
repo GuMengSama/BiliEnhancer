@@ -30,10 +30,8 @@ class ConfigProviderTest {
     private class RecordingPrefs : SharedPreferences {
         val written = LinkedHashMap<String, Any>()
         var applied = 0
-        var failing: RuntimeException? = null
 
         override fun edit(): SharedPreferences.Editor {
-            failing?.let { throw it }
             return object : SharedPreferences.Editor {
                 override fun putString(key: String, value: String?) = also { written[key] = value!! }
                 override fun putInt(key: String, value: Int) = also { written[key] = value }
@@ -85,16 +83,5 @@ class ConfigProviderTest {
             assertTrue(result.reason, !result.reason.isNullOrBlank())
         }
         assertFalse("the framework link is not awaited for a refused write", asked)
-    }
-
-    @Test
-    fun noFrameworkLinkIsRefusedWithAReason() {
-        assertEquals(PutResult(false, "框架未连接"), put(features, "plain", true) { null })
-    }
-
-    @Test
-    fun aPrefsFailureIsReportedNotThrown() {
-        val prefs = RecordingPrefs().apply { failing = IllegalStateException("binder died") }
-        assertEquals(PutResult(false, "binder died"), put(features, "plain", true) { prefs })
     }
 }

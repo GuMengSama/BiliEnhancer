@@ -3,15 +3,11 @@ package io.github.bilienhancer.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
-private const val RELATES_CONFIG = 2
-private const val RELATES_TAB = 3
 private const val CARD_BASIC_INFO_ID = 12
 private const val CARD_BASIC_INFO_TRACK_ID = 5
 
 abstract class ViewuniteTest {
     protected val viewFixtures = "bilibili.app.viewunite.v1.View_View"
-    protected val feedFixtures = "bilibili.app.viewunite.v1.View_RelatesFeed"
-    protected val progressFixtures = "bilibili.app.viewunite.v1.View_ViewProgress"
 
     protected val relatedRecommend = 28L
 
@@ -39,9 +35,6 @@ abstract class ViewuniteTest {
         message(Viewunite.ViewReply.TAB) { tabModules.forEach { message(Viewunite.Tab.TAB_MODULE, it) } }
     }
 
-    protected fun introductionReply(vararg modules: ByteArray, cm: ByteArray? = null): ByteArray =
-        viewReply(tabModule(Viewunite.TabType.TAB_INTRODUCTION, *modules), cm = cm)
-
     protected fun relateCard(type: Long, id: Long, from: String? = null, cmStock: Boolean = false): ByteArray = proto {
         varint(Viewunite.RelateCard.RELATE_CARD_TYPE, type)
         message(Viewunite.RelateCard.BASIC_INFO) {
@@ -49,14 +42,6 @@ abstract class ViewuniteTest {
             from?.let { string(Viewunite.CardBasicInfo.FROM, it) }
         }
         if (cmStock) message(Viewunite.RelateCard.CM_STOCK) { string(1, "type.googleapis.com/bilibili.ad.v1.SourceContentDto") }
-    }
-
-    protected fun relatesModule(vararg cards: ByteArray): ByteArray = module(relatedRecommend) {
-        message(Viewunite.Module.RELATES) {
-            cards.forEach { message(Viewunite.Relates.CARDS, it) }
-            message(RELATES_CONFIG) { varint(1, 7) }
-            message(RELATES_TAB) { string(2, "tab") }
-        }
     }
 
     protected fun introductionModules(reply: ByteArray): List<ProtoMessage> =

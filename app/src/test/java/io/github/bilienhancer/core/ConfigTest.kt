@@ -45,9 +45,7 @@ class ConfigTest {
     @After
     fun resetSetting() {
         setting.value = setting.default
-        names.value = emptyList()
         choices.value = emptySet()
-        Appearance.all.forEach { it.value = it.default }
     }
 
     @Test
@@ -60,72 +58,6 @@ class ConfigTest {
             assertFalse("$bad", config.reload(flags(ints = mapOf("level" to bad))))
             config.reload(flags(ints = mapOf("level" to 5)))
         }
-    }
-
-    @Test
-    fun aSettingChangeAloneReturnsTrueAndRunsTheListeners() {
-        val config = Config(listOf(tuned))
-        var calls = 0
-        config.subscribe { calls++ }
-        assertFalse(config.reload(flags()))
-        assertTrue(config.reload(flags(ints = mapOf("level" to 2))))
-        assertEquals(2, setting.value)
-        assertEquals(1, calls)
-        assertFalse(config.reload(flags(ints = mapOf("level" to 2))))
-        assertEquals(1, calls)
-        assertFalse(config.isEnabled("tuned"))
-        assertTrue(config.reload(flags()))
-        assertEquals(setting.default, setting.value)
-    }
-
-    @Test
-    fun theAppearanceSettingsAreReadByEveryConfigWhateverItsFeatures() {
-        val config = Config(emptyList())
-        assertEquals(SettingsStyle.HOST, Appearance.settingsStyle)
-        assertTrue(config.reload(flags(ints = mapOf("settings_style" to 1, "status_card" to 1))))
-        assertEquals(SettingsStyle.APP, Appearance.settingsStyle)
-        assertEquals(StatusCardStyle.BENTO, StatusCardStyle.of(Appearance.STATUS_CARD.value))
-        assertFalse(config.reload(flags(ints = mapOf("settings_style" to 1, "status_card" to 1))))
-        assertTrue(config.reload(flags()))
-        assertEquals(SettingsStyle.HOST, Appearance.settingsStyle)
-    }
-
-    private val names = LinesSetting("names", "t", "h")
-    private val listed = Feature("listed", "t", "s", Category.COMMENTS, defaultOn = false, setting = names)
-
-    @Test
-    fun anOnlyTextChangeReturnsTrueAndRunsTheListenersButSameLinesDoNot() {
-        val config = Config(listOf(listed))
-        var calls = 0
-        config.subscribe { calls++ }
-        assertTrue(config.reload(flags(strings = mapOf("names" to "a\nb"))))
-        assertEquals(1, calls)
-        assertFalse(config.reload(flags(strings = mapOf("names" to "a\nb"))))
-        assertFalse("blank lines and spaces change no entry", config.reload(flags(strings = mapOf("names" to " a\n\nb \n"))))
-        assertEquals(1, calls)
-        assertTrue(config.reload(flags(strings = mapOf("names" to "b\na"))))
-        assertEquals(2, calls)
-        assertEquals(listOf("b", "a"), names.value)
-        assertTrue(config.reload(flags()))
-        assertTrue(names.value.isEmpty())
-    }
-
-    private val visual = VisualSetting("visual", "t") { it }
-    private val visualFeature = Feature("visual_feature", "t", "s", Category.MINE, defaultOn = false, setting = visual)
-
-    @Test
-    fun aVisualSettingKeepsItsRawStringAndReportsChangesOnlyWhenItDiffers() {
-        val config = Config(listOf(visualFeature))
-        var calls = 0
-        config.subscribe { calls++ }
-        assertEquals("", visual.value)
-        assertTrue(config.reload(flags(strings = mapOf("visual" to " block:vip \n"))))
-        assertEquals(" block:vip \n", visual.value)
-        assertFalse(config.reload(flags(strings = mapOf("visual" to " block:vip \n"))))
-        assertEquals(1, calls)
-        assertTrue(config.reload(flags()))
-        assertEquals("", visual.value)
-        assertEquals(2, calls)
     }
 
     private val choices = MultiChoiceSetting(

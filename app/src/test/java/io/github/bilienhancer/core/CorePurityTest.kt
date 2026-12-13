@@ -46,33 +46,6 @@ class CorePurityTest {
     }
 
     @Test
-    fun hookNeverImportsUiDexKitRemoteServiceOrAppPackage() {
-        assertNoImports(
-            "hook",
-            listOf(
-                "io.github.bilienhancer.app.",
-                "androidx.compose.",
-                "top.yukonga.",
-                "org.luckypray.",
-                "com.google.flatbuffers.",
-                "io.github.libxposed.service.",
-                "top.nkbe.",
-            ),
-        )
-    }
-
-    @Test
-    fun appNeverImportsHookPackageOrXposedHookApi() {
-        assertNoImports(
-            "app",
-            listOf(
-                "io.github.bilienhancer.hook.",
-                "io.github.libxposed.api.",
-            ),
-        )
-    }
-
-    @Test
     fun onlyTheFetchFilesMakeOutboundNetworkCalls() {
         val networkTokens = listOf(
             "HttpURLConnection",

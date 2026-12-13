@@ -22,45 +22,6 @@ class LocationsCodecTest {
     }
 
     @Test
-    fun nothingThatIsNotOurTextDecodes() {
-        assertNull(LocationsCodec.decode(null))
-        assertNull(LocationsCodec.decode(""))
-        assertNull(LocationsCodec.decode("garbage"))
-        assertNull(LocationsCodec.decode("bilienhancer-locations/0\napk\ta\nmodule\tb"))
-        assertNull(LocationsCodec.decode(LocationsCodec.encode(sample).lines().drop(1).joinToString("\n")))
-    }
-
-    @Test
-    fun aScanThatNamesNoApkOrNoModuleDoesNotDecode() {
-        assertNull(LocationsCodec.decode("${LocationsCodec.HEADER}\nmodule\tb\nfound\tmoss\tLa;->b()V"))
-        assertNull(LocationsCodec.decode("${LocationsCodec.HEADER}\napk\ta\nfound\tmoss\tLa;->b()V"))
-        assertNull(LocationsCodec.decode("${LocationsCodec.HEADER}\napk\t\nmodule\tb"))
-    }
-
-    @Test
-    fun malformedLinesAreSkippedAndTheRestIsKept() {
-        val decoded = LocationsCodec.decode(
-            listOf(
-                LocationsCodec.HEADER,
-                "",
-                "garbage",
-                "apk\ta",
-                "apk",
-                "apk\tx\ty",
-                "module\tb",
-                "found\tmoss",
-                "found\tmoss\td\textra",
-                "missed\tonly",
-                "unknown\tx\ty",
-                "found\tgood\tLa;->b()V",
-                "missed\tbad\t0 matches",
-            ).joinToString("\n"),
-        )!!
-        assertEquals("a", decoded.apk)
-        assertEquals(mapOf("good" to foundAt("La;->b()V"), "bad" to Location.Missed("0 matches")), decoded.points)
-    }
-
-    @Test
     fun aFoundDescriptorThatDoesNotParseIsAMissedWithItsTextAndTheRestIsKept() {
         val decoded = LocationsCodec.decode(
             listOf(

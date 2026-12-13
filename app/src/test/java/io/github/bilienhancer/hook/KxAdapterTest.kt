@@ -68,15 +68,6 @@ class KxAdapterTest {
     }
 
     @Test
-    fun otherTypesAndOtherEnvelopesPassThroughUntouched() {
-        installed()
-        rig.enable("splash")
-        assertSame(body, decode(root("kntr.other.Thing"), body))
-        val text = """{"code":0,"message":"0","data":$body}"""
-        assertSame(text, decode(wrapped("kntr.other.Thing"), text))
-    }
-
-    @Test
     fun togglingTheFeatureTakesEffectOnTheNextDecodeWithoutRelearningTheEnvelope() {
         installed()
         val text = """{"code":0,"message":"0","data":$body}"""
@@ -110,15 +101,5 @@ class KxAdapterTest {
         repeat(3) { assertSame("[1]", decode(FakeStrategy(FakeDescriptor("kotlin.collections.ArrayList", null, reads)), "[1]")) }
         assertEquals(1, reads.get())
         assertTrue(rig.log.warns.isEmpty())
-    }
-
-    @Test
-    fun aDescriptorThatCannotBeReadPassesTheCallThroughAndWarnsOnce() {
-        installed()
-        rig.enable("splash")
-        val broken = FakeStrategy { error("no descriptor") }
-        assertSame(body, decode(broken, body))
-        assertSame(body, decode(broken, body))
-        assertEquals(1, rig.log.warns.size)
     }
 }

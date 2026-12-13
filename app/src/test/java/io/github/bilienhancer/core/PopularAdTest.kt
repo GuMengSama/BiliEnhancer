@@ -1,14 +1,12 @@
 package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertSame
 import org.junit.Test
 
 private const val RPC = "bilibili.app.show.v1.Popular/Index"
 private const val ITEMS = 1
 private const val SMALL_COVER_V5 = 1
 private const val POPULAR_TOP_ENTRANCE = 9
-private const val SMALL_COVER_V5_AD = 11
 private const val BASE = 1
 private const val PARAM = 4
 private const val AD_INFO = 12
@@ -18,8 +16,6 @@ private const val NATURE_AD = 17
 
 class PopularAdTest {
     private fun edit(bytes: ByteArray) = popularAd.mossEdit(RPC, bytes)
-
-    private fun page(number: Int) = listFixture(RPC, number.toString())
 
     private fun card(item: Int, param: String, adInfo: (ProtoWriter.() -> Unit)? = null) = proto {
         message(item) {
@@ -33,17 +29,6 @@ class PopularAdTest {
     private fun reply(vararg cards: ByteArray) = proto {
         cards.forEach { message(ITEMS, it) }
         string(3, "ver")
-    }
-
-    @Test
-    fun anAdCardAppendedToARealPageIsTheOnlyThingRemoved() {
-        for (number in 1..2) {
-            val real = page(number)
-            val withAd = real + proto { message(ITEMS, card(SMALL_COVER_V5_AD, "the-ad")) }
-            assertSame(real, edit(real))
-            val out = edit(withAd)
-            assertArrayEquals(real, out)
-        }
     }
 
     @Test

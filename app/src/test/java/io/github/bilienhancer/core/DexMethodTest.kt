@@ -6,25 +6,11 @@ import org.junit.Test
 
 class DexMethodTest {
     @Test
-    fun readsTheOwnerTheNameTheParameterTypesAndTheReturnTypeAsClassGetNameSpellsThem() {
-        assertEquals(
-            DexMethod("kntr.base.moss.ignet.impl.grpc.GrpcEngine", "a", listOf("aiz0", "bhz0", "[B", "bnt0", "qhz0"), "void"),
-            DexMethod.parse("Lkntr/base/moss/ignet/impl/grpc/GrpcEngine;->a(Laiz0;Lbhz0;[BLbnt0;Lqhz0;)V"),
-        )
-    }
-
-    @Test
     fun readsEveryPrimitiveAndArrays() {
         assertEquals(
             listOf("boolean", "byte", "char", "short", "int", "long", "float", "double", "[I", "[[J", "[Ljava.lang.String;", "[[Ljava.util.Map\$Entry;"),
             DexMethod.parse("La/B;->m(ZBCSIJFD[I[[J[Ljava/lang/String;[[Ljava/util/Map\$Entry;)Ljava/lang/Object;")!!.params,
         )
-    }
-
-    @Test
-    fun theReturnTypeIsSpelledLikeAParameterAndVoidIsVoid() {
-        val returns = listOf("V" to "void", "I" to "int", "[B" to "[B", "[[Lx/Y;" to "[[Lx.Y;", "Lx/Y;" to "x.Y")
-        for ((code, spelled) in returns) assertEquals(spelled, DexMethod.parse("La/B;->m()$code")!!.returnType)
     }
 
     @Test

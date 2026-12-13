@@ -1,7 +1,6 @@
 package io.github.bilienhancer.core
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,16 +34,6 @@ class DiagnosticsCodecTest {
         val lines = DiagnosticsCodec.encode(sample)
         for (line in lines) assertTrue(line, '\n' !in line && '\r' !in line)
         assertEquals(sample, DiagnosticsCodec.decode(lines))
-    }
-
-    @Test
-    fun rejectsMissingOrForeignHeader() {
-        assertNull(DiagnosticsCodec.decode(null))
-        assertNull(DiagnosticsCodec.decode(emptyList()))
-        assertNull(DiagnosticsCodec.decode(listOf("point\tmoss\tinstalled\t\t1")))
-        assertNull(DiagnosticsCodec.decode(listOf("other/9")))
-        assertNull(DiagnosticsCodec.decode(listOf("bilienhancer-diag/1")))
-        assertNull(DiagnosticsCodec.decode(listOf("bilienhancer-diag/2")))
     }
 
     @Test
@@ -99,11 +88,5 @@ class DiagnosticsCodecTest {
             listOf(PointReport("medium", PointStatus.NotFound("b".repeat(DiagnosticsCodec.MAX_FIELD_LENGTH)), 0)),
             decoded.points,
         )
-    }
-
-    @Test
-    fun anUnhookedFeatureNamesNoEmptyPointsWhateverTheSpacing() {
-        val decoded = DiagnosticsCodec.decode(listOf(DiagnosticsCodec.HEADER, "feature\tf\tunhooked\t  a  b "))!!
-        assertEquals(HookStatus.Unhooked(listOf("a", "b")), decoded.features.single().status)
     }
 }

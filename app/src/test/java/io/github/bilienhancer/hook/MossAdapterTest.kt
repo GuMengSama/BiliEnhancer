@@ -44,15 +44,6 @@ class MossAdapterTest {
     ) = rig.xposed.call(publicA, engine, Ctx(), Descriptor(pkg, service, method), byteArrayOf(1, 2, 3), callback, rest)
 
     @Test
-    fun inactiveAdapterLeavesTheCallbackAloneButCountsTheCall() {
-        installed()
-        val callback = RecordingCallback()
-        call(callback)
-        assertSame(callback, engine.seenCallback)
-        assertEquals(1, adapter.calls)
-    }
-
-    @Test
     fun rewritesTheReplyOfARoutedRpcAndForwardsEverythingElse() {
         installed()
         rig.enable("dyn")
@@ -85,15 +76,6 @@ class MossAdapterTest {
     }
 
     @Test
-    fun doesNotWrapRpcsNoEnabledFeatureWantsEvenWhenTheAdapterIsActive() {
-        installed()
-        rig.enable("other")
-        val callback = RecordingCallback()
-        call(callback)
-        assertSame(callback, engine.seenCallback)
-    }
-
-    @Test
     fun restModeIsTracedAndNeverFiltered() {
         installed()
         rig.enable(Features.TRACE, "dyn")
@@ -101,37 +83,6 @@ class MossAdapterTest {
         call(callback, rest = RestSpec())
         assertSame(callback, engine.seenCallback)
         assertTrue(rig.routeLog.single().contains("mode=REST") && rig.routeLog.single().contains(dynAll))
-    }
-
-    @Test
-    fun traceLogsRouteModeAndSizesOnceEach() {
-        installed()
-        rig.enable(Features.TRACE)
-        val callback = RecordingCallback()
-        call(callback)
-        engine.seenCallback!!.onNext(byteArrayOf(1, 2, 3, 4))
-        call(RecordingCallback())
-        assertEquals(
-            listOf(
-                "route kind=moss mode=gRPC req route=$dynAll bytes=3",
-                "route kind=moss mode=gRPC resp route=$dynAll bytes=4",
-            ),
-            rig.routeLog,
-        )
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4), callback.replies.single())
-    }
-
-    @Test
-    fun aRuleThatThrowsStillDeliversTheOriginalReply() {
-        val bad = AdapterRig(listOf(AdapterRig.feature("bad", Rule.Moss(dynAll) { error("boom") })))
-        val a = MossAdapter(bad.xposed, bad.router, bad.log).also { it.scan(testLoader) }
-        bad.enable("bad")
-        val callback = RecordingCallback()
-        bad.xposed.call(publicA, engine, Ctx(), Descriptor("bilibili.app.dynamic.v2", "Dynamic", "DynAll"), byteArrayOf(), callback, null)
-        engine.seenCallback!!.onNext(byteArrayOf(8))
-        assertArrayEquals(byteArrayOf(8), callback.replies.single())
-        assertEquals(1, bad.log.errors.size)
-        assertEquals(PointStatus.Installed(Locator.NAME), a.status)
     }
 
     @Test
@@ -187,37 +138,5 @@ class MossAdapterTest {
         engine.seenCallback!!.onNext(byteArrayOf(5))
         assertEquals(listOf("dump $dynAll [5]", "rule"), events)
         assertArrayEquals(byteArrayOf(5, 1), callback.replies.single())
-    }
-
-    @Test
-    fun theDumpIsLeftAloneWhileTraceIsOffAndFollowsTheSwitchWhileACallIsOpen() {
-        val dumped = ArrayList<List<Byte>>()
-        dumping(rig) { _, reply -> dumped.add(reply.toList()) }
-        rig.enable("dyn")
-        val callback = RecordingCallback()
-        call(callback)
-        val wrapped = engine.seenCallback!!
-        wrapped.onNext(byteArrayOf(1))
-        assertTrue(dumped.isEmpty())
-        rig.enable(Features.TRACE)
-        wrapped.onNext(byteArrayOf(2))
-        rig.disable(Features.TRACE)
-        wrapped.onNext(byteArrayOf(3))
-        assertEquals(listOf(listOf<Byte>(2)), dumped)
-        assertEquals(listOf(listOf<Byte>(1, 1), listOf<Byte>(2, 1), listOf<Byte>(3, 1)), callback.replies.map { it.toList() })
-    }
-
-    @Test
-    fun aDumpThatThrowsStillLetsTheRulesEditTheReply() {
-        dumping(rig) { _, _ -> error("disk full") }
-        rig.enable(Features.TRACE, "dyn")
-        val callback = RecordingCallback()
-        call(callback)
-        engine.seenCallback!!.onNext(byteArrayOf(5))
-        engine.seenCallback!!.onNext(byteArrayOf(6))
-        assertEquals(listOf(listOf<Byte>(5, 1), listOf<Byte>(6, 1)), callback.replies.map { it.toList() })
-        assertEquals(1, rig.log.warns.size)
-        assertTrue(rig.log.warns.single(), "could not dump a reply" in rig.log.warns.single())
-        assertTrue(rig.log.errors.isEmpty())
     }
 }

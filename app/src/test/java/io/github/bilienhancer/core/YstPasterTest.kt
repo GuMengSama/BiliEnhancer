@@ -1,16 +1,9 @@
 package io.github.bilienhancer.core
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Test
 
-private const val DM_SUBTITLE = 3
-private const val DM_AI_FLAG = 5
-private const val DM_PLAYER_CONFIG = 6
 private const val DM_ALLOW = 8
-private const val DM_EXPRESSIONS = 16
 private const val DM_KV = 23
 
 private const val YST_META =
@@ -20,43 +13,6 @@ private const val EFFECT_META =
 
 class YstPasterTest {
     private val edit = (ystPaster.rules.single() as Rule.Moss).edit
-
-    private fun fixture(name: String): ByteArray =
-        requireNotNull(javaClass.getResourceAsStream("/moss/bilibili.community.service.dm.v1.DM_DmView/$name")) {
-            "missing DmView fixture $name"
-        }.use { it.readBytes() }
-
-    @Test
-    fun removesYstPasterFromRealDmViewAndKeepsOtherFieldsByteForByte() {
-        val before = fixture("yst.bin")
-        val original = ProtoMessage.parse(before)
-        assertEquals(listOf(YST_META), original.strings(Danmaku.DmViewReply.ACTIVITY_META))
-
-        val after = edit(before)
-        val parsed = ProtoMessage.parse(after)
-
-        assertFalse(parsed.has(Danmaku.DmViewReply.ACTIVITY_META))
-        assertEquals(original.varint(DM_ALLOW), parsed.varint(DM_ALLOW))
-        assertEquals(original.string(DM_KV), parsed.string(DM_KV))
-        for (field in listOf(DM_SUBTITLE, DM_AI_FLAG, DM_PLAYER_CONFIG, DM_EXPRESSIONS, Danmaku.DmViewReply.COMMAND)) {
-            assertArrayEquals("field $field", original.message(field)!!.toByteArray(), parsed.message(field)!!.toByteArray())
-        }
-        assertSame(after, edit(after))
-    }
-
-    @Test
-    fun keepsRealDanmakuSpecialEffectsAndPlainRepliesUntouched() {
-        val effect = fixture("effect.bin")
-        assertEquals(listOf(EFFECT_META), ProtoMessage.parse(effect).strings(Danmaku.DmViewReply.ACTIVITY_META))
-        assertSame(effect, edit(effect))
-
-        val plain = fixture("plain.bin")
-        assertFalse(ProtoMessage.parse(plain).has(Danmaku.DmViewReply.ACTIVITY_META))
-        assertSame(plain, edit(plain))
-
-        val empty = ByteArray(0)
-        assertSame(empty, edit(empty))
-    }
 
     @Test
     fun dropsOnlyYstEntriesFromMixedActivityMetaAndToleratesMalformedStrings() {

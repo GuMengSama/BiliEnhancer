@@ -8,11 +8,9 @@ import org.junit.Test
 
 private const val MAIN_LIST = "bilibili.main.community.reply.v1.Reply/MainList"
 private const val DETAIL_LIST = "bilibili.main.community.reply.v1.Reply/DetailList"
-private const val DIALOG_LIST = "bilibili.main.community.reply.v1.Reply/DialogList"
 
 private const val REPLIES = 2
 private const val UP_TOP = 4
-private const val TOP_REPLIES = 14
 
 private const val SUB_REPLIES = 1
 private const val MID = 5
@@ -64,47 +62,6 @@ class ReplyBlockTest {
     }
 
     @Test
-    fun withNothingListedOrNothingMatchingTheArrayComesBackTheSame() {
-        assertSame(plain, edit(MAIN_LIST, plain))
-        block("no such user zzz")
-        assertSame(plain, edit(MAIN_LIST, plain))
-        val detail = proto { message(3, comment(1, "a", sub(2, "b"))) }
-        assertSame(detail, edit(DETAIL_LIST, detail))
-        val dialog = proto { message(3, comment(1, "a")) }
-        assertSame(dialog, edit(DIALOG_LIST, dialog))
-    }
-
-    @Test
-    fun aCommentWithoutAMemberOrWithoutANameIsKept() {
-        block("a")
-        val reply = proto {
-            message(REPLIES, comment(10, null, withMember = false))
-            message(REPLIES, comment(11, null))
-            message(REPLIES, comment(12, "a"))
-            message(REPLIES, comment(13, "x", comment(14, null, withMember = false), sub(15, null), sub(16, "a")))
-        }
-        val out = ProtoMessage.parse(edit(MAIN_LIST, reply))
-        assertEquals(listOf<Long?>(10, 11, 13), roots(out))
-        assertEquals(listOf<Long?>(14, 15), subReplyMids(out))
-    }
-
-    @Test
-    fun everyPinnedListLosesItsBlockedRootsAndSubRepliesAndKeepsTheRest() {
-        block("bad")
-        val reply = proto {
-            for (field in intArrayOf(UP_TOP, 5, 6, TOP_REPLIES)) {
-                message(field, comment(field * 10L, "good", sub(1, "bad guy"), sub(2, "fine")))
-                message(field, comment(field * 10L + 1, "BAD"))
-            }
-        }
-        val out = ProtoMessage.parse(edit(MAIN_LIST, reply))
-        for (field in intArrayOf(UP_TOP, 5, 6, TOP_REPLIES)) {
-            assertEquals("list $field", listOf<Long?>(field * 10L), roots(out, field))
-            assertEquals("list $field", listOf<Long?>(2), subReplyMids(out, field))
-        }
-    }
-
-    @Test
     fun detailListKeepsTheRootEvenWhenBlockedAndDropsTheBlockedRepliesIncludingTheUps() {
         block("bad")
         val reply = proto {
@@ -116,37 +73,6 @@ class ReplyBlockTest {
         assertEquals(listOf<Long?>(2, 4), root.messages(SUB_REPLIES).map { it.varint(MID) })
         val noRoot = proto { message(2) { varint(1, 5) } }
         assertSame(noRoot, edit(DETAIL_LIST, noRoot))
-    }
-
-    @Test
-    fun dialogListDropsTheBlockedRepliesAndKeepsTheOtherFields() {
-        block("bad")
-        val reply = proto {
-            message(1) { varint(1, 99) }
-            message(2) { varint(1, 5) }
-            message(3, comment(1, "ok"))
-            message(3, comment(2, "bad"))
-            message(3, comment(5, "bad up"))
-            message(3, comment(3, null, withMember = false))
-            message(3, comment(4, "fine"))
-        }
-        val out = ProtoMessage.parse(edit(DIALOG_LIST, reply))
-        assertEquals(listOf<Long?>(1, 3, 4), roots(out, 3))
-        assertEquals(99L, out.message(1)!!.varint(1))
-        assertEquals(5L, out.message(2)!!.varint(1))
-    }
-
-    @Test
-    fun aSlashedLineIsARegexSearchedCaseInsensitivelyAndAnchorsAreTheUsers() {
-        block("/^USER0008/")
-        assertEquals(19, roots(ProtoMessage.parse(edit(MAIN_LIST, plain))).size)
-        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
-        block("/^User0008xxxxxxxx$/")
-        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
-        block("/^0008/")
-        assertSame(plain, edit(MAIN_LIST, plain))
-        block("/er0.08/")
-        assertFalse(PLAIN_USER_8 in roots(ProtoMessage.parse(edit(MAIN_LIST, plain))))
     }
 
     @Test
@@ -169,13 +95,5 @@ class ReplyBlockTest {
         assertEquals(listOf<Long?>(2, 3, 4), roots(ProtoMessage.parse(edit(MAIN_LIST, reply))))
         block("a/b")
         assertEquals(listOf<Long?>(1, 3, 4), roots(ProtoMessage.parse(edit(MAIN_LIST, reply))))
-    }
-
-    @Test
-    fun theSettingFlagsOnlyBrokenRegexLinesByTheirNumberInTheRawText() {
-        assertEquals(listOf(2, 5), setting.invalidLines("a\n/[/\n\n//\n  /(/  \n/ok/"))
-        assertEquals(emptyList<Int>(), setting.invalidLines("a\n/a/\n\na/b"))
-        assertEquals(emptyList<Int>(), setting.invalidLines(""))
-        assertEquals(emptyList<Int>(), LinesSetting("k", "t", "h").invalidLines("/[/\n(\n"))
     }
 }

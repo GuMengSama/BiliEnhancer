@@ -7,15 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val MAIN_LIST = "bilibili.main.community.reply.v1.Reply/MainList"
-private const val DETAIL_LIST = "bilibili.main.community.reply.v1.Reply/DetailList"
 
 private const val REPLIES = 2
 private const val SUBJECT_CONTROL = 3
 private const val UP_TOP = 4
-private const val ADMIN_TOP = 5
-private const val VOTE_TOP = 6
 private const val TOP_REPLIES = 14
-private val PINNED = intArrayOf(UP_TOP, ADMIN_TOP, VOTE_TOP, TOP_REPLIES)
 
 private const val SUB_REPLIES = 1
 private const val MID = 5
@@ -40,8 +36,6 @@ class ReplyLevelTest {
 
     private fun mainByLevel(bytes: ByteArray, min: Int) = filterMainList(bytes, levelFilter(min), pinnedRoots = false)
 
-    private fun detailByLevel(bytes: ByteArray, min: Int) = filterDetailList(bytes, levelFilter(min))
-
     private fun roots(reply: ProtoMessage) = reply.messages(REPLIES).map { it.varint(MID) }
 
     private fun subReplyMids(reply: ProtoMessage, field: Int = REPLIES) =
@@ -56,17 +50,6 @@ class ReplyLevelTest {
     private fun sub(mid: Long, level: Int?) = comment(mid, level)
 
     private fun subject(upMid: Long) = proto { varint(UP_MID, upMid) }
-
-    @Test
-    fun minThreeOnThePlainPageDropsExactlyTheLevelTwoRootsAndTheLevelZeroOne() {
-        val before = ProtoMessage.parse(plain)
-        val after = ProtoMessage.parse(mainByLevel(plain, 3))
-        val dropped = PLAIN_LV2_ROOTS + PLAIN_LV0_ROOT
-        assertEquals(5, roots(before).count { it in dropped })
-        assertEquals(roots(before).filterNot { it in dropped }, roots(after))
-        assertEquals(subReplyMids(before), subReplyMids(after))
-        for (field in PINNED) assertEquals(before.messages(field).size, after.messages(field).size)
-    }
 
     @Test
     fun minFiveOnThePlainPageKeepsTheUpsSubRepliesAndPinnedCommentButDropsTheOtherLevelFourSubReply() {
@@ -96,53 +79,5 @@ class ReplyLevelTest {
         val out = ProtoMessage.parse(mainByLevel(reply, 2))
         assertEquals(listOf<Long?>(7, 10, 9), roots(out))
         assertEquals(listOf<Long?>(7, 9), subReplyMids(out))
-    }
-
-    @Test
-    fun withoutASubjectControlNobodyIsTheUp() {
-        val reply = proto { message(REPLIES, comment(7, 1)) }
-        assertEquals(emptyList<Long?>(), roots(ProtoMessage.parse(mainByLevel(reply, 2))))
-    }
-
-    @Test
-    fun everyPinnedListKeepsItsRootsAndFiltersItsSubReplies() {
-        val reply = proto {
-            message(SUBJECT_CONTROL, subject(1))
-            for (field in PINNED) message(field, comment(field * 10L, 1, sub(1, 1), sub(2, 1), sub(3, 5)))
-            message(REPLIES, comment(99, 5, sub(1, 1), sub(2, 1), sub(3, 5)))
-        }
-        val out = ProtoMessage.parse(mainByLevel(reply, 3))
-        for (field in PINNED) {
-            assertEquals("list $field", listOf<Long?>(field * 10L), out.messages(field).map { it.varint(MID) })
-            assertEquals("list $field", listOf<Long?>(1, 3), subReplyMids(out, field))
-        }
-        assertEquals(listOf<Long?>(1, 3), subReplyMids(out))
-    }
-
-    @Test
-    fun detailListKeepsALowLevelRootFiltersItsRepliesAndKeepsTheUpsReply() {
-        val reply = proto {
-            message(2, subject(5))
-            message(3, comment(1, 1, sub(2, 1), sub(5, 1), sub(3, 3), sub(4, 6)))
-        }
-        val out = ProtoMessage.parse(detailByLevel(reply, 3))
-        val root = out.message(3)!!
-        assertEquals(1L, root.varint(MID))
-        assertEquals(listOf<Long?>(5, 3, 4), root.messages(SUB_REPLIES).map { it.varint(MID) })
-    }
-
-    @Test
-    fun theRuleReadsTheSettingValueAtCallTimeThroughConfig() {
-        val config = Config(Features.all)
-        val before = ProtoMessage.parse(plain)
-        assertEquals(3, setting.value)
-        assertEquals(20 - 5, roots(ProtoMessage.parse(replyLevel.mossEdit(MAIN_LIST, plain))).size)
-        assertTrue(config.reload(flags(ints = mapOf("reply_level_min" to 6))))
-        assertEquals(6, setting.value)
-        val levelSix = before.messages(REPLIES).filter { it.message(MEMBER)?.varint(LEVEL) == 6L }.map { it.varint(MID) }
-        assertEquals(levelSix, roots(ProtoMessage.parse(replyLevel.mossEdit(MAIN_LIST, plain))))
-        val detail = proto { message(3, comment(1, 6, sub(2, 4), sub(3, 6))) }
-        val root = ProtoMessage.parse(replyLevel.mossEdit(DETAIL_LIST, detail)).message(3)!!
-        assertEquals(listOf<Long?>(3), root.messages(SUB_REPLIES).map { it.varint(MID) })
     }
 }

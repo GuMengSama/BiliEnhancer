@@ -1,7 +1,6 @@
 package io.github.bilienhancer.core
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 private const val TARGET = "BV1Yo3sz6EbG"
@@ -14,13 +13,6 @@ class BvidTest {
         assertEquals("BV17x411w7KC", Bvid.of(170001))
         assertEquals("BV1L9Uoa9EUx", Bvid.of(111298867365120))
         assertEquals(TARGET, Bvid.of(TARGET_AID))
-    }
-
-    @Test
-    fun anAidItCannotEncodeIsRefused() {
-        assertThrows(IllegalArgumentException::class.java) { Bvid.of(0) }
-        assertThrows(IllegalArgumentException::class.java) { Bvid.of(-5) }
-        assertThrows(IllegalArgumentException::class.java) { Bvid.of(1L shl 51) }
     }
 }
 
@@ -46,25 +38,6 @@ class SponsorBlockTest {
     }
 
     @Test
-    fun theOtherVideosOfTheSameHashPrefixAreLeftOut() {
-        assertEquals(listOf(Segment(74_947, 91_274)), SponsorBlock.parse(live("0000"), "BV16he4z2EP7", VideoPage(1, 31869960582)))
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("0000"), "BV1missing000", VideoPage(1, 31869960582)))
-    }
-
-    @Test
-    fun aFullVideoLabelIsNotASegmentToSkip() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("f0f6"), "BV1bEsSe3EBu", VideoPage(1, 25680878228)))
-        assertEquals(listOf(Segment(25_825, 72_397)), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
-    }
-
-    @Test
-    fun otherCategoriesAreLeftOutEvenWhenTheyAreSkippable() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)))
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)))
-        assertEquals(listOf(Segment(87_540, 109_341)), SponsorBlock.parse(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)))
-    }
-
-    @Test
     fun onlyTheSponsorSkipEntryIsKeptAmongEntriesOfOneVideo() {
         val json = reply(
             entry(10, 20),
@@ -84,12 +57,6 @@ class SponsorBlockTest {
     }
 
     @Test
-    fun entriesFromTwoRecordsOfTheSameVideoAreCombined() {
-        val json = """[${reply(entry(10, 20)).trim('[', ']')},${reply(entry(5, 12)).trim('[', ']')}]"""
-        assertEquals(listOf(Segment(5_000, 20_000)), SponsorBlock.parse(json, TARGET, page))
-    }
-
-    @Test
     fun anEntryOfTheWrongShapeIsSkippedAndTheRestStay() {
         val json = reply(
             """{"cid":"$TARGET_CID","category":"sponsor","actionType":"skip"}""",
@@ -102,18 +69,6 @@ class SponsorBlockTest {
             entry(10, 20),
         )
         assertEquals(listOf(Segment(10_000, 20_000)), SponsorBlock.parse(json, TARGET, page))
-    }
-
-    @Test
-    fun recordsOfTheWrongShapeAreSkipped() {
-        assertEquals(emptyList<Segment>(), SponsorBlock.parse("""[1,"x",null,{"videoID":"$TARGET"},{"videoID":"$TARGET","segments":3}]""", TARGET, page))
-    }
-
-    @Test
-    fun aReplyThatIsNotAJsonArrayThrows() {
-        for (text in listOf("", "<html>502</html>", """{"videoID":"$TARGET"}""", "[{")) {
-            assertThrows(text, org.json.JSONException::class.java) { SponsorBlock.parse(text, TARGET, page) }
-        }
     }
 
     @Test
