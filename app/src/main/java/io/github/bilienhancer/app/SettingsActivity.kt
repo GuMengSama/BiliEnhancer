@@ -17,8 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
+import io.github.bilienhancer.core.AccountSetting
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Appearance
+import io.github.bilienhancer.core.BoolSetting
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
@@ -29,6 +31,7 @@ import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.SettingsStyle
+import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.isInstalled
 import java.util.UUID
@@ -81,6 +84,8 @@ class SettingsActivity : ComponentActivity() {
                 onLinesSetting = ::saveLinesSetting,
                 onMultiChoiceSetting = ::saveMultiChoiceSetting,
                 onModesSetting = ::saveModesSetting,
+                onBoolSetting = ::saveBoolSetting,
+                onAccountSetting = ::saveAccountSetting,
                 onRescan = ::requestReport,
                 onSimulateRename = ::setSimulatedRename,
                 onExit = ::finish,
@@ -134,15 +139,25 @@ class SettingsActivity : ComponentActivity() {
         } catch (_: ClassCastException) {
             emptySet()
         }
-        val settings = Features.all.mapNotNull { it.setting }
+        val settings = Features.all.flatMap { it.allSettings }
         val values = (settings.filterIsInstance<IntSetting>() + Appearance.all).associate { it.key to storedValue(prefs, it) }
-        val texts = settings.filter { it is LinesSetting || it is VisualSetting || it is MultiChoiceSetting || it is ModesSetting }.associate { it.key to storedText(prefs, it.key) }
-        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts)
+        val bools = settings.filterIsInstance<BoolSetting>().associate { it.key to storedBool(prefs, it) }
+        val texts = settings.filter {
+            it is LinesSetting || it is VisualSetting || it is MultiChoiceSetting || it is ModesSetting || it is AccountSetting
+        }.associate { it.key to storedText(prefs, it.key) }
+        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts, bools)
     }
 
     private fun storedValue(prefs: SharedPreferences, setting: IntSetting): Int =
         try {
             prefs.getInt(setting.key, setting.default).takeIf { it in setting.values } ?: setting.default
+        } catch (_: ClassCastException) {
+            setting.default
+        }
+
+    private fun storedBool(prefs: SharedPreferences, setting: BoolSetting): Boolean =
+        try {
+            prefs.getBoolean(setting.key, setting.default)
         } catch (_: ClassCastException) {
             setting.default
         }
@@ -218,6 +233,19 @@ class SettingsActivity : ComponentActivity() {
     private fun saveModesSetting(setting: ModesSetting, text: String) {
         edit { it.putString(setting.key, text) }
         link = readLink()
+    }
+
+    private fun saveBoolSetting(setting: BoolSetting, on: Boolean) {
+        edit { it.putBoolean(setting.key, on) }
+        link = readLink()
+    }
+
+    private fun saveAccountSetting(setting: AccountSetting, privateId: String): Boolean {
+        val trimmed = privateId.trim()
+        if (!SponsorContributor.isStorableUserId(trimmed)) return false
+        val saved = edit { it.putString(setting.key, trimmed) }
+        link = readLink()
+        return saved
     }
 
     private fun saveVisualSetting(setting: VisualSetting, text: String) {

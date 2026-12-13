@@ -54,6 +54,7 @@ class InAppSettings(
     private val newIntent: () -> Intent = ::Intent,
     private val mineEditor: MineEditorSource? = null,
     private val openEditor: (Activity, MineEditorSession) -> Unit = MineEditorDialog::show,
+    private val openSponsorAccount: ((Activity) -> Unit)? = null,
 ) {
     val point: HookPoint = CarrierPoint()
     private val indexPages = ArrayList<WeakReference<IndexPage>>()
@@ -192,7 +193,7 @@ class InAppSettings(
         private val section: Section,
     ) : Page(w, activity, screen) {
         private val texts = HashMap<String, String>()
-        private val settingRows = HashMap<String, Any>()
+        private val settingRows = HashMap<String, MutableList<Any>>()
         private val afterAdd = ArrayList<() -> Unit>()
         private var liveEditor: MineEditorSession? = null
         private val editors = HashMap<String, MineEditorController>()
@@ -210,7 +211,9 @@ class InAppSettings(
                 is Row.Lines -> lines(row)
                 is Row.MultiChoice -> multiChoice(row)
                 is Row.Modes -> modes(row)
+                is Row.Bool -> boolSetting(row)
                 is Row.Visual -> visual(row)
+                is Row.Account -> accountSetting(row)
             }
 
         private fun toggle(feature: Feature): Any {
@@ -222,7 +225,7 @@ class InAppSettings(
 
         private fun toggled(feature: Feature, node: Any, value: Any?): Boolean {
             val on = value as? Boolean ?: return false
-            settingRows[feature.key]?.let { w.enabled(it, on) }
+            settingRows[feature.key]?.forEach { w.enabled(it, on) }
             notifyFlagChanged(feature, on)
             writer.send(Write.Flag(feature.key, on)) { result ->
                 if (result.saved) {
@@ -231,7 +234,7 @@ class InAppSettings(
                 }
                 if (w.isChecked(node) != on) return@send
                 w.checked(node, !on)
-                settingRows[feature.key]?.let { w.enabled(it, !on) }
+                settingRows[feature.key]?.forEach { w.enabled(it, !on) }
                 notifyFlagChanged(feature, !on)
                 failed(result)
             }
@@ -296,6 +299,38 @@ class InAppSettings(
                             save(Write.Text(setting.key, encoded), encoded, node, texts) { modesSummary(setting, it) }
                         }
                     }
+                }
+            }
+            return node
+        }
+
+        private fun boolSetting(row: Row.Bool): Any {
+            val setting = row.setting
+            val node = w.switch(screen, key(setting.key), setting.title, setting.summary)
+            w.enabled(node, config.isEnabled(row.feature.key))
+            settingRows.getOrPut(row.feature.key, ::ArrayList).add(node)
+            w.onChange(node) { value ->
+                guarded(false) {
+                    val on = value as? Boolean ?: return@guarded false
+                    writer.send(Write.Flag(setting.key, on)) { result ->
+                        if (result.saved) return@send
+                        if (w.isChecked(node) != on) return@send
+                        w.checked(node, !on)
+                        failed(result)
+                    }
+                    true
+                }
+            }
+            afterAdd += { w.checked(node, setting.value) }
+            return node
+        }
+
+        private fun accountSetting(row: Row.Account): Any {
+            val setting = row.setting
+            val node = settingRow(row.feature, setting.key, setting.title, setting.summary)
+            w.onClick(node) {
+                guarded(Unit) {
+                    openSponsorAccount?.invoke(activity) ?: prompts.toast(activity, "请在哔哩哔哩内使用此功能")
                 }
             }
             return node
@@ -372,7 +407,7 @@ class InAppSettings(
         private fun settingRow(feature: Feature, name: String, title: String, summary: String): Any {
             val node = w.plain(screen, key(name), title, summary)
             w.enabled(node, config.isEnabled(feature.key))
-            settingRows[feature.key] = node
+            settingRows.getOrPut(feature.key, ::ArrayList).add(node)
             return node
         }
     }

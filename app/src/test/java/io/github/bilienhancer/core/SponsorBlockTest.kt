@@ -3,7 +3,10 @@ package io.github.bilienhancer.core
 import io.github.bilienhancer.core.SegmentCategory.FILLER
 import io.github.bilienhancer.core.SegmentCategory.INTERACTION
 import io.github.bilienhancer.core.SegmentCategory.INTRO
+import io.github.bilienhancer.core.SegmentCategory.JUMPSCARE
 import io.github.bilienhancer.core.SegmentCategory.OUTRO
+import io.github.bilienhancer.core.SegmentCategory.PADDING
+import io.github.bilienhancer.core.SegmentCategory.POI_HIGHLIGHT
 import io.github.bilienhancer.core.SegmentCategory.PREVIEW
 import io.github.bilienhancer.core.SegmentCategory.SPONSOR
 import org.junit.Assert.assertEquals
@@ -30,7 +33,8 @@ class SponsorBlockTest {
 
     private val page = VideoPage(TARGET_AID, TARGET_CID)
 
-    private fun segmentsOf(json: String, bvid: String, page: VideoPage) = SponsorBlock.parse(json, bvid, page).segments
+    private fun spansOf(json: String, bvid: String, page: VideoPage) =
+        SponsorBlock.parse(json, bvid, page).segments.map { Triple(it.start, it.end, it.category) }
 
     private fun fullOf(json: String, bvid: String = TARGET, page: VideoPage = this.page) = SponsorBlock.parse(json, bvid, page).full
 
@@ -43,18 +47,29 @@ class SponsorBlockTest {
         cid: Long = TARGET_CID,
         category: String = "sponsor",
         action: String = "skip",
-    ) = """{"cid":"$cid","category":"$category","actionType":"$action","segment":[$from,$to],"UUID":"u"}"""
+        uuid: String = "u",
+        videoDuration: Number = 0,
+    ) = """{"cid":"$cid","category":"$category","actionType":"$action","segment":[$from,$to],"UUID":"$uuid","videoDuration":$videoDuration}"""
 
     @Test
-    fun theLiveReplyGivesTheSponsorSegmentOfThePageInMilliseconds() {
-        assertEquals(listOf(Segment(30_000, 45_979, SPONSOR)), segmentsOf(live("0000"), TARGET, page))
+    fun theLiveReplyGivesTheSponsorSegmentOfThePageInMillisecondsWithMetadata() {
+        val segments = SponsorBlock.parse(live("0000"), TARGET, page).segments
+        assertEquals(1, segments.size)
+        val seg = segments.single()
+        assertEquals(30_000, seg.start)
+        assertEquals(45_979, seg.end)
+        assertEquals(SPONSOR, seg.category)
+        assertEquals(141_233, seg.videoDurationMs)
+        assertTrue(seg.uuids.single().isNotEmpty())
     }
 
     @Test
     fun aFullVideoLabelIsNotASegmentToSkipButLabelsThePage() {
         val marks = SponsorBlock.parse(live("f0f6"), "BV1bEsSe3EBu", VideoPage(1, 25680878228))
         assertEquals(Marks(emptyList(), FullLabel.SPONSOR), marks)
-        assertEquals(Marks(listOf(Segment(25_825, 72_397, SPONSOR)), null), SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628)))
+        val normal = SponsorBlock.parse(live("f0f6"), "BV1bfoQYCE3R", VideoPage(1, 29106111628))
+        assertEquals(listOf(Triple(25_825, 72_397, SPONSOR)), normal.segments.map { Triple(it.start, it.end, it.category) })
+        assertEquals(null, normal.full)
     }
 
     @Test
@@ -71,50 +86,123 @@ class SponsorBlockTest {
     @Test
     fun everyKnownCategoryOfAPageComesBackWithItsCategory() {
         assertEquals(
-            listOf(Segment(0, 273_999, FILLER), Segment(373, 53_365, PREVIEW)),
-            segmentsOf(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)),
+            listOf(Triple(0, 273_999, FILLER), Triple(373, 53_365, PREVIEW)),
+            spansOf(live("f0f6"), "BV1NTyHY9ELk", VideoPage(1, 26411270379)),
         )
         assertEquals(
-            listOf(Segment(312_058, 320_708, INTERACTION), Segment(320_708, 330_883, OUTRO)),
-            segmentsOf(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)),
+            listOf(Triple(312_058, 320_708, INTERACTION), Triple(320_708, 330_883, OUTRO)),
+            spansOf(live("d1cc"), "BV1v3SFBUESE", VideoPage(1, 34365636628)),
         )
-        assertEquals(listOf(Segment(87_540, 109_341, SPONSOR)), segmentsOf(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)))
+        assertEquals(
+            listOf(Triple(87_540, 109_341, SPONSOR)),
+            spansOf(live("d1cc"), "BV1GYYk64Era", VideoPage(1, 41884519633)),
+        )
     }
 
     @Test
-    fun onlySkipEntriesOfKnownCategoriesAreKeptAmongEntriesOfOneVideo() {
+    fun parsesPaddingJumpscareMuteAndPoiHighlightsWhileFilteringUnsupportedActions() {
         val json = reply(
-            entry(10, 20),
-            entry(30, 40, category = "intro"),
+            entry(10, 20, uuid = "u1"),
+            entry(30, 40, category = "intro", uuid = "u2"),
+            entry(41, 44, category = "padding", uuid = "u3"),
             entry(45, 48, category = "exclusive_access"),
-            entry(50, 60, action = "mute"),
-            entry(70, 70, action = "poi", category = "poi_highlight"),
+            entry(50, 60, category = "sponsor", action = "mute"),
+            entry(62, 65, category = "jumpscare", action = "mute", uuid = "u4"),
+            entry(70, 70, category = "poi_highlight", action = "poi", uuid = "u5", videoDuration = 120),
             entry(80, 90, cid = TARGET_CID + 1),
             entry(100, 110, action = "full"),
             entry(120, 130, category = "intro", action = "full"),
         )
-        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR), Segment(30_000, 40_000, INTRO)), segmentsOf(json, TARGET, page))
+        val marks = SponsorBlock.parse(json, TARGET, page)
+        assertEquals(
+            listOf(
+                Segment(10_000, 20_000, SPONSOR, listOf("u1")),
+                Segment(30_000, 40_000, INTRO, listOf("u2")),
+                Segment(41_000, 44_000, PADDING, listOf("u3")),
+                Segment(62_000, 65_000, JUMPSCARE, listOf("u4")),
+            ),
+            marks.segments,
+        )
+        assertEquals(listOf(Highlight(70_000, "u5", 120_000)), marks.highlights)
+        assertEquals(FullLabel.SPONSOR, marks.full)
+    }
+
+    @Test
+    fun matchesDurationGuardsAgainstStaleReuploads() {
+        assertTrue(SponsorBlock.matchesDuration(0, 120_000))
+        assertTrue(SponsorBlock.matchesDuration(120_000, 0))
+        assertTrue(SponsorBlock.matchesDuration(120_000, 122_000))
+        assertTrue(SponsorBlock.matchesDuration(120_000, 118_000))
+        assertFalse(SponsorBlock.matchesDuration(120_000, 122_001))
+        assertFalse(SponsorBlock.matchesDuration(120_000, 117_999))
     }
 
     @Test
     fun touchingSegmentsOfDifferentCategoriesStaySeparateAndOverlappingOnesToo() {
         val json = reply(entry(10, 20), entry(20, 30, category = "outro"), entry(15, 25, category = "filler"))
         assertEquals(
-            listOf(Segment(10_000, 20_000, SPONSOR), Segment(15_000, 25_000, FILLER), Segment(20_000, 30_000, OUTRO)),
-            segmentsOf(json, TARGET, page),
+            listOf(Triple(10_000, 20_000, SPONSOR), Triple(15_000, 25_000, FILLER), Triple(20_000, 30_000, OUTRO)),
+            spansOf(json, TARGET, page),
         )
     }
 
     @Test
-    fun mergeJoinsAcrossCategoriesAndKeepsTheCategoryOfTheOneThatStartsFirst() {
-        val merged = mergeSegments(listOf(Segment(15_000, 25_000, FILLER), Segment(10_000, 20_000, SPONSOR), Segment(40_000, 41_000, INTRO), Segment(25_000, 26_000, OUTRO)))
-        assertEquals(listOf(Segment(10_000, 26_000, SPONSOR), Segment(40_000, 41_000, INTRO)), merged)
+    fun mergeJoinsAcrossCategoriesAndKeepsTheCategoryOfTheOneThatStartsFirstAndCombinesUuids() {
+        val merged = mergeSegments(
+            listOf(
+                Segment(15_000, 25_000, FILLER, listOf("u2")),
+                Segment(10_000, 20_000, SPONSOR, listOf("u1")),
+                Segment(40_000, 41_000, INTRO, listOf("u4")),
+                Segment(25_000, 26_000, OUTRO, listOf("u3")),
+            ),
+        )
+        assertEquals(
+            listOf(
+                Segment(10_000, 26_000, SPONSOR, listOf("u1", "u2", "u3")),
+                Segment(40_000, 41_000, INTRO, listOf("u4")),
+            ),
+            merged,
+        )
     }
 
     @Test
-    fun overlappingAndTouchingSegmentsMergeAndASeparatedOneStays() {
-        val json = reply(entry(40, 41), entry(10.0006, 20), entry(15, 18), entry(18.5, 25), entry(25, 26))
-        assertEquals(listOf(Segment(10_001, 26_000, SPONSOR), Segment(40_000, 41_000, SPONSOR)), segmentsOf(json, TARGET, page))
+    fun parseKeepsUnmergedSegmentsSoStaleDurationNeverPoisonsValidOverlapAndMergeByCategoryJoinsValidOnes() {
+        val json = reply(
+            entry(40, 41, uuid = "u5"),
+            entry(10.0006, 20, uuid = "u1", videoDuration = 100),
+            entry(15, 18, uuid = "u2", videoDuration = 100),
+            entry(18.5, 25, uuid = "u3", videoDuration = 300), // stale duration
+            entry(25, 26, uuid = "u4", videoDuration = 100),
+        )
+        val raw = SponsorBlock.parse(json, TARGET, page).segments
+        assertEquals(5, raw.size)
+        val valid = raw.filter { SponsorBlock.matchesDuration(it.videoDurationMs, 100_000) }
+        assertEquals(
+            listOf(
+                Segment(10_001, 20_000, SPONSOR, listOf("u1", "u2"), 100_000),
+                Segment(25_000, 26_000, SPONSOR, listOf("u4"), 100_000),
+                Segment(40_000, 41_000, SPONSOR, listOf("u5"), 0),
+            ),
+            mergeByCategory(valid),
+        )
+    }
+
+    @Test
+    fun missingActionTypeDefaultsToSkipInParse() {
+        val json = """[{"videoID":"$TARGET","segments":[{"cid":"$TARGET_CID","category":"sponsor","segment":[10,20],"UUID":"u1"}]}]"""
+        assertEquals(listOf(Triple(10_000, 20_000, SPONSOR)), spansOf(json, TARGET, page))
+    }
+
+    @Test
+    fun parseAllPreservesEveryRawSegmentIncludingFullAndPoi() {
+        val json = reply(
+            entry(0, 0, category = "exclusive_access", action = "full", uuid = "f1"),
+            entry(12.5, 24.0, category = "sponsor", action = "skip", uuid = "s1"),
+            entry(50.0, 50.0, category = "poi_highlight", action = "poi", uuid = "p1"),
+            entry(5.0, 9.0, cid = TARGET_CID + 1, uuid = "other"),
+        )
+        val raw = SponsorBlock.parseAll(json, TARGET, TARGET_CID.toString())
+        assertEquals(listOf("f1", "s1", "p1"), raw.map { it.uuid })
     }
 
     @Test
@@ -129,7 +217,7 @@ class SponsorBlockTest {
             "7",
             entry(10, 20),
         )
-        assertEquals(listOf(Segment(10_000, 20_000, SPONSOR)), segmentsOf(json, TARGET, page))
+        assertEquals(listOf(Triple(10_000, 20_000, SPONSOR)), spansOf(json, TARGET, page))
     }
 
     @Test
@@ -161,11 +249,16 @@ class SegmentCategoryTest {
     @Test
     fun theRegistryListsTheCategoriesInSettingsOrderWithTheirDefaults() {
         assertEquals(
-            listOf("sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"),
+            listOf(
+                "sponsor", "selfpromo", "interaction", "intro", "outro", "preview",
+                "filler", "music_offtopic", "padding", "jumpscare", "poi_highlight",
+            ),
             SegmentCategory.entries.map { it.key },
         )
         assertEquals(
-            listOf(SegmentMode.SKIP, SegmentMode.MARK, SegmentMode.MARK) + List(5) { SegmentMode.OFF },
+            listOf(SegmentMode.SKIP, SegmentMode.MARK, SegmentMode.MARK) +
+                List(7) { SegmentMode.OFF } +
+                listOf(SegmentMode.MANUAL),
             SegmentCategory.entries.map { it.defaultMode },
         )
     }
@@ -181,7 +274,8 @@ class SegmentCategoryTest {
     fun keysFindTheirCategoryAndMode() {
         for (c in SegmentCategory.entries) assertEquals(c, SegmentCategory.of(c.key))
         for (m in SegmentMode.entries) assertEquals(m, SegmentMode.of(m.key))
-        assertEquals(null, SegmentCategory.of("poi_highlight"))
+        assertEquals(POI_HIGHLIGHT, SegmentCategory.of("poi_highlight"))
+        assertEquals(null, SegmentCategory.of("exclusive_access"))
         assertEquals(null, SegmentMode.of("maybe"))
     }
 }

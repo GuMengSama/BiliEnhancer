@@ -5,12 +5,24 @@ internal object Viewunite {
 
     object ViewReply {
         const val ARC = 2
+        const val OWNER = 4
         const val TAB = 5
         const val CM = 7
     }
 
     object Arc {
+        const val AID = 1
+        const val CID = 2
+        const val DURATION = 3
         const val STAT = 4
+        const val BVID = 5
+        const val COVER = 8
+        const val TITLE = 10
+    }
+
+    object Owner {
+        const val TITLE = 3
+        const val MID = 12
     }
 
     object Stat {

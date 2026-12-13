@@ -1,0 +1,804 @@
+package io.github.bilienhancer.hook
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import io.github.bilienhancer.core.IdChangeCheck
+import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.NewSegment
+import io.github.bilienhancer.core.RawSegment
+import io.github.bilienhancer.core.SegmentDraft
+import io.github.bilienhancer.core.SponsorBlock
+import io.github.bilienhancer.core.SponsorContributor
+import io.github.bilienhancer.core.SponsorSkip
+import io.github.bilienhancer.core.UserIdCheck
+import io.github.bilienhancer.core.VideoPage
+import io.github.bilienhancer.core.VoteType
+import io.github.bilienhancer.core.Write
+import io.github.bilienhancer.core.WriteResult
+import io.github.bilienhancer.core.sponsorAccountSetting
+import io.github.bilienhancer.net.SponsorHttp
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Resolves and persists the SponsorBlock private user ID inside the Bilibili host process.
+ *
+ * - Keeps a [pendingOverride] so a just-saved ID is never reverted by a stale remote snapshot before reload.
+ * - Never pushes a locally generated ID back to the module app unless remote preferences are confirmed connected
+ *   and empty, preventing overwriting a contributor ID configured in the module app.
+ * - Caches the local SharedPreferences value in memory to avoid repeated main-thread disk reads.
+ */
+internal class SponsorUserIdStore(
+    private val writer: ConfigWriter,
+    private val log: Logger,
+    private val remoteConnected: () -> Boolean = { true },
+    private val readRemote: () -> String = { SponsorSkip.privateUserId },
+) {
+    @Volatile private var pendingOverride: String? = null
+    @Volatile private var localCache: String? = null
+    private val syncedLocalOnce = AtomicBoolean(false)
+
+    fun resolve(context: Context): String {
+        val remote = readRemote().trim()
+        pendingOverride?.let { pending ->
+            if (remote == pending) {
+                pendingOverride = null
+            } else {
+                return pending
+            }
+        }
+        if (remote.isNotEmpty()) {
+            writeLocal(context, remote)
+            return remote
+        }
+        val local = readLocal(context)
+        if (local.isNotEmpty()) {
+            if (remoteConnected() && syncedLocalOnce.compareAndSet(false, true)) {
+                syncToModule(local)
+            }
+            return local
+        }
+        val generated = SponsorContributor.generateUserId()
+        writeLocal(context, generated)
+        if (remoteConnected() && syncedLocalOnce.compareAndSet(false, true)) {
+            syncToModule(generated)
+        }
+        return generated
+    }
+
+    fun save(context: Context, newId: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        val trimmed = newId.trim()
+        pendingOverride = trimmed
+        writer.send(Write.Text(sponsorAccountSetting.key, trimmed)) { result ->
+            if (result.saved) {
+                writeLocal(context, trimmed)
+            } else {
+                if (pendingOverride == trimmed) pendingOverride = null
+                log.warn("sponsor: failed to sync private user id: ${result.reason}")
+            }
+            onDone(result.saved, result.reason)
+        }
+    }
+
+    private fun readLocal(context: Context): String {
+        localCache?.let { return it }
+        val loaded = try {
+            context.applicationContext
+                .getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_PRIVATE_ID, null)
+                ?.trim()
+                .orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+        localCache = loaded
+        return loaded
+    }
+
+    private fun writeLocal(context: Context, id: String) {
+        if (localCache == id) return
+        localCache = id
+        try {
+            val prefs = context.applicationContext.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+            if (prefs.getString(KEY_PRIVATE_ID, null) != id) {
+                prefs.edit().putString(KEY_PRIVATE_ID, id).apply()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun syncToModule(id: String) {
+        writer.send(Write.Text(sponsorAccountSetting.key, id)) { result ->
+            if (!result.saved) {
+                syncedLocalOnce.set(false)
+                log.info("sponsor: private id kept locally (${result.reason})")
+            }
+        }
+    }
+
+    private companion object {
+        const val LOCAL_PREFS = "bilienhancer_sponsor"
+        const val KEY_PRIVATE_ID = "private_user_id"
+    }
+}
+
+/**
+ * Framework-only SponsorBlock dialogs used inside the Bilibili host process:
+ * - Segment list with upvote/downvote/undo/category-change
+ * - Multi-segment submission dialog with page-bound live timestamp capture, validation, and duplicate check
+ * - Contributor account dialog with stats, username update, and private ID backup/change
+ */
+internal object SponsorDialogs {
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newCachedThreadPool { task -> Thread(task, "BiliEnhancer-sb-ui").apply { isDaemon = true } }
+    private val drafts = object : LinkedHashMap<String, MutableList<SegmentDraft>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableList<SegmentDraft>>) = size > MAX_DRAFT_VIDEOS
+    }
+
+    fun showSegmentList(
+        activity: Activity,
+        snapshot: PlaybackSnapshot?,
+        livePositionFor: (VideoPage) -> Long?,
+        userIdStore: SponsorUserIdStore,
+        onSubmitted: (PlaybackSnapshot) -> Unit,
+        log: Logger,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (snapshot == null) {
+            toast(activity, "请先播放视频，再打开空降助手")
+            return
+        }
+        val bvid = snapshot.bvid
+        val cid = snapshot.page.cid.toString()
+        val userId = userIdStore.resolve(activity)
+        val dark = isNightMode(activity)
+
+        val list = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 8))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("空降助手 · $bvid")
+            .setView(ScrollView(activity).apply { addView(list) })
+            .setNegativeButton("关闭", null)
+            .setNeutralButton("贡献者账号") { _, _ ->
+                showAccount(activity, userIdStore, log)
+            }
+            .setPositiveButton("提交片段") { _, _ ->
+                showSubmit(activity, snapshot, livePositionFor, userIdStore, onSubmitted, log)
+            }
+            .create()
+
+        fun render(segments: List<RawSegment>?, error: String?) {
+            list.removeAllViews()
+            if (SponsorContributor.checkUserId(userId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
+                list.addView(note(activity, "你的私人 ID 少于 ${SponsorContributor.SERVER_MIN_USER_ID_LENGTH} 位：服务器会忽略投票、拒绝提交。"))
+            }
+            when {
+                segments == null && error == null -> list.addView(note(activity, "正在获取片段…"))
+                error != null -> list.addView(note(activity, "获取失败：$error"))
+                segments.isNullOrEmpty() -> list.addView(note(activity, "这个视频（当前分 P）还没有片段。"))
+                else -> segments.forEach { list.addView(segmentRow(activity, it, userId, dark, log)) }
+            }
+        }
+
+        render(null, null)
+        dialog.show()
+        io.execute {
+            val result = SponsorHttp.fetchAllSegments(bvid, cid)
+            main.post {
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+                result.fold(
+                    onSuccess = { render(it, null) },
+                    onFailure = { render(null, it.message ?: it.javaClass.simpleName) },
+                )
+            }
+        }
+    }
+
+    private fun segmentRow(
+        activity: Activity,
+        segment: RawSegment,
+        userId: String,
+        dark: Boolean,
+        log: Logger,
+    ) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(activity, 10), 0, dp(activity, 10))
+        val spec = SponsorContributor.categoryOf(segment.category)
+        addView(
+            TextView(activity).apply {
+                text = buildString {
+                    append(spec?.label ?: segment.category)
+                    append(" · ").append(SponsorContributor.actionLabel(segment.actionType))
+                    if (segment.locked == 1) append(" · 已锁定")
+                }
+                setTypeface(typeface, Typeface.BOLD)
+                spec?.let { setTextColor(if (dark) it.brightColor else it.color) }
+            },
+        )
+        addView(
+            TextView(activity).apply {
+                text = "${segmentTimeRange(segment)} · 票数 ${segment.votes}"
+                textSize = 13f
+            },
+        )
+        addView(
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+                addView(actionButton(activity, "👍") { sendVote(activity, segment, userId, VoteType.UPVOTE, null, log) })
+                addView(actionButton(activity, "👎") { sendVote(activity, segment, userId, VoteType.DOWNVOTE, null, log) })
+                addView(actionButton(activity, "撤销") { sendVote(activity, segment, userId, VoteType.UNDO, null, log) })
+                addView(actionButton(activity, "改分类") { chooseNewCategory(activity, segment, userId, log) })
+            },
+        )
+    }
+
+    private fun chooseNewCategory(
+        activity: Activity,
+        segment: RawSegment,
+        userId: String,
+        log: Logger,
+    ) {
+        val candidates = SponsorContributor.changeableCategories(segment.category, segment.actionType)
+        if (candidates.isEmpty()) {
+            toast(activity, "没有可改成的分类")
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("改为哪个分类？")
+            .setItems(candidates.map { it.label }.toTypedArray()) { _, which ->
+                sendVote(activity, segment, userId, null, candidates[which].key, log)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun sendVote(
+        activity: Activity,
+        segment: RawSegment,
+        userId: String,
+        type: VoteType?,
+        category: String?,
+        log: Logger,
+    ) {
+        if (segment.uuid.isBlank()) return
+        if (SponsorContributor.checkUserId(userId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
+            toast(activity, "私人 ID 过短，服务器不会计入这次投票", long = true)
+            return
+        }
+        val appContext = activity.applicationContext
+        io.execute {
+            val result = runCatching { SponsorHttp.vote(segment.uuid, userId, type, category) }
+                .getOrElse { WriteResult(false, null, null, it.message ?: it.javaClass.simpleName) }
+            log.info("sponsor: vote ${segment.uuid} type=$type category=$category -> ${result.httpCode} ${result.message}")
+            main.post {
+                val message = when {
+                    result.success -> if (category != null) "已提交改分类" else "投票成功"
+                    result.httpCode == 405 -> "已经投过票了"
+                    else -> "失败（${result.httpCode ?: "网络错误"}）：${result.message}"
+                }
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun showSubmit(
+        activity: Activity,
+        snapshot: PlaybackSnapshot,
+        livePositionFor: (VideoPage) -> Long?,
+        userIdStore: SponsorUserIdStore,
+        onSubmitted: (PlaybackSnapshot) -> Unit,
+        log: Logger,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val bvid = snapshot.bvid
+        val cid = snapshot.page.cid.toString()
+        val key = "$bvid:$cid"
+        val durationSec = snapshot.durationMs.takeIf { it > 0L }?.div(1000.0)
+        val userId = userIdStore.resolve(activity)
+        val videoDrafts = synchronized(drafts) {
+            drafts.getOrPut(key) { mutableListOf() }.also {
+                if (it.isEmpty()) it += newDraft(snapshot.positionMs)
+            }
+        }
+
+        val existing = AtomicReference<List<RawSegment>>(emptyList())
+        io.execute {
+            SponsorHttp.fetchAllSegments(bvid, cid).getOrNull()?.let(existing::set)
+        }
+
+        val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun rebuild() {
+            rows.removeAllViews()
+            videoDrafts.forEachIndexed { index, draft ->
+                rows.addView(
+                    draftRow(
+                        activity = activity,
+                        index = index,
+                        draft = draft,
+                        currentPositionMs = { livePositionFor(snapshot.page) },
+                        onChanged = ::rebuild,
+                        onRemove = {
+                            videoDrafts.remove(draft)
+                            rebuild()
+                        },
+                    ),
+                )
+            }
+        }
+        rebuild()
+
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            addView(
+                TextView(activity).apply {
+                    text = buildString {
+                        append(bvid).append(" · cid ").append(cid)
+                        if (durationSec != null) append(" · 时长 ").append(SponsorContributor.formatTime(snapshot.durationMs))
+                    }
+                    textSize = 13f
+                },
+            )
+            if (SponsorContributor.checkUserId(userId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
+                addView(note(activity, "你的私人 ID 少于 ${SponsorContributor.SERVER_MIN_USER_ID_LENGTH} 位，默认配置的服务器会拒绝提交。"))
+            }
+            addView(rows)
+            addView(
+                Button(activity).apply {
+                    text = "＋ 添加片段"
+                    isAllCaps = false
+                    setOnClickListener {
+                        videoDrafts += newDraft(livePositionFor(snapshot.page) ?: snapshot.positionMs)
+                        rebuild()
+                    }
+                },
+            )
+            addView(note(activity, "提交后片段会公开收录到空降助手数据库，请确认时间准确。时间格式：分:秒（如 1:23.5）或秒数。"))
+        }
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("提交空降片段")
+            .setView(ScrollView(activity).apply { addView(content) })
+            .setNegativeButton("关闭", null)
+            .setPositiveButton("提交", null)
+            .create()
+
+        dialog.setOnDismissListener {
+            synchronized(drafts) {
+                if (videoDrafts.isEmpty()) drafts.remove(key)
+            }
+        }
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+                val validation = SponsorContributor.validateSubmission(videoDrafts, durationSec)
+                if (validation.error != null) {
+                    toast(activity, validation.error, long = true)
+                    return@setOnClickListener
+                }
+                val candidates = validation.segments
+                val warnings = buildList {
+                    if (SponsorContributor.checkUserId(userId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
+                        add("私人 ID 少于 ${SponsorContributor.SERVER_MIN_USER_ID_LENGTH} 位，服务器很可能拒绝。")
+                    }
+                    SponsorContributor.findDuplicateWarning(candidates, existing.get())?.let(::add)
+                }
+                val send = {
+                    button.isEnabled = false
+                    submitAsync(activity, snapshot, durationSec ?: 0.0, userId, candidates, log) { ok ->
+                        if (ok) {
+                            synchronized(drafts) { drafts.remove(key) }
+                            onSubmitted(snapshot)
+                            safeDismiss(activity, dialog)
+                        } else if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
+                            button.isEnabled = true
+                        }
+                    }
+                }
+                if (warnings.isEmpty()) {
+                    send()
+                } else {
+                    AlertDialog.Builder(activity)
+                        .setTitle("确认提交？")
+                        .setMessage(warnings.joinToString("\n\n"))
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("仍要提交") { _, _ -> send() }
+                        .show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun submitAsync(
+        activity: Activity,
+        snapshot: PlaybackSnapshot,
+        durationSec: Double,
+        userId: String,
+        segments: List<NewSegment>,
+        log: Logger,
+        onDone: (Boolean) -> Unit,
+    ) {
+        val appContext = activity.applicationContext
+        io.execute {
+            val result = runCatching {
+                SponsorHttp.submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
+            }.getOrElse {
+                log.warn("sponsor: submit failed", it)
+                WriteResult(false, null, null, it.message ?: it.javaClass.simpleName)
+            }
+            log.info("sponsor: submit ${snapshot.bvid} cid=${snapshot.page.cid} n=${segments.size} -> ${result.httpCode} ${result.message}")
+            main.post {
+                val message = if (result.success) {
+                    "提交成功，感谢贡献！"
+                } else {
+                    "提交失败（${result.httpCode ?: "网络错误"}）：${result.message}"
+                }
+                Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
+                onDone(result.success)
+            }
+        }
+    }
+
+    private fun newDraft(positionMs: Long): SegmentDraft {
+        val category = SponsorContributor.submittableCategories.first()
+        val time = SponsorContributor.formatTime(positionMs)
+        return SegmentDraft(category, category.submittableActions.first(), time, time)
+    }
+
+    private fun draftRow(
+        activity: Activity,
+        index: Int,
+        draft: SegmentDraft,
+        currentPositionMs: () -> Long?,
+        onChanged: () -> Unit,
+        onRemove: () -> Unit,
+    ) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(activity, 12), 0, 0)
+        addView(
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    TextView(activity).apply {
+                        text = "片段 ${index + 1}"
+                        setTypeface(typeface, Typeface.BOLD)
+                    },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+                )
+                addView(smallButton(activity, "删除", onRemove))
+            },
+        )
+        addView(
+            smallButton(activity, "分类：${draft.category.label}") {
+                val categories = SponsorContributor.submittableCategories
+                AlertDialog.Builder(activity)
+                    .setTitle("选择分类")
+                    .setItems(categories.map { it.label }.toTypedArray()) { _, which ->
+                        draft.category = categories[which]
+                        val allowed = draft.category.submittableActions
+                        if (draft.action !in allowed) draft.action = allowed.first()
+                        onChanged()
+                    }
+                    .show()
+            },
+        )
+        val actions = draft.category.submittableActions
+        if (actions.size > 1) {
+            addView(
+                smallButton(activity, "动作：${SponsorContributor.actionLabel(draft.action)}") {
+                    draft.action = actions[(actions.indexOf(draft.action) + 1) % actions.size]
+                    onChanged()
+                },
+            )
+        }
+        when (draft.action) {
+            SponsorBlock.ACTION_FULL -> addView(note(activity, "整段标签：标记整个视频属于此分类，不需要时间。"))
+            SponsorBlock.ACTION_POI -> addView(timeRow(activity, "时间点", draft.start, currentPositionMs) { draft.start = it })
+            else -> {
+                addView(timeRow(activity, "开始", draft.start, currentPositionMs) { draft.start = it })
+                addView(timeRow(activity, "结束", draft.end, currentPositionMs) { draft.end = it })
+            }
+        }
+    }
+
+    private fun timeRow(
+        context: Context,
+        label: String,
+        initial: String,
+        currentPositionMs: () -> Long?,
+        onChange: (String) -> Unit,
+    ) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val input = EditText(context).apply {
+            setText(initial)
+            inputType = InputType.TYPE_CLASS_TEXT
+            isSingleLine = true
+            addTextChangedListener(
+                object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
+                },
+            )
+        }
+        addView(TextView(context).apply { text = label }, LinearLayout.LayoutParams(dp(context, 52), WRAP_CONTENT))
+        addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(
+            smallButton(context, "设为当前") {
+                val pos = currentPositionMs()
+                if (pos == null) {
+                    toast(context, "当前播放已切换，请重新打开提交窗口")
+                } else {
+                    input.setText(SponsorContributor.formatTime(pos))
+                }
+            },
+        )
+    }
+
+    fun showAccount(
+        activity: Activity,
+        userIdStore: SponsorUserIdStore,
+        log: Logger,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val privateId = userIdStore.resolve(activity)
+        val status = TextView(activity).apply {
+            text = "正在获取贡献统计…"
+            textSize = 14f
+        }
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 8))
+            addView(status)
+            if (SponsorContributor.checkUserId(privateId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
+                addView(
+                    TextView(activity).apply {
+                        text = SponsorContributor.SHORT_ID_WARNING
+                        textSize = 13f
+                        setPadding(0, dp(activity, 10), 0, 0)
+                    },
+                )
+            }
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("贡献者账号")
+            .setView(ScrollView(activity).apply { addView(content) })
+            .setItems(arrayOf("复制公开 ID", "设置用户名", "查看 / 备份私人 ID", "更换私人 ID")) { _, which ->
+                when (which) {
+                    0 -> {
+                        val appContext = activity.applicationContext
+                        io.execute {
+                            val publicId = SponsorContributor.publicUserId(privateId)
+                            main.post { copyText(appContext, publicId, "已复制公开 ID", sensitive = false) }
+                        }
+                    }
+                    1 -> promptUsername(activity, privateId, log)
+                    2 -> showPrivateId(activity, privateId)
+                    3 -> promptChangePrivateId(activity, privateId, userIdStore)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.show()
+
+        io.execute {
+            val publicId = SponsorContributor.publicUserId(privateId)
+            val info = SponsorHttp.getUserInfo(publicId)
+            main.post {
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+                status.text = info.fold(
+                    onSuccess = { user -> "${SponsorContributor.formatUserInfo(user)}\n\n公开 ID：$publicId" },
+                    onFailure = { "获取失败：${it.message ?: it.javaClass.simpleName}" },
+                )
+            }
+        }
+    }
+
+    private fun promptUsername(activity: Activity, privateId: String, log: Logger) {
+        val input = EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            isSingleLine = true
+            hint = "1–64 个字符"
+        }
+        val container = LinearLayout(activity).apply {
+            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("设置用户名")
+            .setView(container)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+                val name = input.text.toString().trim()
+                when {
+                    name.isEmpty() || name.length > 64 -> toast(activity, "用户名需为 1–64 个字符", long = true)
+                    name == privateId -> toast(activity, "用户名不能与私人 ID 相同", long = true)
+                    else -> {
+                        button.isEnabled = false
+                        val appContext = activity.applicationContext
+                        io.execute {
+                            val result = runCatching { SponsorHttp.setUsername(privateId, name) }
+                                .getOrElse { WriteResult(false, null, null, it.message ?: it.javaClass.simpleName) }
+                            log.info("sponsor: setUsername -> ${result.httpCode} ${result.message}")
+                            main.post {
+                                val msg = if (result.success) "用户名已更新" else "失败（${result.httpCode ?: "—"}）：${result.message}"
+                                Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+                                if (result.success) {
+                                    safeDismiss(activity, dialog)
+                                } else if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
+                                    button.isEnabled = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showPrivateId(activity: Activity, privateId: String) {
+        AlertDialog.Builder(activity)
+            .setTitle("查看 / 备份私人 ID")
+            .setMessage("私人 ID 相当于密码，别人拿到就能冒充你提交和投票，请勿分享。\n\n$privateId")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("复制") { _, _ ->
+                copyText(activity.applicationContext, privateId, "已复制私人 ID，请妥善保存", sensitive = true)
+            }
+            .show()
+    }
+
+    private fun promptChangePrivateId(activity: Activity, currentId: String, userIdStore: SponsorUserIdStore) {
+        val input = EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            isSingleLine = true
+            hint = "粘贴其他平台的私人 ID"
+        }
+        val container = LinearLayout(activity).apply {
+            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("更换私人 ID")
+            .setMessage("可沿用浏览器插件等其他平台的私人 ID，让贡献合并到同一账号。至少 ${SponsorContributor.MIN_USER_ID_LENGTH} 个字符，不能包含空格。")
+            .setView(container)
+            .setNegativeButton("取消", null)
+            .setNeutralButton("随机生成") { _, _ ->
+                confirmChangePrivateId(activity, currentId, SponsorContributor.generateUserId(), null, userIdStore)
+            }
+            .setPositiveButton("保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                when (val check = SponsorContributor.checkNewUserId(currentId, input.text.toString())) {
+                    IdChangeCheck.Unchanged -> safeDismiss(activity, dialog)
+                    is IdChangeCheck.Rejected -> toast(activity, check.message, long = true)
+                    is IdChangeCheck.Ready -> {
+                        safeDismiss(activity, dialog)
+                        confirmChangePrivateId(activity, currentId, check.newId, check.warning, userIdStore)
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun confirmChangePrivateId(
+        activity: Activity,
+        currentId: String,
+        newId: String,
+        extraWarning: String?,
+        userIdStore: SponsorUserIdStore,
+    ) {
+        if (newId == currentId) return
+        val message = buildString {
+            append("更换后，之前的提交与投票将不再属于这个设备，除非你保留旧 ID 并在以后换回。请先备份旧 ID。")
+            if (extraWarning != null) append("\n\n").append(extraWarning)
+        }
+        val appContext = activity.applicationContext
+        AlertDialog.Builder(activity)
+            .setTitle("更换私人 ID")
+            .setMessage(message)
+            .setNegativeButton("取消", null)
+            .setNeutralButton("复制旧 ID") { _, _ ->
+                copyText(appContext, currentId, "已复制私人 ID，请妥善保存", sensitive = true)
+            }
+            .setPositiveButton("确认更换") { _, _ ->
+                userIdStore.save(appContext, newId) { saved, reason ->
+                    val text = if (saved) "私人 ID 已更换" else "保存失败：${reason ?: "未知原因"}"
+                    Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun safeDismiss(activity: Activity, dialog: AlertDialog) {
+        if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
+            try {
+                dialog.dismiss()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun isNightMode(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun segmentTimeRange(segment: RawSegment): String = when (segment.actionType) {
+        SponsorBlock.ACTION_FULL -> "整个视频"
+        SponsorBlock.ACTION_POI -> SponsorContributor.formatTime(Math.round(segment.startSec * 1000))
+        else -> "${SponsorContributor.formatTime(Math.round(segment.startSec * 1000))} – ${SponsorContributor.formatTime(Math.round(segment.endSec * 1000))}"
+    }
+
+    private fun actionButton(context: Context, label: String, onClick: () -> Unit) = Button(context).apply {
+        text = label
+        isAllCaps = false
+        minWidth = 0
+        minimumWidth = 0
+        setOnClickListener { onClick() }
+    }
+
+    private fun smallButton(context: Context, label: String, onClick: () -> Unit) = Button(context).apply {
+        text = label
+        isAllCaps = false
+        setOnClickListener { onClick() }
+    }
+
+    private fun note(context: Context, text: String) = TextView(context).apply {
+        this.text = text
+        textSize = 12f
+        setPadding(0, dp(context, 8), 0, dp(context, 4))
+    }
+
+    private fun copyText(context: Context, text: String, toastMessage: String, sensitive: Boolean) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("BiliEnhancer", text)
+        if (sensitive) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        clipboard.setPrimaryClip(clip)
+        toast(context, toastMessage)
+    }
+
+    private fun toast(context: Context, message: String, long: Boolean = false) {
+        Toast.makeText(context, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+    }
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    private const val MAX_DRAFT_VIDEOS = 16
+    private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+}

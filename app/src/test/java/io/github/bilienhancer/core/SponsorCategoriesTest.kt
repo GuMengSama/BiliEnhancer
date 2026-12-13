@@ -3,6 +3,7 @@ package io.github.bilienhancer.core
 import io.github.bilienhancer.core.SegmentCategory.FILLER
 import io.github.bilienhancer.core.SegmentCategory.INTRO
 import io.github.bilienhancer.core.SegmentCategory.OUTRO
+import io.github.bilienhancer.core.SegmentCategory.POI_HIGHLIGHT
 import io.github.bilienhancer.core.SegmentCategory.SELFPROMO
 import io.github.bilienhancer.core.SegmentCategory.SPONSOR
 import org.junit.After
@@ -28,42 +29,70 @@ class SponsorCategoriesTest {
     }
 
     @Test
-    fun theFeatureIsTheAirDropAssistantWithAModePerCategory() {
+    fun theFeatureIsTheAirDropAssistantWithModesReportViewsAndAccount() {
         assertEquals("空降助手", feature.title)
         assertEquals("sponsor_categories", setting.key)
         assertEquals(SegmentCategory.entries.map { it.key to it.label }, setting.items.map { it.key to it.label })
-        assertEquals(listOf("自动跳过", "仅标记", "关闭"), setting.modes.map { it.label })
+        assertEquals(listOf("自动跳过", "手动跳过", "仅标记", "关闭"), setting.modes.map { it.label })
         assertEquals(SegmentCategory.entries.associate { it.key to it.defaultMode.key }, setting.defaults)
-        assertEquals(Row.Modes(feature, setting), section(listOf(feature), Category.PLAYER)!!.rows.last())
+        val rows = section(listOf(feature), Category.PLAYER)!!.rows
+        assertEquals(
+            listOf(
+                Row.Toggle(feature),
+                Row.Modes(feature, setting),
+                Row.Bool(feature, sponsorReportViewsSetting),
+                Row.Account(feature, sponsorAccountSetting),
+            ),
+            rows,
+        )
+        assertTrue("reportViews defaults to true", SponsorSkip.reportViews)
     }
 
     @Test
     fun everyCategoryStartsOnItsDefaultMode() {
         for (c in SegmentCategory.entries) assertEquals(c.key, c.defaultMode, SponsorSkip.mode(c))
         assertEquals(SegmentMode.SKIP, SponsorSkip.mode(SPONSOR))
+        assertEquals(SegmentMode.MANUAL, SponsorSkip.mode(POI_HIGHLIGHT))
         assertEquals(SegmentMode.OFF, SponsorSkip.mode(INTRO))
     }
 
     @Test
     fun aStoredChoiceChangesTheModeAndTheStamp() {
         val before = SponsorSkip.modesStamp
-        choose("intro=skip,sponsor=off,filler=mark")
+        choose("intro=skip,sponsor=off,filler=manual")
         assertEquals(SegmentMode.SKIP, SponsorSkip.mode(INTRO))
         assertEquals(SegmentMode.OFF, SponsorSkip.mode(SPONSOR))
-        assertEquals(SegmentMode.MARK, SponsorSkip.mode(FILLER))
+        assertEquals(SegmentMode.MANUAL, SponsorSkip.mode(FILLER))
         assertEquals(SegmentMode.MARK, SponsorSkip.mode(SELFPROMO))
         assertNotSame(before, SponsorSkip.modesStamp)
         val after = SponsorSkip.modesStamp
-        choose("filler=mark,intro=skip, sponsor=off")
+        choose("filler=manual,intro=skip, sponsor=off")
         assertSame("the same choice keeps the stamp", after, SponsorSkip.modesStamp)
     }
 
     @Test
-    fun markedKeepsEverySegmentWhoseCategoryIsNotOff() {
+    fun markedAndManualFollowChosenModes() {
         val all = listOf(Segment(0, 10, SPONSOR), Segment(20, 30, INTRO), Segment(40, 50, SELFPROMO))
         assertEquals(listOf(all[0], all[2]), SponsorSkip.marked(all))
-        choose("intro=mark,sponsor=off")
+        assertTrue(SponsorSkip.manual(all).isEmpty())
+        choose("intro=manual,sponsor=off")
         assertEquals(listOf(all[1], all[2]), SponsorSkip.marked(all))
+        assertEquals(listOf(all[1]), SponsorSkip.manual(all))
+    }
+
+    @Test
+    fun markedHighlightsFollowsPoiHighlightMode() {
+        val hs = listOf(Highlight(15_000, "h1"))
+        assertEquals(hs, SponsorSkip.markedHighlights(hs))
+        choose("poi_highlight=off")
+        assertTrue(SponsorSkip.markedHighlights(hs).isEmpty())
+    }
+
+    @Test
+    fun reportViewsAndPrivateUserIdFollowConfig() {
+        config.reload(flags(booleans = mapOf("sponsor_report_views" to false), strings = mapOf("sponsor_private_user_id" to "abc123")))
+        assertFalse(SponsorSkip.reportViews)
+        assertEquals("abc123", SponsorSkip.privateUserId)
     }
 
     @Test
@@ -82,7 +111,7 @@ class SponsorCategoriesTest {
     @Test
     fun shownLabelFollowsTheModeOfItsCategoryAndExclusiveAccessAlwaysShows() {
         assertEquals(null, SponsorSkip.shownLabel(null))
-        for (mode in listOf("skip", "mark")) {
+        for (mode in listOf("skip", "manual", "mark")) {
             choose("sponsor=$mode,selfpromo=$mode")
             assertEquals(FullLabel.SPONSOR, SponsorSkip.shownLabel(FullLabel.SPONSOR))
             assertEquals(FullLabel.SELFPROMO, SponsorSkip.shownLabel(FullLabel.SELFPROMO))

@@ -31,8 +31,14 @@ sealed interface Row {
     /** A [ModesSetting], one mode picked per item. */
     data class Modes(override val feature: Feature, val setting: ModesSetting) : Row
 
+    /** A [BoolSetting], switched on or off under its parent feature. */
+    data class Bool(override val feature: Feature, val setting: BoolSetting) : Row
+
     /** A [VisualSetting], edited on its own page. */
     data class Visual(override val feature: Feature, val setting: VisualSetting) : Row
+
+    /** An [AccountSetting], managed in a contributor account dialog. */
+    data class Account(override val feature: Feature, val setting: AccountSetting) : Row
 }
 
 /** One top-level group of category entries on a settings index page. */
@@ -43,7 +49,7 @@ data class SectionGroup(val group: CategoryGroup, val sections: List<Section>) {
 /** One category's section in order, or null when [features] has none in [category]. */
 fun section(features: List<Feature>, category: Category): Section? {
     val rows = features.filter { it.category == category }.flatMap { feature ->
-        listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn }) + listOfNotNull(feature.setting?.let { rowOf(feature, it) })
+        listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn }) + feature.allSettings.map { rowOf(feature, it) }
     }
     return Section(category, rows).takeIf { rows.isNotEmpty() }
 }
@@ -75,7 +81,9 @@ private fun rowOf(feature: Feature, setting: Setting): Row =
         is LinesSetting -> Row.Lines(feature, setting)
         is MultiChoiceSetting -> Row.MultiChoice(feature, setting)
         is ModesSetting -> Row.Modes(feature, setting)
+        is BoolSetting -> Row.Bool(feature, setting)
         is VisualSetting -> Row.Visual(feature, setting)
+        is AccountSetting -> Row.Account(feature, setting)
     }
 
 /** "未选择" or "已选 N 项：前 3 项…". */
@@ -119,15 +127,17 @@ sealed interface Write {
         /** Null for a key no feature or [Appearance] setting owns, for a [value] of the wrong type, and for an int outside [IntSetting.values]. */
         fun parse(features: List<Feature>, key: String, value: Any?): Write? {
             if (features.any { it.key == key }) return (value as? Boolean)?.let { Flag(key, it) }
-            val setting = features.firstNotNullOfOrNull { f -> f.setting?.takeIf { it.key == key } }
+            val setting = features.firstNotNullOfOrNull { f -> f.allSettings.firstOrNull { it.key == key } }
                 ?: Appearance.all.firstOrNull { it.key == key }
                 ?: return null
             return when (setting) {
                 is IntSetting -> (value as? Int)?.takeIf { it in setting.values }?.let { Number(key, it) }
+                is BoolSetting -> (value as? Boolean)?.let { Flag(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }
                 is MultiChoiceSetting -> (value as? String)?.let { Text(key, it) }
                 is ModesSetting -> (value as? String)?.let { Text(key, it) }
                 is VisualSetting -> (value as? String)?.let { Text(key, it) }
+                is AccountSetting -> (value as? String)?.trim()?.takeIf(SponsorContributor::isStorableUserId)?.let { Text(key, it) }
             }
         }
     }

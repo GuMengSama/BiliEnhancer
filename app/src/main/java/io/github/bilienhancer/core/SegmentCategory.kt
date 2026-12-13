@@ -3,6 +3,7 @@ package io.github.bilienhancer.core
 /** What the person wants done with the segments of one [SegmentCategory]. [key] is what the settings store. */
 enum class SegmentMode(val key: String, val label: String) {
     SKIP("skip", "自动跳过"),
+    MANUAL("manual", "手动跳过"),
     MARK("mark", "仅标记"),
     OFF("off", "关闭"),
     ;
@@ -15,19 +16,30 @@ enum class SegmentMode(val key: String, val label: String) {
 private fun bar(rgb: Int): Int = (0xB3 shl 24) or rgb
 
 /**
- * The BilibiliSponsorBlock categories this module handles, in the order the settings list them. [key] is the
- * database's name for it, [color] the ARGB of its band on the progress bar (the plugin's own category color), and
- * [defaultMode] what it does until the person chooses.
+ * The BilibiliSponsorBlock categories this module handles on the timeline, in the order the settings list them.
+ * [key] is the database's name for it, [color] the ARGB of its band on the progress bar, [solidColor] the opaque
+ * accent color for dialogs/labels, and [defaultMode] what it does until the person chooses.
  */
-enum class SegmentCategory(val key: String, val label: String, val color: Int, val defaultMode: SegmentMode) {
-    SPONSOR("sponsor", "恰饭", bar(0x00D400), SegmentMode.SKIP),
-    SELFPROMO("selfpromo", "自我推广", bar(0xFFFF00), SegmentMode.MARK),
-    INTERACTION("interaction", "三连提醒", bar(0xCC00FF), SegmentMode.MARK),
-    INTRO("intro", "片头", bar(0x00FFFF), SegmentMode.OFF),
-    OUTRO("outro", "片尾", bar(0x0202ED), SegmentMode.OFF),
-    PREVIEW("preview", "预览/回顾", bar(0x008FD6), SegmentMode.OFF),
-    FILLER("filler", "闲聊/题外话", bar(0x7300FF), SegmentMode.OFF),
-    MUSIC_OFFTOPIC("music_offtopic", "非音乐部分", bar(0xFF9900), SegmentMode.OFF),
+enum class SegmentCategory(
+    val key: String,
+    val label: String,
+    val color: Int,
+    val defaultMode: SegmentMode,
+    val solidColor: Int,
+    val actions: List<String>,
+    val minSkipDurationSec: Double = 0.0,
+) {
+    SPONSOR("sponsor", "恰饭", bar(0x00D400), SegmentMode.SKIP, 0xFF007800.toInt(), listOf("skip", "mute", "full"), 1.0),
+    SELFPROMO("selfpromo", "自我推广", bar(0xFFFF00), SegmentMode.MARK, 0xFFBFBF35.toInt(), listOf("skip", "mute", "full")),
+    INTERACTION("interaction", "三连提醒", bar(0xCC00FF), SegmentMode.MARK, 0xFF6C0087.toInt(), listOf("skip", "mute")),
+    INTRO("intro", "片头", bar(0x00FFFF), SegmentMode.OFF, 0xFF008080.toInt(), listOf("skip", "mute")),
+    OUTRO("outro", "片尾", bar(0x0202ED), SegmentMode.OFF, 0xFF000070.toInt(), listOf("skip", "mute")),
+    PREVIEW("preview", "预览/回顾", bar(0x008FD6), SegmentMode.OFF, 0xFF005799.toInt(), listOf("skip", "mute")),
+    FILLER("filler", "闲聊/题外话", bar(0x7300FF), SegmentMode.OFF, 0xFF2E0066.toInt(), listOf("skip", "mute")),
+    MUSIC_OFFTOPIC("music_offtopic", "非音乐部分", bar(0xFF9900), SegmentMode.OFF, 0xFFA6634A.toInt(), listOf("skip")),
+    PADDING("padding", "前黑/后黑", bar(0x7F7F7F), SegmentMode.OFF, 0xFF4D4D4D.toInt(), listOf("skip")),
+    JUMPSCARE("jumpscare", "惊吓片段", bar(0xD32F2F), SegmentMode.OFF, 0xFF7F1D1D.toInt(), listOf("mute")),
+    POI_HIGHLIGHT("poi_highlight", "精彩片段", bar(0xFF1684), SegmentMode.MANUAL, 0xFF9B044C.toInt(), listOf("poi")),
     ;
 
     companion object {

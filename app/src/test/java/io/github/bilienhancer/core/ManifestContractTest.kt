@@ -27,8 +27,12 @@ class ManifestContractTest {
     }
 
     @Test
-    fun manifestRequestsNoPermissions() {
-        assertFalse("module app must not declare any <uses-permission>", "<uses-permission" in manifest)
+    fun manifestRequestsOnlyInternetPermission() {
+        val permissions = Regex("""<uses-permission\s+android:name="([^"]+)"\s*/>""")
+            .findAll(manifest)
+            .map { it.groupValues[1] }
+            .toList()
+        assertEquals(listOf("android.permission.INTERNET"), permissions)
     }
 
     @Test

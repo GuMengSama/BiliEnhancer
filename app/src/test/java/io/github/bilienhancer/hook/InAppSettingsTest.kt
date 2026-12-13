@@ -242,7 +242,7 @@ class InAppSettingsTest {
     fun aModesRowListsItemsThenModesAndSavesTheEncodedChoiceOrRollsBackWhenRefused() {
         val page = page(inApp = true, category = Category.PLAYER.name)
         val modes = row(page, "sponsor_categories")
-        assertEquals("自动跳过：恰饭 · 仅标记：自我推广、三连提醒", modes.summary)
+        assertEquals("自动跳过：恰饭 · 手动跳过：精彩片段 · 仅标记：自我推广、三连提醒", modes.summary)
         (row(page, Features.SPONSOR_SKIP) as SwitchPreferenceCompat).performClick()
         flush()
         sent.clear()
@@ -252,14 +252,14 @@ class InAppSettingsTest {
         modes.performClick()
         assertEquals(
             listOf(
-                "片段分类|恰饭：自动跳过,自我推广：仅标记,三连提醒：仅标记,片头：关闭,片尾：关闭,预览/回顾：关闭,闲聊/题外话：关闭,非音乐部分：关闭|-1",
-                "片头|自动跳过,仅标记,关闭|2",
+                "片段分类|恰饭：自动跳过,自我推广：仅标记,三连提醒：仅标记,片头：关闭,片尾：关闭,预览/回顾：关闭,闲聊/题外话：关闭,非音乐部分：关闭,前黑/后黑：关闭,惊吓片段：关闭,精彩片段：手动跳过|-1",
+                "片头|自动跳过,手动跳过,仅标记,关闭|3",
             ),
             shown,
         )
-        assertEquals("自动跳过：恰饭、片头 · 仅标记：自我推广、三连提醒", modes.summary)
+        assertEquals("自动跳过：恰饭、片头 · 手动跳过：精彩片段 · 仅标记：自我推广、三连提醒", modes.summary)
         flush()
-        val saved = "sponsor=skip,selfpromo=mark,interaction=mark,intro=skip,outro=off,preview=off,filler=off,music_offtopic=off"
+        val saved = "sponsor=skip,selfpromo=mark,interaction=mark,intro=skip,outro=off,preview=off,filler=off,music_offtopic=off,padding=off,jumpscare=off,poi_highlight=manual"
         assertEquals(listOf<Write>(Write.Text("sponsor_categories", saved)), sent)
         assertTrue(toasts.isEmpty())
 
@@ -268,18 +268,77 @@ class InAppSettingsTest {
         answers.add(3)
         answers.add(0)
         modes.performClick()
-        assertEquals("片头|自动跳过,仅标记,关闭|0", shown.last())
+        assertEquals("片头|自动跳过,手动跳过,仅标记,关闭|0", shown.last())
         flush()
         assertTrue("an unchanged mode sends no write", sent.isEmpty())
 
         reply = PutResult(false, "框架未连接")
         answers.add(0)
-        answers.add(2)
+        answers.add(3)
         modes.performClick()
-        assertEquals("自动跳过：片头 · 仅标记：自我推广、三连提醒", modes.summary)
+        assertEquals("自动跳过：片头 · 手动跳过：精彩片段 · 仅标记：自我推广、三连提醒", modes.summary)
         flush()
-        assertEquals("自动跳过：恰饭、片头 · 仅标记：自我推广、三连提醒", modes.summary)
+        assertEquals("自动跳过：恰饭、片头 · 手动跳过：精彩片段 · 仅标记：自我推广、三连提醒", modes.summary)
         assertEquals(listOf("保存失败：框架未连接"), toasts)
+    }
+
+    @Test
+    fun togglingSponsorSkipUpdatesAllChildRowsAndBoolSubSettingRollsBackWhenRefused() {
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        val master = row(page, Features.SPONSOR_SKIP) as SwitchPreferenceCompat
+        val modes = row(page, "sponsor_categories")
+        val report = row(page, "sponsor_report_views") as SwitchPreferenceCompat
+        val account = row(page, "sponsor_private_user_id")
+
+        assertFalse(modes.isEnabled)
+        assertFalse(report.isEnabled)
+        assertFalse(account.isEnabled)
+
+        master.performClick()
+        flush()
+        assertTrue(modes.isEnabled)
+        assertTrue(report.isEnabled)
+        assertTrue(account.isEnabled)
+        assertTrue(report.isChecked)
+
+        sent.clear()
+        reply = PutResult(false, "框架未连接")
+        report.performClick()
+        assertFalse(report.isChecked)
+        flush()
+        assertTrue("refused sub-switch rolls back", report.isChecked)
+        assertEquals(listOf("保存失败：框架未连接"), toasts)
+
+        reply = PutResult(true)
+        master.performClick()
+        flush()
+        assertFalse(modes.isEnabled)
+        assertFalse(report.isEnabled)
+        assertFalse(account.isEnabled)
+    }
+
+    @Test
+    fun clickingAnAccountRowInvokesCallbackOrShowsToastWhenUnavailable() {
+        val pageWithoutCallback = page(inApp = true, category = Category.PLAYER.name)
+        (row(pageWithoutCallback, Features.SPONSOR_SKIP) as SwitchPreferenceCompat).performClick()
+        flush()
+        row(pageWithoutCallback, "sponsor_private_user_id").performClick()
+        assertEquals(listOf("请在哔哩哔哩内使用此功能"), toasts)
+
+        var opened = 0
+        val wiredXposed = FakeXposed()
+        val wired = InAppSettings(
+            wiredXposed, log, Features.all, config, { texts[it] }, writer, moduleApp, prompts,
+            newIntent = { RecordingIntent() },
+            openSponsorAccount = { opened++ },
+        )
+        wired.point.scan(testLoader)
+        val pageWithCallback = WatermarkSettingsPrefFragment().also {
+            it.activity = FakeActivity(inApp = true, category = Category.PLAYER.name)
+            wiredXposed.call(create, it, null, null)
+        }
+        row(pageWithCallback, "sponsor_private_user_id").performClick()
+        assertEquals(1, opened)
     }
 
     @Test

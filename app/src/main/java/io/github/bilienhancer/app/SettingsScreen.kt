@@ -53,8 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.R
+import io.github.bilienhancer.core.AccountSetting
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Appearance
+import io.github.bilienhancer.core.BoolSetting
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.EntriesView
@@ -115,6 +117,12 @@ sealed interface Link {
     /** The raw string a [VisualSetting] stores, which its own editor reads. */
     fun text(setting: VisualSetting): String
 
+    /** The stored flag of a [BoolSetting]. */
+    fun bool(setting: BoolSetting): Boolean
+
+    /** The stored private user ID of an [AccountSetting]. */
+    fun text(setting: AccountSetting): String
+
     data object Disconnected : Link {
         override fun isOn(feature: Feature) = feature.alwaysOn || feature.defaultOn
 
@@ -127,6 +135,10 @@ sealed interface Link {
         override fun text(setting: ModesSetting) = ""
 
         override fun text(setting: VisualSetting) = ""
+
+        override fun bool(setting: BoolSetting) = setting.default
+
+        override fun text(setting: AccountSetting) = ""
     }
 
     data class Connected(
@@ -135,6 +147,7 @@ sealed interface Link {
         val simulatedRename: Set<String> = emptySet(),
         val values: Map<String, Int> = emptyMap(),
         val texts: Map<String, String> = emptyMap(),
+        val bools: Map<String, Boolean> = emptyMap(),
     ) : Link {
         override fun isOn(feature: Feature) = feature.alwaysOn || (on[feature.key] ?: feature.defaultOn)
 
@@ -147,6 +160,10 @@ sealed interface Link {
         override fun text(setting: ModesSetting) = texts[setting.key].orEmpty()
 
         override fun text(setting: VisualSetting) = texts[setting.key].orEmpty()
+
+        override fun bool(setting: BoolSetting) = bools[setting.key] ?: setting.default
+
+        override fun text(setting: AccountSetting) = texts[setting.key].orEmpty()
     }
 }
 
@@ -181,6 +198,8 @@ fun SettingsScreen(
     mineSnapshot: MineSnapshot? = null,
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit = { _, _ -> },
     onModesSetting: (ModesSetting, String) -> Unit = { _, _ -> },
+    onBoolSetting: (BoolSetting, Boolean) -> Unit = { _, _ -> },
+    onAccountSetting: (AccountSetting, String) -> Boolean = { _, _ -> false },
     onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
     onExit: () -> Unit = {},
 ) {
@@ -263,6 +282,8 @@ fun SettingsScreen(
                             onLinesSetting = onLinesSetting,
                             onMultiChoiceSetting = onMultiChoiceSetting,
                             onModesSetting = onModesSetting,
+                            onBoolSetting = onBoolSetting,
+                            onAccountSetting = onAccountSetting,
                             onOpenMineEditor = { page = Page.MineEditor },
                         )
                     }
@@ -617,6 +638,8 @@ private fun CategoryDetailPage(
     onLinesSetting: (LinesSetting, String) -> Unit,
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit,
     onModesSetting: (ModesSetting, String) -> Unit,
+    onBoolSetting: (BoolSetting, Boolean) -> Unit,
+    onAccountSetting: (AccountSetting, String) -> Boolean,
     onOpenMineEditor: () -> Unit,
 ) {
     Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
@@ -677,6 +700,21 @@ private fun CategoryDetailPage(
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSave = { onModesSetting(row.setting, it) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.ModesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.Bool -> SwitchPreference(
+                                checked = link.bool(row.setting),
+                                onCheckedChange = { onBoolSetting(row.setting, it) },
+                                title = row.setting.title,
+                                summary = row.setting.summary,
+                                startAction = { FeatureLeadingIcon(SettingsIcons.Upload, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                            )
+                            is SettingRow.Account -> SponsorAccountPreference(
+                                setting = row.setting,
+                                storedPrivateId = link.text(row.setting),
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSavePrivateId = { onAccountSetting(row.setting, it) },
+                                startAction = { FeatureLeadingIcon(SettingsIcons.User, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
                             is SettingRow.Visual -> ArrowPreference(
                                 title = row.setting.title,

@@ -1,0 +1,202 @@
+package io.github.bilienhancer.hook
+
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.CapturedPlayInfo
+import io.github.bilienhancer.core.CapturedVideoMeta
+import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.VideoObserver
+import io.github.bilienhancer.core.VideoPage
+import io.github.bilienhancer.core.VideoToolsCodec
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
+
+/** Resolved video identity and passively captured stream/archive metadata for one detail activity. */
+internal data class VideoPageContext(
+    val bvid: String,
+    val aid: Long,
+    val cid: Long,
+    val meta: CapturedVideoMeta?,
+    val playInfo: CapturedPlayInfo?,
+)
+
+/**
+ * Host-side tracker for [io.github.bilienhancer.core.VideoTools].
+ *
+ * Passively records `PlayViewUniteReply` and `ViewReply` metadata by `(aid, cid)` / `bvid`, and binds
+ * detail activities to their live player container so multi-P pages and stacked activities resolve their
+ * own exact video identity and support seeking from AI summary timestamps.
+ */
+internal class VideoToolsTracker(
+    private val classLoader: ClassLoader,
+    private val log: Logger,
+    private val fallbackSnapshot: (Activity) -> PlaybackSnapshot?,
+) : VideoObserver {
+    private class BoundPlayer(
+        val core: WeakReference<Any>,
+        val director: WeakReference<Any>,
+    )
+
+    private val api by lazy { PlayerApi(classLoader) }
+    private val lock = Any()
+    private val boundPlayers = WeakHashMap<Activity, BoundPlayer>()
+    private val playByPage = lruMap<VideoPage, CapturedPlayInfo>(CACHE_SIZE)
+    private val playByAid = lruMap<Long, CapturedPlayInfo>(CACHE_SIZE)
+    private val metaByBvid = lruMap<String, CapturedVideoMeta>(CACHE_SIZE)
+    private val metaByAid = lruMap<Long, CapturedVideoMeta>(CACHE_SIZE)
+    @Volatile private var latestPlay: CapturedPlayInfo? = null
+    @Volatile private var latestMeta: CapturedVideoMeta? = null
+
+    override fun onPlayView(info: CapturedPlayInfo) {
+        synchronized(lock) {
+            latestPlay = info
+            if (info.aid > 0L && info.cid > 0L) {
+                playByPage[VideoPage(info.aid, info.cid)] = info
+            }
+            if (info.aid > 0L) {
+                playByAid[info.aid] = info
+            }
+        }
+    }
+
+    override fun onViewMeta(meta: CapturedVideoMeta) {
+        synchronized(lock) {
+            latestMeta = meta
+            if (meta.bvid.isNotEmpty()) metaByBvid[meta.bvid] = meta
+            if (meta.aid > 0L) metaByAid[meta.aid] = meta
+        }
+    }
+
+    override fun onSeekBar(bar: Any, container: Any) {
+        val view = bar as? View ?: return
+        val activity = unwrapActivity(view.context) ?: return
+        try {
+            val bound = BoundPlayer(
+                core = WeakReference(api.core(container)),
+                director = WeakReference(api.director(container)),
+            )
+            synchronized(lock) {
+                boundPlayers[activity] = bound
+            }
+        } catch (t: Throwable) {
+            log.warn("video tools: failed to bind player container", t)
+        }
+    }
+
+    /** Seeks the player attached to [activity] to [positionMs]. Returns true when a bound player handled it. */
+    fun seekTo(activity: Activity, positionMs: Int): Boolean {
+        val core = synchronized(lock) { boundPlayers[activity]?.core?.get() } ?: return false
+        return try {
+            api.seekTo(core, positionMs.coerceAtLeast(0))
+            true
+        } catch (t: Throwable) {
+            log.warn("video tools: seekTo($positionMs) failed", t)
+            false
+        }
+    }
+
+    /** Resolves the best available video identity and captured metadata for [activity]. */
+    fun resolve(activity: Activity): VideoPageContext? {
+        val livePage = livePageOf(activity)
+        val intentIdentity = extractFromIntent(activity)
+        val viewBvid = if (livePage == null && intentIdentity.bvid == null) extractBvidFromViews(activity) else null
+
+        synchronized(lock) {
+            val aid = livePage?.aid
+                ?: intentIdentity.aid?.takeIf { it in Bvid.AIDS }
+                ?: intentIdentity.bvid?.let { metaByBvid[it]?.aid }
+                ?: viewBvid?.let { metaByBvid[it]?.aid }
+                ?: latestMeta?.aid?.takeIf { it > 0L && livePage == null && intentIdentity.bvid == null && viewBvid == null }
+                ?: 0L
+
+            val bvid = when {
+                aid in Bvid.AIDS -> Bvid.of(aid)
+                intentIdentity.bvid != null -> intentIdentity.bvid
+                viewBvid != null -> viewBvid
+                else -> latestMeta?.bvid?.takeIf { it.isNotEmpty() }
+            } ?: return null
+
+            val meta = metaByBvid[bvid] ?: aid.takeIf { it > 0L }?.let { metaByAid[it] }
+            val cid = livePage?.cid
+                ?: intentIdentity.cid?.takeIf { it > 0L }
+                ?: meta?.cid?.takeIf { it > 0L }
+                ?: 0L
+
+            val playInfo = when {
+                aid > 0L && cid > 0L -> playByPage[VideoPage(aid, cid)] ?: playByAid[aid]
+                aid > 0L -> playByAid[aid]
+                else -> latestPlay?.takeIf { it.aid == 0L || (meta != null && it.aid == meta.aid) }
+            } ?: latestPlay?.takeIf { aid == 0L && cid == 0L }
+
+            return VideoPageContext(
+                bvid = bvid,
+                aid = aid.takeIf { it > 0L } ?: meta?.aid ?: playInfo?.aid ?: 0L,
+                cid = cid.takeIf { it > 0L } ?: playInfo?.cid ?: 0L,
+                meta = meta,
+                playInfo = playInfo,
+            )
+        }
+    }
+
+    private fun livePageOf(activity: Activity): VideoPage? {
+        val director = synchronized(lock) { boundPlayers[activity]?.director?.get() }
+        if (director != null) {
+            runCatching { api.page(director) }.getOrNull()?.let { return it }
+        }
+        return fallbackSnapshot(activity)?.page
+    }
+
+    private class IntentIdentity(val bvid: String?, val aid: Long?, val cid: Long?)
+
+    private fun extractFromIntent(activity: Activity): IntentIdentity {
+        val intent = activity.intent ?: return IntentIdentity(null, null, null)
+        var bvid: String? = null
+        for (key in listOf("bvid", "bv_id", "video_bvid", "url", "link")) {
+            val value = runCatching { intent.getStringExtra(key) }.getOrNull()
+            VideoToolsCodec.extractBvidFromText(value)?.let {
+                bvid = it
+                break
+            }
+        }
+        val dataStr = intent.data?.toString()
+        if (bvid == null) {
+            bvid = VideoToolsCodec.extractBvidFromText(dataStr)
+        }
+        val extraAid = runCatching { intent.getLongExtra("aid", 0L) }.getOrDefault(0L)
+            .takeIf { it > 0L }
+            ?: runCatching { intent.getStringExtra("aid")?.toLongOrNull() }.getOrNull()?.takeIf { it > 0L }
+            ?: VideoToolsCodec.extractAidFromUri(dataStr)
+        val extraCid = runCatching { intent.getLongExtra("cid", 0L) }.getOrDefault(0L)
+            .takeIf { it > 0L }
+            ?: runCatching { intent.getStringExtra("cid")?.toLongOrNull() }.getOrNull()?.takeIf { it > 0L }
+        return IntentIdentity(bvid, extraAid, extraCid)
+    }
+
+    private fun extractBvidFromViews(activity: Activity): String? {
+        val decor = activity.window?.decorView as? ViewGroup ?: return null
+        return findBvidInTree(decor)
+    }
+
+    private fun findBvidInTree(view: View): String? {
+        if (view is TextView) {
+            VideoToolsCodec.extractBvidFromText(view.text?.toString())?.let { return it }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findBvidInTree(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private companion object {
+        const val CACHE_SIZE = 32
+
+        fun <K, V> lruMap(maxEntries: Int) = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean = size > maxEntries
+        }
+    }
+}

@@ -2,9 +2,80 @@ package io.github.bilienhancer.core
 
 internal object Playerunite {
     const val SERVICE = "bilibili.app.playerunite.v1.Player"
+    const val PLAYURL_SERVICE = "bilibili.app.playurl.v1.PlayURL"
 
     object PlayViewUniteReply {
+        const val VOD_INFO = 1
         const val PLAY_ARC_CONF = 2
+        const val PLAY_ARC = 6
+    }
+
+    object PlayArc {
+        const val AID = 2
+        const val CID = 3
+        const val DURATION = 8
+        const val DURATION_MS = 11
+    }
+
+    object VodInfo {
+        const val QUALITY = 1
+        const val FORMAT = 2
+        const val TIMELENGTH = 3
+        const val VIDEO_CODECID = 4
+        const val STREAM_LIST = 5
+        const val DASH_AUDIO = 6
+        const val DOLBY = 7
+        const val LOSS_LESS_ITEM = 9
+    }
+
+    object Stream {
+        const val STREAM_INFO = 1
+        const val DASH_VIDEO = 2
+        const val MULTI_DASH_VIDEO = 4
+    }
+
+    object MultiDashVideo {
+        const val DASH_VIDEOS = 1
+    }
+
+    object StreamInfo {
+        const val QUALITY = 1
+        const val FORMAT = 2
+        const val DESCRIPTION = 3
+        const val NEED_VIP = 6
+        const val NEED_LOGIN = 7
+        const val NEW_DESCRIPTION = 11
+        const val DISPLAY_DESC = 12
+    }
+
+    object DashVideo {
+        const val BASE_URL = 1
+        const val BACKUP_URL = 2
+        const val BANDWIDTH = 3
+        const val CODECID = 4
+        const val SIZE = 6
+        const val AUDIO_ID = 7
+        const val FRAME_RATE = 9
+        const val WIDTH = 10
+        const val HEIGHT = 11
+    }
+
+    object DashItem {
+        const val ID = 1
+        const val BASE_URL = 2
+        const val BACKUP_URL = 3
+        const val BANDWIDTH = 4
+        const val CODECID = 5
+        const val SIZE = 7
+        const val FRAME_RATE = 8
+    }
+
+    object DolbyItem {
+        const val AUDIO = 2
+    }
+
+    object LossLessItem {
+        const val AUDIO = 2
     }
 
     object PlayArcConf {

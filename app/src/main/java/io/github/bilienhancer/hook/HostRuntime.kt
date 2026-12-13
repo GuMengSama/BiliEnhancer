@@ -11,6 +11,7 @@ import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Router
 import io.github.bilienhancer.core.SponsorSkip
+import io.github.bilienhancer.core.VideoTools
 import io.github.libxposed.api.XposedModule
 import java.io.File
 import java.util.concurrent.Executors
@@ -50,11 +51,93 @@ class HostRuntime(
         dispatch = { task -> worker.execute { task() } },
     )
     private val minePurify = MinePurifyHook(config, router, log, mineSnapshotSender, iconSender = mineIconSender)
+    private val configWriter = ConfigWriter.forHost(log, ProviderChannel(ReportSender.Companion::currentApplication))
+    private val sponsorUserIdStore = SponsorUserIdStore(configWriter, log, remoteConnected = { remoteConfig.connected })
     private val inApp = InAppSettings(
         module, log, Features.all, config, remoteConfig::string,
-        ConfigWriter.forHost(log, ProviderChannel(ReportSender.Companion::currentApplication)), moduleApp,
+        configWriter, moduleApp,
         mineEditor = minePurify,
+        openSponsorAccount = { activity -> SponsorDialogs.showAccount(activity, sponsorUserIdStore, log) },
     )
+    private val sponsorPlayers by lazy {
+        SponsorPlayers(
+            classLoader, log,
+            live = { router.live(Features.SPONSOR_SKIP) },
+            fail = { router.fail(Features.SPONSOR_SKIP, it) },
+            skipped = { router.count(Features.SPONSOR_SKIP) },
+        )
+    }
+    private val videoToolsTracker by lazy {
+        VideoToolsTracker(
+            classLoader = classLoader,
+            log = log,
+            fallbackSnapshot = { activity -> sponsorPlayers.currentSnapshot(activity) },
+        )
+    }
+    private val videoDescLinks by lazy {
+        VideoDescLinks(
+            xposed = module,
+            log = log,
+            entries = listOf(
+                DescLinkEntry(
+                    label = "视频数据",
+                    isEnabled = { router.live(Features.VIDEO_TOOLS) },
+                    onClick = { activity ->
+                        try {
+                            VideoToolsDialogs.showVideoStats(
+                                activity = activity,
+                                tracker = videoToolsTracker,
+                                aiSummaryEnabled = VideoTools.aiSummaryEnabled,
+                                log = log,
+                            )
+                        } catch (t: Throwable) {
+                            log.warn("video tools: failed to open stats dialog", t)
+                        }
+                    },
+                ),
+                DescLinkEntry(
+                    label = "下载视频",
+                    isEnabled = { router.live(Features.VIDEO_TOOLS) },
+                    onClick = { activity ->
+                        try {
+                            VideoToolsDialogs.showDownload(activity, videoToolsTracker, log)
+                        } catch (t: Throwable) {
+                            log.warn("video tools: failed to open download dialog", t)
+                        }
+                    },
+                ),
+                DescLinkEntry(
+                    label = "AI 总结",
+                    isEnabled = { router.live(Features.VIDEO_TOOLS) && VideoTools.aiSummaryEnabled },
+                    onClick = { activity ->
+                        try {
+                            VideoToolsDialogs.showAiSummary(activity, videoToolsTracker, log)
+                        } catch (t: Throwable) {
+                            log.warn("video tools: failed to open ai summary dialog", t)
+                        }
+                    },
+                ),
+                DescLinkEntry(
+                    label = "空降助手",
+                    isEnabled = { router.live(Features.SPONSOR_SKIP) },
+                    onClick = { activity ->
+                        try {
+                            SponsorDialogs.showSegmentList(
+                                activity = activity,
+                                snapshot = sponsorPlayers.currentSnapshot(activity),
+                                livePositionFor = { page -> sponsorPlayers.livePositionFor(activity, page) },
+                                userIdStore = sponsorUserIdStore,
+                                onSubmitted = { sponsorPlayers.refreshPage(it.page) },
+                                log = log,
+                            )
+                        } catch (t: Throwable) {
+                            log.warn("sponsor: failed to open segment panel", t)
+                        }
+                    },
+                ),
+            ),
+        )
+    }
     private val settingsPoints: List<HookPoint> =
         SettingsEntry(module, log, inApp, moduleApp, minePurify = minePurify) { remoteConfig.connected }.points
     private val ownedPointIds: Set<String> = settingsPoints.mapTo(HashSet()) { it.id }
@@ -88,12 +171,9 @@ class HostRuntime(
             log.info("config source=${config.source}")
         }
         step("sponsor players") {
-            SponsorSkip.players = SponsorPlayers(
-                classLoader, log,
-                live = { router.live(Features.SPONSOR_SKIP) },
-                fail = { router.fail(Features.SPONSOR_SKIP, it) },
-                skipped = { router.count(Features.SPONSOR_SKIP) },
-            )
+            SponsorSkip.players = sponsorPlayers
+            VideoTools.observer = videoToolsTracker
+            videoDescLinks.ensureInstalled()
         }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
     }
@@ -109,6 +189,7 @@ class HostRuntime(
 
     private fun onRemoteChange() {
         scanner.onChange(remoteConfig.string(Contract.KEY_REPORT_REQUEST))
+        step("video desc links") { videoDescLinks.ensureInstalled() }
     }
 
     private fun simulatedRename(): Set<String> =

@@ -20,7 +20,7 @@ fun interface FlagSource {
  * [VisualSetting] keeps the stored text. The [Appearance] settings are read with them.
  */
 class Config(private val features: List<Feature>) {
-    private val settings = features.mapNotNull { it.setting } + Appearance.all
+    private val settings = features.flatMap { it.allSettings } + Appearance.all
 
     @Volatile private var enabled: Set<String> = features.filter { it.alwaysOn || it.defaultOn }.mapTo(HashSet()) { it.key }
 
@@ -72,8 +72,16 @@ class Config(private val features: List<Feature>) {
                 val value = setting.parse(flags.getString(setting.key, null))
                 Read(setting.value != value) { setting.value = value }
             }
+            is BoolSetting -> {
+                val value = flags.getBoolean(setting.key, setting.default)
+                Read(setting.value != value) { setting.value = value }
+            }
             is VisualSetting -> {
                 val value = flags.getString(setting.key, "").orEmpty()
+                Read(setting.value != value) { setting.value = value }
+            }
+            is AccountSetting -> {
+                val value = flags.getString(setting.key, "").orEmpty().trim()
                 Read(setting.value != value) { setting.value = value }
             }
         }

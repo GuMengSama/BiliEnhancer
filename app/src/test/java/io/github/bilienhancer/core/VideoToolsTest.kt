@@ -1,0 +1,268 @@
+package io.github.bilienhancer.core
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VideoToolsTest {
+    private fun fixture(path: String): ByteArray =
+        checkNotNull(javaClass.classLoader?.getResourceAsStream(path)) { "missing fixture $path" }.use { it.readBytes() }
+
+    @Test
+    fun playViewUniteRulePassesWireBytesThroughUntouchedEvenWithoutVodInfo() {
+        for (name in listOf("plain.bin", "copyright.bin")) {
+            val raw = fixture("moss/bilibili.app.playerunite.v1.Player_PlayViewUnite/$name")
+            assertNull("$name fixture only carries play_arc_conf", VideoToolsCodec.parsePlayViewUnite(raw))
+            val rule = videoTools.rules.filterIsInstance<Rule.Moss>().first { it.rpc.endsWith("/PlayViewUnite") }
+            assertArrayEquals(raw, rule.edit(raw))
+        }
+    }
+
+    @Test
+    fun parsesRealCapturedViewReplyFixturesForMetaAndCover() {
+        for (name in listOf("plain-1.bin", "plain-2.bin", "ad-video.bin")) {
+            val raw = fixture("moss/bilibili.app.viewunite.v1.View_View/$name")
+            val meta = VideoToolsCodec.parseViewReply(raw)
+            assertNotNull("should parse $name", meta)
+            meta!!
+            assertTrue("$name should have bvid", meta.bvid.startsWith("BV1"))
+            assertTrue("$name should have aid", meta.aid > 0L)
+            assertTrue("$name should have https cover url", meta.coverUrl.startsWith("https://"))
+            assertTrue("$name should have title", meta.title.isNotEmpty())
+            assertTrue("$name should have owner mid", meta.upMid > 0L)
+        }
+    }
+
+    @Test
+    fun parsesSyntheticMultiDashDolbyAndLosslessStreams() {
+        val bytes = ProtoMessage.build { reply ->
+            reply.addMessage(
+                Playerunite.PlayViewUniteReply.PLAY_ARC,
+                ProtoMessage.build { arc ->
+                    arc.setVarint(Playerunite.PlayArc.AID, 170001L)
+                    arc.setVarint(Playerunite.PlayArc.CID, 279786L)
+                    arc.setVarint(Playerunite.PlayArc.DURATION_MS, 180_000L)
+                },
+            )
+            reply.addMessage(
+                Playerunite.PlayViewUniteReply.VOD_INFO,
+                ProtoMessage.build { vod ->
+                    vod.setVarint(Playerunite.VodInfo.QUALITY, 127L)
+                    vod.setString(Playerunite.VodInfo.FORMAT, "hdflv2_8k")
+                    vod.setVarint(Playerunite.VodInfo.TIMELENGTH, 180_000L)
+                    vod.setVarint(Playerunite.VodInfo.VIDEO_CODECID, 12L)
+                    vod.addMessage(
+                        Playerunite.VodInfo.STREAM_LIST,
+                        ProtoMessage.build { stream ->
+                            stream.addMessage(
+                                Playerunite.Stream.STREAM_INFO,
+                                ProtoMessage.build { info ->
+                                    info.setVarint(Playerunite.StreamInfo.QUALITY, 127L)
+                                    info.setString(Playerunite.StreamInfo.NEW_DESCRIPTION, "8K 超高清")
+                                },
+                            )
+                            stream.addMessage(
+                                Playerunite.Stream.MULTI_DASH_VIDEO,
+                                ProtoMessage.build { multi ->
+                                    multi.addMessage(
+                                        Playerunite.MultiDashVideo.DASH_VIDEOS,
+                                        ProtoMessage.build { dash ->
+                                            dash.setString(Playerunite.DashVideo.BASE_URL, "https://cdn.example/8k.m4s")
+                                            dash.setVarint(Playerunite.DashVideo.BANDWIDTH, 28_000_000L)
+                                            dash.setVarint(Playerunite.DashVideo.CODECID, 12L)
+                                            dash.setVarint(Playerunite.DashVideo.WIDTH, 7680L)
+                                            dash.setVarint(Playerunite.DashVideo.HEIGHT, 4320L)
+                                            dash.setString(Playerunite.DashVideo.FRAME_RATE, "60")
+                                            dash.setVarint(Playerunite.DashVideo.AUDIO_ID, 30280L)
+                                        },
+                                    )
+                                },
+                            )
+                        },
+                    )
+                    vod.addMessage(
+                        Playerunite.VodInfo.DASH_AUDIO,
+                        ProtoMessage.build { audio ->
+                            audio.setVarint(Playerunite.DashItem.ID, 30280L)
+                            audio.setString(Playerunite.DashItem.BASE_URL, "https://cdn.example/a192.m4s")
+                            audio.setVarint(Playerunite.DashItem.BANDWIDTH, 192_000L)
+                        },
+                    )
+                    vod.addMessage(
+                        Playerunite.VodInfo.LOSS_LESS_ITEM,
+                        ProtoMessage.build { ll ->
+                            ll.addMessage(
+                                Playerunite.LossLessItem.AUDIO,
+                                ProtoMessage.build { audio ->
+                                    audio.setVarint(Playerunite.DashItem.ID, 30251L)
+                                    audio.setString(Playerunite.DashItem.BASE_URL, "https://cdn.example/flac.m4s")
+                                    audio.setVarint(Playerunite.DashItem.BANDWIDTH, 1_400_000L)
+                                },
+                            )
+                        },
+                    )
+                },
+            )
+        }
+
+        val info = VideoToolsCodec.parsePlayViewUnite(bytes)!!
+        assertEquals(170001L, info.aid)
+        assertEquals(279786L, info.cid)
+        assertEquals(127, info.selectedQuality)
+        assertEquals(7680, info.selectedVideo?.width)
+        assertEquals(4320, info.selectedVideo?.height)
+        assertEquals(30280, info.selectedAudio?.id)
+        assertEquals(2, info.audios.size)
+
+        // Fallback download options should prefer standard AAC (30280) over FLAC for MP4 MediaMuxer compatibility.
+        val opts = VideoToolsCodec.optionsFromCaptured(info)
+        assertEquals(1, opts.size)
+        assertEquals(127, opts[0].qn)
+        assertEquals(listOf("https://cdn.example/a192.m4s"), opts[0].audioUrls)
+
+        // Verify the PlayViewUnite Moss rule notifies the observer without modifying a single wire byte.
+        var observed: CapturedPlayInfo? = null
+        VideoTools.observer = object : VideoObserver {
+            override fun onPlayView(info: CapturedPlayInfo) {
+                observed = info
+            }
+
+            override fun onViewMeta(meta: CapturedVideoMeta) = Unit
+            override fun onSeekBar(bar: Any, container: Any) = Unit
+        }
+        try {
+            val rule = videoTools.rules.filterIsInstance<Rule.Moss>().first { it.rpc.endsWith("/PlayViewUnite") }
+            assertArrayEquals(bytes, rule.edit(bytes))
+            assertEquals(info, observed)
+        } finally {
+            VideoTools.observer = null
+        }
+    }
+
+    @Test
+    fun wbiSignerMatchesDocumentedBilibiliVector() {
+        val imgUrl = "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png"
+        val subUrl = "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"
+        val mixin = WbiSigner.mixinKey(imgUrl, subUrl)
+        assertEquals("ea1db124af3c7062474693fa704f4ff8", mixin)
+
+        val navJson = """{"code":0,"data":{"wbi_img":{"img_url":"$imgUrl","sub_url":"$subUrl"}}}"""
+        assertEquals(mixin, WbiSigner.parseMixinKeyFromNav(navJson))
+
+        val signed = WbiSigner.signQuery(
+            params = mapOf("foo" to "114", "bar" to "514", "zab" to "1919810"),
+            mixinKey = mixin!!,
+            wtsSec = 1702204169L,
+        )
+        assertEquals("bar=514&foo=114&wts=1702204169&zab=1919810&w_rid=8f6f2b5b3d485fe1886cec6a0be8c5d4", signed)
+    }
+
+    @Test
+    fun parsesPlayUrlOptionsSortedByQualityAndCodecWithBackupUrls() {
+        val json = """
+            {
+              "code": 0,
+              "data": {
+                "timelength": 100000,
+                "accept_quality": [127, 120, 80],
+                "accept_description": ["8K 超高清", "4K 超清", "1080P 高清"],
+                "dash": {
+                  "duration": 100,
+                  "video": [
+                    {"id": 80, "codecid": 7, "bandwidth": 3000000, "width": 1920, "height": 1080, "frameRate": "30", "baseUrl": "https://v80.m4s", "backupUrl": ["https://v80b.m4s"]},
+                    {"id": 127, "codecid": 13, "bandwidth": 18000000, "width": 7680, "height": 4320, "frameRate": "60", "baseUrl": "https://v127av1.m4s"},
+                    {"id": 127, "codecid": 12, "bandwidth": 26000000, "width": 7680, "height": 4320, "frameRate": "60", "baseUrl": "https://v127hevc.m4s", "backupUrl": ["https://v127hevc2.m4s"]},
+                    {"id": 120, "codecid": 12, "bandwidth": 10000000, "width": 3840, "height": 2160, "frameRate": "60", "baseUrl": "https://v120.m4s"}
+                  ],
+                  "audio": [
+                    {"id": 30216, "bandwidth": 64000, "baseUrl": "https://a64.m4s"},
+                    {"id": 30280, "bandwidth": 192000, "baseUrl": "https://a192.m4s", "backupUrl": ["https://a192b.m4s"]}
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val options = VideoToolsCodec.parsePlayUrlOptions(json).getOrThrow()
+        assertEquals(4, options.size)
+        assertEquals(127, options[0].qn)
+        assertEquals(12, options[0].codecId)
+        assertEquals("8K 超高清", options[0].description)
+        assertEquals(listOf("https://v127hevc.m4s", "https://v127hevc2.m4s"), options[0].videoUrls)
+        assertEquals(listOf("https://a192.m4s", "https://a192b.m4s"), options[0].audioUrls)
+        assertEquals(127, options[1].qn)
+        assertEquals(13, options[1].codecId)
+        assertEquals(120, options[2].qn)
+        assertEquals(80, options[3].qn)
+    }
+
+    @Test
+    fun parsesAiSummarySuccessUnavailableAndErrorAndFormatsPlainText() {
+        val okJson = """
+            {
+              "code": 0,
+              "data": {
+                "code": 0,
+                "model_result": {
+                  "summary": "本期视频介绍核心架构。",
+                  "outline": [
+                    {
+                      "title": "背景与目标",
+                      "timestamp": 12,
+                      "part_outline": [
+                        {"timestamp": 15, "content": "梳理现状"},
+                        {"timestamp": 75, "content": "给出方案"}
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val outcome = VideoToolsCodec.parseAiSummary(okJson)
+        assertTrue(outcome is AiSummaryOutcome.Success)
+        val res = (outcome as AiSummaryOutcome.Success).result
+        assertEquals("本期视频介绍核心架构。", res.summary)
+        assertEquals(1, res.sections.size)
+        assertEquals(2, res.sections[0].parts.size)
+
+        val formatted = VideoToolsCodec.formatAiSummaryText(res)
+        assertTrue(formatted.contains("【内容摘要】"))
+        assertTrue(formatted.contains("[00:12] 背景与目标"))
+        assertTrue(formatted.contains("· [01:15] 给出方案"))
+
+        val unavail = VideoToolsCodec.parseAiSummary("""{"code":0,"data":{"code":1}}""")
+        assertTrue(unavail is AiSummaryOutcome.Unavailable)
+
+        val err = VideoToolsCodec.parseAiSummary("""{"code":-403,"message":"访问权限不足"}""")
+        assertTrue(err is AiSummaryOutcome.Error)
+        assertTrue((err as AiSummaryOutcome.Error).message.contains("-403"))
+    }
+
+    @Test
+    fun normalizesCoverUrlsSanitizesFileNamesAndExtractsIds() {
+        assertEquals(
+            "https://i0.hdslb.com/bfs/archive/abc.jpg",
+            VideoToolsCodec.normalizeCoverUrl("http://i0.hdslb.com/bfs/archive/abc.jpg@640w_400h.webp"),
+        )
+        assertEquals(
+            "https://i0.hdslb.com/bfs/archive/abc.png",
+            VideoToolsCodec.normalizeCoverUrl("//i0.hdslb.com/bfs/archive/abc.png"),
+        )
+        assertEquals("png", VideoToolsCodec.coverExtension("https://i0.hdslb.com/bfs/archive/abc.png?x=1"))
+        assertEquals("image/png", VideoToolsCodec.coverMime("png"))
+
+        assertEquals(
+            "Hello_World_BV1xx411c7mD_8K_HEVC.mp4",
+            VideoToolsCodec.buildExportFileName("Hello/World:?", "BV1xx411c7mD", 127, 12),
+        )
+        assertEquals("BV1xx411c7mD", VideoToolsCodec.extractBvidFromText("https://www.bilibili.com/video/BV1xx411c7mD?p=1"))
+        assertEquals(170001L, VideoToolsCodec.extractAidFromUri("bilibili://video/av170001"))
+        assertNull(VideoToolsCodec.extractBvidFromText("no id here"))
+        assertEquals("1:01:05", VideoToolsCodec.formatTimestamp(3665))
+    }
+}

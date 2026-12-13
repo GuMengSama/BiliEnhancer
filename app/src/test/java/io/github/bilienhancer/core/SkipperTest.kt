@@ -65,4 +65,27 @@ class SkipperTest {
         assertEquals(Skip(second), s.step(30_100))
         assertEquals(Skip(first), s.step(10_500))
     }
+
+    @Test
+    fun manualSegmentPromptsOnceWithinEntryWindowAndRearmsBeforeStart() {
+        val selfPromo = Segment(20_000, 35_000, SegmentCategory.SELFPROMO)
+        val s = Skipper(emptyList(), manual = listOf(selfPromo))
+        assertEquals(Recheck(500), s.step(19_500))
+        assertEquals(Step.Prompt(selfPromo), s.step(20_200))
+        assertEquals(Play, s.step(20_800))
+        assertEquals(Play, s.step(25_000))
+        assertEquals(Play, s.step(15_000))
+        assertEquals(Step.Prompt(selfPromo), s.step(20_100))
+    }
+
+    @Test
+    fun autoSkipTakesPriorityOverManualPromptAtSamePosition() {
+        val autoSeg = Segment(10_000, 20_000, SegmentCategory.SPONSOR)
+        val manualSeg = Segment(10_000, 25_000, SegmentCategory.SELFPROMO)
+        val s = Skipper(listOf(autoSeg), manual = listOf(manualSeg))
+        assertEquals(Skip(autoSeg), s.step(10_100))
+        // Landing at autoSeg.end (inside manualSeg, > ENTRY_MS after manualSeg.start) still prompts once.
+        assertEquals(Step.Prompt(manualSeg), s.step(20_000))
+        assertEquals(Play, s.step(20_500))
+    }
 }

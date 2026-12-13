@@ -15,7 +15,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 后台、小窗、投屏与 P2P", CategoryGroup.PAGE),
+    PLAYER("视频播放", "详情页 · 暂停 · 恰饭 · 下载与数据 · 后台、小窗、投屏与 P2P", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
@@ -239,6 +239,17 @@ class ModesSetting(
     private fun isMode(key: String) = modes.any { it.key == key }
 }
 
+/** A boolean sub-setting that tunes its feature, saved under [key]. The host's [Config] keeps [value] current. */
+class BoolSetting(
+    override val key: String,
+    override val title: String,
+    val summary: String,
+    val default: Boolean = false,
+) : Setting {
+    @Volatile var value: Boolean = default
+        internal set
+}
+
 /**
  * A visual configuration entry backed by a raw string under [key].
  * [summary] turns the stored string into a short label; the UI opens a dedicated visual editor for it.
@@ -252,6 +263,16 @@ class VisualSetting(
         internal set
 }
 
+/** A contributor account setting backed by the private user ID string under [key]. */
+class AccountSetting(
+    override val key: String,
+    override val title: String,
+    val summary: String,
+) : Setting {
+    @Volatile var value: String = ""
+        internal set
+}
+
 class Feature(
     val key: String,
     val title: String,
@@ -260,6 +281,7 @@ class Feature(
     val defaultOn: Boolean = false,
     val rules: List<Rule> = emptyList(),
     val setting: Setting? = null,
+    val extraSettings: List<Setting> = emptyList(),
     /** Active with no switch: whatever the stored flag says, the feature is on, and its [setting] decides what it does. */
     val alwaysOn: Boolean = false,
     /** Its method rules also hook Bilibili's [Contract.WEB_PROCESS], where mini-games run. */
@@ -268,7 +290,10 @@ class Feature(
     val needsRestart: Boolean = false,
     /** What its rules count through [Blocked]; null for a feature that changes how something works instead of removing it. */
     val tally: Tally? = null,
-)
+) {
+    /** Every [Setting] owned by this feature, in display order. */
+    val allSettings: List<Setting> get() = listOfNotNull(setting) + extraSettings
+}
 
 enum class Locator { NAME, FINGERPRINT }
 

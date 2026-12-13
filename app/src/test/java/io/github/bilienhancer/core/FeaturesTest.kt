@@ -6,7 +6,7 @@ import org.junit.Test
 class FeaturesTest {
     @Test
     fun preferenceKeysDoNotCollideAcrossFeaturesSettingsAndRemoteCommands() {
-        val settings = Features.all.mapNotNull { it.setting } + Appearance.all
+        val settings = Features.all.flatMap { it.allSettings } + Appearance.all
         val keys = Features.all.map { it.key } + settings.map { it.key } + listOf(
             Contract.KEY_REPORT_REQUEST, Contract.KEY_SIMULATE_RENAME, Contract.KEY_LOCATIONS,
         )

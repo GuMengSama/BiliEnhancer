@@ -1,6 +1,8 @@
 package io.github.bilienhancer.app
 
 import android.content.SharedPreferences
+import io.github.bilienhancer.core.AccountSetting
+import io.github.bilienhancer.core.BoolSetting
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.ChoiceOption
 import io.github.bilienhancer.core.Feature
@@ -19,12 +21,14 @@ class ConfigProviderTest {
     private val names = LinesSetting("names", "名称", "每行一个")
     private val visual = VisualSetting("visual", "画布") { it }
     private val multi = MultiChoiceSetting("multi", "多选", listOf(ChoiceOption("a", "甲"), ChoiceOption("b", "乙")))
+    private val extraFlag = BoolSetting("extra_flag", "子开关", "说明", default = true)
+    private val account = AccountSetting("account_id", "账号", "说明")
     private val features = listOf(
         Feature("plain", "普通", "s", Category.HOME),
         Feature("tuned", "调节", "s", Category.COMMENTS, setting = level),
         Feature("named", "名称", "s", Category.COMMENTS, setting = names),
         Feature("seen", "可视", "s", Category.MINE, setting = visual),
-        Feature("picked", "多选", "s", Category.HOME, setting = multi),
+        Feature("picked", "多选", "s", Category.HOME, setting = multi, extraSettings = listOf(extraFlag, account)),
     )
 
     private class RecordingPrefs : SharedPreferences {
@@ -66,18 +70,37 @@ class ConfigProviderTest {
         assertEquals(PutResult(true), put(features, "names", "a\nb") { prefs })
         assertEquals(PutResult(true), put(features, "visual", "block:vip") { prefs })
         assertEquals(PutResult(true), put(features, "multi", "a,b") { prefs })
+        assertEquals(PutResult(true), put(features, "extra_flag", false) { prefs })
+        assertEquals(PutResult(true), put(features, "account_id", "id-123456") { prefs })
         assertEquals(PutResult(true), put(features, "settings_style", 1) { prefs })
         assertEquals(
-            mapOf("plain" to true, "level" to 5, "names" to "a\nb", "visual" to "block:vip", "multi" to "a,b", "settings_style" to 1),
+            mapOf(
+                "plain" to true,
+                "level" to 5,
+                "names" to "a\nb",
+                "visual" to "block:vip",
+                "multi" to "a,b",
+                "extra_flag" to false,
+                "account_id" to "id-123456",
+                "settings_style" to 1,
+            ),
             prefs.written,
         )
-        assertEquals(6, prefs.applied)
+        assertEquals(8, prefs.applied)
     }
 
     @Test
     fun anUnknownKeyOrABadValueIsRefusedWithoutTouchingThePrefs() {
         var asked = false
-        for ((key, value) in listOf("report_request" to "x", "plain" to 1, "level" to 9, "names" to 3, "status_card" to 2)) {
+        for ((key, value) in listOf(
+            "report_request" to "x",
+            "plain" to 1,
+            "level" to 9,
+            "names" to 3,
+            "account_id" to "ab",
+            "account_id" to "bad id with spaces",
+            "status_card" to 2,
+        )) {
             val result = put(features, key, value) { asked = true; RecordingPrefs() }
             assertFalse("$key=$value", result.saved)
             assertTrue(result.reason, !result.reason.isNullOrBlank())

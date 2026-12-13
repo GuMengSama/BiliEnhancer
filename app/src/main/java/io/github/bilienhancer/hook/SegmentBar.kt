@@ -9,35 +9,40 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.SeekBar
 import androidx.core.graphics.withSave
+import io.github.bilienhancer.core.Highlight
 import io.github.bilienhancer.core.Segment
+import io.github.bilienhancer.core.SegmentCategory
 
 /** Which bar a [SegmentBar] colors, which says where its track is. */
 enum class Track { SEEK_BAR, LINE }
 
+/** Snapshot of segments, highlights, and total duration for one bar frame. */
+internal data class BarSnapshot(
+    val segments: List<Segment>,
+    val highlights: List<Highlight>,
+    val duration: Int,
+)
+
 /**
- * Draws segments as bands, each in the color of its category, over the track of the view it is added to as an overlay. [snapshot] gives the
- * segments and the duration they are fractions of.
- *
- * A [Track.SEEK_BAR] track is the one the host seek bar draws: the horizontal span of its progress drawable inside the
- * paddings, which is also where the thumb travels, at the vertical position the progress drawable has right now (it
- * thickens while the user drags). The overlay draws over the thumb, so the thumb's rectangle is cut out. A
- * [Track.LINE] track is the whole view.
+ * Draws segments as bands and highlights as narrow markers, each in its category's color, over the track of the view
+ * it is added to as an overlay.
  */
 internal class SegmentBar(
     private val view: View,
     private val track: Track,
     private val live: () -> Boolean,
     private val fail: (Throwable) -> Unit,
-    private val snapshot: () -> Pair<List<Segment>, Int>,
+    private val snapshot: () -> BarSnapshot,
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val minHighlightPx = (3f * view.resources.displayMetrics.density).coerceAtLeast(3f)
 
     override fun draw(canvas: Canvas) {
         try {
             if (!live()) return
-            val (segments, duration) = snapshot()
-            if (segments.isEmpty() || duration <= 0 || !measure()) return
+            val (segments, highlights, duration) = snapshot()
+            if ((segments.isEmpty() && highlights.isEmpty()) || duration <= 0 || !measure()) return
             canvas.withSave {
                 (view as? SeekBar)?.let(::clipOutThumb)?.let { clipOutRect(it) }
                 for (segment in segments) {
@@ -49,6 +54,16 @@ internal class SegmentBar(
                         rect.bottom,
                         paint,
                     )
+                }
+                if (highlights.isNotEmpty()) {
+                    paint.color = SegmentCategory.POI_HIGHLIGHT.color
+                    val half = minHighlightPx / 2f
+                    for (highlight in highlights) {
+                        val cx = rect.left + rect.width() * minOf(highlight.timeMs, duration) / duration
+                        val left = (cx - half).coerceAtLeast(rect.left)
+                        val right = (cx + half).coerceAtMost(rect.right)
+                        if (right > left) drawRect(left, rect.top, right, rect.bottom, paint)
+                    }
                 }
             }
         } catch (t: Throwable) {

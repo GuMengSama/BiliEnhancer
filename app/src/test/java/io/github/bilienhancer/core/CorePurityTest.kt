@@ -41,6 +41,7 @@ class CorePurityTest {
                 "top.nkbe.",
                 "io.github.bilienhancer.hook.",
                 "io.github.bilienhancer.app.",
+                "io.github.bilienhancer.net.",
             ),
         )
     }
@@ -56,7 +57,7 @@ class CorePurityTest {
             "io.ktor.",
             ".openConnection(",
         )
-        val fetchFiles = setOf("hook/SponsorFetch.kt", "hook/MineIconFetch.kt")
+        val fetchFiles = setOf("net/SponsorHttp.kt", "net/BiliWebHttp.kt", "hook/SponsorFetch.kt", "hook/MineIconFetch.kt")
         val offenders = sourcesIn(mainRoot)
             .filterNot { it.relativeTo(mainRoot).invariantSeparatorsPath in fetchFiles }
             .flatMap { file ->
