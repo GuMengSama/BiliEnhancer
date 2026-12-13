@@ -29,6 +29,7 @@
 | 跳过激励广告 | 视频激励广告和小游戏激励广告一打开就按看完发放奖励并关闭，无需观看。小游戏运行在 B 站的 `:web` 进程，模块也在那里生效。 |
 | 屏蔽播放器运营卡片 | 清除播放器里定时弹出的运营卡片和关注引导，以及画面上的活动、BGM 和拍同款标签。互动浮层、章节和指令弹幕照常显示。 |
 | 屏蔽「云视听小电视」贴片 | 移除播放器左上角在开头弹出的「云视听小电视」同步播出推广贴片，不影响视频里的其他弹幕特效。 |
+| 屏蔽互动弹幕 | 按勾选类型移除 UP 主在视频里加的互动弹窗：投票、评分、关注提示、关联视频、预约、打卡、投币竞猜、商品种草、应援。未勾选的类型照常显示，什么都不勾时不起作用。 |
 
 ### 臃肿组件
 
@@ -82,6 +83,12 @@
 | --- | --- |
 | 完整数字显示 | 禁用万、亿等数字缩写，在视频详情、评论、动态、搜索等页面显示完整数字。服务端未下发原始数值的卡片保持原样。 |
 
+### 稳定性
+
+| 功能 | 效果 |
+| --- | --- |
+| 修复安全检测线程崩溃 | 哔哩哔哩的 libbili 安全检测线程在应用打开的文件超过 1024 个后会把自己的栈写坏，用几分钟后整个应用卡住，再从开屏页重启。模块不启动这个线程，崩溃就不再发生。此项没有开关，始终生效。 |
+
 ### 调试
 
 | 功能 | 效果 |
@@ -130,7 +137,7 @@ BiliEnhancer 分成两个页面：
 
 设置页有两种风格，在设置页页尾的「外观」里切换，默认「哔哩哔哩风格」：
 
-- **哔哩哔哩风格**在哔哩哔哩内直接打开，和哔哩哔哩自己的设置页一致，改动立即保存，返回键回到「我的」。
+- **哔哩哔哩风格**在哔哩哔哩内直接打开，和哔哩哔哩自己的设置页一致，改动立即保存，返回键回到「我的」。点顶部的「运行状态」会直接打开插件 App 的同名子页，可查看未生效原因、重新扫描或复制报告。返回时回到哔哩哔哩内的设置页。
 - **App 风格**跳到 BiliEnhancer 应用，用 miuix 外观显示同样的分类和开关，顶部是和插件主页一样的状态卡与版本信息。两种风格可以随时互切，当前页面立即换成另一种；从桌面打开的 App 里切回「哔哩哔哩风格」，要从哔哩哔哩打开设置时才生效。
 
 框架未激活时，哔哩哔哩风格存不了值，无论选了哪种风格，入口都打开 App 风格。
@@ -166,6 +173,7 @@ BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网�
 
 - JDK 21。
 - Android SDK Platform 37。用 `ANDROID_HOME` 环境变量或 `local.properties` 里的 `sdk.dir` 指定 SDK 路径。
+- Android NDK `29.0.14206865`，用于剥离原生库调试符号。CI 的签名和校验另使用 Android SDK Build-Tools `36.0.0`。
 
 仓库自带 Gradle Wrapper，其余依赖版本见 [`gradle/libs.versions.toml`](gradle/libs.versions.toml)。
 
@@ -177,10 +185,10 @@ BiliEnhancer 不收集或上传任何数据，模块 App 本身没有申请网�
 
 APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默认使用 debug 密钥签名，与 Releases 上的 APK 签名不同，两者不能互相覆盖安装。
 
-运行单元测试：
+运行与 CI 一致的单元测试和完整 lint 检查：
 
 ```bash
-./gradlew test
+./gradlew testReleaseUnitTest lintRelease
 ```
 
 另外两个构建类型用于开发：
@@ -190,21 +198,38 @@ APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默�
 
 ### 持续集成与发布
 
-推送到 `main` 和每个 Pull Request 都会触发 [CI](.github/workflows/ci.yml)：运行单元测试，构建 release APK，并把 APK 上传为 Actions 产物；lint 检查在另一个 job 里并行运行。
+推送到 `main`、发起或更新 Pull Request、手动运行都会触发 [CI](.github/workflows/ci.yml)。构建和单元测试与 `lintRelease` 并行执行。Gradle 不接收正式签名密钥或密码。只有推送到 `main`、在 `main` 手动运行或通过发布校验的标签，才会在两项检查都成功后，由独立任务重签 APK，核对签名证书 SHA-256 和 16 KB 对齐。
 
-推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)：用 release 密钥签名构建，再创建 GitHub Release，附上 APK 和 R8 混淆映射文件。标签必须与 `app/build.gradle.kts` 里的 `versionName` 一致，否则发布失败。发布新版本：
+安装正式签名版时，在 Actions 中下载 **`BiliEnhancer-<短 SHA>`**（例如 `BiliEnhancer-f6b9d1f`），解压后安装 `app-release.apk`。短 SHA 是提交 SHA 的前 7 位。除签名中间产物外，产物保留 14 天。
 
-1. 在 `app/build.gradle.kts` 里增大 `versionCode`，修改 `versionName`，提交并推送。
+- `BiliEnhancer-debug-<短 SHA>`：PR 和非 `main` 手动构建的 APK，使用临时 debug 密钥，不能覆盖正式版。
+- `mapping-<短 SHA>`：包含 `mapping.txt` 和 `host-mapping.txt`，排查崩溃时请使用同次构建的映射文件。
+- `internal-signing-input-<短 SHA>`：仅供签名任务使用的中间产物，保留 1 天，不要安装。
+- `unit-test-report` 和 `lint-report`：单元测试和 lint 报告。检查失败时仍会上传已生成的报告。
+
+推送 `v` 开头的标签会触发[发布流程](.github/workflows/release.yml)。标签提交必须已合入 `main`，标签必须等于 `v` 加 `versionName`，`versionCode` 必须高于所有已发布的 `v*` 版本。发布复用 CI，核对 APK 内的版本和两份非空映射文件，最后由单独的任务创建 GitHub Release。发布新版本：
+
+1. 在 `app/build.gradle.kts` 里增大 `versionCode`，修改 `versionName`，确保提交已合入 `main`。
 2. 打标签并推送，例如 `git tag v0.1.0 && git push origin v0.1.0`。
 
-发布流程需要两个仓库 Secret：
+发布流程和 `main` 上的 CI 需要两个仓库 Secret：
 
 | Secret | 内容 |
 | --- | --- |
 | `SIGNING_KEYSTORE_BASE64` | PKCS12 密钥库的 base64 编码，密钥别名为 `bilienhancer`。 |
 | `SIGNING_PASSWORD` | 密钥库和密钥的密码。 |
 
-本地构建时设置环境变量 `SIGNING_STORE_FILE`（密钥库路径）和 `SIGNING_PASSWORD`，即可用同一个 release 密钥签名。
+CI 中的 `EXPECTED_SHA256` 固定为现有正式证书的指纹。更换密钥时需要单独核验指纹和升级兼容性。本地构建时设置环境变量 `SIGNING_STORE_FILE`（密钥库路径）和 `SIGNING_PASSWORD`，即可用同一个 release 密钥签名。
+
+工作流不会给 PR 构建注入签名 Secret，但仓库写入者可以修改工作流本身。开放协作时，应另行保护 `main`、发布标签及签名环境。
+
+### Lint 检查范围
+
+不使用全局基线。以下例外只标在对应的声明或方法上：
+
+- 模块只支持宿主使用的 arm64-v8a；宿主的资源 ID 必须动态查找。没有可用的应用上下文时，`currentApplication()` 的反射调用允许失败并返回空值。
+- `ReportProvider`、`ConfigProvider` 需要跨进程调用，各入口按调用方 UID 校验宿主包名。AndroidX 的启动 Provider 在 UI dex 中，`ProfileInstallReceiver` 在清单合并时移除。
+- `Glyph` 是仅由代码创建的私有视图，不通过 XML 构造。
 
 ### 代码结构
 

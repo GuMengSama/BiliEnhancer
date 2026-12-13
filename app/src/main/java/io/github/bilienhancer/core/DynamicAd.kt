@@ -44,6 +44,7 @@ private fun isAdAttachment(module: ProtoMessage): Boolean =
 
 internal val dynamicAd = Feature(
     key = Features.DYNAMIC_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽动态广告",
     summary = "移除动态页广告、话题推广及动态下挂的商品附加卡。",
     category = Category.DYNAMIC,
@@ -52,8 +53,8 @@ internal val dynamicAd = Feature(
         Rule.Moss("bilibili.app.dynamic.v2.Dynamic/DynAll") { bytes ->
             ProtoMessage.edit(bytes) { reply ->
                 for (list in reply.messages(DynAllReply.DYNAMIC_LIST)) {
-                    list.removeIf(DynamicList.LIST, ::isAdItem)
-                    list.messages(DynamicList.LIST).forEach { it.removeIf(DynamicItem.MODULES, ::isAdAttachment) }
+                    Blocked.add(list.removeIf(DynamicList.LIST, ::isAdItem))
+                    list.messages(DynamicList.LIST).forEach { Blocked.add(it.removeIf(DynamicItem.MODULES, ::isAdAttachment)) }
                 }
             }
         },

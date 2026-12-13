@@ -1,5 +1,6 @@
 package io.github.bilienhancer.hook
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -13,7 +14,6 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -27,6 +27,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.graphics.drawable.toDrawable
 import io.github.bilienhancer.core.MineCanvasBlock
 import io.github.bilienhancer.core.MineCanvasItem
 import io.github.bilienhancer.core.MineLayout
@@ -70,6 +71,7 @@ private class Palette(
 }
 
 /** A small drawn arrow, so the editor needs no drawable from the host. */
+@SuppressLint("ViewConstructor")
 private class Glyph(context: Context, private val up: Boolean, color: Int) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -129,7 +131,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         dialog.setContentView(root(), ViewGroup.LayoutParams(MATCH, MATCH))
         dialog.setOnDismissListener { session.close() }
         dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             setDimAmount(0.5f)
             setGravity(Gravity.BOTTOM)
             setLayout(MATCH, (activity.resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt())

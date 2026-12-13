@@ -24,10 +24,12 @@ private fun skip(display: Any) {
     val profile = Class.forName(HOST_PROFILE, false, type.classLoader)
     val host = type.declaredFields.single { it.type == profile }.apply { isAccessible = true }.get(display)
     if (host == enumNamed(profile, FULLSCREEN)) type.getMethod("close").invoke(display)
+    Blocked.add(1)
 }
 
 internal val rewardAd = Feature(
     key = Features.REWARD_AD,
+    tally = Tally.SKIPS,
     title = "跳过激励广告",
     summary = "视频激励广告与小游戏激励广告一打开就直接发放奖励并关闭，无需观看。",
     category = Category.PLAYER,

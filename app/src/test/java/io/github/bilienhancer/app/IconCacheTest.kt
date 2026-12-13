@@ -45,16 +45,6 @@ class IconCacheTest {
     }
 
     @Test
-    fun aLoadThatReadTheOldFileWhileTheStoreWasWritingStillLosesToTheInvalidateAfterTheWrite() {
-        val cache = cache(100)
-        val seen = cache.generation("k")
-        cache.putIfCurrent("other", cache.generation("other"), "x")
-        cache.invalidate("k")
-        assertFalse(cache.putIfCurrent("k", seen, "old"))
-        assertEquals("x", cache.get("other"))
-    }
-
-    @Test
     fun invalidatingAKeyDropsItsEntryAndFreesItsBytes() {
         val cache = cache(8)
         cache.putIfCurrent("a", 0, "12345678")

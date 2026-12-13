@@ -2,7 +2,6 @@ package io.github.bilienhancer.app
 
 import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,8 +11,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.AppEntry
@@ -38,7 +39,7 @@ class SettingsActivity : ComponentActivity() {
     private var report by mutableStateOf<StoredReport?>(null)
     private var rescan by mutableStateOf<Rescan>(Rescan.Idle)
     private var entry by mutableStateOf(AppEntry.HOME)
-    private var entrySeq by mutableStateOf(0)
+    private var entrySeq by mutableIntStateOf(0)
     private var mineSnapshot by mutableStateOf<MineSnapshot?>(null)
     private var started = false
     private var requested = false
@@ -195,7 +196,7 @@ class SettingsActivity : ComponentActivity() {
         if (entry != AppEntry.SETTINGS) return false
         if (report?.diagnostics?.points?.any { it.id == SettingsPoints.CARRIER_CREATE.id && it.status.isInstalled } != true) return false
         return try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SettingsPoints.HOST_SETTINGS_LINK)).setPackage(Contract.HOST_PACKAGE))
+            startActivity(Intent(Intent.ACTION_VIEW, SettingsPoints.HOST_SETTINGS_LINK.toUri()).setPackage(Contract.HOST_PACKAGE))
             finish()
             true
         } catch (t: Throwable) {

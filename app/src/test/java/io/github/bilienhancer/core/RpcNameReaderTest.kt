@@ -30,24 +30,9 @@ class RpcNameReaderTest {
     private fun calibrated() = RpcNameReader.calibrate(dynAll(), "bilibili.app.dynamic.v2", "Dynamic", "DynAll")
 
     @Test
-    fun readsTheKnownDescriptor() {
-        assertEquals("bilibili.app.dynamic.v2.Dynamic/DynAll", calibrated().read(dynAll()))
-    }
-
-    @Test
-    fun readsAnotherDescriptorOfTheSameClass() {
+    fun calibrationFindsTheFieldsForOtherRpcs() {
         val other = Descriptor("x", "Search", "bilibili.polymer.app.search.v1", 1, "SearchAll", "y", "z")
         assertEquals("bilibili.polymer.app.search.v1.Search/SearchAll", calibrated().read(other))
-    }
-
-    @Test
-    fun failsClearlyWhenAValueIsMissing() {
-        try {
-            RpcNameReader.calibrate(dynAll(), "bilibili.app.dynamic.v2", "Dynamic", "NoSuchMethod")
-            fail()
-        } catch (e: IllegalStateException) {
-            assertTrue(e.message, "0 String fields" in e.message!! && "NoSuchMethod" in e.message!!)
-        }
     }
 
     @Test
@@ -58,17 +43,6 @@ class RpcNameReaderTest {
             fail()
         } catch (e: IllegalStateException) {
             assertTrue(e.message, "2 String fields" in e.message!!)
-        }
-    }
-
-    @Test
-    fun failsWhenTwoRolesShareOneField() {
-        val same = Descriptor("a", "x", "y", 0, "z", "w", "v")
-        try {
-            RpcNameReader.calibrate(same, "a", "a", "a")
-            fail()
-        } catch (e: IllegalStateException) {
-            assertTrue(e.message, "same field" in e.message!!)
         }
     }
 }

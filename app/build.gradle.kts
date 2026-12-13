@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "io.github.bilienhancer"
     compileSdk = 37
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "io.github.bilienhancer"
@@ -18,6 +19,7 @@ android {
         versionName = "0.1.0"
         buildConfigField("boolean", "EMPTY", "false")
         // Bilibili ships arm64-v8a only, and the module runs in its process.
+        @Suppress("ChromeOsAbiSupport")
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -26,7 +28,6 @@ android {
     }
 
     signingConfigs {
-        // The release workflow passes the release key in. Without it, release builds fall back to the debug key.
         System.getenv("SIGNING_STORE_FILE")?.let { path ->
             create("release") {
                 storeFile = file(path)
@@ -93,6 +94,8 @@ dependencies {
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
     implementation(libs.activity.compose)
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.runtime)
     implementation(libs.compose.material.icons.core)
     // Vector rejects modules that bundle the API, so it stays compile-only.
     compileOnly(libs.libxposed.api)

@@ -4,6 +4,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import io.github.bilienhancer.BuildConfig
+import io.github.bilienhancer.core.BlockCounts
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
@@ -11,27 +12,34 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Router
 import io.github.bilienhancer.core.SponsorSkip
 import io.github.libxposed.api.XposedModule
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
+/** [dataDir] is the host's data dir, where the counts are kept across restarts; null keeps them for this process only. */
 class HostRuntime(
     private val module: XposedModule,
     private val processName: String,
     private val hostApk: String,
     private val hostVersionCode: Long?,
     private val classLoader: ClassLoader,
+    dataDir: String? = null,
 ) {
     private val log = AndroidLogger(module)
     private val started = System.currentTimeMillis() - (SystemClock.uptimeMillis() - Process.getStartUptimeMillis())
     internal val config = Config(Features.all)
-    internal val router = Router(Features.all, config, log, hostVersionCode)
+    private val counts = BlockCounts()
+    internal val router = Router(Features.all, config, log, hostVersionCode, counts)
     private val remoteConfig = RemoteConfig(module, config, log, ::onRemoteChange)
     private val sender = ReportSender(log, ReportSender.Companion::currentApplication)
     private val dump = if (BuildConfig.DEBUG) ReplyDump { ReportSender.currentApplication()?.cacheDir } else null
     private val moduleApp = ModuleApp(log)
     private val worker: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "BiliEnhancer-report").apply { isDaemon = true } }
+    }
+    private val blockFile = dataDir?.let {
+        BlockFile(File(it, BlockFile.DIR), processName, counts, log) { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) }
     }
     private val mineSnapshotSender = MineSnapshotSender(log, ReportSender.Companion::currentApplication) { task ->
         worker.execute { task() }
@@ -73,6 +81,7 @@ class HostRuntime(
             if (hostVersionCode == null) log.warn("host versionCode unknown, every rule applies")
         }
         if (BuildConfig.EMPTY) return
+        step("counts") { blockFile?.start() }
         step("config") {
             minePurify.start()
             remoteConfig.start()
@@ -83,6 +92,7 @@ class HostRuntime(
                 classLoader, log,
                 live = { router.live(Features.SPONSOR_SKIP) },
                 fail = { router.fail(Features.SPONSOR_SKIP, it) },
+                skipped = { router.count(Features.SPONSOR_SKIP) },
             )
         }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
@@ -119,7 +129,7 @@ class HostRuntime(
         config = config.source,
         answers = answers,
         points = points.map { it.report() },
-        features = router.featureStatuses(points.associate { it.id to it.status }),
+        features = router.featureStatuses(points.associate { it.id to it.status }, blockFile?.others().orEmpty()),
         started = started,
     )
 }

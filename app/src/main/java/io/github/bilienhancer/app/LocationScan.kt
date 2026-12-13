@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.core.content.edit
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Location
@@ -46,7 +47,7 @@ object LocationScan {
 
     private fun store(prefs: SharedPreferences, locations: Locations) {
         try {
-            prefs.edit().putString(Contract.KEY_LOCATIONS, LocationsCodec.encode(locations)).apply()
+            prefs.edit { putString(Contract.KEY_LOCATIONS, LocationsCodec.encode(locations)) }
         } catch (t: Throwable) {
             Log.w(TAG, "locations: not stored", t)
         }

@@ -11,6 +11,7 @@ private val replyLevelMin = IntSetting("reply_level_min", "最低等级", 1..6, 
 
 internal val replyLevel = Feature(
     key = Features.REPLY_LEVEL,
+    tally = Tally.ITEMS,
     title = "评论最低等级",
     summary = "隐藏低于所选等级的评论，保留 UP 主与置顶评论。",
     category = Category.COMMENTS,

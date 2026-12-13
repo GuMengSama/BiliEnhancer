@@ -13,8 +13,8 @@ private fun isAd(card: ProtoMessage): Boolean = when (card.varint(Viewunite.Rela
 }
 
 private fun filterCards(owner: ProtoMessage, field: Int, relateOf: (ProtoMessage) -> ProtoMessage? = { it }) {
-    owner.removeIf(field) { entry -> relateOf(entry)?.let(::isAd) == true }
-    owner.messages(field).forEach { entry -> relateOf(entry)?.remove(Viewunite.RelateCard.CM_STOCK) }
+    Blocked.add(owner.removeIf(field) { entry -> relateOf(entry)?.let(::isAd) == true })
+    owner.messages(field).forEach { entry -> Blocked.add(relateOf(entry)?.remove(Viewunite.RelateCard.CM_STOCK) ?: 0) }
 }
 
 private fun filterRelates(module: ProtoMessage) {
@@ -29,16 +29,17 @@ private fun editFeed(reply: ProtoMessage) = filterCards(reply, Viewunite.Relates
 
 private fun editEndPage(reply: ProtoMessage) {
     filterCards(reply, Viewunite.ViewEndPageReply.RELATES) { it.message(Viewunite.ViewEndPageCard.RELATE) }
-    reply.remove(Viewunite.ViewEndPageReply.HALF)
+    Blocked.add(reply.remove(Viewunite.ViewEndPageReply.HALF))
 }
 
 private fun editAsync(reply: ProtoMessage) {
-    reply.remove(Viewunite.AIRelateAsyncReply.CM)
+    Blocked.add(reply.remove(Viewunite.AIRelateAsyncReply.CM))
     reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.messages(Viewunite.AsyncModule.MODULES)?.forEach(::filterRelates)
 }
 
 internal val relateAd = Feature(
     key = Features.RELATE_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽相关推荐广告",
     summary = "移除相关推荐与播放结束页的广告、游戏和运营卡片。",
     category = Category.PLAYER,

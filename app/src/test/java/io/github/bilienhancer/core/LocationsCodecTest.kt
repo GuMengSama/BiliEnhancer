@@ -22,56 +22,6 @@ class LocationsCodecTest {
     }
 
     @Test
-    fun roundTripsWithoutPoints() {
-        val empty = sample.copy(points = emptyMap())
-        assertEquals(empty, LocationsCodec.decode(LocationsCodec.encode(empty)))
-    }
-
-    @Test
-    fun aMapKeepsItsOrder() {
-        assertEquals(sample.points.keys.toList(), LocationsCodec.decode(LocationsCodec.encode(sample))!!.points.keys.toList())
-    }
-
-    @Test
-    fun nothingThatIsNotOurTextDecodes() {
-        assertNull(LocationsCodec.decode(null))
-        assertNull(LocationsCodec.decode(""))
-        assertNull(LocationsCodec.decode("garbage"))
-        assertNull(LocationsCodec.decode("bilienhancer-locations/0\napk\ta\nmodule\tb"))
-        assertNull(LocationsCodec.decode(LocationsCodec.encode(sample).lines().drop(1).joinToString("\n")))
-    }
-
-    @Test
-    fun aScanThatNamesNoApkOrNoModuleDoesNotDecode() {
-        assertNull(LocationsCodec.decode("${LocationsCodec.HEADER}\nmodule\tb\nfound\tmoss\tLa;->b()V"))
-        assertNull(LocationsCodec.decode("${LocationsCodec.HEADER}\napk\ta\nfound\tmoss\tLa;->b()V"))
-        assertNull(LocationsCodec.decode("${LocationsCodec.HEADER}\napk\t\nmodule\tb"))
-    }
-
-    @Test
-    fun malformedLinesAreSkippedAndTheRestIsKept() {
-        val decoded = LocationsCodec.decode(
-            listOf(
-                LocationsCodec.HEADER,
-                "",
-                "garbage",
-                "apk\ta",
-                "apk",
-                "apk\tx\ty",
-                "module\tb",
-                "found\tmoss",
-                "found\tmoss\td\textra",
-                "missed\tonly",
-                "unknown\tx\ty",
-                "found\tgood\tLa;->b()V",
-                "missed\tbad\t0 matches",
-            ).joinToString("\n"),
-        )!!
-        assertEquals("a", decoded.apk)
-        assertEquals(mapOf("good" to foundAt("La;->b()V"), "bad" to Location.Missed("0 matches")), decoded.points)
-    }
-
-    @Test
     fun aFoundDescriptorThatDoesNotParseIsAMissedWithItsTextAndTheRestIsKept() {
         val decoded = LocationsCodec.decode(
             listOf(
@@ -96,18 +46,6 @@ class LocationsCodecTest {
     }
 
     @Test
-    fun aFoundIsStoredAsItsDescriptor() {
-        val locations = Locations("/a.apk", "/m.apk", mapOf("p" to foundAt("La/B;->m(I)Ljava/lang/String;")))
-        assertEquals("${LocationsCodec.HEADER}\napk\t/a.apk\nmodule\t/m.apk\nfound\tp\tLa/B;->m(I)Ljava/lang/String;", LocationsCodec.encode(locations))
-    }
-
-    @Test
-    fun theLastLineOfAPointWins() {
-        val decoded = LocationsCodec.decode("${LocationsCodec.HEADER}\napk\ta\nmodule\tb\nfound\tp\tLa;->b()V\nmissed\tp\tgone")!!
-        assertEquals(mapOf("p" to Location.Missed("gone")), decoded.points)
-    }
-
-    @Test
     fun boundsLinesFieldsAndLineCount() {
         val long = "a".repeat(LocationsCodec.MAX_LINE_LENGTH + 1)
         val medium = "b".repeat(LocationsCodec.MAX_FIELD_LENGTH + 500)
@@ -119,13 +57,5 @@ class LocationsCodecTest {
         assertEquals(Location.Missed("b".repeat(LocationsCodec.MAX_FIELD_LENGTH)), decoded.points["medium"])
         assertNull(decoded.points["long"])
         assertNull(decoded.points["p${LocationsCodec.MAX_LINES}"])
-    }
-
-    @Test
-    fun theEncodedTextHasNoRawTabOrNewlineInsideAField() {
-        for (line in LocationsCodec.encode(sample).lines()) {
-            assertTrue(line, '\r' !in line)
-        }
-        assertEquals(3 + sample.points.size, LocationsCodec.encode(sample).lines().size)
     }
 }

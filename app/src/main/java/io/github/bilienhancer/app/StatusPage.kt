@@ -47,10 +47,12 @@ import io.github.bilienhancer.R
 import io.github.bilienhancer.core.Broken
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Cause
+import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.PointReport
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.Tally
 import io.github.bilienhancer.core.broken
 import io.github.bilienhancer.core.isInstalled
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -68,24 +70,23 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/** 运行状态: the last report in words for the user: broken features first, then enabled features, and only the hook points that failed. */
+/** 运行状态: the last report in words for the user: broken features first, then enabled features grouped by category, and only the hook points that failed. */
 @Composable
 internal fun StatusPage(
     link: Link,
-    report: StoredReport,
+    report: StoredReport?,
     rescan: Rescan,
     onBack: () -> Unit,
     onRescan: () -> Unit,
     onSimulateRename: (pointId: String, on: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
-    val d = report.diagnostics
-    val broken = remember(report) { d.broken() }
-    val statuses = remember(report) { d.features.associate { it.key to it.status } }
+    val d = report?.diagnostics
+    val broken = remember(report) { d?.broken().orEmpty() }
+    val statuses = remember(report) { d?.features.orEmpty().associate { it.key to it.status } }
     val enabled = remember(report) {
-        Category.entries.flatMap { c -> Features.all.filter { it.category == c } }.filter { statuses[it.key] != HookStatus.Off }
+        Category.entries.map { c -> c to Features.all.filter { it.category == c && statuses[it.key] != HookStatus.Off } }.filter { it.second.isNotEmpty() }
     }
-    val points = d.points
     Scaffold(topBar = { PageBar(stringResource(R.string.status_page_title), onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
@@ -98,39 +99,20 @@ internal fun StatusPage(
                         stringResource(R.string.copy_report),
                         Modifier.weight(1f),
                         ButtonDefaults.textButtonColors(color = CardDefaults.defaultColors().color, textColor = MiuixTheme.colorScheme.onSurface),
-                    ) { copy(context, DiagnosticsText.report(context, link, report)) }
+                        enabled = report != null,
+                    ) { report?.let { copy(context, DiagnosticsText.report(context, link, it)) } }
                     PageButton(stringResource(R.string.rescan_action), Modifier.weight(1f), ButtonDefaults.textButtonColorsPrimary(), link is Link.Connected, onRescan)
                 }
             }
+            if (d == null) return@LazyColumn
+            val points = d.points
             if (broken.isNotEmpty()) {
                 item("broken-title") { SmallTitle(stringResource(R.string.broken_title)) }
                 items(broken, key = { "broken-${it.feature.key}" }) { BrokenCard(it) }
             }
-            if (enabled.isNotEmpty()) item("features-title") { SmallTitle(stringResource(R.string.features_title)) }
-            if (enabled.isNotEmpty()) item("features") {
-                Card(Modifier.padding(horizontal = 12.dp)) {
-                    enabled.forEachIndexed { i, feature ->
-                        val status = statuses[feature.key]
-                        val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
-                        val value = when (status) {
-                            HookStatus.Off -> stringResource(R.string.status_off)
-                            HookStatus.NotApplicable -> stringResource(R.string.status_not_applicable)
-                            is HookStatus.Active -> stringResource(R.string.feature_hits, status.hits)
-                            is HookStatus.Unhooked, is HookStatus.Failed -> stringResource(R.string.status_broken)
-                            null -> stringResource(R.string.value_none)
-                        }
-                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(feature.title, Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
-                            Text(
-                                value,
-                                fontSize = 13.sp,
-                                fontWeight = if (failing) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (failing) Tone.Warn.color() else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
+            for ((category, features) in enabled) {
+                item("features-title-${category.name}") { SmallTitle(category.title) }
+                item("features-${category.name}") { FeaturesCard(features, statuses) }
             }
             if (points.isNotEmpty()) {
                 item("points-title") { SmallTitle(stringResource(R.string.hooks_title)) }
@@ -155,6 +137,38 @@ internal fun StatusPage(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturesCard(features: List<Feature>, statuses: Map<String, HookStatus>) {
+    Card(Modifier.padding(horizontal = 12.dp)) {
+        features.forEachIndexed { i, feature ->
+            val status = statuses[feature.key]
+            val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
+            val value = when (status) {
+                HookStatus.Off -> stringResource(R.string.status_off)
+                HookStatus.NotApplicable -> stringResource(R.string.status_not_applicable)
+                is HookStatus.Active -> when (feature.tally) {
+                    Tally.ITEMS -> stringResource(R.string.feature_items, status.blocked)
+                    Tally.BLOCKS -> stringResource(R.string.feature_blocks, status.blocked)
+                    Tally.SKIPS -> stringResource(R.string.feature_skips, status.blocked)
+                    null -> stringResource(R.string.status_active)
+                }
+                is HookStatus.Unhooked, is HookStatus.Failed -> stringResource(R.string.status_broken)
+                null -> stringResource(R.string.value_none)
+            }
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(feature.title, Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+                Text(
+                    value,
+                    fontSize = 13.sp,
+                    fontWeight = if (failing) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (failing) Tone.Warn.color() else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
         }
     }
@@ -193,10 +207,10 @@ private fun PageButton(text: String, modifier: Modifier, colors: TextButtonColor
 }
 
 @Composable
-private fun Summary(state: ModuleState, report: StoredReport, rescan: Rescan) {
+private fun Summary(state: ModuleState, report: StoredReport?, rescan: Rescan) {
     val context = LocalContext.current
     val look = state.look()
-    val host = report.diagnostics.host ?: stringResource(R.string.info_host_unknown)
+    val host = report?.diagnostics?.host ?: stringResource(R.string.info_host_unknown)
     Card(Modifier.padding(horizontal = 12.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,7 +218,8 @@ private fun Summary(state: ModuleState, report: StoredReport, rescan: Rescan) {
                 Text(look.title, Modifier.padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
             }
             Text(
-                listOf(look.summary, stringResource(R.string.host_version, host.substringBefore(' ')), DiagnosticsText.updated(context, report.receivedAt))
+                if (report == null) look.summary else
+                    listOf(look.summary, stringResource(R.string.host_version, host.substringBefore(' ')), DiagnosticsText.updated(context, report.receivedAt))
                     .joinToString(" · "),
                 Modifier.padding(top = 4.dp),
                 fontSize = 14.sp,

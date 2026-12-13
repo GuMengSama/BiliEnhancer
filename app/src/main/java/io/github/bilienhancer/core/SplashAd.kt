@@ -11,6 +11,7 @@ private fun noItems() = Outcome.Return(ArrayList<Any?>())
 
 internal val splashAd = Feature(
     key = Features.SPLASH_AD,
+    tally = Tally.BLOCKS,
     title = "屏蔽开屏广告",
     summary = "移除冷启动开屏广告并清理磁盘缓存。",
     category = Category.STARTUP,
@@ -20,7 +21,11 @@ internal val splashAd = Feature(
         Rule.Kx("$KNTR.SplashListResponse") {
             it.put("list", JSONArray()).put("show", JSONArray()).put("keep_ids", JSONArray())
         },
-        Rule.Kx("$KNTR.SplashShowResponse") { it.put("show", JSONArray()) },
+        // A show list with an ad in it is one splash ad the user would have seen.
+        Rule.Kx("$KNTR.SplashShowResponse") {
+            if ((it.optJSONArray("show")?.length() ?: 0) > 0) Blocked.add(1)
+            it.put("show", JSONArray())
+        },
         Rule.Method(MethodRef("$LEGACY.SplashListResponse", "getSplashList")) { noItems() },
         Rule.Method(MethodRef("$LEGACY.SplashListResponse", "getStrategyList")) { noItems() },
         Rule.Method(MethodRef("$LEGACY.SplashShowResponse", "getStrategyList")) { noItems() },
@@ -31,7 +36,9 @@ internal val splashAd = Feature(
         Rule.Method(
             MethodRef("$LEGACY_CORE.SplashOrderSelectComponentKt", "loadSplashForShowInner", listOf("boolean", "$LEGACY.SplashSource")),
             optional = true,
-        ) {
+        ) { call ->
+            // Its first argument is isPreload: a call without it is a splash about to show.
+            if (call.args[0] == false) Blocked.add(1)
             Outcome.Return(null)
         },
     ),

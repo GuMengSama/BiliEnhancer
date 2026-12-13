@@ -28,5 +28,11 @@ Captured 2026-12-09:
 
 - `*DM_DmView/yst.bin`: BV1pfKp6XE8V (av116952093695524, cid 40132938141), unauthenticated gRPC `DM/DmView` reply
   carrying `activity_meta` id `10011` (云视听小电视同步播出贴片).
-- `*DM_DmView/effect.bin`: av117687220968906, carrying `activity_meta` id `20028` (弹幕特效包).
+- `*DM_DmView/effect.bin`: av117687220968906, carrying `activity_meta` id `20028` (弹幕特效包). Its `command` field also
+  holds a `#VOTE#`.
 - `*DM_DmView/plain.bin`: av117748676040072, no `activity_meta`.
+
+Captured 2026-12-11 on the emulator with `ReplyDump` from a debug build:
+
+- `*DM_DmView/vote.bin`: BV1oqkYz5EWA (av117733307981182, cid 44194923826). `command` (field 22) carries 1 `#VOTE#`,
+  6 `#GRADE#` and 1 `#ATTENTION#` command danmaku.

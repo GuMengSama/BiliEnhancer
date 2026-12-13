@@ -79,6 +79,7 @@ private fun purifyStoryFeedJson(data: JSONObject) {
             item.optInt("idx"),
         )
         if (shouldDrop(facts)) {
+            Blocked.add(1)
             changed = true
             continue
         }
@@ -87,6 +88,7 @@ private fun purifyStoryFeedJson(data: JSONObject) {
             changed = true
         }
         if (cart != null && cart.optString("goto") !in KEPT_CART_GOTOS) {
+            Blocked.add(1)
             item.remove("story_cart_icon")
             changed = true
         }
@@ -96,6 +98,7 @@ private fun purifyStoryFeedJson(data: JSONObject) {
 }
 
 private fun clearSpaceAdJson(data: JSONObject) {
+    Blocked.add(data.optJSONArray("items")?.length() ?: 0)
     data.put("items", JSONArray())
 }
 
@@ -140,12 +143,14 @@ private fun purifyStoryRest(body: Any): Any {
             (findMethod(item, "getIdx")?.invoke(item) as? Number)?.toInt(),
         )
         if (shouldDrop(facts)) {
+            Blocked.add(1)
             dropped = true
             continue
         }
         findNullableSetter(item, "setAdInfo")?.invoke(item, null)
         if (cartIcon != null) {
             if (cartGoto !in KEPT_CART_GOTOS) {
+                Blocked.add(1)
                 findNullableSetter(item, "setCartIconInfo")?.invoke(item, null)
             }
         }
@@ -159,9 +164,10 @@ private fun purifyStoryRest(body: Any): Any {
 
 internal val storyAd = Feature(
     key = Features.STORY_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽竖屏视频广告",
     summary = "移除竖屏视频流的广告卡片与左下角带货、推广入口，可另选直播、带货内容一并移除。",
-    category = Category.PLAYER,
+    category = Category.STORY,
     defaultOn = false,
     setting = storyFilterTypes,
     rules = listOf(

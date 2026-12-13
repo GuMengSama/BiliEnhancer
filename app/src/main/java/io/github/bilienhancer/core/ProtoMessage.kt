@@ -43,19 +43,22 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
     /** Every occurrence of [number] as a message, in order. Edits on them stick. */
     fun messages(number: Int): List<ProtoMessage> = fields.filter { it.number == number && it.wire == LEN }.map(::decode)
 
-    /** Drops every occurrence of [number]. */
-    fun remove(number: Int) {
-        edited = fields.removeAll { it.number == number } || edited
-    }
+    /** Drops every occurrence of [number] and returns how many there were. */
+    fun remove(number: Int): Int = dropWhere { it.number == number }
 
-    /** Drops each message occurrence of [number] that [drop] says yes to. */
-    fun removeIf(number: Int, drop: (ProtoMessage) -> Boolean) {
-        edited = fields.removeAll { it.number == number && it.wire == LEN && drop(decode(it)) } || edited
-    }
+    /** Drops each message occurrence of [number] that [drop] says yes to and returns how many it dropped. */
+    fun removeIf(number: Int, drop: (ProtoMessage) -> Boolean): Int = dropWhere { it.number == number && it.wire == LEN && drop(decode(it)) }
 
-    /** Drops each UTF-8 string occurrence of [number] that [drop] says yes to. */
-    fun removeStringIf(number: Int, drop: (String) -> Boolean) {
-        edited = fields.removeAll { it.number == number && it.wire == LEN && drop(decodeString(it)) } || edited
+    /** Drops each UTF-8 string occurrence of [number] that [drop] says yes to and returns how many it dropped. */
+    fun removeStringIf(number: Int, drop: (String) -> Boolean): Int =
+        dropWhere { it.number == number && it.wire == LEN && drop(decodeString(it)) }
+
+    private inline fun dropWhere(crossinline drop: (Field) -> Boolean): Int {
+        val before = fields.size
+        fields.removeAll { drop(it) }
+        val dropped = before - fields.size
+        if (dropped > 0) edited = true
+        return dropped
     }
 
     /** Drops every occurrence of [number] and appends one varint holding [value]. Nothing changes when that already is the only occurrence. */

@@ -61,11 +61,11 @@ object DiagnosticsText {
     fun updated(context: Context, receivedAt: Long): String =
         context.getString(R.string.hooks_updated, SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(receivedAt)))
 
-    fun rescan(context: Context, state: Rescan, report: StoredReport): String? = when (state) {
+    fun rescan(context: Context, state: Rescan, report: StoredReport?): String? = when (state) {
         Rescan.Idle -> null
         is Rescan.Waiting -> context.getString(R.string.rescan_waiting)
         is Rescan.NoAnswer -> context.getString(
-            if (report.predates(moduleUpdatedAt(context))) R.string.rescan_no_answer_updated else R.string.rescan_no_answer,
+            if (report?.predates(moduleUpdatedAt(context)) == true) R.string.rescan_no_answer_updated else R.string.rescan_no_answer,
         )
     }
 

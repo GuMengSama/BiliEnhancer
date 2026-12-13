@@ -1,8 +1,9 @@
 package io.github.bilienhancer.hook
 
+import android.annotation.SuppressLint
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.DiagnosticsCodec
@@ -19,7 +20,7 @@ class ReportSender(private val log: Logger, private val context: () -> Context?)
         }
         try {
             val extras = Bundle().apply { putStringArrayList(Contract.EXTRA_LINES, ArrayList(DiagnosticsCodec.encode(diagnostics))) }
-            app.contentResolver.call(Uri.parse("content://${Contract.REPORT_AUTHORITY}"), Contract.METHOD_PUBLISH, null, extras)
+            app.contentResolver.call("content://${Contract.REPORT_AUTHORITY}".toUri(), Contract.METHOD_PUBLISH, null, extras)
         } catch (t: Throwable) {
             log.warn("report: could not reach ${Contract.MODULE_PACKAGE}", t)
         }
@@ -37,6 +38,7 @@ class ReportSender(private val log: Logger, private val context: () -> Context?)
     }
 
     companion object {
+        @SuppressLint("PrivateApi")
         fun currentApplication(): Context? = try {
             Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
         } catch (_: Throwable) {

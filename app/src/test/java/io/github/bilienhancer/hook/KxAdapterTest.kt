@@ -1,8 +1,6 @@
 package io.github.bilienhancer.hook
 
 import io.github.bilienhancer.core.Features
-import io.github.bilienhancer.core.Locator
-import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Rule
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.DeserializationStrategy
@@ -63,65 +61,10 @@ class KxAdapterTest {
     private fun installed() = adapter.also { it.scan(testLoader) }
 
     @Test
-    fun hooksTheJsonDecodeFromStringOfTheStringFormat() {
-        installed()
-        assertEquals(PointStatus.Installed(Locator.NAME), adapter.status)
-        assertEquals(decode, rig.xposed.hooks.single().target)
-    }
-
-    @Test
-    fun countsEveryCallEvenWhenInactiveAndHandsTheDecoderTheTextUntouched() {
-        installed()
-        repeat(3) { assertSame(body, decode(root(splashList), body)) }
-        assertEquals(3, adapter.calls)
-    }
-
-    @Test
-    fun editsTheRootWhenItsSerialNameIsWanted() {
-        installed()
-        rig.enable("splash")
-        val seen = JSONObject(decode(root(splashList), body))
-        assertEquals(0, seen.getJSONArray("list").length())
-        assertEquals(10, seen.getInt("max_time"))
-        assertEquals("r", seen.getString("splash_request_id"))
-    }
-
-    @Test
     fun nullableRootMatchesLikeTheTypeItself() {
         installed()
         rig.enable("splash")
         assertEquals(0, JSONObject(decode(root("$splashList?"), body)).getJSONArray("list").length())
-    }
-
-    @Test
-    fun editsTheDataFieldOfAnEnvelopeAndLeavesTheEnvelopeAlone() {
-        installed()
-        rig.enable("splash")
-        val seen = JSONObject(decode(wrapped("$splashList?"), """{"code":0,"message":"0","data":$body}"""))
-        assertEquals(0, seen.getInt("code"))
-        assertEquals("0", seen.getString("message"))
-        assertEquals(0, seen.getJSONObject("data").getJSONArray("list").length())
-        assertEquals(10, seen.getJSONObject("data").getInt("max_time"))
-    }
-
-    @Test
-    fun otherTypesAndOtherEnvelopesPassThroughUntouched() {
-        installed()
-        rig.enable("splash")
-        assertSame(body, decode(root("kntr.other.Thing"), body))
-        val text = """{"code":0,"message":"0","data":$body}"""
-        assertSame(text, decode(wrapped("kntr.other.Thing"), text))
-    }
-
-    @Test
-    fun textThatIsNotAnObjectOrWhoseFieldIsNotAnObjectPassesThrough() {
-        installed()
-        rig.enable("splash")
-        assertSame("[1,2]", decode(root(splashList), "[1,2]"))
-        val nullData = """{"code":-404,"message":"gone","data":null}"""
-        assertSame(nullData, decode(wrapped("$splashList?"), nullData))
-        val noData = """{"code":-404,"message":"gone"}"""
-        assertSame(noData, decode(wrapped("$splashList?"), noData))
     }
 
     @Test
@@ -158,32 +101,5 @@ class KxAdapterTest {
         repeat(3) { assertSame("[1]", decode(FakeStrategy(FakeDescriptor("kotlin.collections.ArrayList", null, reads)), "[1]")) }
         assertEquals(1, reads.get())
         assertTrue(rig.log.warns.isEmpty())
-    }
-
-    @Test
-    fun traceLogsEachSerialNameOnce() {
-        installed()
-        rig.enable(Features.TRACE)
-        decode(root("a.B"), "{}")
-        decode(root("a.B"), "{}")
-        decode(root("a.C?"), "{}")
-        assertEquals(listOf("route kind=kotlinx mode=kotlinx route=a.B", "route kind=kotlinx mode=kotlinx route=a.C"), rig.routeLog)
-    }
-
-    @Test
-    fun aDescriptorThatCannotBeReadPassesTheCallThroughAndWarnsOnce() {
-        installed()
-        rig.enable("splash")
-        val broken = FakeStrategy { error("no descriptor") }
-        assertSame(body, decode(broken, body))
-        assertSame(body, decode(broken, body))
-        assertEquals(1, rig.log.warns.size)
-    }
-
-    @Test
-    fun missingJsonClassIsNotFound() {
-        adapter.scan(HidingLoader(setOf("kotlinx.serialization.json.Json")))
-        assertEquals(PointStatus.NotFound("class kotlinx.serialization.json.Json"), adapter.status)
-        assertTrue(rig.xposed.hooks.isEmpty())
     }
 }

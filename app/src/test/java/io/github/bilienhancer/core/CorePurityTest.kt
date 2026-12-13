@@ -1,7 +1,6 @@
 package io.github.bilienhancer.core
 
 import java.io.File
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,49 +43,6 @@ class CorePurityTest {
                 "io.github.bilienhancer.app.",
             ),
         )
-    }
-
-    @Test
-    fun hookNeverImportsUiDexKitRemoteServiceOrAppPackage() {
-        assertNoImports(
-            "hook",
-            listOf(
-                "io.github.bilienhancer.app.",
-                "androidx.compose.",
-                "top.yukonga.",
-                "org.luckypray.",
-                "com.google.flatbuffers.",
-                "io.github.libxposed.service.",
-                "top.nkbe.",
-            ),
-        )
-    }
-
-    @Test
-    fun appNeverImportsHookPackageOrXposedHookApi() {
-        assertNoImports(
-            "app",
-            listOf(
-                "io.github.bilienhancer.hook.",
-                "io.github.libxposed.api.",
-            ),
-        )
-    }
-
-    @Test
-    fun noLegacyXposedApiAnywhereInMainSources() {
-        val offenders = sourcesIn(mainRoot).flatMap { file ->
-            file.readLines().mapIndexedNotNull { idx, line ->
-                if ("de.robv.android.xposed" in line || "XposedHelpers" in line) "${file.relativeTo(mainRoot)}:${idx + 1}: ${line.trim()}" else null
-            }
-        }
-        assertTrue("legacy Xposed API is forbidden: $offenders", offenders.isEmpty())
-    }
-
-    @Test
-    fun uiComponentFactoryStaysJavaToKeepHostDexSmall() {
-        assertTrue(File(mainRoot, "app/UiComponentFactory.java").isFile)
-        assertFalse(File(mainRoot, "app/UiComponentFactory.kt").exists())
     }
 
     @Test

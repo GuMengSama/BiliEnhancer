@@ -198,7 +198,7 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
     val look = state.look()
     val accent by animateColorAsState(look.tone.color(), tween(400))
     val second by animateColorAsState(look.tone.secondColor(), tween(400))
-    val hits = diagnostics?.let { hitsByCategory(it) }
+    val blocked = diagnostics?.let { blockedByCategory(it) }
     Row(Modifier.padding(12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatusCard(Modifier.weight(1f).fillMaxHeight(), onOpen, CardDefaults.defaultColors(color = Color.Transparent)) {
             Column(Modifier.fillMaxSize().gradient(accent, second).padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -220,9 +220,9 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
         Card(Modifier.weight(1f).fillMaxHeight()) {
             Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Caption(stringResource(R.string.bento_hits))
+                    Caption(stringResource(R.string.bento_blocked))
                     Text(
-                        hits?.sumOf { it.second }?.toString() ?: stringResource(R.string.value_none),
+                        blocked?.sumOf { it.second }?.toString() ?: stringResource(R.string.value_none),
                         Modifier.padding(top = 4.dp),
                         fontSize = 32.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -230,8 +230,8 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
                     )
                 }
                 Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (hits == null) Caption(stringResource(R.string.bento_no_data))
-                    for ((category, count) in hits.orEmpty().take(BENTO_ROWS)) {
+                    if (blocked == null) Caption(stringResource(R.string.bento_no_data))
+                    for ((category, count) in blocked.orEmpty().take(BENTO_ROWS)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Caption(category.title)
                             Text(count.toString(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface)
@@ -246,13 +246,12 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
 /** The right tile lists only the busiest categories, so it stays as short as the left one. */
 private const val BENTO_ROWS = 4
 
-/** Trace counts the routes it logged, not work a feature did, so it stays out of the tile. */
-internal fun hitsByCategory(diagnostics: Diagnostics): List<Pair<Category, Int>> =
+/** What the counting features of each category kept from the user, busiest first; a category with nothing counted stays out. */
+internal fun blockedByCategory(diagnostics: Diagnostics): List<Pair<Category, Long>> =
     diagnostics.features.mapNotNull { report ->
-        if (report.key == Features.TRACE) return@mapNotNull null
-        val hits = (report.status as? HookStatus.Active)?.hits ?: return@mapNotNull null
-        val category = Features.byKey(report.key)?.category ?: return@mapNotNull null
-        category to hits
+        val blocked = (report.status as? HookStatus.Active)?.blocked?.takeIf { it > 0 } ?: return@mapNotNull null
+        val feature = Features.byKey(report.key)?.takeIf { it.tally != null } ?: return@mapNotNull null
+        feature.category to blocked
     }.groupBy({ it.first }, { it.second }).map { (category, counts) -> category to counts.sum() }.sortedByDescending { it.second }
 
 private fun Modifier.gradient(from: Color, to: Color) = drawBehind {

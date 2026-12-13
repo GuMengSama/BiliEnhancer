@@ -36,6 +36,7 @@ fun Category.icon(): ImageVector = when (this) {
     Category.HOME -> SettingsIcons.Home
     Category.SEARCH -> SettingsIcons.Search
     Category.PLAYER -> SettingsIcons.PlaySquare
+    Category.STORY -> SettingsIcons.PlayPortrait
     Category.COMMENTS -> SettingsIcons.MessageSquare
     Category.DYNAMIC -> SettingsIcons.DynamicLines
     Category.MINE -> SettingsIcons.User
@@ -73,6 +74,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.REWARD_AD -> SettingsIcons.Gift
     Features.PLAYER_CARD -> SettingsIcons.Layers
     Features.YST_PASTER -> SettingsIcons.TvOff
+    Features.DM_COMMAND -> SettingsIcons.ListChecks
     Features.SPONSOR_SKIP -> SettingsIcons.FastForward
     Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
     Features.TEEN_POPUP -> SettingsIcons.ShieldCheck
@@ -88,6 +90,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.COMMENT_GIF -> SettingsIcons.ImagePlay
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.FULL_NUMBER -> SettingsIcons.Hash
+    Features.SECURITY_DEFEND -> SettingsIcons.Bug
     Features.TRACE -> SettingsIcons.Terminal
     else -> SettingsIcons.Sliders
 }

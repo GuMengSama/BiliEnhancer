@@ -114,7 +114,10 @@ private fun dropCardKinds(call: Call): Outcome {
         val goTo = host.goTo(item)
         val uri = host.uri(item)
         when {
-            selectedKinds.any { it.matches(cardType, cardGoto, goTo, uri) } -> changed = true
+            selectedKinds.any { it.matches(cardType, cardGoto, goTo, uri) } -> {
+                Blocked.add(1)
+                changed = true
+            }
             cardType in PEGASUS_BANNER_CARDS && bannerTypes.isNotEmpty() -> {
                 when (stripBannerItems(item) { banner -> (pegasusSerialized(banner, PegasusSerialName.TYPE).get(banner) as? String) in bannerTypes }) {
                     Banners.UNTOUCHED -> kept.add(item)
@@ -133,6 +136,7 @@ private fun dropCardKinds(call: Call): Outcome {
 
 internal val feedFilter = Feature(
     key = Features.FEED_FILTER,
+    tally = Tally.ITEMS,
     title = "过滤推荐流卡片",
     summary = "按类型移除首页推荐流中的图文、游戏推广、直播、课堂、番剧、竖屏或大屏卡片。",
     category = Category.HOME,
@@ -160,6 +164,7 @@ private fun dropTitleKeywords(call: Call): Outcome {
     for (item in items) {
         val title = if (item != null) host.titleOf(item) else null
         if (title != null && matchers.any { it.matches(title) }) {
+            Blocked.add(1)
             changed = true
         } else {
             kept.add(item)
@@ -170,6 +175,7 @@ private fun dropTitleKeywords(call: Call): Outcome {
 
 internal val feedKeyword = Feature(
     key = Features.FEED_KEYWORD,
+    tally = Tally.ITEMS,
     title = "按关键词屏蔽推荐流",
     summary = "按关键词或 /…/ 正则屏蔽标题匹配的推荐流卡片。",
     category = Category.HOME,

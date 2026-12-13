@@ -14,17 +14,18 @@ private val PROMOTION = setOf(
 private fun isPromotion(module: ProtoMessage) = module.varint(Viewunite.Module.TYPE) in PROMOTION
 
 private fun editView(reply: ProtoMessage) {
-    reply.remove(Viewunite.ViewReply.CM)
-    introductionTabs(reply).forEach { it.removeIf(Viewunite.IntroductionTab.MODULES, ::isPromotion) }
+    Blocked.add(reply.remove(Viewunite.ViewReply.CM))
+    introductionTabs(reply).forEach { Blocked.add(it.removeIf(Viewunite.IntroductionTab.MODULES, ::isPromotion)) }
 }
 
 // The async relate reply carries goods and video mention modules too, and the host adds them to the introduction.
 private fun editAsync(reply: ProtoMessage) {
-    reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.removeIf(Viewunite.AsyncModule.MODULES, ::isPromotion)
+    Blocked.add(reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.removeIf(Viewunite.AsyncModule.MODULES, ::isPromotion) ?: 0)
 }
 
 internal val viewAd = Feature(
     key = Features.VIEW_AD,
+    tally = Tally.ITEMS,
     title = "屏蔽视频详情页广告",
     summary = "移除视频页广告、半屏推广、活动横幅与商品橱窗。",
     category = Category.PLAYER,

@@ -8,6 +8,15 @@ internal object Danmaku {
 
     object DmViewReply {
         const val ACTIVITY_META = 18
+        const val COMMAND = 22
+    }
+
+    object Command {
+        const val COMMAND_DMS = 1
+    }
+
+    object CommandDm {
+        const val COMMAND = 4
     }
 }
 
@@ -24,11 +33,12 @@ private fun isYstPaster(meta: String): Boolean {
 }
 
 private fun editDmView(reply: ProtoMessage) {
-    reply.removeStringIf(Danmaku.DmViewReply.ACTIVITY_META, ::isYstPaster)
+    Blocked.add(reply.removeStringIf(Danmaku.DmViewReply.ACTIVITY_META, ::isYstPaster))
 }
 
 internal val ystPaster = Feature(
     key = Features.YST_PASTER,
+    tally = Tally.ITEMS,
     title = "屏蔽「云视听小电视」贴片",
     summary = "移除播放器左上角的「云视听小电视」同步播出贴片。",
     category = Category.PLAYER,

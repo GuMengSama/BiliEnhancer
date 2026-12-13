@@ -45,6 +45,7 @@ object SponsorSkip {
 
 internal val sponsorSkip = Feature(
     key = Features.SPONSOR_SKIP,
+    tally = Tally.SKIPS,
     title = "空降助手",
     summary = "按分类标出并跳过社区标记的恰饭、片头片尾等片段，查询仅发哈希前缀。",
     category = Category.PLAYER,
