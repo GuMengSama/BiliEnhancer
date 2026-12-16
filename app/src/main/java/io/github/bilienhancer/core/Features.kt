@@ -39,6 +39,9 @@ object Features {
     const val MINE_PURIFY_HIDDEN = "mine_purify_hidden"
     const val FULL_NUMBER = "full_number"
     const val SECURITY_DEFEND = "security_defend"
+    const val PERMISSION_PRIVACY = "permission_privacy"
+    const val SHARE_PRIVACY = "share_privacy"
+    const val STATISTICS_PRIVACY = "statistics_privacy"
     const val FOREGROUND_PRIVACY = "foreground_privacy"
     const val CRASH_NAVIGATION_PRIVACY = "crash_navigation_privacy"
     const val PUSH_PRIVACY = "push_privacy"
@@ -100,6 +103,9 @@ object Features {
         adLocation,
         adAppList,
         pushPrivacy,
+        permissionPrivacy,
+        sharePrivacy,
+        statisticsPrivacy,
         foregroundPrivacy,
         crashPrivacy,
         crashNavigationPrivacy,

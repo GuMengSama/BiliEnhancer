@@ -1,9 +1,13 @@
 package io.github.bilienhancer.app
 
 import io.github.bilienhancer.core.AdapterKind
+import io.github.bilienhancer.core.BUGLY_USER_DATA
+import io.github.bilienhancer.core.INFO_EYES_UPLOAD
+import io.github.bilienhancer.core.SharePrivacy
 import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.NEURONS_REPORT
+import io.github.bilienhancer.core.NEURONS_REPORT_FULL
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.STARTUP_APP_LIST_PROBE
@@ -336,11 +340,43 @@ object Fingerprints {
                 returnType("java.lang.String")
             }
         }
-        put(NEURONS_REPORT.id) {
+        put(INFO_EYES_UPLOAD.id) {
+            matcher {
+                usingStrings("infoeyes-events", "Content-Encoding")
+                paramTypes("java.util.List")
+                returnType("void")
+            }
+        }
+        put(BUGLY_USER_DATA.id) {
+            matcher {
+                declaredClass { methods { add { name("addExtra") } } }
+                name("putUserData")
+                paramTypes(*BUGLY_USER_DATA.params.toTypedArray())
+                returnType("void")
+            }
+        }
+        for (target in listOf(SharePrivacy.bundleTrack, SharePrivacy.linkTrack, SharePrivacy.appendUri)) {
+            put(target.id) {
+                matcher {
+                    if (target == SharePrivacy.appendUri) declaredClass { usingStrings("share_session_id=") }
+                    name(target.name)
+                    paramTypes(*target.params.toTypedArray())
+                    modifiers(Modifier.STATIC)
+                }
+            }
+        }
+        put(SharePrivacy.kmpCopy.id) {
+            matcher {
+                usingStrings("copyToClipBoard: 复制成功, content=")
+                paramTypes("java.lang.String")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        for (report in listOf(NEURONS_REPORT, NEURONS_REPORT_FULL)) put(report.id) {
             matcher {
                 declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
                 name("report")
-                paramTypes("boolean", "int", "java.lang.String", "java.util.Map")
+                paramTypes(*report.params.toTypedArray())
                 modifiers(Modifier.STATIC)
             }
         }

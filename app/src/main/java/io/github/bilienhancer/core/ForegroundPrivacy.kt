@@ -59,7 +59,7 @@ private fun Any?.isNullOrBlankString() = this == null || this == ""
  */
 private val stringFields = ConcurrentHashMap<Class<*>, List<Field>>()
 
-private fun stringFieldsOf(type: Class<*>): List<Field> = stringFields.getOrPut(type) {
+internal fun infoEyesFields(type: Class<*>): List<Field> = stringFields.getOrPut(type) {
     generateSequence(type) { it.superclass }.flatMap { it.declaredFields.asSequence() }
         .filter { !Modifier.isStatic(it.modifiers) && it.type == String::class.java }
         .onEach { it.isAccessible = true }
@@ -68,7 +68,7 @@ private fun stringFieldsOf(type: Class<*>): List<Field> = stringFields.getOrPut(
 
 /** Blanks the identifiers of a stored or new [FOREGROUND_TASK] event before InfoEyes serializes it. */
 internal fun scrubForegroundEvent(event: Any) {
-    val fields = stringFieldsOf(event.javaClass)
+    val fields = infoEyesFields(event.javaClass)
     if (fields.none { it.get(event) == FOREGROUND_TASK }) return
     for (field in fields) {
         val query = field.get(event) as? String ?: continue
