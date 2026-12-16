@@ -401,13 +401,14 @@ class VideoToolsTest {
               "video":[
                 {"id":16,"codecid":7,"bandwidth":300000,"baseUrl":"https://v16.m4s"},
                 {"id":127,"codecid":12,"bandwidth":26000000,"baseUrl":"https://v127.m4s"},
-                {"id":129,"codecid":12,"bandwidth":40000000,"baseUrl":"https://v129.m4s"},
+                {"id":129,"codecid":12,"bandwidth":18000000,"baseUrl":"https://v129.m4s"},
+                {"id":130,"codecid":12,"bandwidth":40000000,"baseUrl":"https://v130.m4s"},
                 {"id":100,"codecid":7,"bandwidth":2000000,"baseUrl":"https://v100.m4s"}
               ],
               "audio":[{"id":30280,"bandwidth":192000,"baseUrl":"https://a.m4s"}]}}}
         """.trimIndent()
         val qns = VideoToolsCodec.parsePlayUrlOptions(json).getOrThrow().map { it.qn }
-        assertEquals(listOf(129, 127, 100, 16), qns)
+        assertEquals(listOf(130, 127, 129, 100, 16), qns)
     }
 
     @Test

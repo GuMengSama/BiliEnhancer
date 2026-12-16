@@ -14,8 +14,10 @@ import io.github.bilienhancer.core.Playerunite.VodInfo
 
 internal object VideoQuality {
     private const val CAPABILITIES = 16L or 64L or 128L or 256L or 512L or 1024L or 2048L
-    private val tiers = listOf(127, 126, 125, 120, 112, 116, 80, 74, 64, 32, 16)
-    private val choices = listOf(0) + tiers
+    private val hdr = setOf(126, 129, 125)
+    private val tiers = listOf(127, 126, 129, 125, 120, 112, 116, 80, 74, 64, 32, 16)
+    // Kept separate from tiers so adding 129 does not shift persisted half/full IntSetting indices.
+    private val choices = listOf(0, 127, 126, 125, 120, 112, 116, 80, 74, 64, 32, 16)
     val trial = BoolSetting("quality_trial", "无限试用会员画质", "请求试用并移除本地试用倒计时，仅对服务器实际下发的流有效。")
     val syncUi = BoolSetting("quality_sync_ui", "同步试用画质状态", "试用时将可播放的会员档位在清晰度面板中标为可用。", true)
     val highest = BoolSetting("quality_highest", "解锁最高码率", "请求 8K，优先选择 8K、杜比视界、HDR、4K，同档优先更高码率。", true)
@@ -29,14 +31,19 @@ internal object VideoQuality {
 
     fun target(fullscreen: Boolean): Int {
         val selected = choices[if (fullscreen) full.value else half.value]
-        return if (avoidHdr.value && selected in 125..126) 120 else selected
+        return if (avoidHdr.value && selected in hdr) 120 else selected
     }
 
+    val steering get() = highest.value || avoidHdr.value || half.value != 0 || full.value != 0
+
     fun select(available: Collection<Int>, target: Int, current: Int): Int? {
-        if (target == 0 && !highest.value && !(avoidHdr.value && current in 125..126)) return null
-        val candidates = tiers.filter { it in available && !(avoidHdr.value && it in 125..126) }
-        if (target in candidates) return target
-        return candidates.firstOrNull { target == 0 || it < target } ?: candidates.lastOrNull()
+        if (target == 0 && !highest.value && !(avoidHdr.value && current in hdr)) return null
+        val candidates = tiers.filter { it in available && !(avoidHdr.value && it in hdr) }
+        val desired = if (target == 0 && !highest.value) 120 else target
+        if (desired in candidates) return desired
+        val targetRank = tiers.indexOf(desired)
+        return candidates.firstOrNull { desired == 0 || targetRank < 0 || tiers.indexOf(it) > targetRank }
+            ?: candidates.lastOrNull()
     }
 
     private fun prepare(bytes: ByteArray, unite: Boolean): ByteArray? {
@@ -49,7 +56,7 @@ internal object VideoQuality {
         val requested = when {
             highest.value -> 127
             initial > 0 -> initial
-            avoidHdr.value && original in 125..126 -> 120
+            avoidHdr.value && original in hdr -> 120
             else -> 0
         }
         if (requested > 0) vod.setVarint(VideoVod.QN, requested.toLong())

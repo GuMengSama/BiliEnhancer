@@ -187,6 +187,7 @@ object VideoToolsCodec {
     private val QUALITY_NAMES = mapOf(
         127 to "8K 超高清",
         126 to "杜比视界",
+        129 to "HDR Vivid",
         125 to "HDR 真彩",
         120 to "4K 超清",
         116 to "1080P 60帧",
@@ -625,13 +626,21 @@ object VideoToolsCodec {
             .values
             .map { group -> group.maxBy { it.bandwidth } }
             .sortedWith(
-                // Bilibili qn grows with quality, so descending qn also ranks future tiers (qn > 127) first.
                 compareBy<DownloadOption>(
-                    { -it.qn },
+                    { -qualityRank(it.qn) },
                     { codecRank(it.codecId) },
                     { -it.bandwidth },
                 ),
             )
+
+    /** Ranks known quality tiers (8K > Dolby Vision > HDR Vivid > HDR > 4K > ...) while keeping unknown higher qns above. */
+    private fun qualityRank(qn: Int): Int = when (qn) {
+        127 -> 255
+        126 -> 253
+        129 -> 252
+        125 -> 251
+        else -> qn * 2
+    }
 
     /** Prefer HEVC/AVC before AV1 for broadest Android MediaMuxer & player compatibility. */
     private fun codecRank(codecId: Int): Int = when (codecId) {

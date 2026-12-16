@@ -1,6 +1,7 @@
 package io.github.bilienhancer.app
 
 import io.github.bilienhancer.core.AdapterKind
+import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
@@ -28,6 +29,23 @@ object Fingerprints {
                 returnType("int")
             }
         }
+        // f(boolean) and h(boolean) share the (boolean)->void shape; anchor each on its unique caller.
+        put(QualityRanges.switching.id) {
+            matcher {
+                declaredClass { usingStrings("auto quality range updated:") }
+                paramTypes("boolean")
+                returnType("void")
+                callerMethods { add { usingStrings("switch quality success: ") } }
+            }
+        }
+        put(QualityRanges.trialing.id) {
+            matcher {
+                declaredClass { usingStrings("auto quality range updated:") }
+                paramTypes("boolean")
+                returnType("void")
+                callerMethods { add { declaredClass { usingStrings("TheseusPlayerVipQualityTrialService") } } }
+            }
+        }
         put(QualityRanges.legacy.id) {
             matcher {
                 val flow = "kotlinx.coroutines.flow.MutableStateFlow"
@@ -37,13 +55,70 @@ object Fingerprints {
                 returnType("void")
             }
         }
-        put(point("kntr.base.reachability.impl.a", "getCurrentState")) {
+        put(FakeWifi.reachabilityCurrent.id) {
             overrideOf("getCurrentState", { usingStrings("KReachability") })
         }
-        put(point("com.bilibili.ijk.media.IJKNetworkManager", "getNetworkState")) {
+        put(FakeWifi.mossNetType.id) {
+            matcher {
+                declaredClass { mossNetworkMetadata() }
+                name("getNetType")
+                paramCount(0)
+                returnType { usingStrings("CELLULAR") }
+            }
+        }
+        put(FakeWifi.mossCellular.id) {
+            matcher {
+                declaredClass { mossNetworkMetadata() }
+                name("getCellular")
+                paramCount(0)
+                returnType { usingStrings("C_5G") }
+            }
+        }
+        put(FakeWifi.mossTfType.id) {
+            matcher {
+                declaredClass { mossNetworkMetadata() }
+                name("getTfType")
+                paramCount(0)
+                returnType { usingStrings("U_CARD") }
+            }
+        }
+        put(FakeWifi.javaMossNetworkHeader.id) {
+            matcher {
+                paramCount(0)
+                returnType("byte[]")
+                modifiers(Modifier.STATIC)
+                invokeMethods {
+                    add {
+                        name("reqNetwork")
+                        paramCount(0)
+                    }
+                }
+            }
+        }
+        put(FakeWifi.restNetworkHeader.id) {
+            matcher {
+                usingStrings("net.quality.header.mode")
+                paramTypes("java.lang.String", "java.lang.String")
+                returnType("byte[]")
+            }
+        }
+        put(FakeWifi.runtimeHelperNet.id) {
+            matcher {
+                declaredClass {
+                    methods {
+                        add { name("reqNetwork") }
+                        add { name("accessKey") }
+                    }
+                }
+                name("net")
+                paramCount(0)
+                returnType("int")
+            }
+        }
+        put(FakeWifi.ijkManagerState.id) {
             overrideOf("getNetworkState", { usingStrings("IJKNetworkManager initialized") })
         }
-        put(point("tv.danmaku.ijk.media.player.IjkNetworkUtils", "getNetworkState", "android.content.Context")) {
+        put(FakeWifi.ijkUtilsState.id) {
             matcher {
                 name("getNetworkState")
                 paramTypes("android.content.Context")
@@ -51,12 +126,29 @@ object Fingerprints {
                 modifiers(Modifier.STATIC)
             }
         }
-        put(point("tv.danmaku.ijk.media.player.IjkNetworkUtils", "getNetworkType", "android.net.NetworkCapabilities")) {
+        put(FakeWifi.ijkUtilsType.id) {
             matcher {
                 name("getNetworkType")
                 paramTypes("android.net.NetworkCapabilities")
                 returnType { usingStrings("WIFI_METERED") }
                 modifiers(Modifier.STATIC)
+            }
+        }
+        put(FakeWifi.ijkMonitorType.id) {
+            matcher {
+                declaredClass { usingStrings("ijk_java_monitor") }
+                name("getActiveNetworkInfoType")
+                paramCount(0)
+                returnType("int")
+            }
+        }
+        put(FakeWifi.playerNetworkBadge.id) {
+            matcher {
+                name("getNetworkClassName")
+                paramTypes("android.net.NetworkInfo")
+                returnType("java.lang.String")
+                modifiers(Modifier.STATIC)
+                callerMethods { add { usingStrings("PlayerNetworkTextWidget") } }
             }
         }
         put(AdapterKind.MOSS.id) {
@@ -394,10 +486,32 @@ object Fingerprints {
         }
         put(point(LOCALIZATION_NUMBER_FORMAT, "a", LOCALIZATION_NUMBER_FORMAT_RULE, "long", "int", "boolean")) {
             matcher {
-                declaredClass { usingStrings("localization.number_format_rule", "Failed to load number format rule from config: ") }
                 paramTypes(null, "long", "int", "boolean")
                 returnType("java.lang.String")
                 modifiers(Modifier.STATIC)
+                // Since 9.23 the config strings live in a separate rule loader. Match the formatter itself.
+                invokeMethods {
+                    add {
+                        declaredClass("java.lang.Math")
+                        name("abs")
+                        paramTypes("long")
+                    }
+                    add {
+                        declaredClass("java.lang.Math")
+                        name("pow")
+                        paramTypes("double", "double")
+                    }
+                    add {
+                        declaredClass("kotlin.text.StringsKt")
+                        name("padStart")
+                        paramTypes("java.lang.String", "int", "char")
+                    }
+                    add {
+                        declaredClass("kotlin.text.StringsKt")
+                        name("trimEnd")
+                        paramTypes("java.lang.String", "char[]")
+                    }
+                }
             }
         }
         put(point(LEGACY_NUMBER_FORMAT, "format", "long", "java.lang.String")) {
@@ -466,6 +580,14 @@ object Fingerprints {
                 }
             }
             callerMethods { add(MethodMatcher()) }
+        }
+    }
+
+    private fun ClassMatcher.mossNetworkMetadata() {
+        modifiers(Modifier.FINAL)
+        methods {
+            add { name("getCarrierOid") }
+            add { name("getTfType") }
         }
     }
 

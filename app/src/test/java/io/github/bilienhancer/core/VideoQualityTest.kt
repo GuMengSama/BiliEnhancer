@@ -1,5 +1,7 @@
 package io.github.bilienhancer.core
 
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import com.bilibili.ship.theseus2.united.page.screenstate.PlayerMode
 import com.bilibili.ship.theseus2.united.page.screenstate.ScreenState
 import org.junit.After
@@ -11,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoQualityTest {
-    private val config = Config(listOf(videoQuality, fakeWifi))
-    private val router = Router(listOf(videoQuality, fakeWifi), config, RecordingLogger())
+    private val config = Config(listOf(videoQuality))
+    private val router = Router(listOf(videoQuality), config, RecordingLogger())
     private val unite = "${Playerunite.SERVICE}/PlayViewUnite"
     private val legacy = "${Playerunite.PLAYURL_SERVICE}/PlayView"
 
@@ -122,6 +124,10 @@ class VideoQualityTest {
         assertEquals(80L, ProtoMessage.parse(router.prepareMoss(legacy, proto { varint(3, 32) })!!.request).varint(3))
         enable(VideoQuality.highest.key to false, VideoQuality.avoidHdr.key to true)
         assertNull(VideoQuality.select(available, 0, 80))
+        // Without highest, avoiding HDR drops to 4K SDR (120) rather than jumping up to 8K (127).
+        assertEquals(120, VideoQuality.select(available, 0, 126))
+        assertEquals(80, VideoQuality.select(available - 120, 0, 126))
+        assertEquals(127, VideoQuality.select(listOf(125, 126, 127), 0, 126))
         assertEquals(120, VideoQuality.select(available.dropLast(1), 0, 125))
     }
 
@@ -129,9 +135,24 @@ class VideoQualityTest {
         override fun compareTo(other: Quality) = qn.compareTo(other.qn)
     }
 
-    private class Flow(var value: Any)
+    private class Flow(var value: Any?)
 
-    private class Strategy(val screen: ScreenState, val reply: KPlayViewUniteReply)
+    private class Strategy(
+        val screen: ScreenState,
+        val reply: KPlayViewUniteReply,
+        val auto: MutableState<Any?> = mutableStateOf(null),
+    )
+
+    private fun Strategy.range(original: Any?) =
+        (router.decide(QualityRanges.strategy, Call(emptyList(), ClosedRange::class.java, receiver = this)) as Outcome.Transform).result(original)
+
+    private fun Strategy.switchByHand() {
+        val _ = router.decide(QualityRanges.switching, Call(listOf(true), Void.TYPE, receiver = this))
+    }
+
+    private fun Strategy.setTrialing(active: Boolean) {
+        val _ = router.decide(QualityRanges.trialing, Call(listOf(active), Void.TYPE, receiver = this))
+    }
 
     @Test fun theseusUsesPlayerModeForBothInitialQualityAndTheAutomaticRange() {
         enable(ints = mapOf(VideoQuality.half.key to 7, VideoQuality.full.key to 1))
@@ -153,47 +174,238 @@ class VideoQualityTest {
         screen.mode = PlayerMode.HalfScreen
         assertScreen(80)
         enable(VideoQuality.highest.key to false)
-        assertSame(original, transformed(QualityRanges.strategy, ClosedRange::class.java, original))
+        assertSame(Outcome.Proceed, router.decide(QualityRanges.strategy, Call(emptyList(), ClosedRange::class.java, receiver = service)))
+        assertSame(Outcome.Proceed, router.decide(QualityRanges.initial, Call(emptyList(), Int::class.javaPrimitiveType!!, receiver = service)))
     }
 
-    @Test fun rangeUsesHostTypesAndFullScreenLeavesHalfScreenAlone() {
-        enable(ints = mapOf(VideoQuality.half.key to 7, VideoQuality.full.key to 4))
+    @Test fun screenLocksSurviveTheExplicitQualityLatchAfterFullScreen() {
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.half.key to 10, VideoQuality.full.key to 9))
+        val screen = ScreenState(PlayerMode.HalfScreen)
+        val vod = Vod(32, listOf(Track(32, "sd"), Track(64, "hd"), Track(80, "fhd")))
+        val service = Strategy(screen, KPlayViewUniteReply(vod), mutableStateOf(Quality(16)..Quality(80)))
+        assertEquals(Quality(32)..Quality(32), service.range(Quality(16)..Quality(64)))
+        screen.mode = PlayerMode.Fullscreen
+        assertEquals(Quality(64)..Quality(64), service.range(null))
+        screen.mode = PlayerMode.HalfScreen
+        assertEquals(Quality(32)..Quality(32), service.range(null))
+        enable(VideoQuality.highest.key to false)
+        assertSame(Outcome.Proceed, router.decide(QualityRanges.strategy, Call(emptyList(), ClosedRange::class.java, receiver = service)))
+    }
+
+    @Test fun aHandPickHoldsUntilTheScreenModeChanges() {
+        enable(ints = mapOf(VideoQuality.half.key to 10, VideoQuality.full.key to 9))
+        val screen = ScreenState(PlayerMode.HalfScreen)
+        val vod = Vod(32, listOf(Track(32, "sd"), Track(64, "hd"), Track(127, "8k")))
+        val service = Strategy(screen, KPlayViewUniteReply(vod), mutableStateOf(Quality(16)..Quality(80)))
+        val explicit = Quality(16)..Quality(80)
+        service.switchByHand()
+        assertNull(service.range(null))
+        assertSame(explicit, service.range(explicit))
+        screen.mode = PlayerMode.Fullscreen
+        assertEquals(Quality(64)..Quality(64), service.range(null))
+        service.switchByHand()
+        assertNull(service.range(null))
+        assertSame(explicit, service.range(explicit))
+        screen.mode = PlayerMode.HalfScreen
+        assertEquals(Quality(32)..Quality(32), service.range(null))
+        val _ = router.decide(QualityRanges.switching, Call(listOf(false), Void.TYPE, receiver = service))
+        assertEquals(Quality(32)..Quality(32), service.range(null))
+    }
+
+    @Test fun strategyAvoidHdrAloneClampsHdrAutoRangesTo4kSdr() {
+        enable(VideoQuality.highest.key to false, VideoQuality.avoidHdr.key to true)
+        val screen = ScreenState(PlayerMode.HalfScreen)
+        val vod = Vod(80, listOf(Track(80, "fhd"), Track(120, "4k"), Track(129, "hdr")))
+        val service = Strategy(screen, KPlayViewUniteReply(vod))
+        assertEquals(Quality(16)..Quality(120), service.range(Quality(16)..Quality(129)))
+        assertEquals(Quality(120)..Quality(120), service.range(Quality(125)..Quality(129)))
+        val sdr = Quality(16)..Quality(80)
+        assertSame(sdr, service.range(sdr))
+        assertNull(service.range(null))
+    }
+
+    private class StrategyWithDecoyRange(
+        val screen: ScreenState,
+        val reply: KPlayViewUniteReply,
+        val decoy: MutableState<Any?> = mutableStateOf(0f..1f),
+        val auto: MutableState<Any?> = mutableStateOf(null),
+    )
+
+    @Test fun templateRangeSkipsNonQualityClosedRangesAndSelectedTreatsNullErrCodeAsZero() {
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.half.key to 9))
+        val screen = ScreenState(PlayerMode.HalfScreen)
+        val vod = Vod(32, listOf(Track(64, "hd", errCode = null), Track(80, "fhd", errCode = Track.ErrorCode(1))))
+        val service = StrategyWithDecoyRange(screen, KPlayViewUniteReply(vod), auto = mutableStateOf(Quality(16)..Quality(80)))
+        val range = (router.decide(QualityRanges.strategy, Call(emptyList(), ClosedRange::class.java, receiver = service)) as Outcome.Transform).result(null)
+        assertEquals(Quality(64)..Quality(64), range)
+
+        enable(VideoQuality.highest.key to true)
+        val maxRange = (router.decide(QualityRanges.strategy, Call(emptyList(), ClosedRange::class.java, receiver = service)) as Outcome.Transform).result(null)
+        assertEquals(Quality(64)..Quality(64), maxRange)
+    }
+
+    @Test fun highestOutlastsBilibiliTrialModeOnlyWhileInfiniteTrialIsOn() {
+        val screen = ScreenState(PlayerMode.HalfScreen)
+        val vod = Vod(80, listOf(Track(80, "fhd"), Track(120, "4k")))
+        val service = Strategy(screen, KPlayViewUniteReply(vod), mutableStateOf(Quality(16)..Quality(80)))
+        enable()
+        service.setTrialing(true)
+        assertNull(service.range(null))
+        enable(VideoQuality.trial.key to true)
+        assertEquals(Quality(120)..Quality(120), service.range(null))
+        assertEquals(Quality(120)..Quality(120), service.range(Quality(16)..Quality(80)))
+        enable(VideoQuality.trial.key to false)
+        service.setTrialing(false)
+        assertEquals(Quality(120)..Quality(120), service.range(null))
+        assertNull(Strategy(screen, KPlayViewUniteReply(vod)).range(null))
+    }
+
+    @Test fun hdrVividCountsAsHdrAndSelectionFollowsTierRank() {
+        enable()
+        assertEquals(129, VideoQuality.select(listOf(120, 125, 129), 0, 80))
+        assertEquals(129, VideoQuality.select(listOf(129, 80), 127, 32))
+        assertEquals(129, VideoQuality.select(listOf(129, 125, 120), 126, 32))
+        assertEquals(116, VideoQuality.select(listOf(116, 80), 112, 32))
+        assertEquals(80, VideoQuality.select(listOf(112, 80), 116, 32))
+        enable(VideoQuality.avoidHdr.key to true)
+        assertEquals(120, VideoQuality.select(listOf(120, 125, 129), 0, 129))
+        assertNull(VideoQuality.select(listOf(129), 0, 129))
+        enable(VideoQuality.highest.key to false, VideoQuality.avoidHdr.key to true)
+        assertEquals(120, VideoQuality.select(listOf(80, 120, 129), 0, 129))
+        assertEquals(120L, ProtoMessage.parse(router.prepareMoss(legacy, proto { varint(3, 129) })!!.request).varint(3))
+        enable()
+        val reply = proto { message(1) { varint(1, 80); video(80, 1); video(129, 1) } }
+        assertEquals(129L, ProtoMessage.parse(router.applyMoss(unite, reply)).message(1)!!.varint(1))
+        assertEquals("HDR Vivid", VideoToolsCodec.qualityLabel(129))
+        val downloadJson = """
+            {"code":0,"data":{"dash":{"duration":10,
+              "video":[
+                {"id":125,"codecid":12,"bandwidth":12000000,"baseUrl":"https://v125.m4s"},
+                {"id":129,"codecid":12,"bandwidth":15000000,"baseUrl":"https://v129.m4s"},
+                {"id":126,"codecid":12,"bandwidth":18000000,"baseUrl":"https://v126.m4s"},
+                {"id":127,"codecid":12,"bandwidth":26000000,"baseUrl":"https://v127.m4s"}
+              ],
+              "audio":[{"id":30280,"bandwidth":192000,"baseUrl":"https://a.m4s"}]}}}
+        """.trimIndent()
+        assertEquals(listOf(127, 126, 129, 125), VideoToolsCodec.parsePlayUrlOptions(downloadJson).getOrThrow().map { it.qn })
+    }
+
+    private class LegacyScreen(var fullscreen: Boolean) {
+        class State(@JvmField val b: Boolean)
+        fun f() = State(fullscreen)
+    }
+
+    private class RenamedLegacyScreen(var fullscreen: Boolean) {
+        class RenamedState(@JvmField val x: Boolean, @JvmField val y: Boolean, @JvmField val z: Boolean) {
+            override fun toString() = "ScreenState(isPortrait=$x, isFullscreen=$y, isReversed=$z)"
+        }
+        fun g() = RenamedState(!fullscreen, fullscreen, false)
+    }
+
+    @Test fun legacyUsesLiveScreenStateAcrossFullscreenReturnAndAppliesHighest() {
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.half.key to 10, VideoQuality.full.key to 9))
         val original = Quality(16)..Quality(32)
         val half = Flow(original)
         val auto = Flow(original)
-        val state = kotlin.jvm.internal.Ref.BooleanRef()
-        val args = listOf(false, half, auto, state, null, null, null, null, 0f, false, false)
+        val latch = kotlin.jvm.internal.Ref.BooleanRef()
+        val screen = LegacyScreen(false)
+        val args = listOf(false, half, auto, latch, null, null, null, screen, 0f, false, false)
         fun update() = (router.decide(QualityRanges.legacy, Call(args, Void.TYPE)) as Outcome.After).action()
         update()
-        assertEquals(Quality(80)..Quality(80), half.value)
-        assertEquals(half.value, auto.value)
-        state.element = true
+        assertEquals(Quality(32)..Quality(32), half.value)
+        assertEquals(Quality(32)..Quality(32), auto.value)
+        latch.element = true
+        screen.fullscreen = true
         update()
-        assertEquals(Quality(80)..Quality(80), half.value)
+        // Explicit-preference users only collect args[1], so fullscreen overrides must update both flows.
+        assertEquals(Quality(64)..Quality(64), half.value)
+        assertEquals(Quality(64)..Quality(64), auto.value)
+        // Exiting fullscreen leaves the host's hasFullscreen latch true, while live screen state returns false.
+        screen.fullscreen = false
+        update()
+        assertEquals(Quality(32)..Quality(32), half.value)
+        assertEquals(Quality(32)..Quality(32), auto.value)
+
+        // Fullscreen lock with half-screen unlocked updates both flows in fullscreen and unpins both on return.
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.full.key to 9))
+        half.value = original
+        auto.value = original
+        screen.fullscreen = true
+        update()
+        assertEquals(Quality(64)..Quality(64), half.value)
+        assertEquals(Quality(64)..Quality(64), auto.value)
+        screen.fullscreen = false
+        assertSame(Outcome.Proceed, router.decide(QualityRanges.legacy, Call(args, Void.TYPE)))
+        assertEquals(original, half.value)
+        assertEquals(original, auto.value)
+
+        // Unlocked half/full with highest enabled lifts legacy range to 129 (or 4K when avoiding HDR) and unpins on toggle-off.
+        enable(VideoQuality.highest.key to true, VideoQuality.avoidHdr.key to false)
+        half.value = Quality(32)..Quality(80)
+        auto.value = Quality(32)..Quality(80)
+        update()
+        assertEquals(Quality(129)..Quality(129), half.value)
+        assertEquals(Quality(129)..Quality(129), auto.value)
+        // Repeated calls while pinned preserve the original host value for later unpinning.
+        update()
+        assertEquals(Quality(129)..Quality(129), auto.value)
+        enable(VideoQuality.highest.key to false, VideoQuality.avoidHdr.key to false)
+        assertSame(Outcome.Proceed, router.decide(QualityRanges.legacy, Call(args, Void.TYPE)))
+        assertEquals(Quality(32)..Quality(80), half.value)
+        assertEquals(Quality(32)..Quality(80), auto.value)
+
+        enable(VideoQuality.highest.key to true, VideoQuality.avoidHdr.key to true)
+        half.value = Quality(32)..Quality(129)
+        auto.value = Quality(32)..Quality(129)
+        update()
+        assertEquals(Quality(120)..Quality(120), half.value)
         assertEquals(Quality(120)..Quality(120), auto.value)
+        // Toggling highest off while keeping avoidHdr unpins 120..120 before clamping to 32..120.
+        enable(VideoQuality.highest.key to false, VideoQuality.avoidHdr.key to true)
+        update()
+        assertEquals(Quality(32)..Quality(120), half.value)
+        assertEquals(Quality(32)..Quality(120), auto.value)
+
+        // Avoid HDR alone clamps HDR ranges (including partial clamps and start > 120) without altering sentinel MAX_VALUE.
+        half.value = Quality(125)..Quality(129)
+        auto.value = Quality(0)..Quality(Int.MAX_VALUE)
+        update()
+        assertEquals(Quality(120)..Quality(120), half.value)
+        assertEquals(Quality(0)..Quality(Int.MAX_VALUE), auto.value)
+
+        half.value = Quality(32)..Quality(129)
+        auto.value = Quality(64)..Quality(126)
+        update()
+        assertEquals(Quality(32)..Quality(120), half.value)
+        assertEquals(Quality(64)..Quality(120), auto.value)
+
+        // Missing live screen repo yields Proceed rather than reading the one-way fullscreen latch.
+        val missingScreen = listOf(false, half, auto, latch, null, null, null, null, 0f, false, false)
+        assertSame(Outcome.Proceed, router.decide(QualityRanges.legacy, Call(missingScreen, Void.TYPE)))
     }
 
-    private enum class Network { MOBILE, WIFI, ViaWWAN, ViaWiFi, NotReachable, ETHERNET }
-
-    @Test fun fakeWifiOnlyRemapsCellularAndUsesTheHostEnum() {
-        val target = (fakeWifi.rules.first() as Rule.Method).target
-        val call = Call(emptyList(), Network::class.java)
-        assertSame(Outcome.Proceed, router.decide(target, call))
-        config.reload(flags(Features.FAKE_WIFI to true))
-        val change = router.decide(target, call) as Outcome.Transform
-        assertSame(Network.WIFI, change.result(Network.MOBILE))
-        assertSame(Network.ViaWiFi, change.result(Network.ViaWWAN))
-        assertSame(Network.NotReachable, change.result(Network.NotReachable))
-        assertSame(Network.ETHERNET, change.result(Network.ETHERNET))
+    @Test fun legacyReadsRenamedScreenStateAndUpdatesRemainingFlowWhenOneIsNull() {
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.half.key to 10, VideoQuality.full.key to 9))
+        val nullFlow = Flow(null)
+        val auto = Flow(Quality(16)..Quality(32))
+        val latch = kotlin.jvm.internal.Ref.BooleanRef()
+        val screen = RenamedLegacyScreen(true)
+        val args = listOf(false, nullFlow, auto, latch, null, null, null, screen, 0f, false, false)
+        (router.decide(QualityRanges.legacy, Call(args, Void.TYPE)) as Outcome.After).action()
+        assertNull(nullFlow.value)
+        assertEquals(Quality(64)..Quality(64), auto.value)
+        screen.fullscreen = false
+        (router.decide(QualityRanges.legacy, Call(args, Void.TYPE)) as Outcome.After).action()
+        assertEquals(Quality(32)..Quality(32), auto.value)
     }
 }
 
 private class KPlayViewUniteReply(val vodInfo: Vod)
 private class Vod(val quality: Int, val streamList: List<Track>)
-private class Track(quality: Int, url: String) {
-    val streamInfo = Info(quality)
+private class Track(quality: Int, url: String, errCode: ErrorCode? = ErrorCode(0)) {
+    val streamInfo = Info(quality, errCode)
     val content = Content(KDashVideo(url))
-    class Info(val quality: Int) { val errCode = ErrorCode(0) }
+    class Info(val quality: Int, val errCode: ErrorCode?)
     class ErrorCode(val value: Int)
     class Content(val value: KDashVideo)
     class KDashVideo(val baseUrl: String) { val backupUrl = emptyList<String>() }

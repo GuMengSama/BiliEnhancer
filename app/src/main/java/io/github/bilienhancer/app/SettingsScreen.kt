@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -779,7 +780,8 @@ private fun RestartBar(count: Int, onDismiss: () -> Unit, modifier: Modifier = M
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .fillMaxWidth()
-            .background(Color(0xFF2B2B30), RoundedCornerShape(16.dp))
+            .shadow(8.dp, RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
             .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -787,7 +789,7 @@ private fun RestartBar(count: Int, onDismiss: () -> Unit, modifier: Modifier = M
             stringResource(R.string.restart_bar_text, count),
             Modifier.weight(1f),
             fontSize = 14.sp,
-            color = Color.White,
+            color = MiuixTheme.colorScheme.onSurface,
         )
         TextButton(
             stringResource(R.string.restart_bar_dismiss),
