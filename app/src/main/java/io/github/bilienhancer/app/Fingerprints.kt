@@ -225,6 +225,173 @@ object Fingerprints {
                 usingNumbers(13, 14)
             }
         }
+        put(point(NEURONS, "reportClick", "boolean", "java.lang.String", "java.util.Map")) {
+            matcher {
+                declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
+                name("reportClick")
+                paramTypes("boolean", "java.lang.String", "java.util.Map")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        for ((level, name) in listOf(3 to "d", 4 to "i")) {
+            put(point(BLOG, name, "java.lang.String", "java.lang.String")) {
+                matcher {
+                    declaredClass {
+                        methods {
+                            add { name("zippingLogFilesByDate") }
+                            add { name("addExtraDirForZip") }
+                        }
+                    }
+                    paramTypes("java.lang.String", "java.lang.String")
+                    returnType("void")
+                    modifiers(Modifier.STATIC)
+                    usingNumbers(level)
+                }
+            }
+        }
+        put(point(AD_LOCATION_UTIL, "a", "double", "long", "double")) {
+            matcher {
+                declaredClass { usingStrings("commercial_info") }
+                usingStrings("ad_location_longitude")
+                paramTypes("double", "long", "double")
+            }
+        }
+        put(point(AD_FEE_FILES, "b", "int")) {
+            matcher {
+                usingStrings("table_ad_report", "table_content_report")
+                paramTypes("int")
+                returnType("java.util.List")
+            }
+        }
+        // The KMP report field writer: the one class with IReportExtraHandler's three `put` overloads over a JsonObjectBuilder.
+        put(point("xo72", "put", "java.lang.String", "java.lang.String")) {
+            matcher {
+                declaredClass {
+                    methods {
+                        add { name("put"); paramTypes("java.lang.String", "java.lang.Object") }
+                        add { name("put"); paramTypes("java.lang.String", "kotlin.jvm.functions.Function0") }
+                    }
+                    fields { add { type("kotlinx.serialization.json.JsonObjectBuilder") } }
+                }
+                name("put")
+                paramTypes("java.lang.String", "java.lang.String")
+                returnType("void")
+            }
+        }
+        put(point(NEURONS, "reportExposure", "boolean", "java.lang.String", "java.util.Map", "java.util.List")) {
+            matcher {
+                declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
+                name("reportExposure")
+                paramTypes("boolean", "java.lang.String", "java.util.Map", "java.util.List")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        val eventArgs = arrayOf("java.lang.String", "java.lang.String", "int", "int", "java.util.Map", "java.util.Map", "com.bilibili.lib.neuron.core.model.BizModel")
+        put(point("com.bilibili.lib.neuron.core.model.EventModel", "<init>", *eventArgs)) {
+            matcher {
+                name("<init>")
+                declaredClass { methods { add { name("writeToParcel") } } }
+                paramTypes("java.lang.String", "java.lang.String", "int", "int", "java.util.Map", "java.util.Map", null)
+            }
+        }
+        put(point(KNEURON, "reportClick", "boolean", "java.lang.String", "java.util.Map", KNEURON_PAGE_TYPE)) {
+            matcher {
+                declaredClass { usingStrings("kmp.neuron.facade") }
+                name("reportClick")
+                paramTypes("boolean", "java.lang.String", "java.util.Map", null)
+            }
+        }
+        put(point(KNEURON, "reportExposure", "boolean", "java.lang.String", "java.util.Map", "java.util.List", KNEURON_PAGE_TYPE)) {
+            matcher {
+                declaredClass { usingStrings("kmp.neuron.facade") }
+                name("reportExposure")
+                paramTypes("boolean", "java.lang.String", "java.util.Map", "java.util.List", null)
+            }
+        }
+        // The legacy MMA sender: the GET of one link, the only (String, boolean, callback) method with the fee senders' error text.
+        put(point(LEGACY_MMA, "k", "java.lang.String", "boolean", "$LEGACY_MMA\$b")) {
+            matcher {
+                usingStrings("server error, code = ")
+                paramTypes("java.lang.String", "boolean", null)
+                returnType("void")
+            }
+        }
+        // The KMP MMA uploader: of the report uploaders' `b`, the one that reads a report's url and ad_cb.
+        put(point("lrh1", "b", "zr72", "boolean", "kotlin.jvm.functions.Function1", "kotlin.jvm.functions.Function0", "kotlin.jvm.functions.Function2", "kotlin.coroutines.jvm.internal.ContinuationImpl")) {
+            matcher {
+                usingStrings("url", "ad_cb")
+                paramTypes(null, "boolean", "kotlin.jvm.functions.Function1", "kotlin.jvm.functions.Function0", "kotlin.jvm.functions.Function2", "kotlin.coroutines.jvm.internal.ContinuationImpl")
+                returnType("java.lang.Object")
+            }
+        }
+        put(point(GAME_MMA, "report", "com.bilibili.biligame.report.mma.MMARecord")) {
+            matcher {
+                usingStrings("__TRACKID__", "__EVENTID__")
+                name("report")
+                paramCount(1)
+                modifiers(Modifier.STATIC)
+            }
+        }
+        // AdInfoUtil's identifier getters, in the class that logs the DNS client IP.
+        for ((getter, params) in listOf("getAndroidId" to arrayOf("android.content.Context"), "getOaid" to emptyArray(), "getMacAddress" to arrayOf("android.content.Context"), "getDnsClientIp" to emptyArray())) {
+            put(point(AD_INFO, getter, *params)) {
+                matcher {
+                    declaredClass { usingStrings("client-ip: ") }
+                    name(getter)
+                    paramTypes(*params)
+                    returnType("java.lang.String")
+                }
+            }
+        }
+        for ((getter, sibling) in listOf("getBootMark" to "getUpdateMark", "getUpdateMark" to "getBootMark")) {
+            put(point(AD_PLATFORM_SPEC, getter)) {
+                matcher {
+                    declaredClass { methods { add { name(sibling) } } }
+                    name(getter)
+                    paramCount(0)
+                    returnType("java.lang.String")
+                }
+            }
+        }
+        // The KMP ad stack's start, which copies the device's identifiers and falls back to the empty MAC.
+        put(point(KMP_PLATFORM_SPEC, "h", "kntr.app.ad.base.protocol.platformspec.IAdPlatformSpecProvider")) {
+            matcher {
+                declaredClass { usingStrings("persistedEncodedUaWeb") }
+                usingStrings("02:00:00:00:00:00")
+                paramCount(1)
+                returnType("void")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        put(point(APP_LIST_HELPER, "install","android.content.Context", "com.bilibili.lib.dd.GDeviceDecision", "boolean")) {
+            matcher {
+                usingStrings("ff_ad_use_online_applist")
+                paramTypes("android.content.Context", null, "boolean")
+                returnType("void")
+            }
+        }
+        put(point(APP_LIST_HELPER, "getRealTimeProbe")) {
+            matcher {
+                usingStrings("real-time probes: ")
+                paramCount(0)
+                returnType("java.lang.String")
+            }
+        }
+        put(point(AD_LOCATION_UTIL, "getCacheLocation")) {
+            matcher {
+                declaredClass { usingStrings("commercial_info") }
+                usingStrings("location_mode", "ad_location_time")
+                paramCount(0)
+            }
+        }
+        put(point(AD_LOCATION_UTIL, "requestJitLocation\$srcs_legacy_andruid_biz_biliad_comm_comm_base")) {
+            matcher {
+                declaredClass { usingStrings("commercial_info") }
+                usingStrings("location_mode")
+                paramCount(0)
+                returnType("void")
+            }
+        }
         put(point(LOCALIZATION_NUMBER_FORMAT, "a", LOCALIZATION_NUMBER_FORMAT_RULE, "long", "int", "boolean")) {
             matcher {
                 declaredClass { usingStrings("localization.number_format_rule", "Failed to load number format rule from config: ") }
@@ -258,6 +425,18 @@ object Fingerprints {
     private const val LIB_BILI_PACKAGE = "com.bilibili.nativelibrary"
     private const val LIB_BILI = "$LIB_BILI_PACKAGE.LibBili"
     private const val LIVE_P2P_TYPE ="com.bilibili.bililive.playercore.p2p.P2PType"
+    private const val NEURONS = "com.bilibili.lib.neuron.api.Neurons"
+    private const val APP_LIST_HELPER = "com.bilibili.ad.comm.applist.AppListHelper"
+    private const val AD_LOCATION_UTIL = "com.bilibili.ad.comm.utils.LocationUtil"
+    private const val AD_FEE_FILES = "com.bilibili.ad.core.report.fee_mma.FilePersistence"
+    private const val BLOG = "tv.danmaku.android.log.BLog"
+    private const val KNEURON = "kntr.base.neuron.KNeuron"
+    private const val KNEURON_PAGE_TYPE = "kntr.base.neuron.IPlatformNeuron\$PageType"
+    private const val LEGACY_MMA = "com.bilibili.ad.core.report.fee_mma.f"
+    private const val GAME_MMA = "com.bilibili.biligame.report.mma.MMAReportProcess"
+    private const val AD_INFO = "com.bilibili.adcommon.utils.AdInfoUtil"
+    private const val AD_PLATFORM_SPEC = "com.bilibili.ad.comm.utils.PlatformSpec"
+    private const val KMP_PLATFORM_SPEC = "kntr.app.ad.common.platformspec.AdPlatformSpec"
     private const val LOCALIZATION_NUMBER_FORMAT = "kntr.base.localization.g"
     private const val LOCALIZATION_NUMBER_FORMAT_RULE = "kntr.base.localization.h"
     private const val LEGACY_NUMBER_FORMAT = "com.bilibili.base.util.NumberFormat"

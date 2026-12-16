@@ -34,7 +34,7 @@ internal val rewardAd = Feature(
     summary = "视频激励广告与小游戏激励广告一打开就直接发放奖励并关闭，无需观看。",
     category = Category.PLAYER,
     defaultOn = false,
-    webProcess = true,
+    subprocesses = setOf(Contract.WEB_PROCESS),
     rules = listOf(
         Rule.Method(MethodRef(DISPLAY, "attach", listOf("android.os.Bundle"))) { call ->
             val display = checkNotNull(call.receiver)

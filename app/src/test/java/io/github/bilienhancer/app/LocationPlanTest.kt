@@ -3,6 +3,7 @@ package io.github.bilienhancer.app
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Location
 import io.github.bilienhancer.core.Locations
+import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointReport
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.foundAt
@@ -26,6 +27,16 @@ class LocationPlanTest {
         val plan = LocationPlan.of(report("a" to missing, "b" to missing, "c" to missing), stored, moduleApk, fingerprinted)!!
         assertEquals(setOf("c"), plan.wanted)
         assertNull(LocationPlan.of(report("a" to missing, "b" to missing), stored, moduleApk, fingerprinted))
+    }
+
+    @Test
+    fun partialScanAfterUpgradeKeepsVerifiedMappingsForLaterSubprocesses() {
+        val found = foundAt("La;->a()V")
+        val old = Locations(apk, "old", mapOf("a" to found, "b" to Location.Missed("old"), "c" to found))
+        val current = report("a" to PointStatus.Installed(Locator.FINGERPRINT), "b" to missing)
+        val plan = LocationPlan.of(current, old, moduleApk, fingerprinted)!!
+        assertEquals(setOf("b"), plan.wanted)
+        assertEquals(mapOf("a" to found, "b" to found), plan.result(mapOf("b" to found)).points)
     }
 
     @Test

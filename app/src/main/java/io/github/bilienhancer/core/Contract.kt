@@ -9,6 +9,12 @@ object Contract {
     /** Bilibili's process for mini-games, mini-apps and the reward ads they show. */
     const val WEB_PROCESS = "$HOST_PACKAGE:web"
 
+    /** Bilibili's process for offline videos, games and the APKs ads offer, which also starts the ad module. */
+    const val DOWNLOAD_PROCESS = "$HOST_PACKAGE:download"
+
+    /** The processes besides the main one that a [Feature.subprocesses] can name. */
+    val SUBPROCESSES = setOf(WEB_PROCESS, DOWNLOAD_PROCESS)
+
     /** Logcat tag of both processes. */
     const val LOG_TAG = "BiliEnhancer"
 

@@ -39,6 +39,12 @@ object Features {
     const val MINE_PURIFY_HIDDEN = "mine_purify_hidden"
     const val FULL_NUMBER = "full_number"
     const val SECURITY_DEFEND = "security_defend"
+    const val CLIPBOARD_REPORT = "clipboard_report"
+    const val AD_APP_LIST = "ad_app_list"
+    const val AD_LOCATION = "ad_location"
+    const val AD_MMA = "ad_mma"
+    const val AD_DEVICE_ID = "ad_device_id"
+    const val SEARCH_INPUT_REPORT = "search_input_report"
 
     val all: List<Feature> = listOf(
         Feature(
@@ -83,6 +89,12 @@ object Features {
         minePurify,
         fullNumber,
         securityDefend,
+        clipboardReport,
+        searchInputReport,
+        adMma,
+        adDeviceIds,
+        adLocation,
+        adAppList,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }

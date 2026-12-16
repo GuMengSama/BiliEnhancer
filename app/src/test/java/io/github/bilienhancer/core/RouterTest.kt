@@ -308,6 +308,21 @@ class RouterTest {
     }
 
     @Test
+    fun transformsOfSeveralFeaturesOnOneMethodChainAndLaterAnswersAreIgnored() {
+        val first = Feature("first", "t", "s", Category.HOME, true, listOf(Rule.Method(plainRef) { Outcome.Transform { "${it}_1" } }))
+        val answer = Feature("answer", "t", "s", Category.HOME, true, listOf(Rule.Method(plainRef) { Outcome.Return("ret") }))
+        val second = Feature("second", "t", "s", Category.HOME, true, listOf(Rule.Method(plainRef) { Blocked.add(2); Outcome.Transform { "${it}_2" } }))
+        val all = listOf(first, answer, second)
+        val r = Router(all, Config(all), log)
+
+        val outcome = r.decide(plainRef, Call(emptyList(), String::class.java)) as Outcome.Transform
+
+        assertEquals("v_1_2", outcome.result("v"))
+        val status = r.featureStatuses(installedPoints(plainRef)).associate { it.key to it.status }
+        assertEquals(mapOf("first" to HookStatus.Active(0), "answer" to HookStatus.Active(0), "second" to HookStatus.Active(2)), status)
+    }
+
+    @Test
     fun failureOfOneFeatureDoesNotStopTheOthersOnTheSameRoute() {
         val bad = Feature("bad", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { error("x") }))
         val good = Feature("good", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { it + 9 }))

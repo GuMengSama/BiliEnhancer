@@ -124,16 +124,20 @@ class Router(
      * throws, answers a constructor with [Outcome.Return], answers with a value the method cannot return, or rewrites
      * to arguments it cannot take fails its feature, preserving any earlier rewrite while letting later rules decide.
      * Besides the rules that watched or rewrote, only the rule that wins counts as a hit, and only a hit keeps what its rule
-     * counted. What an [Outcome.After] action counts is kept once it ran.
+     * counted. What an [Outcome.After] action counts is kept once it ran. [Outcome.Transform]s of several rules chain in
+     * order on the result, each counting a hit when it changes the value; once one transformed, later rules may only
+     * watch or transform too.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
         var current = call
         var rewritten = false
+        var transforms: MutableList<Pair<Entry<Rule.Method>, Pair<Outcome.Transform, Long>>>? = null
         for (entry in entries) {
             if (!usable(entry)) continue
             try {
                 val (outcome, counted) = Blocked.tally { entry.rule.decide(current) }
+                if (transforms != null && outcome !is Outcome.Transform && outcome != Outcome.Watched) continue
                 when (outcome) {
                     Outcome.Proceed -> continue
                     Outcome.Watched -> {
@@ -154,17 +158,8 @@ class Router(
                     }
                     is Outcome.Transform -> {
                         check(!rewritten && !ref.isConstructor) { "cannot transform a constructor or rewritten call" }
-                        return Outcome.Transform { original ->
-                            try {
-                                val result = outcome.result(original)
-                                check(fits(result, current.returnType)) { "invalid transformed return type" }
-                                if (result !== original) hit(entry, counted)
-                                result
-                            } catch (failure: Throwable) {
-                                fail(entry.feature.key, failure)
-                                original
-                            }
-                        }
+                        if (transforms == null) transforms = ArrayList(2)
+                        transforms.add(entry to (outcome to counted))
                     }
                     is Outcome.After -> {
                         check(!rewritten) { "cannot mix Outcome.After after Outcome.Rewrite" }
@@ -183,8 +178,23 @@ class Router(
                 fail(entry.feature.key, t)
             }
         }
+        if (transforms != null) {
+            val returnType = current.returnType
+            return Outcome.Transform { original -> transforms.fold(original) { value, (entry, transform) -> transformed(entry, transform, returnType, value) } }
+        }
         return if (rewritten) Outcome.Rewrite(current.args) else Outcome.Proceed
     }
+
+    private fun transformed(entry: Entry<Rule.Method>, transform: Pair<Outcome.Transform, Long>, returnType: Class<*>, value: Any?): Any? =
+        try {
+            val result = transform.first.result(value)
+            check(fits(result, returnType)) { "invalid transformed return type" }
+            if (result !== value) hit(entry, transform.second)
+            result
+        } catch (failure: Throwable) {
+            fail(entry.feature.key, failure)
+            value
+        }
 
     /** With trace on, logs [route] the first time it shows up since trace was turned on. */
     fun trace(kind: AdapterKind, route: String, mode: String, bytes: Int? = null, phase: String = "") {

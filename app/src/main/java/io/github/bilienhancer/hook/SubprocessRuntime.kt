@@ -13,25 +13,26 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Bilibili's [Contract.WEB_PROCESS] runs mini-games and shows their reward ads there. Only the method rules of features with
- * [io.github.bilienhancer.core.Feature.webProcess] hook it. The main process reports diagnostics; this one only logs.
+ * One of Bilibili's [Contract.SUBPROCESSES], [process]. Only the method rules of features that name it in
+ * [io.github.bilienhancer.core.Feature.subprocesses] hook it. The main process reports diagnostics; this one only logs.
  */
-class WebRuntime(
+class SubprocessRuntime(
     private val module: XposedModule,
+    private val process: String,
     hostApk: String,
     hostVersionCode: Long?,
     classLoader: ClassLoader,
     dataDir: String,
 ) {
     private val log = AndroidLogger(module)
-    private val features = Features.all.filter { it.webProcess }
+    private val features = Features.all.filter { process in it.subprocesses }
     private val config = Config(features)
     private val counts = BlockCounts()
     private val router = Router(features, config, log, hostVersionCode, counts)
     private val worker by lazy {
         Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "BiliEnhancer-counts").apply { isDaemon = true } }
     }
-    private val blockFile = BlockFile(File(dataDir, BlockFile.DIR), Contract.WEB_PROCESS, counts, log) { delayMs, task ->
+    private val blockFile = BlockFile(File(dataDir, BlockFile.DIR), process, counts, log) { delayMs, task ->
         worker.schedule(task, delayMs, TimeUnit.MILLISECONDS)
     }
     private val points = router.methodTargets.map { MethodPoint(it, module, router, log) }
@@ -52,9 +53,9 @@ class WebRuntime(
             blockFile.start()
             remoteConfig.start()
             scanner.start(null)
-            log.info("start process=${Contract.WEB_PROCESS} points=${points.size} config=${config.source}")
+            log.info("start process=$process points=${points.size} config=${config.source}")
         } catch (t: Throwable) {
-            Log.e(AndroidLogger.TAG, "web process start failed", t)
+            Log.e(AndroidLogger.TAG, "$process start failed", t)
         }
     }
 }

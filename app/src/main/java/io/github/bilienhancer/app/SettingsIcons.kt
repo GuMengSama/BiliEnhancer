@@ -31,6 +31,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun Category.icon(): ImageVector = when (this) {
     Category.STARTUP -> SettingsIcons.Power
+    Category.PRIVACY -> SettingsIcons.Lock
     Category.DISPLAY -> SettingsIcons.Hash
     Category.DEBUG -> SettingsIcons.Terminal
     Category.HOME -> SettingsIcons.Home
@@ -93,6 +94,12 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.FULL_NUMBER -> SettingsIcons.Hash
     Features.SECURITY_DEFEND -> SettingsIcons.Bug
+    Features.CLIPBOARD_REPORT -> SettingsIcons.Clipboard
+    Features.AD_APP_LIST -> SettingsIcons.LayoutGrid
+    Features.AD_LOCATION -> SettingsIcons.MapPin
+    Features.AD_MMA -> SettingsIcons.ShieldCheck
+    Features.AD_DEVICE_ID -> SettingsIcons.Smartphone
+    Features.SEARCH_INPUT_REPORT -> SettingsIcons.TextSearch
     Features.TRACE -> SettingsIcons.Terminal
     else -> SettingsIcons.Sliders
 }
@@ -146,6 +153,37 @@ object SettingsIcons {
         moveTo(9f, 12f)
         lineTo(11f, 14f)
         lineTo(15.5f, 9.5f)
+    }
+
+    val Lock: ImageVector = outlineIcon("Lock") {
+        roundedRect(4f, 11f, 16f, 10f, 2f)
+        moveTo(8f, 11f)
+        lineTo(8f, 7f)
+        arcTo(4f, 4f, 0f, false, true, 16f, 7f)
+        lineTo(16f, 11f)
+    }
+
+    val Clipboard: ImageVector = outlineIcon("Clipboard") {
+        roundedRect(8f, 2f, 8f, 4f, 1f)
+        moveTo(16f, 4f)
+        lineTo(18f, 4f)
+        arcTo(2f, 2f, 0f, false, true, 20f, 6f)
+        lineTo(20f, 20f)
+        arcTo(2f, 2f, 0f, false, true, 18f, 22f)
+        lineTo(6f, 22f)
+        arcTo(2f, 2f, 0f, false, true, 4f, 20f)
+        lineTo(4f, 6f)
+        arcTo(2f, 2f, 0f, false, true, 6f, 4f)
+        lineTo(8f, 4f)
+    }
+
+    val MapPin: ImageVector = outlineIcon("MapPin") {
+        moveTo(12f, 22f)
+        curveTo(12f, 22f, 4f, 15.5f, 4f, 10f)
+        arcTo(8f, 8f, 0f, false, true, 20f, 10f)
+        curveTo(20f, 15.5f, 12f, 22f, 12f, 22f)
+        close()
+        circle(12f, 10f, 3f)
     }
 
     val LayoutDashboard: ImageVector = outlineIcon("LayoutDashboard") {

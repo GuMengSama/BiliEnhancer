@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
 internal fun categoryBadge(context: Context, category: Category): Drawable {
     val kind = when (category) {
         Category.STARTUP -> BadgeKind.STARTUP
+        Category.PRIVACY -> BadgeKind.PRIVACY
         Category.DISPLAY -> BadgeKind.DISPLAY
         Category.DEBUG -> BadgeKind.DEBUG
         Category.HOME -> BadgeKind.HOME
@@ -37,6 +38,7 @@ internal fun statusBadge(context: Context): Drawable = createBadge(context, Badg
 private enum class BadgeKind {
     STATUS,
     STARTUP,
+    PRIVACY,
     DISPLAY,
     DEBUG,
     HOME,
@@ -54,7 +56,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val density = res?.displayMetrics?.density?.takeIf { it > 0f } ?: 1f
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
-        BadgeKind.STARTUP, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
+        BadgeKind.STARTUP, BadgeKind.PRIVACY, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
         BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.STORY, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
         BadgeKind.STATUS, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
@@ -116,6 +118,17 @@ private class BadgeDrawable(
                 canvas.drawLine(12f, 3f, 12f, 12f, strokePaint)
                 rect.set(4f, 4.5f, 20f, 20.5f)
                 canvas.drawArc(rect, -45f, 270f, false, strokePaint)
+            }
+            BadgeKind.PRIVACY -> {
+                rect.set(4f, 11f, 20f, 21f)
+                canvas.drawRoundRect(rect, 2f, 2f, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(8f, 11f)
+                scratchPath.lineTo(8f, 7f)
+                rect.set(8f, 3f, 16f, 11f)
+                scratchPath.arcTo(rect, 180f, 180f, false)
+                scratchPath.lineTo(16f, 11f)
+                canvas.drawPath(scratchPath, strokePaint)
             }
             BadgeKind.DISPLAY -> {
                 canvas.drawLine(4f, 9f, 20f, 9f, strokePaint)

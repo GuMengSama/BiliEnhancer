@@ -13,7 +13,7 @@ class BiliEnhancerModule : XposedModule() {
 
     // Held for the process lifetime: remote preferences keep their change listener weakly.
     private var runtime: HostRuntime? = null
-    private var webRuntime: WebRuntime? = null
+    private var subprocessRuntime: SubprocessRuntime? = null
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         processName = param.processName
@@ -21,12 +21,13 @@ class BiliEnhancerModule : XposedModule() {
 
     override fun onPackageReady(param: PackageReadyParam) {
         if (param.packageName != Contract.HOST_PACKAGE) return
-        if (processName != Contract.HOST_PACKAGE && processName != Contract.WEB_PROCESS) return
+        if (processName != Contract.HOST_PACKAGE && processName !in Contract.SUBPROCESSES) return
         if (!started.compareAndSet(false, true)) return
         try {
             val app = param.applicationInfo
-            if (processName == Contract.WEB_PROCESS) {
-                webRuntime = WebRuntime(this, app.sourceDir, app.hostVersionCode(), param.classLoader, app.dataDir).also { it.start() }
+            if (processName in Contract.SUBPROCESSES) {
+                subprocessRuntime = SubprocessRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader, app.dataDir)
+                    .also { it.start() }
             } else {
                 runtime = HostRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader, app.dataDir).also { it.start() }
             }

@@ -6,6 +6,7 @@ import com.bilibili.pegasus.data.interestchoose.InterestChoose
 import io.github.bilienhancer.core.Call
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.PEGASUS_RESPONSE_CTOR
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.fakehost.feed.AdCard
@@ -156,7 +157,7 @@ class FeedFilterTest {
                 strings = mapOf("feed_filter_types" to "live", "feed_filter_keywords" to "不想看"),
             ),
         )
-        val ref = isolated.router.methodTargets.single { it.name == "<init>" }
+        val ref = isolated.router.methodTargets.single { it == PEGASUS_RESPONSE_CTOR }
         val loader = HidingLoader(setOf("com.bilibili.adcommon.data.IAdInfo"))
         val outcome = isolated.router.decide(ref, Call(listOf(input, config, interest), Void.TYPE, listOf(List::class.java, n120::class.java, InterestChoose::class.java), loader))
         assertTrue(outcome is Outcome.Rewrite)
