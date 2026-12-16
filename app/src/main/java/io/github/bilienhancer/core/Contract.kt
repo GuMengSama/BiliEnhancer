@@ -12,10 +12,13 @@ object Contract {
     /** Bilibili's process for offline videos, games and the APKs ads offer, which also starts the ad module. */
     const val DOWNLOAD_PROCESS = "$HOST_PACKAGE:download"
 
-    /** The processes besides the main one that a [Feature.subprocesses] can name. */
+    /** Web and download both initialize the ad stack. */
     val SUBPROCESSES = setOf(WEB_PROCESS, DOWNLOAD_PROCESS)
 
-    /** Logcat tag of both processes. */
+    const val PUSH_PROCESS = "$HOST_PACKAGE:pushservice"
+    val SUPPORTED_SUBPROCESSES = SUBPROCESSES + PUSH_PROCESS
+
+    /** Logcat tag shared across processes. */
     const val LOG_TAG = "BiliEnhancer"
 
     const val SETTINGS_ACTIVITY = "io.github.bilienhancer.app.SettingsActivity"

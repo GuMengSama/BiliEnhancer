@@ -33,9 +33,16 @@ private fun dropClipboardLogLine(call: Call): Outcome {
     return if (prefixes.any(line::startsWith)) Outcome.Return(null) else Outcome.Proceed
 }
 
+/** The extras of a [CLIPBOARD_TEXT_EVENT] without the clipboard text. Null when there is nothing to take out. */
+internal fun withoutClipboardText(event: Any?, extras: Any?): Map<*, *>? {
+    if (event != CLIPBOARD_TEXT_EVENT || extras !is Map<*, *> || "text" !in extras) return null
+    return LinkedHashMap(extras).apply { remove("text") }
+}
+
 /**
  * `ClipboardChecker` sends the whole clipboard text under [CLIPBOARD_TEXT_EVENT] once it matches a remote regex, and
- * every clipboard read writes the text to BLog first ([CLIPBOARD_LOG_LINES]).
+ * every clipboard read writes the text to BLog first ([CLIPBOARD_LOG_LINES]). Events queued before the feature was on
+ * are replayed through [NEURON_EVENT_CTOR], which loses the text; the row on disk is left for the host to retire.
  */
 internal val clipboardReport = Feature(
     key = Features.CLIPBOARD_REPORT,
@@ -53,12 +60,13 @@ internal val clipboardReport = Feature(
                 Outcome.Proceed
             }
         },
+        replayRule(NEURON_EVENT_CTOR, ::withoutClipboardText),
+        replayRule(STORED_EVENT_CTOR, ::withoutClipboardText),
         Rule.Method(MethodRef(BLOG, "d", STRINGS), optional = true, decide = ::dropClipboardLogLine),
         Rule.Method(MethodRef(BLOG, "i", STRINGS), optional = true, decide = ::dropClipboardLogLine),
     ),
 )
 
-private const val EVENT_MODEL = "com.bilibili.lib.neuron.core.model.EventModel"
 private const val KNEURON = "kntr.base.neuron.KNeuron"
 private const val PAGE_TYPE = "kntr.base.neuron.IPlatformNeuron\$PageType"
 private const val SEARCH_SUGGEST_EVENT = "search.search-sug."
@@ -107,20 +115,8 @@ internal val searchInputReport = Feature(
     rules = listOf(
         // Legacy queue replays bypass the public reporting APIs. Rewrite the maps in the
         // reconstructed event only, keeping the on-disk row and the host's retry bookkeeping intact.
-        Rule.Method(
-            MethodRef(EVENT_MODEL, "<init>", STRINGS + listOf("int", "int", "java.util.Map", "java.util.Map", "com.bilibili.lib.neuron.core.model.BizModel")),
-            optional = true,
-        ) { call ->
-            val event = call.args[1] as? String ?: return@Method Outcome.Proceed
-            if (!event.startsWith(SEARCH_SUGGEST_EVENT)) return@Method Outcome.Proceed
-            val fields = withoutSearchInput(event, call.args[4])
-            val extra = withoutSearchInput(event, call.args[5])
-            if (fields == null && extra == null) return@Method Outcome.Proceed
-            Outcome.Rewrite(call.args.toMutableList().apply {
-                if (fields != null) this[4] = fields
-                if (extra != null) this[5] = extra
-            })
-        },
+        replayRule(NEURON_EVENT_CTOR, ::withoutSearchInput),
+        replayRule(STORED_EVENT_CTOR, ::withoutSearchInput),
         searchInputRule(MethodRef(NEURONS, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map")), optional = true),
         searchInputRule(MethodRef(NEURONS, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List")), optional = true),
         searchInputRule(MethodRef(KNEURON, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map", PAGE_TYPE))),
@@ -152,7 +148,7 @@ internal val adAppList = Feature(
         Rule.Method(MethodRef(APP_LIST_HELPER, "getRealTimeProbe")) {
             Outcome.Return(null)
         },
-    ),
+    ) + appListPrivacyRules,
 )
 
 /**

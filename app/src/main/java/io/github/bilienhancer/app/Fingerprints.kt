@@ -5,6 +5,7 @@ import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.STORED_EVENT_CTOR
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.UsingType
@@ -375,6 +376,57 @@ object Fingerprints {
                 declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
                 name("reportExposure")
                 paramTypes("boolean", "java.lang.String", "java.util.Map", "java.util.List")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        for (method in listOf("report", "trackT")) {
+            val args = if (method == "report") arrayOf("boolean", "int", "java.lang.String", "java.util.Map")
+                else arrayOf("boolean", "java.lang.String", "java.util.Map")
+            put(point("com.bilibili.lib.push.BPushNeurons", method, *args)) {
+                matcher {
+                    declaredClass { methods { add { name("setNeuronsDelegate") } } }
+                    name(method)
+                    paramTypes(*args)
+                    returnType("void")
+                }
+            }
+        }
+        for (level in listOf("d", "e", "i", "w")) {
+            put(point("com.bilibili.lib.push.BPushLog", level, "java.lang.String", "java.lang.String")) {
+                matcher {
+                    declaredClass { usingStrings("PUSH_LG_") }
+                    modifiers(Modifier.STATIC)
+                    paramTypes("java.lang.String", "java.lang.String")
+                    invokeMethods { add { name(level); paramTypes("java.lang.String", "java.lang.String") } }
+                }
+            }
+        }
+        put(STORED_EVENT_CTOR.id) {
+            matcher {
+                declaredClass { methods { add { name("getSnGenTime") } } }
+                name("<init>")
+                paramTypes("int", "java.lang.String", "java.lang.String", "java.util.Map", "long", "int", null, "java.util.Map", "int")
+            }
+        }
+        put(point("com.tencent.bugly.crashreport.CrashReport", "setUserId", "android.content.Context", "java.lang.String")) {
+            matcher {
+                usingStrings("userId should not be null")
+                paramTypes("android.content.Context", "java.lang.String")
+                modifiers(Modifier.STATIC)
+            }
+        }
+        put(point("com.tencent.bugly.crashreport.crash.b", "a", "android.content.Context",
+            "com.tencent.bugly.crashreport.crash.CrashDetailBean", "com.tencent.bugly.crashreport.common.info.a")) {
+            matcher {
+                usingStrings("libInfo %s")
+                paramTypes("android.content.Context", "com.tencent.bugly.crashreport.crash.CrashDetailBean", null)
+                modifiers(Modifier.STATIC)
+            }
+        }
+        put(point("com.tencent.bugly.proguard.a", "a", "com.tencent.bugly.crashreport.biz.UserInfoBean")) {
+            matcher {
+                usingStrings("F06")
+                paramTypes("com.tencent.bugly.crashreport.biz.UserInfoBean")
                 modifiers(Modifier.STATIC)
             }
         }

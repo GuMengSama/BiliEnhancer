@@ -6,26 +6,32 @@ import io.github.bilienhancer.core.BlockCounts
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.NEURON_EVENT_CTOR
 import io.github.bilienhancer.core.Router
+import io.github.bilienhancer.core.Rule
+import io.github.bilienhancer.core.STORED_EVENT_CTOR
 import io.github.libxposed.api.XposedModule
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * One of Bilibili's [Contract.SUBPROCESSES], [process]. Only the method rules of features that name it in
- * [io.github.bilienhancer.core.Feature.subprocesses] hook it. The main process reports diagnostics; this one only logs.
+ * Web and download use their declared rules. The push service only needs the alternate queue constructor
+ * and push and crash hooks. Diagnostics stay in the main process.
  */
 class SubprocessRuntime(
     private val module: XposedModule,
     private val process: String,
     hostApk: String,
     hostVersionCode: Long?,
-    classLoader: ClassLoader,
+    private val classLoader: ClassLoader,
     dataDir: String,
 ) {
     private val log = AndroidLogger(module)
-    private val features = Features.all.filter { process in it.subprocesses }
+    private val push = process == Contract.PUSH_PROCESS
+    private val features = Features.all.filter { feature ->
+        process in feature.subprocesses || (push && feature.rules.any { it is Rule.Method && it.target == STORED_EVENT_CTOR })
+    }
     private val config = Config(features)
     private val counts = BlockCounts()
     private val router = Router(features, config, log, hostVersionCode, counts)
@@ -35,7 +41,11 @@ class SubprocessRuntime(
     private val blockFile = BlockFile(File(dataDir, BlockFile.DIR), process, counts, log) { delayMs, task ->
         worker.schedule(task, delayMs, TimeUnit.MILLISECONDS)
     }
-    private val points = router.methodTargets.map { MethodPoint(it, module, router, log) }
+    private val points = router.methodTargets.filter { target ->
+        !push || target == STORED_EVENT_CTOR || (target != NEURON_EVENT_CTOR && features.any { feature ->
+            process in feature.subprocesses && feature.rules.any { it is Rule.Method && it.target == target }
+        })
+    }.map { MethodPoint(it, module, router, log) }
     private val remoteConfig: RemoteConfig = RemoteConfig(module, config, log) { scanner.onChange(null) }
     private val scanner: HookScanner = HookScanner(
         points = points,
@@ -52,6 +62,7 @@ class SubprocessRuntime(
         try {
             blockFile.start()
             remoteConfig.start()
+            watchCrashPrivacy(config, classLoader, log)
             scanner.start(null)
             log.info("start process=$process points=${points.size} config=${config.source}")
         } catch (t: Throwable) {

@@ -11,7 +11,7 @@ enum class CategoryGroup(val title: String) {
 /** [title] heads the category's sub-page and index row, [summary] lists its highlights, and [group] places it on the index page. */
 enum class Category(val title: String, val summary: String, val group: CategoryGroup) {
     STARTUP("启动与更新", "开屏广告 · 青少年提醒 · 检查更新", CategoryGroup.GENERAL),
-    PRIVACY("隐私保护", "剪贴板 · 搜索输入 · 广告监测、标识与定位", CategoryGroup.GENERAL),
+    PRIVACY("隐私保护", "剪贴板 · 搜索 · 广告 · 推送 · 崩溃报告", CategoryGroup.GENERAL),
     DISPLAY("显示", "完整数字显示", CategoryGroup.GENERAL),
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
@@ -293,7 +293,7 @@ class Feature(
     val extraSettings: List<Setting> = emptyList(),
     /** Active with no switch: whatever the stored flag says, the feature is on, and its [setting] decides what it does. */
     val alwaysOn: Boolean = false,
-    /** The [Contract.SUBPROCESSES] its method rules also hook. */
+    /** The [Contract.SUPPORTED_SUBPROCESSES] its method rules also hook. */
     val subprocesses: Set<String> = emptySet(),
     /** Bilibili reads it only while starting, so a change shows from its next cold start. Settings pages say so. */
     val needsRestart: Boolean = false,

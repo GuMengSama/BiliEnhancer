@@ -21,11 +21,11 @@ class BiliEnhancerModule : XposedModule() {
 
     override fun onPackageReady(param: PackageReadyParam) {
         if (param.packageName != Contract.HOST_PACKAGE) return
-        if (processName != Contract.HOST_PACKAGE && processName !in Contract.SUBPROCESSES) return
+        if (processName != Contract.HOST_PACKAGE && processName !in Contract.SUPPORTED_SUBPROCESSES) return
         if (!started.compareAndSet(false, true)) return
         try {
             val app = param.applicationInfo
-            if (processName in Contract.SUBPROCESSES) {
+            if (processName in Contract.SUPPORTED_SUBPROCESSES) {
                 subprocessRuntime = SubprocessRuntime(this, processName, app.sourceDir, app.hostVersionCode(), param.classLoader, app.dataDir)
                     .also { it.start() }
             } else {

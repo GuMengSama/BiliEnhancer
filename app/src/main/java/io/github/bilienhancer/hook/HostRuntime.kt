@@ -168,6 +168,7 @@ class HostRuntime(
         step("config") {
             minePurify.start()
             remoteConfig.start()
+            watchCrashPrivacy(config, classLoader, log)
             log.info("config source=${config.source}")
         }
         step("sponsor players") {

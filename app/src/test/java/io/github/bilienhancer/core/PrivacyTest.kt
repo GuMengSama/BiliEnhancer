@@ -31,6 +31,46 @@ class PrivacyTest {
         assertEquals(Outcome.Proceed to 0L, click("main.public-community.clipboard-jump.0.click"))
     }
 
+    private fun queued(event: String, fields: Map<String, String>?, extra: Map<String, String>?) =
+        Call(listOf("log", event, 0, 1, fields, extra, null), Void.TYPE)
+
+    @Test
+    fun queuedClipboardEventsLoseTheTextWhenReplayedWithoutEditingTheStoredMaps() {
+        val rule = clipboardReport.rules.filterIsInstance<Rule.Method>().single { it.target == NEURON_EVENT_CTOR }
+        val stored = mapOf("text" to "我的手机号 13800000000", "page" to "main")
+
+        val (outcome, blocked) = rule.run(queued("main.active.clipboard.get.click", null, stored))
+
+        val rewritten = (outcome as Outcome.Rewrite).args
+        assertEquals(null, rewritten[4])
+        assertEquals(mapOf("page" to "main"), rewritten[5])
+        assertEquals("我的手机号 13800000000", stored["text"])
+        assertEquals(0L, blocked)
+        assertEquals(Outcome.Proceed, rule.run(Call(rewritten, Void.TYPE)).first)
+        assertEquals(Outcome.Proceed, rule.run(queued("main.public-community.clipboard-jump.0.click", null, stored)).first)
+        assertEquals(Outcome.Proceed, rule.run(queued("main.active.clipboard.get.click", null, null)).first)
+    }
+
+    @Test
+    fun clipboardAndSearchInputShareTheQueueReplayWithoutStealingEachOthersEvents() {
+        val config = Config(Features.all).also { it.reload(flags(Features.CLIPBOARD_REPORT to true, Features.SEARCH_INPUT_REPORT to true)) }
+        val router = Router(Features.all, config, RecordingLogger())
+        val int = Int::class.javaPrimitiveType!!
+        val params = listOf(String::class.java, String::class.java, int, int, Map::class.java, Map::class.java, Any::class.java)
+        fun replay(event: String, extra: Map<String, String>) =
+            router.decide(NEURON_EVENT_CTOR, Call(listOf("log", event, 0, 1, null, extra, null), Void.TYPE, params))
+
+        assertEquals(
+            Outcome.Rewrite(listOf("log", "main.active.clipboard.get.click", 0, 1, null, emptyMap<String, String>(), null)),
+            replay("main.active.clipboard.get.click", mapOf("text" to "13800000000")),
+        )
+        assertEquals(
+            Outcome.Rewrite(listOf("log", "search.search-sug.search.0.click", 0, 1, null, emptyMap<String, String>(), null)),
+            replay("search.search-sug.search.0.click", mapOf("query" to "x")),
+        )
+        assertEquals(Outcome.Proceed, replay("search.search-discover.search.0.click", mapOf("query" to "x", "text" to "y")))
+    }
+
     @Test
     fun clipboardTextStaysOutOfBLogAndOtherLinesAreKept() {
         val strings = listOf("java.lang.String", "java.lang.String")
@@ -58,7 +98,7 @@ class PrivacyTest {
 
     @Test
     fun cachedSuggestionEventsAreSanitizedWithoutEditingTheStoredMaps() {
-        val rule = searchRule("com.bilibili.lib.neuron.core.model.EventModel", "<init>")
+        val rule = searchInputReport.rules.filterIsInstance<Rule.Method>().single { it.target == NEURON_EVENT_CTOR }
         val args = listOf("log", "search.search-sug.sug-word.all.show", 0, 1, suggestion, suggestion, null)
         val rewritten = rule.run(Call(args, Void.TYPE)).first as Outcome.Rewrite
         assertEquals(suggestion - "searchbox_content", rewritten.args[4])
@@ -127,7 +167,7 @@ class PrivacyTest {
     @Test
     fun privacyProtectionsReachEveryProcessTheyCanLeakFrom() {
         for (process in Contract.SUBPROCESSES) {
-            assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
+            assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList, crashPrivacy), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
         }
     }
 

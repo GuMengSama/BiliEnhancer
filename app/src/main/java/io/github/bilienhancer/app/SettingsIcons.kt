@@ -94,6 +94,8 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.MINE_PURIFY -> SettingsIcons.LayoutDashboard
     Features.FULL_NUMBER -> SettingsIcons.Hash
     Features.SECURITY_DEFEND -> SettingsIcons.Bug
+    Features.PUSH_PRIVACY -> SettingsIcons.MessageSquare
+    Features.CRASH_PRIVACY -> SettingsIcons.Bug
     Features.CLIPBOARD_REPORT -> SettingsIcons.Clipboard
     Features.AD_APP_LIST -> SettingsIcons.LayoutGrid
     Features.AD_LOCATION -> SettingsIcons.MapPin
