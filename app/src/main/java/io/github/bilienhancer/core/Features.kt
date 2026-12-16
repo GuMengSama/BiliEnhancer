@@ -39,6 +39,8 @@ object Features {
     const val MINE_PURIFY_HIDDEN = "mine_purify_hidden"
     const val FULL_NUMBER = "full_number"
     const val SECURITY_DEFEND = "security_defend"
+    const val FOREGROUND_PRIVACY = "foreground_privacy"
+    const val CRASH_NAVIGATION_PRIVACY = "crash_navigation_privacy"
     const val PUSH_PRIVACY = "push_privacy"
     const val CRASH_PRIVACY = "crash_privacy"
     const val CLIPBOARD_REPORT = "clipboard_report"
@@ -98,7 +100,9 @@ object Features {
         adLocation,
         adAppList,
         pushPrivacy,
+        foregroundPrivacy,
         crashPrivacy,
+        crashNavigationPrivacy,
     )
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }

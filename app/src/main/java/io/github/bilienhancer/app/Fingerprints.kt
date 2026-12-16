@@ -3,8 +3,10 @@ package io.github.bilienhancer.app
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MethodRef
+import io.github.bilienhancer.core.NEURONS_REPORT
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
+import io.github.bilienhancer.core.STARTUP_APP_LIST_PROBE
 import io.github.bilienhancer.core.STORED_EVENT_CTOR
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
@@ -318,6 +320,30 @@ object Fingerprints {
                 usingNumbers(13, 14)
             }
         }
+        put(point("com.bilibili.lib.infoeyes.InfoEyesManager", "report2", "boolean", "java.lang.String", Array<String>::class.java.name)) {
+            matcher {
+                name("report2")
+                usingStrings("TaskId can't be empty")
+                paramTypes("boolean", "java.lang.String", "java.lang.String[]")
+                returnType("void")
+            }
+        }
+        put(point("com.bilibili.lib.infoeyes.v2.InfoEyesEventV2", "c")) {
+            matcher {
+                declaredClass { methods { add { name("<init>"); paramTypes("java.lang.String", "java.lang.String", "java.lang.String[]", "boolean") } } }
+                usingStrings("is_force", "tab_name", "query_string")
+                paramCount(0)
+                returnType("java.lang.String")
+            }
+        }
+        put(NEURONS_REPORT.id) {
+            matcher {
+                declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
+                name("report")
+                paramTypes("boolean", "int", "java.lang.String", "java.util.Map")
+                modifiers(Modifier.STATIC)
+            }
+        }
         put(point(NEURONS, "reportClick", "boolean", "java.lang.String", "java.util.Map")) {
             matcher {
                 declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
@@ -406,6 +432,43 @@ object Fingerprints {
                 declaredClass { methods { add { name("getSnGenTime") } } }
                 name("<init>")
                 paramTypes("int", "java.lang.String", "java.lang.String", "java.util.Map", "long", "int", null, "java.util.Map", "int")
+            }
+        }
+        for (owner in listOf("com.bilibili.lib.crashreport.CrashReporter", "com.bilibili.lib.blcrash.BLCrash")) {
+            put(point(owner, "addExtra", "java.lang.String", "java.lang.String")) {
+                matcher {
+                    name("addExtra")
+                    usingStrings("extra_")
+                    declaredClass {
+                        methods { add { name(if (owner.endsWith("BLCrash")) "getBizExt" else "putUserData") } }
+                    }
+                    paramTypes("java.lang.String", "java.lang.String")
+                    returnType("void")
+                }
+            }
+        }
+        put(point("com.bilibili.base.ipc.IPCAppStateManager", "getActivityHistory", "android.content.Context")) {
+            matcher {
+                name("getActivityHistory")
+                paramTypes("android.content.Context")
+                returnType("java.lang.String")
+            }
+        }
+        put(point("com.bilibili.lifeevent.LifeEventLog", "report", "java.lang.String", "java.util.Map")) {
+            matcher {
+                declaredClass { methods { add { name("setLogDelegate") } } }
+                name("report")
+                modifiers(Modifier.STATIC)
+                paramTypes("java.lang.String", "java.util.Map")
+                returnType("void")
+            }
+        }
+        put(point("com.bilibili.lib.blcrash.b", "i", "java.util.Map")) {
+            matcher {
+                usingStrings("log_path", "feedback/android", ".gz")
+                paramTypes("java.util.Map")
+                modifiers(Modifier.STATIC)
+                returnType("void")
             }
         }
         put(point("com.tencent.bugly.crashreport.CrashReport", "setUserId", "android.content.Context", "java.lang.String")) {
@@ -505,6 +568,14 @@ object Fingerprints {
                 paramCount(1)
                 returnType("void")
                 modifiers(Modifier.STATIC)
+            }
+        }
+        put(STARTUP_APP_LIST_PROBE.id) {
+            matcher {
+                declaredClass { usingStrings("app_coexist_time") }
+                name("isTodayFirstAppCoexist")
+                paramCount(0)
+                returnType("boolean")
             }
         }
         put(point(APP_LIST_HELPER, "install","android.content.Context", "com.bilibili.lib.dd.GDeviceDecision", "boolean")) {

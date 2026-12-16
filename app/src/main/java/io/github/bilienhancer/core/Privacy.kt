@@ -69,10 +69,23 @@ internal val clipboardReport = Feature(
 
 private const val KNEURON = "kntr.base.neuron.KNeuron"
 private const val PAGE_TYPE = "kntr.base.neuron.IPlatformNeuron\$PageType"
-private const val SEARCH_SUGGEST_EVENT = "search.search-sug."
 
-/** The suggestion entries' own events, whose `query` is the suggested word rather than what was typed. */
-private const val SEARCH_SUGGEST_ENTRY = "${SEARCH_SUGGEST_EVENT}sug-"
+/**
+ * The event prefixes of the search pages, whose events carry the user's words as `query`: the suggestion page, the
+ * discover page, the result page with its vertical tabs, and the AI answer card's loading event on the result page.
+ */
+private val SEARCH_PAGES = listOf(
+    "search.search-sug.", "search.search-discover.", "search.search-result.",
+    "search.ogv-search.", "search.comic-search.", "search.user-search.", "search.ep-search.", "search.ep-new.",
+    "pgc.bangumi-search.", "pgc.cinema-search.", "read.column-search.", "live.live-search.", "toy.toy-search.",
+    "community.public-community.chat-loading.",
+)
+
+/**
+ * The modules whose `query` is a word the server offered rather than one the user searched: suggestion entries, the
+ * placeholder word, hot words, and the discover page's guesses and the result page's related searches.
+ */
+private val SERVER_WORD_MODULES = listOf("sug-", "default-word.", "search-hot.", "search-recommend.")
 
 /** The key the suggestion entries' events carry the search box text under. */
 private const val SEARCHBOX_CONTENT = "searchbox_content"
@@ -81,14 +94,15 @@ private const val SEARCHBOX_CONTENT = "searchbox_content"
 private const val DEFAULT_WORD_TYPE = "default_word_type"
 
 /**
- * The extras of a suggestion page event without what was typed into the search box: `searchbox_content` on every one,
- * and `query` on those outside the suggestion entries, the back, search and AI buttons that send the typed text as it
- * stands. Null when there is nothing to take out.
+ * The extras of a search page event without the user's words: `searchbox_content` on every one, and `query` unless it
+ * is a word the server offered ([SERVER_WORD_MODULES], [DEFAULT_WORD_TYPE]). Null when there is nothing to take out.
  */
 internal fun withoutSearchInput(event: Any?, extras: Any?): Map<*, *>? {
-    if (event !is String || !event.startsWith(SEARCH_SUGGEST_EVENT) || extras !is Map<*, *>) return null
-    val typedQuery = !event.startsWith(SEARCH_SUGGEST_ENTRY) && DEFAULT_WORD_TYPE !in extras
-    val dropped = extras.keys.filter { it == SEARCHBOX_CONTENT || (typedQuery && it == "query") }
+    if (event !is String || extras !is Map<*, *>) return null
+    val page = SEARCH_PAGES.firstOrNull(event::startsWith) ?: return null
+    val module = event.substring(page.length)
+    val userQuery = DEFAULT_WORD_TYPE !in extras && SERVER_WORD_MODULES.none(module::startsWith)
+    val dropped = extras.keys.filter { it == SEARCHBOX_CONTENT || (userQuery && it == "query") }
     if (dropped.isEmpty()) return null
     return LinkedHashMap(extras).apply { dropped.forEach(::remove) }
 }
@@ -101,18 +115,27 @@ private fun searchInputRule(target: MethodRef, optional: Boolean = false) = Rule
 }
 
 /**
- * The search suggestion page reports what was typed: suggestion exposures and clicks carry it as `searchbox_content`,
- * and the back, search and AI buttons send it as `query`, the back button even when nothing was searched. The legacy
- * page reports through `Neurons`, the KMP page through `KNeuron`. The typed text still reaches the suggestion and search
- * requests, which need it, and the history, which is kept on the device.
+ * The search pages report the user's words ([SEARCH_PAGES]). The suggestion page's exposures and clicks carry the typed
+ * text as `searchbox_content`; its back, search and AI buttons send it as `query`, the back button even when nothing was
+ * searched, and the discover page's do the same. The discover page's history words go out as `query`, and every card,
+ * tab, button and AI answer on the result page carries the searched word as `query`. The legacy pages report through
+ * `Neurons`, the KMP pages through `KNeuron`. The words still reach the suggestion and search requests, which need them,
+ * and the history, which is kept on the device.
  */
 internal val searchInputReport = Feature(
     key = Features.SEARCH_INPUT_REPORT,
     tally = Tally.BLOCKS,
-    title = "阻止上报搜索框输入",
-    summary = "在搜索框里输入的文字不再附在搜索建议页的曝光和点击统计里。搜索、搜索建议和搜索历史照常可用。",
+    title = "限制搜索词统计",
+    summary = "输入和搜索过的词不再附在搜索建议页、发现页、结果页和 AI 搜索的曝光和点击统计里，排队待发的统计也一并清理。默认词、热搜和推荐词照常。搜索、搜索建议和搜索历史照常可用。",
     category = Category.PRIVACY,
     rules = listOf(
+        // SearchReporter logs its original map after handing a copy to Neurons.
+        Rule.Method(MethodRef(BLOG, "i", STRINGS), optional = true) { call ->
+            if (call.args[0] != "SearchReporter") return@Method Outcome.Proceed
+            val line = call.args[1] as? String ?: return@Method Outcome.Proceed
+            if (" params=" in line && ("query=" in line || "searchbox_content=" in line)) Outcome.Return(null)
+            else Outcome.Proceed
+        },
         // Legacy queue replays bypass the public reporting APIs. Rewrite the maps in the
         // reconstructed event only, keeping the on-disk row and the host's retry bookkeeping intact.
         replayRule(NEURON_EVENT_CTOR, ::withoutSearchInput),
@@ -135,8 +158,8 @@ private val APP_LIST_INSTALL = MethodRef(APP_LIST_HELPER, "install", listOf("and
 internal val adAppList = Feature(
     key = Features.AD_APP_LIST,
     tally = Tally.BLOCKS,
-    title = "阻止广告探测已安装应用",
-    summary = "广告请求不再附带是否安装了淘宝、微信、支付宝等应用，也不再每日后台探测并上报应用包名。",
+    title = "限制已安装应用采集",
+    summary = "阻止启动统计和广告后台探测上报应用列表，广告请求不再附带指定应用的安装情况。",
     category = Category.PRIVACY,
     needsRestart = true,
     subprocesses = Contract.SUBPROCESSES,

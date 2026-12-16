@@ -68,7 +68,11 @@ class PrivacyTest {
             Outcome.Rewrite(listOf("log", "search.search-sug.search.0.click", 0, 1, null, emptyMap<String, String>(), null)),
             replay("search.search-sug.search.0.click", mapOf("query" to "x")),
         )
-        assertEquals(Outcome.Proceed, replay("search.search-discover.search.0.click", mapOf("query" to "x", "text" to "y")))
+        assertEquals(
+            Outcome.Rewrite(listOf("log", "search.search-result.search-card.all.click", 0, 1, null, mapOf("text" to "y"), null)),
+            replay("search.search-result.search-card.all.click", mapOf("query" to "x", "text" to "y")),
+        )
+        assertEquals(Outcome.Proceed, replay("search.search-discover.search-hot.all.click", mapOf("query" to "x", "text" to "y")))
     }
 
     @Test
@@ -110,6 +114,32 @@ class PrivacyTest {
     }
 
     @Test
+    fun searchCardLogsWithWordsAreDroppedWithoutSuppressingOtherDiagnostics() {
+        val rule = searchInputReport.rule("i")
+        fun log(tag: String, line: String) = rule.decide(Call(listOf(tag, line), Void.TYPE))
+        val line = "reportSearchCardClick eventId=example params={query=secret}"
+        assertEquals(Outcome.Return(null), log("SearchReporter", line))
+        assertEquals(Outcome.Proceed, log("Other", line))
+        assertEquals(Outcome.Proceed, log("SearchReporter", "reportSearchCardShow eventId=example params={count=1}"))
+    }
+
+    @Test
+    fun queuedDiscoverAndResultEventsLoseTheSearchedWordInBothQueues() {
+        val legacy = searchInputReport.rules.filterIsInstance<Rule.Method>().single { it.target == NEURON_EVENT_CTOR }
+        val stored = searchInputReport.rules.filterIsInstance<Rule.Method>().single { it.target == STORED_EVENT_CTOR }
+        val extras = mapOf("query" to "我的手机号", "trackid" to "t1")
+
+        val fromLegacy = legacy.run(Call(listOf("log", "search.search-discover.search-history.all.click", 0, 1, null, extras, null), Void.TYPE)).first as Outcome.Rewrite
+        val fromStored = stored.run(Call(listOf(0, "log", "search.search-result.search-card.all.show", extras, 0L, 1, null, extras, 0), Void.TYPE)).first as Outcome.Rewrite
+
+        assertEquals(mapOf("trackid" to "t1"), fromLegacy.args[5])
+        assertEquals(listOf(mapOf("trackid" to "t1"), mapOf("trackid" to "t1")), listOf(fromStored.args[3], fromStored.args[7]))
+        assertEquals("我的手机号", extras["query"])
+        val defaultWord = listOf(0, "log", "search.search-discover.default-word.0.click", extras, 0L, 1, null, extras, 0)
+        assertEquals(Outcome.Proceed, stored.run(Call(defaultWord, Void.TYPE)).first)
+    }
+
+    @Test
     fun suggestionEntriesKeepTheSuggestedWordAndLoseWhatWasTyped() {
         for (event in listOf("search.search-sug.sug-word.all.click", "search.search-sug.sug-user.all.show", "search.search-sug.sug-pgc.all.show")) {
             assertEquals(event, mapOf("query" to "原神", "module_pos" to "1", "trackid" to "t1"), withoutSearchInput(event, suggestion))
@@ -125,9 +155,44 @@ class PrivacyTest {
     }
 
     @Test
+    fun theDiscoverPageLosesTypedAndHistoryWordsButKeepsTheServersWords() {
+        for (event in listOf(
+            "search.search-discover.search.0.click", "search.search-discover.search-gpt.0.click", "search.search-discover.button-back.0.click",
+            "search.search-discover.search-history.all.click", "search.search-discover.search-history.all.show",
+        )) {
+            assertEquals(event, mapOf("module_pos" to "1"), withoutSearchInput(event, mapOf("query" to "我的手机号", "module_pos" to "1")))
+        }
+        assertNull(withoutSearchInput("search.search-discover.search.0.click", mapOf("query" to "热搜词", "default_word_type" to "1")))
+        assertNull(withoutSearchInput("search.search-discover.default-word.0.click", mapOf("query" to "默认词", "click_query" to "默认词")))
+        assertNull(withoutSearchInput("search.search-discover.default-word.0.show", mapOf("query" to "默认词", "click_query" to "默认词")))
+        assertNull(withoutSearchInput("search.search-discover.search-hot.all.click", mapOf("query" to "热搜词")))
+        assertNull(withoutSearchInput("search.search-discover.search-recommend.all.click", mapOf("query" to "猜你想搜", "show_word" to "猜你想搜")))
+        assertNull(withoutSearchInput("search.search-discover.tab.all.click", mapOf("tab_id" to "hot")))
+    }
+
+    @Test
+    fun theResultPageItsTabsAndAiSearchLoseTheSearchedWord() {
+        for (event in listOf(
+            "search.search-result.search-card.all.click", "search.search-result.search-card.all.show", "search.search-result.search-card.additional.show",
+            "search.search-result.search.0.click", "search.search-result.search-gpt.0.click", "search.search-result.button-back.0.click",
+            "search.search-result.gesture-back.0.click", "search.search-result.delete-query.0.click", "search.search-result.0.0.pv",
+            "search.ogv-search.search-card.all.click", "search.comic-search.search-card.all.show", "search.user-search.user-search.all.click",
+            "pgc.bangumi-search.search-card.all.click", "pgc.cinema-search.search-card.all.show", "read.column-search.search-card.all.click",
+            "live.live-search.search-card.all.show", "toy.toy-search.search-card.all.click", "search.ep-search.grid-ep.all.click",
+            "search.ep-new.band-ep.all.click", "community.public-community.chat-loading.0.show",
+        )) {
+            assertEquals(event, mapOf("trackid" to "t1", "gpt_sessionid" to "s1"), withoutSearchInput(event, mapOf("query" to "我的手机号", "trackid" to "t1", "gpt_sessionid" to "s1")))
+        }
+        assertNull(withoutSearchInput("search.search-result.search-recommend.all.click", mapOf("query" to "相关搜索", "show_word" to "相关搜索")))
+        assertNull(withoutSearchInput("search.search-result.search-hot.full-list.click", null))
+        assertNull(withoutSearchInput("search.search-result.switch-tab.0.click", mapOf("click_area" to "tab")))
+    }
+
+    @Test
     fun otherEventsAndSuggestionEventsWithNothingTypedAreLeftAlone() {
-        assertNull(withoutSearchInput("search.search-discover.search.0.click", mapOf("query" to "原神")))
-        assertNull(withoutSearchInput("search.search-result.search-gpt.0.click", mapOf("query" to "原神")))
+        assertNull(withoutSearchInput("main.search.0.0.click", mapOf("query" to "原神")))
+        assertNull(withoutSearchInput("dt.topic-search.legend-list.topic-card.click", mapOf("query" to "原神")))
+        assertNull(withoutSearchInput("community.public-community.chat.0.click", mapOf("query" to "原神")))
         assertNull(withoutSearchInput("search.search-sug.sug-word.all.show", mapOf("query" to "原神")))
         assertNull(withoutSearchInput("search.search-sug.feedback.0.click", null))
         assertNull(withoutSearchInput("search.search-sug.cancel-search.0.click", mapOf("searchpage" to "search-sug", "moduletype" to "cancel-search")))
@@ -155,7 +220,8 @@ class PrivacyTest {
 
         assertEquals(Outcome.Return(null), click("main.active.clipboard.get.click", mapOf("text" to "13800000000")))
         assertEquals(Outcome.Rewrite(listOf(true, "search.search-sug.search.0.click", emptyMap<String, String>())), click("search.search-sug.search.0.click", mapOf("query" to "x")))
-        assertEquals(Outcome.Proceed, click("search.search-discover.search.0.click", mapOf("query" to "x")))
+        assertEquals(Outcome.Rewrite(listOf(true, "search.search-discover.search.0.click", emptyMap<String, String>())), click("search.search-discover.search.0.click", mapOf("query" to "x")))
+        assertEquals(Outcome.Proceed, click("search.search-discover.default-word.0.click", mapOf("query" to "x")))
     }
 
     @Test
@@ -167,7 +233,7 @@ class PrivacyTest {
     @Test
     fun privacyProtectionsReachEveryProcessTheyCanLeakFrom() {
         for (process in Contract.SUBPROCESSES) {
-            assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList, crashPrivacy), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
+            assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList, crashPrivacy, crashNavigationPrivacy), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
         }
     }
 

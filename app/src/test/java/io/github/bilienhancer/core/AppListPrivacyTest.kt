@@ -24,11 +24,47 @@ class AppListPrivacyTest {
     }
 
     @Test
+    fun queuedStartupAppListRowsLoseThePackagesInBothQueues() {
+        val stored = mapOf("applist" to "U2FsdGVkX1%2Bencrypted")
+
+        val (legacy, blocked) = rule("<init>").run(queued("main.startup.applist.sys", null, stored))
+        val pushRow = listOf(4, "id", "main.startup.applist.sys", null, 0L, 0, null, stored, 1)
+        val (pushQueue) = appListPrivacyRules.single { it.target == STORED_EVENT_CTOR }.run(Call(pushRow, Void.TYPE))
+
+        assertEquals(Outcome.Rewrite(listOf("log", "main.startup.applist.sys", 0, 4, null, emptyMap<String, String>(), null)), legacy)
+        assertEquals(Outcome.Rewrite(pushRow.toMutableList().apply { this[7] = emptyMap<String, String>() }), pushQueue)
+        assertEquals(0L, blocked)
+        assertEquals(mapOf("cnt" to "37"), withoutAppList("main.startup.applist.sys", mapOf("applist" to "x", "cnt" to "37")))
+    }
+
+    @Test
+    fun theStartupProbeNeverRunsAndCountsOnce() {
+        val probe = rule("isTodayFirstAppCoexist")
+
+        assertEquals(STARTUP_APP_LIST_PROBE, probe.target)
+        assertEquals(false, probe.optional)
+        val (outcome, count) = probe.run(Call(emptyList(), Boolean::class.javaPrimitiveType!!))
+        val transform = outcome as Outcome.Transform
+        assertEquals(false, transform.result(true))
+        assertEquals(false, transform.result(false))
+        assertEquals(1L, count)
+    }
+
+    @Test
+    fun previouslyScheduledReportsStopWithoutInterceptingOtherStatistics() {
+        fun report(event: String) = rule("report").run(Call(listOf(false, 4, event, mapOf("applist" to "secret")), Void.TYPE))
+        assertEquals(Outcome.Return(null) to 1L, report("main.startup.applist.sys"))
+        assertEquals(Outcome.Proceed to 0L, report("app.active.startup-infra.sys"))
+    }
+
+    @Test
     fun otherEventsAndAlreadyEmptyRowsAreLeftAlone() {
         val ctor = rule("<init>")
 
         assertEquals(Outcome.Proceed, ctor.run(queued("ad.startup.other.sys", null, mapOf("applist" to "x"))).first)
         assertEquals(Outcome.Proceed, ctor.run(queued("ad.startup.applist.sys", emptyMap(), null)).first)
+        assertEquals(Outcome.Proceed, ctor.run(queued("main.startup.applist.sys", null, mapOf("cnt" to "37"))).first)
+        assertEquals(Outcome.Proceed, ctor.run(queued("main.startup.other.sys", null, mapOf("applist" to "x"))).first)
         assertNull(withoutAppList(null, mapOf("applist" to "x")))
     }
 
