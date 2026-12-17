@@ -7,8 +7,11 @@ private fun isAd(card: ProtoMessage): Boolean = when (card.varint(Viewunite.Rela
     Viewunite.RelateCardType.CM,
     Viewunite.RelateCardType.LIVE,
     Viewunite.RelateCardType.MINI_PROGRAM,
+    Viewunite.RelateCardType.COURSE,
     -> true
-    Viewunite.RelateCardType.AV -> card.message(Viewunite.RelateCard.BASIC_INFO)?.string(Viewunite.CardBasicInfo.FROM) == OPERATION
+    Viewunite.RelateCardType.AV,
+    Viewunite.RelateCardType.SPECIAL,
+    -> card.message(Viewunite.RelateCard.BASIC_INFO)?.string(Viewunite.CardBasicInfo.FROM) == OPERATION
     else -> false
 }
 
@@ -41,7 +44,7 @@ internal val relateAd = Feature(
     key = Features.RELATE_AD,
     tally = Tally.ITEMS,
     title = "屏蔽相关推荐广告",
-    summary = "移除相关推荐与播放结束页的广告、游戏和运营卡片。",
+    summary = "移除相关推荐与播放结束页的广告、游戏、课堂和运营卡片。",
     category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(
