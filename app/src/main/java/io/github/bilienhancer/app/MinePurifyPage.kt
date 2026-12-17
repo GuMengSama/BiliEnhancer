@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.MinePurifyPreset
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineTargets
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.minePurifySetting
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -65,13 +66,13 @@ fun MinePurifyPage(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 24.dp,
+                bottom = padding.calculateBottomPadding() + Spacing.SECTION.dp,
             ),
         ) {
             item("control") {
-                Card(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Card(Modifier.padding(Spacing.GUTTER.dp), insideMargin = PaddingValues(Spacing.INSET.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(bottom = Spacing.PART.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         StatusDot(if (snapshot.isLive) Tone.Good.color() else Tone.Info.color())
@@ -86,15 +87,15 @@ fun MinePurifyPage(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth().padding(bottom = Spacing.RELATED.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
                     ) {
                         SegmentedPill("编辑视图", selected = !previewMode, enabled = true) { previewMode = false }
                         SegmentedPill("预览效果", selected = previewMode, enabled = true) { previewMode = true }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
                     ) {
                         ActionPill(
                             "一键极简",
@@ -125,7 +126,7 @@ fun MinePurifyPage(
             item("hint") {
                 Text(
                     "「BiliEnhancer」与「设置」入口始终保留；改动保存后回到哔哩哔哩立即生效。",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    Modifier.padding(start = (Spacing.GUTTER + Spacing.INSET).dp, top = Spacing.RELATED.dp, end = (Spacing.GUTTER + Spacing.INSET).dp),
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -144,7 +145,7 @@ private fun SegmentedPill(text: String, selected: Boolean, enabled: Boolean, onC
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = Spacing.PART.dp, vertical = Spacing.RELATED.dp),
     ) {
         Text(text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = fg)
     }

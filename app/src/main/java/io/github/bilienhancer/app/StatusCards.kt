@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -52,6 +53,7 @@ import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.StatusCardStyle
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
@@ -146,15 +148,16 @@ internal fun LazyListScope.statusCards(link: Link, diagnostics: Diagnostics?, st
 private fun GlowStatus(state: ModuleState, onOpen: (() -> Unit)?) {
     val look = state.look()
     val accent by animateColorAsState(look.tone.color(), tween(400))
-    StatusCard(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), onOpen) {
-        Row(Modifier.fillMaxWidth().glow(accent).padding(start = 18.dp, top = 20.dp, end = 18.dp, bottom = 20.dp)) {
+    StatusCard(Modifier.padding(Spacing.GUTTER.dp), onOpen) {
+        Row(Modifier.fillMaxWidth().glow(accent).padding(Spacing.INSET.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(look.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
-                Text(look.summary, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Text(look.summary, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 if (onOpen != null) {
                     val label = if (state is ModuleState.Degraded) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
                     Row(
-                        Modifier.padding(top = 12.dp).background(label.copy(alpha = 0.13f), CircleShape).padding(start = 12.dp, top = 5.dp, end = 6.dp, bottom = 5.dp),
+                        Modifier.padding(top = Spacing.PART.dp).background(label.copy(alpha = 0.13f), CircleShape)
+                            .heightIn(min = CHIP_MIN_HEIGHT).padding(start = Spacing.PART.dp, end = Spacing.RELATED.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(state.openLabel(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = label)
@@ -162,7 +165,7 @@ private fun GlowStatus(state: ModuleState, onOpen: (() -> Unit)?) {
                     }
                 }
             }
-            StatusOrb(accent, look.icon, Modifier.padding(start = 12.dp))
+            StatusOrb(accent, look.icon, Modifier.padding(start = Spacing.PART.dp))
         }
     }
 }
@@ -199,17 +202,17 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
     val accent by animateColorAsState(look.tone.color(), tween(400))
     val second by animateColorAsState(look.tone.secondColor(), tween(400))
     val blocked = diagnostics?.let { blockedByCategory(it) }
-    Row(Modifier.padding(12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.padding(Spacing.GUTTER.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.GUTTER.dp)) {
         StatusCard(Modifier.weight(1f).fillMaxHeight(), onOpen, CardDefaults.defaultColors(color = Color.Transparent)) {
-            Column(Modifier.fillMaxSize().gradient(accent, second).padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().gradient(accent, second).padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(look.icon, contentDescription = null, Modifier.size(24.dp), tint = Color.White)
                 }
-                Column(Modifier.padding(top = 16.dp)) {
+                Column(Modifier.padding(top = Spacing.PART.dp)) {
                     Text(look.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(look.brief, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
+                    Text(look.brief, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
                     if (onOpen != null) {
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(top = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(state.openLabel(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(14.dp), tint = Color.White)
                         }
@@ -218,18 +221,18 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
             }
         }
         Card(Modifier.weight(1f).fillMaxHeight()) {
-            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     Caption(stringResource(R.string.bento_blocked))
                     Text(
                         blocked?.sumOf { it.second }?.toString() ?: stringResource(R.string.value_none),
-                        Modifier.padding(top = 4.dp),
+                        Modifier.padding(top = Spacing.TIGHT.dp),
                         fontSize = 32.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                 }
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(top = Spacing.PART.dp), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
                     if (blocked == null) Caption(stringResource(R.string.bento_no_data))
                     for ((category, count) in blocked.orEmpty().take(BENTO_ROWS)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -267,13 +270,13 @@ private fun Caption(text: String) {
 
 @Composable
 internal fun StatusDot(color: Color) {
-    Box(Modifier.padding(end = 4.dp).size(10.dp).background(color, CircleShape))
+    Box(Modifier.padding(end = Spacing.TIGHT.dp).size(10.dp).background(color, CircleShape))
 }
 
 @Composable
 private fun InfoCard(link: Link, diagnostics: Diagnostics?) {
     SpecCard(
-        Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        Modifier.padding(start = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp, bottom = Spacing.GUTTER.dp),
         stringResource(R.string.info_module) to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         stringResource(R.string.info_framework) to when (link) {
             is Link.Connected -> stringResource(R.string.framework_version, link.info.name, link.info.version, link.info.api)
@@ -288,12 +291,12 @@ private fun InfoCard(link: Link, diagnostics: Diagnostics?) {
 internal fun SpecCard(modifier: Modifier, vararg rows: Pair<String, String>) {
     Card(modifier) {
         rows.forEachIndexed { i, (label, value) ->
-            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = Spacing.INSET.dp))
+            Row(Modifier.fillMaxWidth().padding(Spacing.INSET.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                 Text(
                     value,
-                    Modifier.weight(1f).padding(start = 24.dp),
+                    Modifier.weight(1f).padding(start = Spacing.PART.dp),
                     fontSize = 12.5.sp,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.End,

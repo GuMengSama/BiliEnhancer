@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.CategoryGroup
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.Spacing
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -111,14 +112,26 @@ fun featureIcon(key: String): ImageVector = when (key) {
     else -> SettingsIcons.Sliders
 }
 
+/** Gap miuix BasicComponent inserts after its start action. */
+internal const val MIUIX_START_GAP = 8
+
+/** Side of the square [CategoryIconBadge] draws behind its glyph. */
+internal const val ICON_BADGE_SIZE = 36
+
+/** Height of a badge or tag, and the minimum width of a [CountPill] so one digit is a circle. */
+internal val BADGE_HEIGHT = 20.dp
+
+/** Minimum height of a chip, which centers its label. */
+internal val CHIP_MIN_HEIGHT = 32.dp
+
 @Composable
 fun CategoryIconBadge(icon: ImageVector, accent: Color, modifier: Modifier = Modifier) {
     val bgAlpha = if (isSystemInDarkTheme()) 0.18f else 0.12f
     Box(
-        modifier = modifier.size(34.dp).background(accent.copy(alpha = bgAlpha), RoundedCornerShape(9.dp)),
+        modifier = modifier.size(ICON_BADGE_SIZE.dp).background(accent.copy(alpha = bgAlpha), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = accent)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
     }
 }
 
@@ -127,10 +140,10 @@ fun CountPill(count: Int, accent: Color, modifier: Modifier = Modifier) {
     val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.14f
     Box(
         modifier = modifier
-            .padding(end = 6.dp)
-            .defaultMinSize(minWidth = 22.dp)
+            .padding(end = Spacing.RELATED.dp)
+            .defaultMinSize(minWidth = BADGE_HEIGHT, minHeight = BADGE_HEIGHT)
             .background(accent.copy(alpha = bgAlpha), CircleShape)
-            .padding(horizontal = 7.dp, vertical = 1.dp),
+            .padding(horizontal = Spacing.TIGHT.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(count.toString(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
@@ -142,7 +155,7 @@ fun FeatureLeadingIcon(icon: ImageVector, enabled: Boolean) {
     Icon(
         icon,
         contentDescription = null,
-        modifier = Modifier.padding(end = 12.dp).size(20.dp),
+        modifier = Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp).size(20.dp),
         tint = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.38f),
     )
 }

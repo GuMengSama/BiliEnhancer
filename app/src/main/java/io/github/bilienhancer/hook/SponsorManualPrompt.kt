@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.github.bilienhancer.core.Spacing
 import java.lang.ref.WeakReference
 
 /**
@@ -46,7 +47,7 @@ internal class SponsorManualPrompt {
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             elevation = dp(12).toFloat()
-            setPadding(dp(14), dp(8), dp(8), dp(8))
+            setPadding(dp(Spacing.INSET), dp(Spacing.RELATED), dp(Spacing.TIGHT), dp(Spacing.RELATED))
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
                 setColor(BACKGROUND_COLOR)
@@ -95,7 +96,7 @@ internal class SponsorManualPrompt {
             gravity = Gravity.CENTER
             minWidth = dp(54)
             minHeight = dp(32)
-            setPadding(dp(12), 0, dp(12), 0)
+            setPadding(dp(Spacing.PART), 0, dp(Spacing.PART), 0)
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
@@ -117,18 +118,18 @@ internal class SponsorManualPrompt {
             setOnClickListener { dismiss() }
         }
 
-        prompt.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
+        prompt.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(Spacing.TIGHT) })
         prompt.addView(
             textColumn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(12)
+                marginEnd = dp(Spacing.PART)
             },
         )
         prompt.addView(actionButton)
         prompt.addView(
             closeButton,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(4)
+                marginStart = dp(Spacing.RELATED)
             },
         )
 
@@ -137,9 +138,9 @@ internal class SponsorManualPrompt {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
         ).apply {
-            bottomMargin = dp(88)
-            marginStart = dp(16)
-            marginEnd = dp(16)
+            bottomMargin = dp(CONTROLS_CLEARANCE_DP)
+            marginStart = dp(Spacing.GUTTER)
+            marginEnd = dp(Spacing.GUTTER)
         }
 
         root.addView(prompt, params)
@@ -166,6 +167,8 @@ internal class SponsorManualPrompt {
     }
 
     private companion object {
+        /** Placement above the player's control bar, not a gap between two elements. */
+        const val CONTROLS_CLEARANCE_DP = 88
         const val PROMPT_TAG = "bilienhancer_sponsor_manual_prompt"
         const val BACKGROUND_COLOR = 0xE0222226.toInt()
         const val SECONDARY_TEXT_COLOR = 0xCCFFFFFF.toInt()

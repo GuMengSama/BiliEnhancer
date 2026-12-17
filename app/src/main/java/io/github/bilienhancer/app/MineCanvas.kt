@@ -40,6 +40,7 @@ import io.github.bilienhancer.core.MineCanvasItem
 import io.github.bilienhancer.core.MineLayout
 import io.github.bilienhancer.core.MineSectionTitle
 import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.Spacing
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -88,6 +89,8 @@ private fun hostPalette(): HostPalette =
 
 private const val HIDDEN_ALPHA = 0.3f
 
+private const val TAG_HEIGHT = 20
+
 /** The page as the host shows it, with each hideable block tappable. [onToggleToken] flips one token, [onApplyHidden] replaces the set. */
 @Composable
 fun MineCanvas(
@@ -101,11 +104,11 @@ fun MineCanvas(
     val p = hostPalette()
     Column(
         Modifier
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = Spacing.GUTTER.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(p.surface)
-            .padding(bottom = 12.dp),
+            .padding(bottom = Spacing.INSET.dp),
     ) {
         for (block in MineLayout.of(snapshot, hidden, previewMode)) {
             when (block) {
@@ -133,13 +136,10 @@ private fun Hideable(
     Box(modifier) {
         Box(Modifier.fillMaxSize().alpha(if (marked) HIDDEN_ALPHA else 1f), contentAlignment = contentAlignment) { content() }
         if (marked) {
-            Text(
+            HostTag(
                 "已隐藏",
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF999999))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                Spacing.RELATED,
+                Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(6.dp)).background(Color(0xFF999999)),
                 fontSize = 9.sp,
                 color = Color.White,
             )
@@ -147,11 +147,30 @@ private fun Hideable(
     }
 }
 
+/** A tiny tag: [sideInset] each side, [TAG_HEIGHT] tall, text centered. [modifier] draws its shape. */
+@Composable
+private fun HostTag(
+    text: String,
+    sideInset: Int,
+    modifier: Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    color: Color,
+    fontWeight: FontWeight? = null,
+) {
+    Box(modifier.height(TAG_HEIGHT.dp).padding(horizontal = sideInset.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = fontSize, fontWeight = fontWeight, color = color, maxLines = 1)
+    }
+}
+
+/** A banner or card on the replica page: [Spacing.GUTTER] from the screen edge and from the block above. */
+private fun Modifier.cardMargin(): Modifier =
+    padding(start = Spacing.GUTTER.dp, top = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp)
+
 private fun strike(marked: Boolean): TextDecoration? = if (marked) TextDecoration.LineThrough else null
 
 @Composable
 private fun TopBar(p: HostPalette, bar: MineCanvasBlock.TopBar, enabled: Boolean, onToggle: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth().padding(top = Spacing.RELATED.dp), horizontalArrangement = Arrangement.End) {
         for (button in bar.buttons) {
             Hideable(
                 marked = button.marked,
@@ -167,23 +186,21 @@ private fun TopBar(p: HostPalette, bar: MineCanvasBlock.TopBar, enabled: Boolean
 /** The signed-in header as a placeholder: the real one holds the account's own data. */
 @Composable
 private fun HostHeader(p: HostPalette) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.INSET.dp, vertical = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(60.dp).background(p.avatar, CircleShape))
-        Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(start = Spacing.PART.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             Row(
-                Modifier.clip(RoundedCornerShape(4.dp)).background(p.chip).padding(start = 8.dp, top = 3.dp, end = 4.dp, bottom = 3.dp),
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(p.chip)
+                    .padding(start = Spacing.PART.dp, top = Spacing.TIGHT.dp, end = Spacing.RELATED.dp, bottom = Spacing.TIGHT.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("哔哩哔哩用户", fontSize = 16.sp, color = p.text)
                 Chevron(p, 16)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "正式会员",
-                    Modifier.border(1.dp, p.pink, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
-                    fontSize = 11.sp,
-                    color = p.pink,
-                )
+                HostTag("正式会员", Spacing.RELATED, Modifier.border(1.dp, p.pink, RoundedCornerShape(3.dp)), fontSize = 11.sp, color = p.pink)
                 Spacer(Modifier.weight(1f))
                 Text("空间", fontSize = 14.sp, color = p.secondary)
                 Chevron(p, 16)
@@ -191,7 +208,7 @@ private fun HostHeader(p: HostPalette) {
             Text("B币：-  硬币：-", fontSize = 12.sp, color = p.secondary)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = Spacing.RELATED.dp, bottom = Spacing.TIGHT.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf("动态", "关注", "粉丝").forEachIndexed { index, label ->
             if (index > 0) Box(Modifier.width(1.dp).height(24.dp).background(p.divider))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -211,18 +228,18 @@ private fun Chevron(p: HostPalette, size: Int) {
 private fun VipBanner(p: HostPalette, marked: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Hideable(
         marked,
-        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
+        Modifier.cardMargin().fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
-            Modifier.fillMaxSize().background(p.vipBackground).padding(start = 12.dp, end = 12.dp),
+            Modifier.fillMaxSize().background(p.vipBackground).padding(horizontal = Spacing.INSET.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TIGHT.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(18.dp).background(p.pink, CircleShape), contentAlignment = Alignment.Center) {
                         Text("大", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
-                    Text("成为大会员", Modifier.padding(start = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.pink, textDecoration = strike(marked))
+                    Text("成为大会员", Modifier.padding(start = Spacing.TIGHT.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.pink, textDecoration = strike(marked))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("限量装扮免费领", fontSize = 13.sp, color = p.secondary)
@@ -237,10 +254,10 @@ private fun VipBanner(p: HostPalette, marked: Boolean, enabled: Boolean, onClick
 @Composable
 private fun PinkPill(p: HostPalette, text: String, fontSize: androidx.compose.ui.unit.TextUnit, leading: ImageVector? = null) {
     Row(
-        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(p.pink).padding(horizontal = 16.dp),
+        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(p.pink).padding(horizontal = Spacing.PART.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) Icon(leading, contentDescription = null, Modifier.padding(end = 4.dp).size(16.dp), tint = Color.White)
+        if (leading != null) Icon(leading, contentDescription = null, Modifier.padding(end = Spacing.TIGHT.dp).size(16.dp), tint = Color.White)
         Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
     }
 }
@@ -249,9 +266,9 @@ private fun PinkPill(p: HostPalette, text: String, fontSize: androidx.compose.ui
 private fun LiveTip(p: HostPalette, marked: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Hideable(
         marked,
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
+        Modifier.cardMargin().fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
     ) {
-        Row(Modifier.fillMaxWidth().background(p.vipBackground).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(p.vipBackground).padding(Spacing.INSET.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("直播提醒横幅", Modifier.weight(1f), fontSize = 14.sp, color = p.text, textDecoration = strike(marked))
             Chevron(p, 16)
         }
@@ -262,27 +279,28 @@ private fun LiveTip(p: HostPalette, marked: Boolean, enabled: Boolean, onClick: 
 private fun CreatorBanner(p: HostPalette, banner: MineCanvasBlock.CreatorBanner, enabled: Boolean, onClick: () -> Unit) {
     val marked = banner.marked
     val shape = RoundedCornerShape(8.dp)
-    Hideable(marked, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(shape).clickable(enabled = enabled, onClick = onClick)) {
+    Hideable(marked, Modifier.cardMargin().fillMaxWidth().clip(shape).clickable(enabled = enabled, onClick = onClick)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(Brush.horizontalGradient(0.55f to p.surface, 1f to p.creatorGlow))
                 .border(1.dp, p.creatorBorder, shape)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(Spacing.INSET.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TIGHT.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    HostTag(
                         "UP",
-                        Modifier.clip(RoundedCornerShape(3.dp)).background(p.pink).padding(horizontal = 4.dp, vertical = 1.dp),
+                        Spacing.TIGHT,
+                        Modifier.clip(RoundedCornerShape(3.dp)).background(p.pink),
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        fontWeight = FontWeight.Bold,
                     )
                     Text(
                         banner.title,
-                        Modifier.padding(start = 6.dp),
+                        Modifier.padding(start = Spacing.TIGHT.dp),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.text,
@@ -305,11 +323,11 @@ private fun SpecialCard(p: HostPalette, card: MineCanvasBlock.Card, enabled: Boo
     val marked = card.marked
     Hideable(
         marked,
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
+        Modifier.cardMargin().fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
     ) {
         Text(
             card.title,
-            Modifier.fillMaxWidth().background(p.chip).padding(14.dp),
+            Modifier.fillMaxWidth().background(p.chip).padding(Spacing.INSET.dp),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             color = p.text,
@@ -328,7 +346,10 @@ private fun SectionTitle(
     onApplyHidden: (Set<String>) -> Unit,
 ) {
     if (title == null) return
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Spacing.INSET.dp, top = Spacing.SECTION.dp, end = Spacing.TIGHT.dp, bottom = Spacing.TIGHT.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(title.text, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
         if (!previewMode && connected && title.bulk) {
             Text(
@@ -336,7 +357,7 @@ private fun SectionTitle(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onApplyHidden(title.toggled(hidden)) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = Spacing.PART.dp, vertical = Spacing.RELATED.dp),
                 fontSize = 12.sp,
                 color = p.pink,
             )
@@ -354,7 +375,7 @@ private fun GridSection(
     onToggleToken: (String) -> Unit,
     onApplyHidden: (Set<String>) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = if (grid.title == null) 8.dp else 0.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (grid.title == null) Spacing.GUTTER.dp else 0.dp)) {
         SectionTitle(p, grid.title, hidden, connected, previewMode, onApplyHidden)
         for (rowItems in grid.rows) {
             Row(Modifier.fillMaxWidth()) {
@@ -380,7 +401,7 @@ private fun GridTile(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onC
             HostIcon(item.icon, 24.dp, itemFallback(item.title), p.pink)
             Text(
                 item.title,
-                Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                Modifier.padding(top = Spacing.TIGHT.dp, start = Spacing.TIGHT.dp, end = Spacing.TIGHT.dp),
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -417,11 +438,11 @@ private fun ListRow(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onCl
         Modifier.fillMaxWidth().height(56.dp).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.INSET.dp), verticalAlignment = Alignment.CenterVertically) {
             HostIcon(item.icon, 22.dp, itemFallback(item.title), p.text)
             Text(
                 item.title,
-                Modifier.padding(start = 12.dp).weight(1f),
+                Modifier.padding(start = Spacing.PART.dp).weight(1f),
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
