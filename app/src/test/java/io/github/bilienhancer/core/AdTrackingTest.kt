@@ -47,13 +47,17 @@ class AdTrackingTest {
 
     @Test
     fun adIdentifierGettersAnswerWhatTheHostAnswersForNone() {
-        val answers = listOf("getAndroidId", "getOaid", "getMacAddress", "getDnsClientIp", "getBootMark", "getUpdateMark").associateWith { getter ->
+        val getters = listOf("getAndroidId", "getOaid", "getMacAddress", "getDnsClientIp", "getNetworkOperatorName", "carrierName", "getBootMark", "getUpdateMark")
+        val answers = getters.associateWith { getter ->
             val rule = adDeviceIds.rule(getter)
             (rule.decide(Call(List(rule.target.params.size) { "context" }, String::class.java)) as Outcome.Return).value
         }
 
         assertEquals(
-            mapOf("getAndroidId" to "", "getOaid" to "", "getMacAddress" to "02:00:00:00:00:00", "getDnsClientIp" to "", "getBootMark" to "", "getUpdateMark" to ""),
+            mapOf(
+                "getAndroidId" to "", "getOaid" to "", "getMacAddress" to "02:00:00:00:00:00", "getDnsClientIp" to "",
+                "getNetworkOperatorName" to "", "carrierName" to "unknown", "getBootMark" to "", "getUpdateMark" to "",
+            ),
             answers,
         )
     }
@@ -93,7 +97,7 @@ class AdTrackingTest {
         val router = router(Features.AD_DEVICE_ID, Features.AD_LOCATION)
         fun field(key: String) = router.decide(put, Call(listOf(key, "v"), Void.TYPE, listOf(String::class.java, String::class.java)))
 
-        for (key in listOf("androidid", "oaid", "mac", "dns_client_ip", "lng", "lat")) assertEquals(key, Outcome.Return(null), field(key))
+        for (key in listOf("androidid", "oaid", "mac", "dns_client_ip", "operator_type", "lng", "lat")) assertEquals(key, Outcome.Return(null), field(key))
         for (key in listOf("buvid", "imei", "network", "url")) assertEquals(key, Outcome.Proceed, field(key))
     }
 
@@ -102,6 +106,7 @@ class AdTrackingTest {
         @JvmField var oaid = "o-1"
         @JvmField var mac = "aa:bb:cc:dd:ee:ff"
         @JvmField var dnsClientIp = "1.2.3.4"
+        @JvmField var operatorType = "中国移动"
         @JvmField var lng = "116.39"
         @JvmField var buvid = "XY1"
     }
@@ -119,8 +124,30 @@ class AdTrackingTest {
         val outcome = router(Features.AD_DEVICE_ID, Features.AD_LOCATION).decide(read, Call(listOf(1), List::class.java)) as Outcome.Transform
         outcome.result(listOf(record, content))
 
-        assertEquals(listOf("", "", "02:00:00:00:00:00", "", "", "XY1"), listOf(record.androidId, record.oaid, record.mac, record.dnsClientIp, record.lng, record.buvid))
+        assertEquals(
+            listOf("", "", "02:00:00:00:00:00", "", "", "", "XY1"),
+            listOf(record.androidId, record.oaid, record.mac, record.dnsClientIp, record.operatorType, record.lng, record.buvid),
+        )
         assertEquals("", content.androiDid)
+    }
+
+    @Test
+    fun uiRetriesScrubOnlyTheOutgoingBatchAndKeepTheOriginalRecordKey() {
+        val row = mapOf("android_id" to "id", "oaid" to "oid", "dns_client_ip" to "ip", "operator_type" to "carrier", "event" to "show")
+        val key = row.hashCode()
+        val call = Call(listOf(listOf(row)), String::class.java)
+        assertEquals(Outcome.Proceed, router().decide(UI_REPORT_BODY, call))
+        val transform = router(Features.AD_DEVICE_ID).decide(UI_REPORT_BODY, call) as Outcome.Transform
+        val body = org.json.JSONObject().put("uploads", listOf(row, mapOf("operator_type" to "sim", "buvid" to "XY1"))).toString()
+        val cleaned = transform.result(body) as String
+        val rows = org.json.JSONObject(cleaned).getJSONArray("uploads")
+        for (field in row.keys - "event") assertEquals("", rows.getJSONObject(0).getString(field))
+        assertEquals("show", rows.getJSONObject(0).getString("event"))
+        assertEquals("", rows.getJSONObject(1).getString("operator_type"))
+        assertEquals("XY1", rows.getJSONObject(1).getString("buvid"))
+        assertEquals(key, row.hashCode())
+        assertEquals(cleaned, transform.result(cleaned))
+        assertNull(transform.result(null))
     }
 
     @Test

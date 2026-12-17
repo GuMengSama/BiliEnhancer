@@ -40,6 +40,9 @@ object Features {
     const val FULL_NUMBER = "full_number"
     const val SECURITY_DEFEND = "security_defend"
     const val PERMISSION_PRIVACY = "permission_privacy"
+    const val SHARE_CONTACT_PRIVACY = "share_contact_privacy"
+    const val NEURON_LOG_PRIVACY = "neuron_log_privacy"
+    const val STORY_PRIVACY = "story_privacy"
     const val SHARE_PRIVACY = "share_privacy"
     const val STATISTICS_PRIVACY = "statistics_privacy"
     const val FOREGROUND_PRIVACY = "foreground_privacy"
@@ -105,6 +108,9 @@ object Features {
         pushPrivacy,
         permissionPrivacy,
         sharePrivacy,
+        shareContactPrivacy,
+        neuronLogPrivacy,
+        storyPrivacy,
         statisticsPrivacy,
         foregroundPrivacy,
         crashPrivacy,

@@ -96,6 +96,9 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.SECURITY_DEFEND -> SettingsIcons.Bug
     Features.PUSH_PRIVACY -> SettingsIcons.MessageSquare
     Features.PERMISSION_PRIVACY -> SettingsIcons.ShieldCheck
+    Features.SHARE_CONTACT_PRIVACY -> SettingsIcons.UserX
+    Features.NEURON_LOG_PRIVACY -> SettingsIcons.Lock
+    Features.STORY_PRIVACY -> SettingsIcons.ListVideo
     Features.SHARE_PRIVACY -> SettingsIcons.ShareOff
     Features.STATISTICS_PRIVACY -> SettingsIcons.Lock
     Features.FOREGROUND_PRIVACY -> SettingsIcons.Smartphone

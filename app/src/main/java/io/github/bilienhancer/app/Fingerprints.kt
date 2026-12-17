@@ -2,10 +2,14 @@ package io.github.bilienhancer.app
 
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.BUGLY_USER_DATA
+import io.github.bilienhancer.core.KMP_CARRIER
+import io.github.bilienhancer.core.UI_REPORT_BODY
 import io.github.bilienhancer.core.INFO_EYES_UPLOAD
 import io.github.bilienhancer.core.SharePrivacy
 import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MethodRef
+import io.github.bilienhancer.core.NEURON_LOGGER_INFO
+import io.github.bilienhancer.core.STORY_SHOWN_IDS
 import io.github.bilienhancer.core.NEURONS_REPORT
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
 import io.github.bilienhancer.core.QualityRanges
@@ -575,8 +579,45 @@ object Fingerprints {
                 modifiers(Modifier.STATIC)
             }
         }
+        put(KMP_CARRIER.id) {
+            matcher {
+                declaredClass { usingStrings("persistedEncodedUaWeb") }
+                modifiers(Modifier.STATIC)
+                paramCount(0)
+                returnType("java.lang.String")
+                invokeMethods { add { name("getCarrierName"); paramCount(0) } }
+            }
+        }
+        put(UI_REPORT_BODY.id) {
+            matcher {
+                declaredClass { usingStrings("AbsEventReport") }
+                usingStrings("uploads")
+                modifiers(Modifier.STATIC)
+                paramTypes("java.util.List")
+                returnType("java.lang.String")
+            }
+        }
+        put(STORY_SHOWN_IDS.id) {
+            matcher {
+                declaredClass { methods { add { name("add"); paramTypes("int", "long") } } }
+                name("getExposedIds")
+                paramCount(0)
+                returnType("java.lang.String")
+            }
+        }
+        put(NEURON_LOGGER_INFO.id) {
+            matcher {
+                declaredClass {
+                    fields { add { type("com.bilibili.gripper.api.log.GLog") } }
+                    methods { add { name("i"); paramTypes("java.lang.String", "kotlin.jvm.functions.Function0") } }
+                }
+                paramTypes("java.lang.String", "java.lang.String")
+                returnType("void")
+                invokeMethods { add { name("i"); paramTypes("java.lang.String", "java.lang.String") } }
+            }
+        }
         // AdInfoUtil's identifier getters, in the class that logs the DNS client IP.
-        for ((getter, params) in listOf("getAndroidId" to arrayOf("android.content.Context"), "getOaid" to emptyArray(), "getMacAddress" to arrayOf("android.content.Context"), "getDnsClientIp" to emptyArray())) {
+        for ((getter, params) in listOf("getAndroidId" to arrayOf("android.content.Context"), "getOaid" to emptyArray(), "getMacAddress" to arrayOf("android.content.Context"), "getDnsClientIp" to emptyArray(), "getNetworkOperatorName" to arrayOf("android.content.Context"))) {
             put(point(AD_INFO, getter, *params)) {
                 matcher {
                     declaredClass { usingStrings("client-ip: ") }
