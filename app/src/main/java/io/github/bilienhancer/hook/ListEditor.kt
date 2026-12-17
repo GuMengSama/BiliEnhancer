@@ -4,13 +4,17 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.ReplacementSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.Editable
+import android.text.TextDirectionHeuristics
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
@@ -25,6 +29,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import io.github.bilienhancer.core.EntriesView
 import io.github.bilienhancer.core.LinesSetting
+import io.github.bilienhancer.core.Spacing
 
 /**
  * A field and an 添加 button over the entries, each a chip that a tap removes. With the field empty the newest
@@ -37,6 +42,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
     private val refusal = TextView(context).apply {
         text = "正则表达式无效，未添加"
         setTextColor(ERROR)
+        setPadding(0, dp(Spacing.RELATED), 0, 0)
         visibility = View.GONE
     }
     private val addButton = Button(context).apply {
@@ -64,7 +70,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
     private val toggle = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(ACCENT)
-        setPadding(0, dp(10), 0, dp(4))
+        setPadding(0, dp(Spacing.RELATED), 0, dp(Spacing.RELATED))
         setOnClickListener {
             expanded = !expanded
             redraw()
@@ -101,7 +107,8 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
     }
 
     private fun chip(entry: String, matchStart: Int, matchLength: Int) = TextView(context).apply {
-        text = SpannableString("$entry  ✕").apply {
+        text = SpannableString("$entry$CLOSE").apply {
+            setSpan(LeadingGap(dp(Spacing.TIGHT), TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(entry, 0, entry.length)), entry.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (matchStart >= 0) {
                 setSpan(ForegroundColorSpan(ACCENT), matchStart, matchStart + matchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(StyleSpan(Typeface.BOLD), matchStart, matchStart + matchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -109,7 +116,9 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
         }
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         if (rejects(entry)) setTextColor(ERROR)
-        setPadding(dp(12), dp(6), dp(10), dp(6))
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = dp(CHIP_MIN_HEIGHT_DP)
+        setPaddingRelative(dp(Spacing.PART), 0, dp(Spacing.RELATED), 0)
         background = GradientDrawable().apply {
             cornerRadius = dp(8).toFloat()
             setColor(CHIP)
@@ -133,12 +142,12 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(CHIPS_MAX_HEIGHT_DP), MeasureSpec.AT_MOST))
             }
         }.apply {
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(Spacing.RELATED), 0, 0)
             addView(chips)
         }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
+            setPadding(dp(Spacing.SURFACE), dp(Spacing.RELATED), dp(Spacing.SURFACE), dp(Spacing.PART))
             addView(input)
             addView(refusal)
             addView(status)
@@ -160,6 +169,8 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
 
     private companion object {
         const val CHIPS_MAX_HEIGHT_DP = 240
+        const val CHIP_MIN_HEIGHT_DP = 32
+        const val CLOSE = "✕"
         const val ADD = "添加"
         const val EXISTS = "已存在"
         val ERROR = Color.rgb(0xE5, 0x39, 0x35)
@@ -170,7 +181,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
 
 /** Lays its children out left to right, starting a new line when one does not fit, [gap] apart both ways. */
 private class ChipFlow(context: Context) : ViewGroup(context) {
-    private val gap = (8 * context.resources.displayMetrics.density).toInt()
+    private val gap = (Spacing.RELATED * context.resources.displayMetrics.density).toInt()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -207,6 +218,16 @@ private class ChipFlow(context: Context) : ViewGroup(context) {
             x += child.measuredWidth + gap
             line = maxOf(line, child.measuredHeight)
         }
+    }
+}
+
+/** Draws the span's text [gap] px after the text before it: to its right, or to its left when the paragraph is [rtl]. */
+private class LeadingGap(private val gap: Int, private val rtl: Boolean) : ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
+        gap + paint.measureText(text, start, end).toInt()
+
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        canvas.drawText(text, start, end, if (rtl) x else x + gap, y.toFloat(), paint)
     }
 }
 

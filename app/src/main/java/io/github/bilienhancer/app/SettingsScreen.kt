@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -73,6 +74,7 @@ import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.minePurifySetting
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
@@ -84,7 +86,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -343,7 +344,7 @@ private fun LinesPreference(
                 typed = ""
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextField(
                 value = typed,
                 onValueChange = {
@@ -364,21 +365,21 @@ private fun LinesPreference(
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
-        if (refused) Text(stringResource(R.string.lines_rejected), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+        if (refused) Text(stringResource(R.string.lines_rejected), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
         val view = EntriesView(entries, typed, expanded)
         val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
         when {
-            entries.isEmpty() -> Text(stringResource(R.string.lines_none), Modifier.padding(vertical = 16.dp), fontSize = 14.sp, color = summaryColor)
-            view.filtering -> Text(stringResource(R.string.lines_matched, view.total, view.shown.size), Modifier.padding(top = 10.dp), fontSize = 12.sp, color = summaryColor)
-            else -> Text(stringResource(R.string.lines_total, view.total), Modifier.padding(top = 10.dp), fontSize = 12.sp, color = summaryColor)
+            entries.isEmpty() -> Text(stringResource(R.string.lines_none), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 14.sp, color = summaryColor)
+            view.filtering -> Text(stringResource(R.string.lines_matched, view.total, view.shown.size), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.sp, color = summaryColor)
+            else -> Text(stringResource(R.string.lines_total, view.total), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.sp, color = summaryColor)
         }
         if (view.filtering && view.shown.isEmpty()) {
-            Text(stringResource(R.string.lines_no_match), Modifier.padding(vertical = 12.dp), fontSize = 14.sp, color = summaryColor)
+            Text(stringResource(R.string.lines_no_match), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 14.sp, color = summaryColor)
         } else if (view.shown.isNotEmpty()) {
             FlowRow(
-                Modifier.padding(top = 10.dp).heightIn(max = CHIPS_MAX_HEIGHT).verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.padding(top = Spacing.RELATED.dp).heightIn(max = CHIPS_MAX_HEIGHT).verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
             ) {
                 for (entry in view.shown) {
                     EntryChip(entry, view.matchStart(entry), view.query.length, broken = setting.rejects(entry)) { draft = LinesSetting.text(entries - entry) }
@@ -388,12 +389,12 @@ private fun LinesPreference(
         if (view.toggles) {
             Text(
                 if (expanded) stringResource(R.string.lines_collapse) else stringResource(R.string.lines_expand, view.total),
-                Modifier.padding(top = 10.dp).clickable { expanded = !expanded },
+                Modifier.padding(top = Spacing.RELATED.dp).clickable { expanded = !expanded },
                 fontSize = 14.sp,
                 color = MiuixTheme.colorScheme.primary,
             )
         }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
             TextButton(
                 stringResource(R.string.save),
@@ -424,11 +425,12 @@ private fun EntryChip(entry: String, matchStart: Int, matchLength: Int, broken: 
         Modifier
             .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
             .clickable(onClick = onRemove)
-            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            .heightIn(min = CHIP_MIN_HEIGHT)
+            .padding(start = Spacing.PART.dp, end = Spacing.RELATED.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, fontSize = 14.sp, color = color)
-        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lines_remove, entry), Modifier.padding(start = 4.dp).size(16.dp), tint = color.copy(alpha = 0.6f))
+        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lines_remove, entry), Modifier.padding(start = Spacing.TIGHT.dp).size(16.dp), tint = color.copy(alpha = 0.6f))
     }
 }
 
@@ -485,7 +487,7 @@ private fun MultiChoicePreference(
                 )
             }
         }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
             TextButton(
                 stringResource(R.string.save),
@@ -533,7 +535,7 @@ private fun ModesPreference(
                 )
             }
         }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
             TextButton(
                 stringResource(R.string.save),
@@ -576,13 +578,13 @@ private fun SettingsPage(
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical().nestedScroll(scroll.nestedScrollConnection),
             state = list,
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.SECTION.dp),
         ) {
             statusCards(link, diagnostics, state, onOpenStatus)
             for (sectionGroup in groups) {
-                item("group-title-${sectionGroup.group}") { SmallTitle(sectionGroup.title) }
+                item("group-title-${sectionGroup.group}") { SectionTitle(sectionGroup.title) }
                 item("group-${sectionGroup.group}") {
-                    Card(Modifier.padding(horizontal = 12.dp)) {
+                    Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                         for (section in sectionGroup.sections) {
                             val enabledCount = if (link is Link.Connected) section.switchable.count { link.isOn(it) } else null
                             val brokenCount = section.features.count { it.key in broken }
@@ -590,7 +592,7 @@ private fun SettingsPage(
                             ArrowPreference(
                                 title = section.title,
                                 summary = section.summary,
-                                startAction = { CategoryIconBadge(section.category.icon(), accent, Modifier.padding(end = 14.dp)) },
+                                startAction = { CategoryIconBadge(section.category.icon(), accent, Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
                                 endActions = {
                                     if (enabledCount != null && enabledCount > 0) CountPill(enabledCount, accent)
                                 },
@@ -605,9 +607,9 @@ private fun SettingsPage(
                     }
                 }
             }
-            item("appearance-title") { SmallTitle(stringResource(R.string.appearance_title)) }
+            item("appearance-title") { SectionTitle(stringResource(R.string.appearance_title)) }
             item("appearance") {
-                Card(Modifier.padding(horizontal = 12.dp)) {
+                Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     AppearancePreference(Appearance.SETTINGS_STYLE, SettingsIcons.Palette, link, onIntSetting)
                 }
             }
@@ -621,7 +623,7 @@ private fun AppearancePreference(setting: IntSetting, icon: ImageVector, link: L
         items = setting.values.map(setting.label),
         selectedIndex = link.value(setting) - setting.values.first,
         title = setting.title,
-        startAction = { CategoryIconBadge(icon, appearanceAccentColor(), Modifier.padding(end = 14.dp)) },
+        startAction = { CategoryIconBadge(icon, appearanceAccentColor(), Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
         enabled = link is Link.Connected,
         onSelectedIndexChange = { onIntSetting(setting, setting.values.first + it) },
     )
@@ -646,10 +648,10 @@ private fun CategoryDetailPage(
     Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.SECTION.dp),
         ) {
             item("rows") {
-                Card(Modifier.padding(horizontal = 12.dp)) {
+                Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     for (row in section.rows) {
                         when (row) {
                             is SettingRow.Toggle -> SwitchPreference(
@@ -760,17 +762,22 @@ private val KeysSaver = Saver<Set<String>, ArrayList<String>>(save = { ArrayList
 private fun RowScope.RestartBadge(enabled: Boolean) {
     val color = Tone.Warn.color()
     val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.14f
-    Text(
-        stringResource(R.string.restart_badge),
+    Box(
         Modifier
-            .padding(end = 6.dp)
+            .padding(end = Spacing.RELATED.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .background(color.copy(alpha = bgAlpha), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        fontSize = 10.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = color,
-    )
+            .defaultMinSize(minHeight = BADGE_HEIGHT)
+            .padding(horizontal = Spacing.RELATED.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(R.string.restart_badge),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
+    }
 }
 
 @Composable
@@ -778,11 +785,11 @@ private fun RestartBar(count: Int, onDismiss: () -> Unit, modifier: Modifier = M
     Row(
         modifier
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(Spacing.GUTTER.dp)
             .fillMaxWidth()
             .shadow(8.dp, RoundedCornerShape(16.dp))
             .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
-            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+            .padding(start = Spacing.INSET.dp, top = Spacing.TIGHT.dp, end = Spacing.TIGHT.dp, bottom = Spacing.TIGHT.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

@@ -28,6 +28,7 @@ import io.github.bilienhancer.core.AiSummaryOutcome
 import io.github.bilienhancer.core.CapturedPlayInfo
 import io.github.bilienhancer.core.DownloadOption
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.VideoToolsCodec
 import io.github.bilienhancer.net.BiliWebHttp
 import io.github.bilienhancer.net.DownloadCancelHandle
@@ -71,7 +72,7 @@ internal object VideoToolsDialogs {
         val dark = isNightMode(activity)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 12))
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
         }
 
         val titleText = ctx.meta?.title?.takeIf { it.isNotEmpty() }
@@ -82,7 +83,7 @@ internal object VideoToolsDialogs {
                     textSize = 15f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextIsSelectable(true)
-                    setPadding(0, dp(activity, 4), 0, dp(activity, 4))
+                    setPadding(0, 0, 0, dp(activity, Spacing.TIGHT))
                 },
             )
         }
@@ -94,7 +95,6 @@ internal object VideoToolsDialogs {
             textSize = 12f
             setTextColor(secondaryColor(dark))
             setTextIsSelectable(true)
-            setPadding(0, 0, 0, dp(activity, 10))
         }
         root.addView(idLine)
 
@@ -167,8 +167,8 @@ internal object VideoToolsDialogs {
                             setImageBitmap(bitmap)
                         },
                         LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                            topMargin = dp(activity, 6)
-                            bottomMargin = dp(activity, 8)
+                            topMargin = dp(activity, Spacing.TIGHT)
+                            bottomMargin = dp(activity, Spacing.PART)
                         },
                     )
                 }
@@ -188,7 +188,7 @@ internal object VideoToolsDialogs {
                                     }
                                 }
                             },
-                            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(activity, 8) },
+                            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(activity, Spacing.RELATED) },
                         )
                         addView(
                             compactButton(activity, "复制链接") {
@@ -266,18 +266,18 @@ internal object VideoToolsDialogs {
             text = "正在解析 $bvid 的可用画质…"
             textSize = 13f
             setTextColor(secondaryColor(dark))
-            setPadding(0, dp(activity, 4), 0, dp(activity, 8))
+            setPadding(0, 0, 0, dp(activity, Spacing.TIGHT))
         }
         private val audioHint = TextView(activity).apply {
             textSize = 12f
             setTextColor(secondaryColor(dark))
             visibility = View.GONE
-            setPadding(0, 0, 0, dp(activity, 8))
+            setPadding(0, 0, 0, dp(activity, Spacing.PART - Spacing.RELATED))
         }
         private val buttonList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         private val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 12))
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
             addView(statusText)
             addView(audioHint)
             addView(buttonList)
@@ -362,7 +362,7 @@ internal object VideoToolsDialogs {
                 val button = Button(activity).apply {
                     isAllCaps = false
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10))
+                    setPadding(dp(activity, Spacing.PART), dp(activity, Spacing.RELATED), dp(activity, Spacing.PART), dp(activity, Spacing.RELATED))
                     text = buildString {
                         append(option.description)
                         if (option.codecId > 0) append(" · ").append(VideoToolsCodec.videoCodecShort(option.codecId))
@@ -380,7 +380,7 @@ internal object VideoToolsDialogs {
                     }
                 }
                 buttonList.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = dp(activity, 6)
+                    topMargin = dp(activity, Spacing.RELATED)
                 })
             }
         }
@@ -531,7 +531,7 @@ internal object VideoToolsDialogs {
         val dark = isNightMode(activity)
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 12))
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
         }
         val statusLine = infoLine(activity, "正在拉取 AI 视频总结…", dark)
         container.addView(statusLine)
@@ -598,7 +598,6 @@ internal object VideoToolsDialogs {
                                     textSize = 14f
                                     setTextIsSelectable(true)
                                     setLineSpacing(dp(activity, 3).toFloat(), 1f)
-                                    setPadding(0, dp(activity, 4), 0, dp(activity, 8))
                                 },
                             )
                         }
@@ -613,7 +612,7 @@ internal object VideoToolsDialogs {
                                             textSize = 14f
                                             setTypeface(typeface, Typeface.BOLD)
                                             setTextColor(ACCENT_COLOR)
-                                            setPadding(0, dp(activity, 8), 0, dp(activity, 2))
+                                            setPadding(0, dp(activity, Spacing.RELATED), 0, 0)
                                             setOnClickListener { seek(sec.timestampSec, ts) }
                                         },
                                     )
@@ -625,7 +624,7 @@ internal object VideoToolsDialogs {
                                             text = "· [$ts] ${part.content}"
                                             textSize = 13f
                                             setLineSpacing(dp(activity, 2).toFloat(), 1f)
-                                            setPadding(dp(activity, 8), dp(activity, 3), 0, dp(activity, 3))
+                                            setPadding(dp(activity, Spacing.RELATED), dp(activity, Spacing.TIGHT), 0, dp(activity, Spacing.TIGHT))
                                             setOnClickListener { seek(part.timestampSec, ts) }
                                         },
                                     )
@@ -742,21 +741,21 @@ internal object VideoToolsDialogs {
         textSize = 15f
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(ACCENT_COLOR)
-        setPadding(0, dp(context, 12), 0, dp(context, 4))
+        setPadding(0, dp(context, Spacing.PART), 0, dp(context, Spacing.TIGHT))
     }
 
     private fun subHeading(context: Context, title: String) = TextView(context).apply {
         text = title
         textSize = 14f
         setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(context, 8), 0, dp(context, 2))
+        setPadding(0, dp(context, Spacing.RELATED), 0, dp(context, Spacing.TIGHT))
     }
 
     private fun statRow(context: Context, label: String, value: String) = TextView(context).apply {
         text = "$label：$value"
         textSize = 13.5f
         setTextIsSelectable(true)
-        setPadding(0, dp(context, 2), 0, dp(context, 2))
+        setPadding(0, dp(context, Spacing.TIGHT), 0, dp(context, Spacing.TIGHT))
     }
 
     private fun infoLine(context: Context, text: String, dark: Boolean) = TextView(context).apply {
@@ -764,7 +763,7 @@ internal object VideoToolsDialogs {
         textSize = 13f
         setTextColor(secondaryColor(dark))
         setTextIsSelectable(true)
-        setPadding(0, dp(context, 2), 0, dp(context, 2))
+        setPadding(0, dp(context, Spacing.TIGHT), 0, dp(context, Spacing.TIGHT))
     }
 
     private fun compactButton(context: Context, label: String, onClick: () -> Unit) = Button(context).apply {

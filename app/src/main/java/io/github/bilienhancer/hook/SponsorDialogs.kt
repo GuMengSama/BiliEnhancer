@@ -27,6 +27,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.NewSegment
 import io.github.bilienhancer.core.RawSegment
 import io.github.bilienhancer.core.SegmentDraft
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorBlock
 import io.github.bilienhancer.core.SponsorContributor
@@ -192,7 +193,7 @@ internal object SponsorDialogs {
 
         val list = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 8))
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
         }
         val dialog = AlertDialog.Builder(activity)
             .setTitle("空降助手 · $bvid")
@@ -241,7 +242,7 @@ internal object SponsorDialogs {
         log: Logger,
     ) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(activity, 10), 0, dp(activity, 10))
+        setPadding(0, dp(activity, Spacing.RELATED), 0, dp(activity, Spacing.RELATED))
         val spec = SponsorContributor.categoryOf(segment.category)
         addView(
             TextView(activity).apply {
@@ -374,7 +375,7 @@ internal object SponsorDialogs {
 
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
             addView(
                 TextView(activity).apply {
                     text = buildString {
@@ -516,7 +517,7 @@ internal object SponsorDialogs {
         onRemove: () -> Unit,
     ) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(activity, 12), 0, 0)
+        setPadding(0, dp(activity, Spacing.PART), 0, 0)
         addView(
             LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -612,14 +613,14 @@ internal object SponsorDialogs {
         }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 8))
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
             addView(status)
             if (SponsorContributor.checkUserId(privateId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
                 addView(
                     TextView(activity).apply {
                         text = SponsorContributor.SHORT_ID_WARNING
                         textSize = 13f
-                        setPadding(0, dp(activity, 10), 0, 0)
+                        setPadding(0, dp(activity, Spacing.RELATED), 0, 0)
                     },
                 )
             }
@@ -665,7 +666,7 @@ internal object SponsorDialogs {
             hint = "1–64 个字符"
         }
         val container = LinearLayout(activity).apply {
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
             addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         val dialog = AlertDialog.Builder(activity)
@@ -723,7 +724,7 @@ internal object SponsorDialogs {
             hint = "粘贴其他平台的私人 ID"
         }
         val container = LinearLayout(activity).apply {
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
             addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         val dialog = AlertDialog.Builder(activity)
@@ -815,7 +816,7 @@ internal object SponsorDialogs {
     private fun note(context: Context, text: String) = TextView(context).apply {
         this.text = text
         textSize = 12f
-        setPadding(0, dp(context, 8), 0, dp(context, 4))
+        setPadding(0, dp(context, Spacing.RELATED), 0, dp(context, Spacing.TIGHT))
     }
 
     private fun copyText(context: Context, text: String, toastMessage: String, sensitive: Boolean) {

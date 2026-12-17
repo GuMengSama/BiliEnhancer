@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,6 +53,7 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.PointReport
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.Tally
 import io.github.bilienhancer.core.broken
 import io.github.bilienhancer.core.isInstalled
@@ -62,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextButtonColors
@@ -90,11 +91,11 @@ internal fun StatusPage(
     Scaffold(topBar = { PageBar(stringResource(R.string.status_page_title), onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.SECTION.dp),
         ) {
             item("summary") { Summary(ModuleState.of(link, d), report, rescan) }
             item("actions") {
-                Row(Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(start = Spacing.GUTTER.dp, top = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
                     PageButton(
                         stringResource(R.string.copy_report),
                         Modifier.weight(1f),
@@ -107,25 +108,25 @@ internal fun StatusPage(
             if (d == null) return@LazyColumn
             val points = d.points
             if (broken.isNotEmpty()) {
-                item("broken-title") { SmallTitle(stringResource(R.string.broken_title)) }
-                items(broken, key = { "broken-${it.feature.key}" }) { BrokenCard(it) }
+                item("broken-title") { SectionTitle(stringResource(R.string.broken_title)) }
+                itemsIndexed(broken, key = { _, it -> "broken-${it.feature.key}" }) { i, it -> BrokenCard(it, if (i > 0) Spacing.GUTTER else 0) }
             }
             for ((category, features) in enabled) {
-                item("features-title-${category.name}") { SmallTitle(category.title) }
+                item("features-title-${category.name}") { SectionTitle(category.title) }
                 item("features-${category.name}") { FeaturesCard(features, statuses) }
             }
             if (points.isNotEmpty()) {
-                item("points-title") { SmallTitle(stringResource(R.string.hooks_title)) }
+                item("points-title") { SectionTitle(stringResource(R.string.hooks_title)) }
                 item("points") { PointsCard(points) }
             }
-            item("diag-title") { SmallTitle(stringResource(R.string.diag_title)) }
+            item("diag-title") { SectionTitle(stringResource(R.string.diag_title)) }
             item("diag") {
-                SpecCard(Modifier.padding(horizontal = 12.dp), stringResource(R.string.diag_process) to d.process, stringResource(R.string.diag_config) to d.config)
+                SpecCard(Modifier.padding(horizontal = Spacing.GUTTER.dp), stringResource(R.string.diag_process) to d.process, stringResource(R.string.diag_config) to d.config)
             }
             if (BuildConfig.DEBUG && points.isNotEmpty()) {
-                item("debug-title") { SmallTitle(stringResource(R.string.debug_title)) }
+                item("debug-title") { SectionTitle(stringResource(R.string.debug_title)) }
                 item("debug") {
-                    Card(Modifier.padding(horizontal = 12.dp)) {
+                    Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                         val simulatedRename = (link as? Link.Connected)?.simulatedRename.orEmpty()
                         for (point in points) {
                             SwitchPreference(
@@ -144,7 +145,7 @@ internal fun StatusPage(
 
 @Composable
 private fun FeaturesCard(features: List<Feature>, statuses: Map<String, HookStatus>) {
-    Card(Modifier.padding(horizontal = 12.dp)) {
+    Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
         features.forEachIndexed { i, feature ->
             val status = statuses[feature.key]
             val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
@@ -160,8 +161,8 @@ private fun FeaturesCard(features: List<Feature>, statuses: Map<String, HookStat
                 is HookStatus.Unhooked, is HookStatus.Failed -> stringResource(R.string.status_broken)
                 null -> stringResource(R.string.value_none)
             }
-            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = Spacing.INSET.dp))
+            Row(Modifier.fillMaxWidth().padding(Spacing.INSET.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(feature.title, Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
                 Text(
                     value,
@@ -184,11 +185,11 @@ internal fun BackButton(onClick: () -> Unit) {
 @Composable
 internal fun PageBar(title: String, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.background).statusBarsPadding().padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.background).statusBarsPadding().padding(start = Spacing.RELATED.dp, top = Spacing.RELATED.dp, end = Spacing.INSET.dp, bottom = Spacing.RELATED.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onBack)
-        Text(title, Modifier.padding(start = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+        Text(title, Modifier.padding(start = Spacing.TIGHT.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 
@@ -211,57 +212,61 @@ private fun Summary(state: ModuleState, report: StoredReport?, rescan: Rescan) {
     val context = LocalContext.current
     val look = state.look()
     val host = report?.diagnostics?.host ?: stringResource(R.string.info_host_unknown)
-    Card(Modifier.padding(horizontal = 12.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+    Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.INSET.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(look.tone.color())
-                Text(look.title, Modifier.padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
+                Text(look.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
             }
             Text(
                 if (report == null) look.summary else
                     listOf(look.summary, stringResource(R.string.host_version, host.substringBefore(' ')), DiagnosticsText.updated(context, report.receivedAt))
                     .joinToString(" · "),
-                Modifier.padding(top = 4.dp),
+                Modifier.padding(top = Spacing.TIGHT.dp),
                 fontSize = 14.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             DiagnosticsText.rescan(context, rescan, report)?.let {
-                Text(it, Modifier.padding(top = 4.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Text(it, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
     }
 }
 
 @Composable
-private fun BrokenCard(broken: Broken) {
+private fun BrokenCard(broken: Broken, gapAbove: Int) {
     val context = LocalContext.current
     var open by rememberSaveable(broken.feature.key) { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Card(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+    Card(Modifier.padding(start = Spacing.GUTTER.dp, top = gapAbove.dp, end = Spacing.GUTTER.dp)) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.INSET.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(Tone.Warn.color())
                 Text(
                     broken.feature.title,
-                    Modifier.weight(1f).padding(start = 4.dp),
+                    Modifier.weight(1f),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-                Text(
-                    broken.feature.category.title,
-                    Modifier.border(1.dp, summary.copy(alpha = 0.2f), CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
-                    fontSize = 12.sp,
-                    color = summary,
-                )
+                Box(
+                    Modifier
+                        .padding(start = Spacing.TIGHT.dp)
+                        .border(1.dp, summary.copy(alpha = 0.2f), CircleShape)
+                        .defaultMinSize(minHeight = BADGE_HEIGHT)
+                        .padding(horizontal = Spacing.RELATED.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(broken.feature.category.title, fontSize = 12.sp, color = summary)
+                }
             }
-            Text(stringResource(broken.cause.reason()), Modifier.padding(top = 6.dp), fontSize = 14.sp, color = summary)
-            Disclosure(stringResource(R.string.tech_details), open, Modifier.padding(top = 8.dp)) { open = !open }
+            Text(stringResource(broken.cause.reason()), Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = summary)
+            Disclosure(stringResource(R.string.tech_details), open, Modifier.padding(top = Spacing.RELATED.dp)) { open = !open }
             AnimatedVisibility(open) {
                 Text(
                     DiagnosticsText.cause(context, broken.cause),
-                    Modifier.padding(top = 8.dp).fillMaxWidth()
-                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(10.dp)).padding(10.dp),
+                    Modifier.padding(top = Spacing.RELATED.dp).fillMaxWidth()
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(10.dp)).padding(Spacing.PART.dp),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -295,9 +300,9 @@ private fun PointsCard(points: List<PointReport>) {
     val faulty = remember(points) { points.filterNot { it.status.isInstalled } }
     var open by rememberSaveable { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Card(Modifier.padding(horizontal = 12.dp)) {
+    Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = faulty.isNotEmpty()) { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.fillMaxWidth().clickable(enabled = faulty.isNotEmpty()) { open = !open }.padding(Spacing.INSET.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(DiagnosticsText.points(context, points), Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
@@ -306,12 +311,12 @@ private fun PointsCard(points: List<PointReport>) {
             }
         }
         AnimatedVisibility(open && faulty.isNotEmpty()) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
+            Column(Modifier.padding(start = Spacing.INSET.dp, end = Spacing.INSET.dp, bottom = (Spacing.INSET - Spacing.RELATED).dp)) {
                 for (point in faulty) {
                     HorizontalDivider()
-                    Row(Modifier.padding(vertical = 8.dp)) {
-                        Box(Modifier.padding(top = 5.dp)) { StatusDot(point.status.tone().color()) }
-                        Column(Modifier.padding(start = 4.dp)) {
+                    Row(Modifier.padding(vertical = Spacing.RELATED.dp)) {
+                        Box(Modifier.padding(top = Spacing.TIGHT.dp)) { StatusDot(point.status.tone().color()) }
+                        Column {
                             Text(
                                 DiagnosticsText.pointName(context, point.id),
                                 fontSize = 12.sp,

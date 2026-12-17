@@ -32,6 +32,7 @@ import io.github.bilienhancer.core.IdChangeCheck
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.SponsorUserInfo
+import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.core.UserIdCheck
 import io.github.bilienhancer.net.SponsorHttp
 import kotlinx.coroutines.Dispatchers
@@ -130,57 +131,61 @@ internal fun SponsorAccountPreference(
                 .fillMaxWidth()
                 .heightIn(max = 420.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.PART.dp),
         ) {
-            when (val current = stats) {
-                AccountStats.Loading -> Text("正在获取贡献统计…", fontSize = 14.sp, color = summaryColor)
-                is AccountStats.Failed -> {
-                    Text("获取失败：${current.error}", fontSize = 14.sp, color = MiuixTheme.colorScheme.error)
-                    Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                when (val current = stats) {
+                    AccountStats.Loading -> Text("正在获取贡献统计…", fontSize = 14.sp, color = summaryColor)
+                    is AccountStats.Failed -> {
+                        Text("获取失败：${current.error}", fontSize = 14.sp, color = MiuixTheme.colorScheme.error)
+                        Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+                    }
+                    is AccountStats.Loaded -> {
+                        Text(SponsorContributor.formatUserInfo(current.info), fontSize = 14.sp)
+                        Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+                    }
                 }
-                is AccountStats.Loaded -> {
-                    Text(SponsorContributor.formatUserInfo(current.info), fontSize = 14.sp)
-                    Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+                if (SponsorContributor.checkUserId(activeId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
+                    Text(SponsorContributor.SHORT_ID_WARNING, fontSize = 12.5.sp, color = Tone.Warn.color())
                 }
             }
-            if (SponsorContributor.checkUserId(activeId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
-                Text(SponsorContributor.SHORT_ID_WARNING, fontSize = 12.5.sp, color = Tone.Warn.color())
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                    TextButton(
+                        "复制公开 ID",
+                        onClick = {
+                            val idToHash = activeId
+                            scope.launch {
+                                val pub = withContext(Dispatchers.Default) { SponsorContributor.publicUserId(idToHash) }
+                                copyToClipboard(appContext, pub, "已复制公开 ID", sensitive = false)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        "设置用户名",
+                        onClick = { subDialog = AccountSubDialog.Username },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                    TextButton(
+                        "查看私人 ID",
+                        onClick = { subDialog = AccountSubDialog.ShowPrivateId },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        "更换私人 ID",
+                        onClick = { subDialog = AccountSubDialog.ChangePrivateId },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                TextButton(
+                    "关闭",
+                    onClick = { showMain = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    "复制公开 ID",
-                    onClick = {
-                        val idToHash = activeId
-                        scope.launch {
-                            val pub = withContext(Dispatchers.Default) { SponsorContributor.publicUserId(idToHash) }
-                            copyToClipboard(appContext, pub, "已复制公开 ID", sensitive = false)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    "设置用户名",
-                    onClick = { subDialog = AccountSubDialog.Username },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    "查看私人 ID",
-                    onClick = { subDialog = AccountSubDialog.ShowPrivateId },
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    "更换私人 ID",
-                    onClick = { subDialog = AccountSubDialog.ChangePrivateId },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            TextButton(
-                "关闭",
-                onClick = { showMain = false },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            )
         }
     }
 
@@ -246,8 +251,8 @@ private fun UsernameSubDialog(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        error?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error) }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        error?.let { Text(it, Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error) }
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton("取消", { if (!busy) onDismiss() }, Modifier.weight(1f), enabled = !busy)
             TextButton(
                 if (busy) "提交中…" else "保存",
@@ -294,7 +299,7 @@ private fun PrivateIdSubDialog(
         onDismissRequest = onDismiss,
     ) {
         Text(privateId, fontSize = 13.5.sp, fontFamily = FontFamily.Monospace)
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton("关闭", onDismiss, Modifier.weight(1f))
             TextButton(
                 "复制",
@@ -335,8 +340,8 @@ private fun ChangePrivateIdSubDialog(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        error?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error) }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        error?.let { Text(it, Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error) }
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(
                 "随机生成",
                 onClick = { onRequestConfirm(SponsorContributor.generateUserId(), null) },
@@ -372,9 +377,9 @@ private fun ConfirmChangeSubDialog(
     OverlayDialog(show = show, title = "确认更换私人 ID", onDismissRequest = onDismiss) {
         Text("更换后，之前的提交与投票将不再属于这个设备，除非你保留旧 ID 并在以后换回。请先备份旧 ID。", fontSize = 14.sp)
         if (warning != null) {
-            Text(warning, Modifier.padding(top = 8.dp), fontSize = 12.5.sp, color = Tone.Warn.color())
+            Text(warning, Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.5.sp, color = Tone.Warn.color())
         }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(
                 "复制旧 ID",
                 onClick = { copyToClipboard(appContext, currentId, "已复制私人 ID，请妥善保存", sensitive = true) },
