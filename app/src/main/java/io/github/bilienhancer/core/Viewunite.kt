@@ -115,6 +115,8 @@ internal object Viewunite {
         const val GAME = 4L
         const val CM = 5L
         const val LIVE = 6L
+        const val SPECIAL = 10L
+        const val COURSE = 11L
         const val MINI_PROGRAM = 12L
     }
 

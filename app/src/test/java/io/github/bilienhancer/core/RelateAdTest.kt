@@ -11,6 +11,8 @@ private const val AV = 1L
 private const val CM = 5L
 private const val GAME = 4L
 private const val LIVE = 6L
+private const val SPECIAL = 10L
+private const val COURSE = 11L
 private const val MINI_PROGRAM = 12L
 
 class RelateAdTest : ViewuniteTest() {
@@ -54,6 +56,22 @@ class RelateAdTest : ViewuniteTest() {
         val after = feed(proto { cards.forEach { message(Viewunite.RelatesFeedReply.RELATES, it) } })
 
         assertEquals(listOf("1:2", "1:3", "1:4", "1:5", "2:6", "1:null"), labels(feedCards(after)))
+    }
+
+    @Test
+    fun courseCardsAreDroppedAndSpecialCardsOnlyWhenFromIsOperation() {
+        val cards = listOf(
+            relateCard(COURSE, 1),
+            relateCard(COURSE, 2, from = "recommend"),
+            relateCard(SPECIAL, 3, from = "operation"),
+            relateCard(SPECIAL, 4, from = "recommend"),
+            relateCard(SPECIAL, 5),
+            relateCard(AV, 6),
+        )
+
+        val after = feed(proto { cards.forEach { message(Viewunite.RelatesFeedReply.RELATES, it) } })
+
+        assertEquals(listOf("10:4", "10:5", "1:6"), labels(feedCards(after)))
     }
 
     @Test
