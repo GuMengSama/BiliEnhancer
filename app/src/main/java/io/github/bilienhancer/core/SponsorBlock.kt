@@ -132,8 +132,23 @@ object SponsorBlock {
      * happens before merging (preventing a stale segment from poisoning an overlapping valid one).
      * Throws when [json] is not a JSON array.
      */
-    fun parse(json: String, bvid: String, page: VideoPage): Marks {
-        val videos = JSONArray(json)
+    fun parse(json: String, bvid: String, page: VideoPage): Marks = parse(JSONArray(json), bvid, page)
+
+    internal fun pageReply(code: Int, bvid: String, page: VideoPage, body: () -> String): Reply =
+        Reply.of(code, { videos, _ ->
+            val matching = JSONArray()
+            for (v in 0 until videos.length()) {
+                val video = videos.optJSONObject(v) ?: continue
+                if (video.optString("videoID") == bvid) matching.put(video)
+            }
+            when {
+                matching.length() == 0 -> Reply.Empty
+                parse(matching, bvid, page) != Marks.NONE -> Reply.Found(matching.toString())
+                else -> Reply.NoMatch(matching.toString())
+            }
+        }, body)
+
+    private fun parse(videos: JSONArray, bvid: String, page: VideoPage): Marks {
         val found = ArrayList<Segment>()
         val highlights = ArrayList<Highlight>()
         val fulls = HashSet<FullLabel>()

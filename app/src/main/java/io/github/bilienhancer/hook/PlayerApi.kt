@@ -20,6 +20,10 @@ internal class PlayerApi(private val loader: ClassLoader) {
     // The page decides which director runs: the legacy one answers getVideoPlayDirectorService, the theseus page's V3 one throws there.
     private val getDirector = loader.load("tv.danmaku.biliplayerv2.PlayerContainerKt").publicMethod("getPlayDirector", playerContainer)
     private val getPosition = core.publicMethod("getCurrentPosition")
+    private val getSpeed = runCatching { core.publicMethod("getPlaySpeed", Boolean::class.javaPrimitiveType!!) }.getOrNull()
+    private val registerSeek = runCatching {
+        core.publicMethod("registerSeekObserver", loader.load("tv.danmaku.biliplayerv2.service.PlayerSeekObserver"))
+    }.getOrNull()
     private val seek = core.publicMethod("seekTo", Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!)
     private val register = core.publicMethod("registerPlayerProgressObserver", observer)
     private val getCurrentQuality = runCatching { core.publicMethod("getCurrentQuality") }.getOrNull()
@@ -40,6 +44,9 @@ internal class PlayerApi(private val loader: ClassLoader) {
     fun director(container: Any): Any = call(getDirector, null, container)!!
 
     fun position(core: Any): Int = call(getPosition, core) as Int
+
+    // The host's getPlaySpeed default argument is false. Older hosts can fall back to progress samples.
+    fun speed(core: Any): Float? = getSpeed?.let { runCatching { call(it, core, false) as? Float }.getOrNull() }
 
     fun currentQuality(core: Any): Int =
         getCurrentQuality?.let { runCatching { (call(it, core) as? Number)?.toInt() ?: 0 }.getOrDefault(0) }
@@ -80,6 +87,25 @@ internal class PlayerApi(private val loader: ClassLoader) {
             }
         }
         return field?.get(widget)
+    }
+
+    /** Optional on older hosts. A real seek can be indistinguishable from normal progress at the next tick. */
+    fun observeSeeks(core: Any, onSeek: (Long) -> Unit) {
+        val registration = registerSeek ?: return
+        try {
+            val proxy = Proxy.newProxyInstance(loader, registration.parameterTypes) { self, method, args ->
+                when (method.name) {
+                    "onSeekStart" -> (args?.firstOrNull() as? Long)?.let(onSeek)
+                    "equals" -> return@newProxyInstance self === args[0]
+                    "hashCode" -> return@newProxyInstance System.identityHashCode(self)
+                    "toString" -> return@newProxyInstance "BiliEnhancer.SponsorSeek"
+                }
+                null
+            }
+            call(registration, core, proxy)
+        } catch (_: Exception) {
+            // Progress samples still detect discontinuities on hosts without a compatible observer.
+        }
     }
 
     /** Registers [onTick] with the core's progress clock. Equality, hash and text are the proxy's own. */

@@ -76,15 +76,14 @@ class SponsorApi(
         val target = bvid.trim()
         if (target.isEmpty()) return Result.failure(IOException("缺少视频 BV 号"))
         var lastError: Throwable? = null
-        var sawEmpty = false
-        for (address in rotation.order(clock())) {
+        for (address in rotation.order(clock()).take(MAX_SEGMENT_READ_ATTEMPTS)) {
             val url = SponsorBlock.url(address, target)
             try {
                 val reply = transport.execute("GET", url, null, userAgent, DEFAULT_TIMEOUT_MS)
                 when {
                     reply.code == 404 || (reply.isSuccessful && reply.body.isBlank()) -> {
                         rotation.worked(address, prefer = false)
-                        sawEmpty = true
+                        return Result.success(emptyList())
                     }
                     reply.code >= 500 -> {
                         rotation.failed(address, clock())
@@ -108,8 +107,7 @@ class SponsorApi(
                 lastError = e
             }
         }
-        return if (sawEmpty) Result.success(emptyList())
-        else Result.failure(lastError ?: IOException("无法连接空降助手服务器"))
+        return Result.failure(lastError ?: IOException("无法连接空降助手服务器"))
     }
 
     /** Reports one skipped view (`POST /api/viewedVideoSponsorTime?UUID=...`) to a primary node. */
@@ -418,6 +416,7 @@ class SponsorApi(
         const val PROBE_TIMEOUT_MS = 4_000
         const val DEFAULT_TIMEOUT_MS = 10_000
         const val READ_ONLY_MIRROR = "read_only_mirror"
+        private const val MAX_SEGMENT_READ_ATTEMPTS = 3
         const val DEFAULT_USER_AGENT = "BiliEnhancer"
 
         private val USER_ID_QUERY = Regex("(?<![A-Za-z])userID=[^&\\s\"'<>]+")

@@ -40,11 +40,13 @@ class SponsorCategoriesTest {
             listOf(
                 Row.Toggle(feature),
                 Row.Modes(feature, setting),
+                Row.Bool(feature, sponsorSkipPromptSetting),
                 Row.Bool(feature, sponsorReportViewsSetting),
                 Row.Account(feature, sponsorAccountSetting),
             ),
             rows,
         )
+        assertTrue(SponsorSkip.showUndo)
         assertTrue("reportViews defaults to true", SponsorSkip.reportViews)
     }
 
@@ -90,8 +92,9 @@ class SponsorCategoriesTest {
 
     @Test
     fun reportViewsAndPrivateUserIdFollowConfig() {
-        config.reload(flags(booleans = mapOf("sponsor_report_views" to false), strings = mapOf("sponsor_private_user_id" to "abc123")))
+        config.reload(flags(booleans = mapOf("sponsor_report_views" to false, "sponsor_skip_prompt" to false), strings = mapOf("sponsor_private_user_id" to "abc123")))
         assertFalse(SponsorSkip.reportViews)
+        assertFalse(SponsorSkip.showUndo)
         assertEquals("abc123", SponsorSkip.privateUserId)
     }
 

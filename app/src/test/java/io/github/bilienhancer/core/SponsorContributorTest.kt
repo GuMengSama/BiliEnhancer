@@ -18,6 +18,32 @@ import org.junit.Test
 
 class SponsorContributorTest {
     @Test
+    fun emptySegmentReadsStopAtTheFirstServer() {
+        val servers = listOf("https://a", "https://b")
+        for (reply in listOf(HttpReply(404, ""), HttpReply(200, ""), HttpReply(200, "[]"))) {
+            var calls = 0
+            val api = SponsorApi(servers = servers, transport = SponsorTransport { _, _, _, _, _ ->
+                calls++
+                reply
+            })
+            assertEquals(emptyList<RawSegment>(), api.fetchAllSegments("target").getOrThrow())
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test
+    fun failedSegmentReadsHaveABoundedRetryCount() {
+        val servers = (1..6).map { "https://server$it" }
+        var calls = 0
+        val api = SponsorApi(servers = servers, transport = SponsorTransport { _, _, _, _, _ ->
+            calls++
+            throw SocketTimeoutException()
+        })
+        assertTrue(api.fetchAllSegments("target").isFailure)
+        assertEquals(3, calls)
+    }
+
+    @Test
     fun userIdValidationAndGenerationMatchServerRules() {
         val generated = SponsorContributor.generateUserId()
         assertEquals(SponsorContributor.GENERATED_USER_ID_LENGTH, generated.length)

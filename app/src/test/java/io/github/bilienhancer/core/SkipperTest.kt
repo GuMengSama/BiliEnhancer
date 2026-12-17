@@ -88,4 +88,55 @@ class SkipperTest {
         assertEquals(Step.Prompt(manualSeg), s.step(20_000))
         assertEquals(Play, s.step(20_500))
     }
+
+    @Test
+    fun recheckUsesWallTimeAtTheCurrentPlaybackSpeed() {
+        assertEquals(Recheck(751), skipper.step(28_499, speed = 2f))
+        assertEquals(Recheck(1), skipper.step(29_999, speed = 2f))
+        assertEquals(Play, skipper.step(29_500, speed = 0.5f))
+        assertEquals(Recheck(800), skipper.step(29_200, speed = Float.NaN))
+        assertEquals(Play, skipper.step(32_000, speed = 2f))
+    }
+
+    @Test
+    fun lateIntroCanCatchAnOpeningSegmentOnlyOnTheNextSample() {
+        val intro = Segment(800, 15_000, SegmentCategory.SPONSOR)
+        val s = Skipper(listOf(intro))
+        assertEquals(Play, s.step(4_000))
+        s.allowLateIntro()
+        assertEquals(Skip(intro), s.step(4_000))
+        assertEquals(Recheck(800), s.step(0))
+        assertEquals(Play, s.step(4_000))
+
+        val late = Skipper(listOf(intro))
+        late.allowLateIntro()
+        assertEquals(Play, late.step(10_000))
+        assertEquals(Play, late.step(4_000))
+
+        skipper.allowLateIntro()
+        assertEquals(Play, skipper.step(33_000))
+    }
+
+    @Test
+    fun suppressedSegmentsStayQuietThroughAnEarlyLandingAndRearmBeforeStart() {
+        val manualAd = Segment(ad.start, ad.end, SegmentCategory.SELFPROMO)
+        val s = Skipper(listOf(ad), listOf(manualAd))
+        s.suppressAt(30_300)
+        assertEquals(Recheck(400), s.step(29_600))
+        assertEquals(Recheck(100), s.step(29_900))
+        assertEquals(Play, s.step(30_000))
+        assertEquals(Play, s.step(30_200))
+        assertEquals(Recheck(250), s.step(29_750))
+        assertEquals(Skip(ad), s.step(30_000))
+        assertEquals(Step.Prompt(manualAd), s.step(30_000))
+    }
+
+    @Test
+    fun goingBackBelowAnEarlyLandingRearmsSuppressedSegments() {
+        skipper.suppressAt(30_300)
+        assertEquals(Recheck(400), skipper.step(29_600))
+        assertEquals(Recheck(500), skipper.step(29_500))
+        assertEquals(Skip(ad), skipper.step(30_000))
+    }
+
 }
