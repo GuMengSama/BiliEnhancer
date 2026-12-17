@@ -176,10 +176,13 @@ internal object SponsorDialogs {
     fun showSegmentList(
         activity: Activity,
         snapshot: PlaybackSnapshot?,
+        skippedMs: Long,
         livePositionFor: (VideoPage) -> Long?,
         userIdStore: SponsorUserIdStore,
         onSubmitted: (PlaybackSnapshot) -> Unit,
         log: Logger,
+        seekTo: (VideoPage, Long) -> Boolean,
+        fetchSegments: (VideoPage) -> Result<List<RawSegment>>,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (snapshot == null) {
@@ -187,9 +190,9 @@ internal object SponsorDialogs {
             return
         }
         val bvid = snapshot.bvid
-        val cid = snapshot.page.cid.toString()
         val userId = userIdStore.resolve(activity)
         val dark = isNightMode(activity)
+        val existing = AtomicReference<ExistingState>(ExistingState.Loading)
 
         val list = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -203,33 +206,48 @@ internal object SponsorDialogs {
                 showAccount(activity, userIdStore, log)
             }
             .setPositiveButton("提交片段") { _, _ ->
-                showSubmit(activity, snapshot, livePositionFor, userIdStore, onSubmitted, log)
+                showSubmit(activity, snapshot, livePositionFor, userIdStore, onSubmitted, log, existing, seekTo)
             }
             .create()
 
-        fun render(segments: List<RawSegment>?, error: String?) {
+        fun render(state: ExistingState) {
             list.removeAllViews()
+            if (skippedMs > 0) list.addView(note(activity, "本机累计跳过视频时长 ${SponsorContributor.formatTime(skippedMs)}"))
             if (SponsorContributor.checkUserId(userId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
                 list.addView(note(activity, "你的私人 ID 少于 ${SponsorContributor.SERVER_MIN_USER_ID_LENGTH} 位：服务器会忽略投票、拒绝提交。"))
             }
-            when {
-                segments == null && error == null -> list.addView(note(activity, "正在获取片段…"))
-                error != null -> list.addView(note(activity, "获取失败：$error"))
-                segments.isNullOrEmpty() -> list.addView(note(activity, "这个视频（当前分 P）还没有片段。"))
-                else -> segments.forEach { list.addView(segmentRow(activity, it, userId, dark, log)) }
+            when (state) {
+                ExistingState.Loading -> list.addView(note(activity, "正在获取片段…"))
+                is ExistingState.Failed -> list.addView(note(activity, "获取失败：${state.message}"))
+                is ExistingState.Loaded -> {
+                    if (state.segments.isEmpty()) {
+                        list.addView(note(activity, "这个视频（当前分 P）还没有片段。"))
+                    }
+                    state.segments.forEach { segment ->
+                        list.addView(segmentRow(activity, segment, snapshot.durationMs, userId, dark, log) { positionMs ->
+                            if (seekTo(snapshot.page, positionMs)) {
+                                safeDismiss(activity, dialog)
+                            } else {
+                                toast(activity, "无法跳转，请确认当前分 P 和视频时长")
+                            }
+                        })
+                    }
+                }
             }
         }
 
-        render(null, null)
+        render(ExistingState.Loading)
         dialog.show()
         io.execute {
-            val result = SponsorHttp.fetchAllSegments(bvid, cid)
+            val result = fetchSegments(snapshot.page)
+            val loaded: ExistingState = result.fold(
+                onSuccess = { ExistingState.Loaded(it) },
+                onFailure = { ExistingState.Failed(redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) },
+            )
+            existing.set(loaded)
             main.post {
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
-                result.fold(
-                    onSuccess = { render(it, null) },
-                    onFailure = { render(null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) },
-                )
+                render(loaded)
             }
         }
     }
@@ -237,9 +255,11 @@ internal object SponsorDialogs {
     private fun segmentRow(
         activity: Activity,
         segment: RawSegment,
+        durationMs: Long,
         userId: String,
         dark: Boolean,
         log: Logger,
+        onSeek: (Long) -> Unit,
     ) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(activity, Spacing.RELATED), 0, dp(activity, Spacing.RELATED))
@@ -255,19 +275,20 @@ internal object SponsorDialogs {
                 spec?.let { setTextColor(if (dark) it.brightColor else it.color) }
             },
         )
-        addView(
-            TextView(activity).apply {
-                text = "${segmentTimeRange(segment)} · 票数 ${segment.votes}"
-                textSize = 13f
-            },
-        )
+        val matches = SponsorBlock.matchesDuration((segment.videoDurationSec * 1000).toInt(), durationMs.toInt())
+        val startMs = if (segment.actionType == SponsorBlock.ACTION_FULL || !matches) null else seekPositionMs(segment.startSec)
+        val timeRange = segmentTimeRange(segment)
+        if (startMs != null) {
+            addView(smallButton(activity, "$timeRange · 跳到起点") { onSeek(startMs) })
+        }
+        addView(note(activity, if (startMs != null) "票数 ${segment.votes}" else "$timeRange · 票数 ${segment.votes}"))
         addView(
             LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START
                 addView(actionButton(activity, "👍") { sendVote(activity, segment, userId, VoteType.UPVOTE, null, log) })
                 addView(actionButton(activity, "👎") { sendVote(activity, segment, userId, VoteType.DOWNVOTE, null, log) })
-                addView(actionButton(activity, "撤销") { sendVote(activity, segment, userId, VoteType.UNDO, null, log) })
+                addView(actionButton(activity, "撤销投票") { sendVote(activity, segment, userId, VoteType.UNDO, null, log) })
                 addView(actionButton(activity, "改分类") { chooseNewCategory(activity, segment, userId, log) })
             },
         )
@@ -323,13 +344,15 @@ internal object SponsorDialogs {
         }
     }
 
-    fun showSubmit(
+    private fun showSubmit(
         activity: Activity,
         snapshot: PlaybackSnapshot,
         livePositionFor: (VideoPage) -> Long?,
         userIdStore: SponsorUserIdStore,
         onSubmitted: (PlaybackSnapshot) -> Unit,
         log: Logger,
+        existing: AtomicReference<ExistingState>,
+        seekTo: (VideoPage, Long) -> Boolean,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val bvid = snapshot.bvid
@@ -343,16 +366,8 @@ internal object SponsorDialogs {
             }
         }
 
-        val existing = AtomicReference<ExistingState>(ExistingState.Loading)
-        io.execute {
-            val loaded = SponsorHttp.fetchAllSegments(bvid, cid).fold(
-                onSuccess = { ExistingState.Loaded(it) },
-                onFailure = { ExistingState.Failed(redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) },
-            )
-            existing.set(loaded)
-        }
-
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dialog: AlertDialog
         fun rebuild() {
             rows.removeAllViews()
             videoDrafts.forEachIndexed { index, draft ->
@@ -362,6 +377,17 @@ internal object SponsorDialogs {
                         index = index,
                         draft = draft,
                         currentPositionMs = { livePositionFor(snapshot.page) },
+                        onPreview = {
+                            val positionMs = SponsorContributor.parseTime(draft.start)?.let(::seekPositionMs)
+                            when {
+                                positionMs == null -> toast(activity, "请输入有效的时间")
+                                seekTo(snapshot.page, positionMs) -> {
+                                    safeDismiss(activity, dialog)
+                                    toast(activity, "草稿已保留，可重新打开提交窗口继续编辑")
+                                }
+                                else -> toast(activity, "无法预览，请确认当前分 P 和视频时长")
+                            }
+                        },
                         onChanged = ::rebuild,
                         onRemove = {
                             videoDrafts.remove(draft)
@@ -402,7 +428,7 @@ internal object SponsorDialogs {
             addView(note(activity, "提交后片段会公开收录到空降助手数据库，请确认时间准确。时间格式：分:秒（如 1:23.5）或秒数。"))
         }
 
-        val dialog = AlertDialog.Builder(activity)
+        dialog = AlertDialog.Builder(activity)
             .setTitle("提交空降片段")
             .setView(ScrollView(activity).apply { addView(content) })
             .setNegativeButton("关闭", null)
@@ -513,6 +539,7 @@ internal object SponsorDialogs {
         index: Int,
         draft: SegmentDraft,
         currentPositionMs: () -> Long?,
+        onPreview: () -> Unit,
         onChanged: () -> Unit,
         onRemove: () -> Unit,
     ) = LinearLayout(activity).apply {
@@ -562,6 +589,9 @@ internal object SponsorDialogs {
                 addView(timeRow(activity, "开始", draft.start, currentPositionMs) { draft.start = it })
                 addView(timeRow(activity, "结束", draft.end, currentPositionMs) { draft.end = it })
             }
+        }
+        if (draft.action != SponsorBlock.ACTION_FULL) {
+            addView(smallButton(activity, "跳到起点预览", onPreview))
         }
     }
 
@@ -793,10 +823,18 @@ internal object SponsorDialogs {
     private fun isNightMode(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    private fun segmentTimeRange(segment: RawSegment): String = when (segment.actionType) {
-        SponsorBlock.ACTION_FULL -> "整个视频"
-        SponsorBlock.ACTION_POI -> SponsorContributor.formatTime(Math.round(segment.startSec * 1000))
-        else -> "${SponsorContributor.formatTime(Math.round(segment.startSec * 1000))} – ${SponsorContributor.formatTime(Math.round(segment.endSec * 1000))}"
+    private fun seekPositionMs(seconds: Double): Long? {
+        val milliseconds = seconds * 1000
+        return milliseconds.takeIf { it >= 0 && it < Long.MAX_VALUE.toDouble() }?.let { Math.round(it) }
+    }
+
+    private fun segmentTimeRange(segment: RawSegment): String {
+        if (segment.actionType == SponsorBlock.ACTION_FULL) return "整个视频"
+        val startMs = seekPositionMs(segment.startSec) ?: return "时间无效"
+        val start = SponsorContributor.formatTime(startMs)
+        if (segment.actionType == SponsorBlock.ACTION_POI) return start
+        val endMs = seekPositionMs(segment.endSec) ?: return start
+        return "$start – ${SponsorContributor.formatTime(endMs)}"
     }
 
     private fun actionButton(context: Context, label: String, onClick: () -> Unit) = Button(context).apply {

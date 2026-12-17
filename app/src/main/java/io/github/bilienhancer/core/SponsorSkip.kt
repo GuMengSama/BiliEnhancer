@@ -21,6 +21,13 @@ private val sponsorCategories = ModesSetting(
     SegmentCategory.entries.associate { it.key to it.defaultMode.key },
 )
 
+val sponsorSkipPromptSetting = BoolSetting(
+    key = "sponsor_skip_prompt",
+    title = "跳过后显示撤销按钮",
+    summary = "显示跳过的时长，5 秒内可撤销。关闭后仍保留手动跳过和空降提示。",
+    default = true,
+)
+
 val sponsorReportViewsSetting = BoolSetting(
     key = "sponsor_report_views",
     title = "回报跳过次数",
@@ -47,6 +54,7 @@ object SponsorSkip {
 
     /** Whether skipped segments report a view back to the primary server. */
     val reportViews: Boolean get() = sponsorReportViewsSetting.value
+    val showUndo: Boolean get() = sponsorSkipPromptSetting.value
 
     /** Stored private contributor ID from remote preferences, empty if not yet generated. */
     val privateUserId: String get() = sponsorAccountSetting.value
@@ -79,7 +87,7 @@ internal val sponsorSkip = Feature(
     category = Category.PLAYER,
     defaultOn = false,
     setting = sponsorCategories,
-    extraSettings = listOf(sponsorReportViewsSetting, sponsorAccountSetting),
+    extraSettings = listOf(sponsorSkipPromptSetting, sponsorReportViewsSetting, sponsorAccountSetting),
     rules = listOf(
         Rule.Method(MethodRef(SEEK_WIDGET, "bindPlayerContainer", listOf(PLAYER_CONTAINER))) { call ->
             val players = SponsorSkip.players ?: return@Method Outcome.Proceed

@@ -287,16 +287,20 @@ class InAppSettingsTest {
         val page = page(inApp = true, category = Category.PLAYER.name)
         val master = row(page, Features.SPONSOR_SKIP) as SwitchPreferenceCompat
         val modes = row(page, "sponsor_categories")
+        val undo = row(page, "sponsor_skip_prompt") as SwitchPreferenceCompat
         val report = row(page, "sponsor_report_views") as SwitchPreferenceCompat
         val account = row(page, "sponsor_private_user_id")
 
         assertFalse(modes.isEnabled)
+        assertFalse(undo.isEnabled)
         assertFalse(report.isEnabled)
         assertFalse(account.isEnabled)
 
         master.performClick()
         flush()
         assertTrue(modes.isEnabled)
+        assertTrue(undo.isEnabled)
+        assertTrue(undo.isChecked)
         assertTrue(report.isEnabled)
         assertTrue(account.isEnabled)
         assertTrue(report.isChecked)
@@ -313,6 +317,7 @@ class InAppSettingsTest {
         master.performClick()
         flush()
         assertFalse(modes.isEnabled)
+        assertFalse(undo.isEnabled)
         assertFalse(report.isEnabled)
         assertFalse(account.isEnabled)
     }

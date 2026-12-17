@@ -24,25 +24,27 @@ internal class SponsorManualPrompt {
     private var shownView: WeakReference<View>? = null
     private var dismissRunnable: Runnable? = null
 
+    val isShowing: Boolean get() = shownView?.get()?.parent != null
+
     fun show(
         activity: Activity,
         title: String,
         subtitle: String,
         actionLabel: String,
         accentColor: Int,
+        durationMs: Long = DURATION_MS,
+        above: SponsorManualPrompt? = null,
         onAction: () -> Unit,
-    ) {
-        if (activity.isFinishing || activity.isDestroyed) return
+    ): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
         dismiss()
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
             ?: activity.window?.decorView as? ViewGroup
-            ?: return
-        root.findViewWithTag<View>(PROMPT_TAG)?.let(::removeFromParent)
+            ?: return false
 
         fun dp(v: Int): Int = (v * activity.resources.displayMetrics.density + 0.5f).toInt()
 
         val prompt = LinearLayout(activity).apply {
-            tag = PROMPT_TAG
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
@@ -138,7 +140,8 @@ internal class SponsorManualPrompt {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
         ).apply {
-            bottomMargin = dp(CONTROLS_CLEARANCE_DP)
+            val lower = above?.shownView?.get()
+            bottomMargin = dp(CONTROLS_CLEARANCE_DP) + if (lower?.parent === root) maxOf(dp(LOWER_PROMPT_MIN_HEIGHT_DP), lower.height) + dp(Spacing.RELATED) else 0
             marginStart = dp(Spacing.GUTTER)
             marginEnd = dp(Spacing.GUTTER)
         }
@@ -152,7 +155,8 @@ internal class SponsorManualPrompt {
             dismissRunnable = null
         }
         dismissRunnable = hide
-        main.postDelayed(hide, DURATION_MS)
+        main.postDelayed(hide, durationMs)
+        return true
     }
 
     fun dismiss() {
@@ -169,7 +173,9 @@ internal class SponsorManualPrompt {
     private companion object {
         /** Placement above the player's control bar, not a gap between two elements. */
         const val CONTROLS_CLEARANCE_DP = 88
-        const val PROMPT_TAG = "bilienhancer_sponsor_manual_prompt"
+
+        /** Height assumed for a prompt below that has not been laid out yet. */
+        const val LOWER_PROMPT_MIN_HEIGHT_DP = 56
         const val BACKGROUND_COLOR = 0xE0222226.toInt()
         const val SECONDARY_TEXT_COLOR = 0xCCFFFFFF.toInt()
         const val ACTION_BACKGROUND_COLOR = 0xFFFB7299.toInt()

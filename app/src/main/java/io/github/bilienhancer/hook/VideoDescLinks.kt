@@ -28,7 +28,7 @@ internal class DescLinkEntry(
 
 /**
  * Appends clickable inline links (such as 「视频数据」「下载视频」「AI 总结」「空降助手」) to the video description
- * TextView inside video detail activities through a single shared hook and touch listener.
+ * TextView inside video detail activities. The same hook handles the full-video badge on the title.
  *
  * Uses a non-invasive touch listener that only consumes taps landing inside an appended link span, leaving
  * Bilibili's own expand/collapse, click listeners, and long-press text selection untouched. Installed lazily on
@@ -38,9 +38,10 @@ internal class VideoDescLinks(
     private val xposed: XposedInterface,
     private val log: Logger,
     private val entries: List<DescLinkEntry>,
+    private val titleBadge: SponsorTitleBadge,
 ) {
     private val attempted = AtomicBoolean(false)
-    private val descIdCache = ConcurrentHashMap<Int, Boolean>()
+    private val viewKinds = ConcurrentHashMap<Int, Kind>()
     private val detailClassCache = WeakHashMap<Class<*>, Boolean>()
     private val decoratedPerActivity = WeakHashMap<Activity, WeakReference<TextView>>()
 
@@ -73,11 +74,13 @@ internal class VideoDescLinks(
 
     private fun tryRewrite(tv: TextView?, text: CharSequence?): CharSequence? {
         if (tv == null || text == null || tv.id == View.NO_ID) return null
-        val active = entries.filter { it.isEnabled() }
-        if (active.isEmpty()) return null
+        val kind = viewKind(tv)
+        if (kind == Kind.OTHER) return null
         val activity = unwrapActivity(tv.context) ?: return null
         if (!isVideoDetailActivity(activity)) return null
-        if (!isDescriptionView(tv)) return null
+        if (kind == Kind.TITLE) return runCatching { titleBadge.bind(activity, tv, text) }.getOrNull()
+        val active = entries.filter { it.isEnabled() }
+        if (active.isEmpty()) return null
         val raw = text.toString()
         if (raw.isBlank()) return null
         if ((text as? Spanned)?.getSpans(0, text.length, LinkMarkerSpan::class.java)?.isNotEmpty() == true) return null
@@ -190,13 +193,19 @@ internal class VideoDescLinks(
         }
     }
 
-    private fun isDescriptionView(tv: TextView): Boolean {
+    private enum class Kind { TITLE, DESCRIPTION, OTHER }
+
+    private fun viewKind(tv: TextView): Kind {
         val id = tv.id
-        descIdCache[id]?.let { return it }
-        val resName = runCatching { tv.resources.getResourceEntryName(id).lowercase() }.getOrNull() ?: return false
-        val matched = resName in ALLOWED_DESC_RES_NAMES
-        descIdCache[id] = matched
-        return matched
+        viewKinds[id]?.let { return it }
+        val name = runCatching { tv.resources.getResourceEntryName(id).lowercase() }.getOrNull() ?: return Kind.OTHER
+        val kind = when (name) {
+            "title" -> Kind.TITLE
+            in ALLOWED_DESC_RES_NAMES -> Kind.DESCRIPTION
+            else -> Kind.OTHER
+        }
+        viewKinds[id] = kind
+        return kind
     }
 
     private fun isVideoDetailActivity(activity: Activity): Boolean = synchronized(detailClassCache) {

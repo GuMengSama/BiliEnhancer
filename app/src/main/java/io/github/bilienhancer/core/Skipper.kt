@@ -28,39 +28,102 @@ class Skipper(
     private var prompted: Segment? = null
     private var skipLanding: Int? = null
 
-    /** Called with the player position in milliseconds every [TICK_MS] while it plays, and after each seek. */
-    fun step(position: Int): Step {
-        skipped?.let { if (position < it.start) skipped = null }
-        prompted?.let { if (position < it.start) prompted = null }
+    private var lateIntro = false
+    private var earlyAutoLanding = false
+    private var earlyManualLanding = false
+    private var previousPosition = 0
 
-        segments.firstOrNull { it != skipped && position >= it.start && position < it.end && position - it.start < ENTRY_MS }
-            ?.let {
-                skipped = it
-                skipLanding = it.end
-                return Step.Skip(it)
+    /** Lets the next sample catch an opening auto segment that loaded after its entry window. */
+    fun allowLateIntro() {
+        lateIntro = true
+    }
+
+    /** Suppresses segments at the intended destination, including a slightly early seek landing. */
+    fun suppressAt(position: Int) {
+        lateIntro = false
+        skipLanding = null
+        segments.firstOrNull { position >= it.start && position < it.end }?.let {
+            skipped = it
+            earlyAutoLanding = true
+        }
+        manual.firstOrNull { position >= it.start && position < it.end }?.let {
+            prompted = it
+            earlyManualLanding = true
+        }
+        previousPosition = position
+    }
+
+    /** Called with the media position in milliseconds and playback speed. Recheck delays use wall time. */
+    fun step(position: Int, speed: Float = 1f): Step {
+        skipped?.let {
+            if (position >= it.start) {
+                earlyAutoLanding = false
+            } else if (!earlyAutoLanding || it.start - position > EARLY_LANDING_MS ||
+                (previousPosition < it.start && position < previousPosition)
+            ) {
+                skipped = null
+                earlyAutoLanding = false
             }
+        }
+        prompted?.let {
+            if (position >= it.start) {
+                earlyManualLanding = false
+            } else if (!earlyManualLanding || it.start - position > EARLY_LANDING_MS ||
+                (previousPosition < it.start && position < previousPosition)
+            ) {
+                prompted = null
+                earlyManualLanding = false
+            }
+        }
+        previousPosition = position
+
+        val catchIntro = lateIntro && position < LATE_INTRO_MS
+        lateIntro = false
+        var nextStart = Int.MAX_VALUE
+        for (segment in segments) {
+            if (segment.start > position) {
+                nextStart = segment.start
+                break
+            }
+            if (segment != skipped && position < segment.end &&
+                (position - segment.start < ENTRY_MS || (catchIntro && segment.start < ENTRY_MS))
+            ) {
+                skipped = segment
+                earlyAutoLanding = false
+                skipLanding = segment.end
+                return Step.Skip(segment)
+            }
+        }
 
         val landed = skipLanding
         val nearLanding = landed != null && position >= landed && position - landed < ENTRY_MS
         if (landed != null && !nearLanding) skipLanding = null
 
-        manual.firstOrNull { seg ->
-            seg != prompted && position >= seg.start && position < seg.end &&
-                (position - seg.start < ENTRY_MS || nearLanding)
-        }?.let {
-            prompted = it
-            skipLanding = null
-            return Step.Prompt(it)
+        for (segment in manual) {
+            if (segment.start > position) {
+                nextStart = minOf(nextStart, segment.start)
+                break
+            }
+            if (segment != prompted && position < segment.end &&
+                (position - segment.start < ENTRY_MS || nearLanding)
+            ) {
+                prompted = segment
+                earlyManualLanding = false
+                skipLanding = null
+                return Step.Prompt(segment)
+            }
         }
 
-        val nextAuto = segments.firstOrNull { it.start > position }?.start
-        val nextManual = manual.firstOrNull { it.start > position }?.start
-        val nextStart = listOfNotNull(nextAuto, nextManual).minOrNull() ?: return Step.Play
-        return if (nextStart - position < TICK_MS) Step.Recheck(nextStart - position) else Step.Play
+        if (nextStart == Int.MAX_VALUE) return Step.Play
+        val rate = if (speed.isFinite() && speed > 0f) speed else 1f
+        val delay = (nextStart.toDouble() - position) / rate
+        return if (delay < TICK_MS) Step.Recheck(kotlin.math.ceil(delay).toInt()) else Step.Play
     }
 
     companion object {
         const val TICK_MS = 1000
         const val ENTRY_MS = 2000
+        private const val EARLY_LANDING_MS = 1000
+        private const val LATE_INTRO_MS = 10_000
     }
 }

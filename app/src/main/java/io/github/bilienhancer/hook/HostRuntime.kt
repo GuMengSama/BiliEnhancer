@@ -18,6 +18,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
+private const val SPONSOR_SKIPPED_MS = "sponsor_skipped_ms"
+
 /** [dataDir] is the host's data dir, where the counts are kept across restarts; null keeps them for this process only. */
 class HostRuntime(
     private val module: XposedModule,
@@ -64,7 +66,10 @@ class HostRuntime(
             classLoader, log,
             live = { router.live(Features.SPONSOR_SKIP) },
             fail = { router.fail(Features.SPONSOR_SKIP, it) },
-            skipped = { router.count(Features.SPONSOR_SKIP) },
+            skipped = { distance ->
+                router.count(Features.SPONSOR_SKIP)
+                counts.add(SPONSOR_SKIPPED_MS, distance)
+            },
         )
     }
     private val videoToolsTracker by lazy {
@@ -77,6 +82,7 @@ class HostRuntime(
     private val videoDescLinks by lazy {
         VideoDescLinks(
             xposed = module,
+            titleBadge = sponsorPlayers.titleBadge,
             log = log,
             entries = listOf(
                 DescLinkEntry(
@@ -122,9 +128,13 @@ class HostRuntime(
                     isEnabled = { router.live(Features.SPONSOR_SKIP) },
                     onClick = { activity ->
                         try {
+                            val snapshot = sponsorPlayers.currentSnapshot(activity)
                             SponsorDialogs.showSegmentList(
                                 activity = activity,
-                                snapshot = sponsorPlayers.currentSnapshot(activity),
+                                snapshot = snapshot,
+                                skippedMs = counts[SPONSOR_SKIPPED_MS],
+                                seekTo = { page, position -> sponsorPlayers.seekTo(activity, page, position) },
+                                fetchSegments = sponsorPlayers::fetchSegments,
                                 livePositionFor = { page -> sponsorPlayers.livePositionFor(activity, page) },
                                 userIdStore = sponsorUserIdStore,
                                 onSubmitted = { sponsorPlayers.refreshPage(it.page) },
@@ -173,6 +183,7 @@ class HostRuntime(
         }
         step("sponsor players") {
             SponsorSkip.players = sponsorPlayers
+            config.subscribe(sponsorPlayers::refreshTitleBadges)
             VideoTools.observer = videoToolsTracker
             videoDescLinks.ensureInstalled()
         }

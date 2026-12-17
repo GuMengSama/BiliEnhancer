@@ -19,6 +19,41 @@ class HedgeTest {
     private fun hedge() = Hedge(listOf(a, b, c))
 
     @Test
+    fun unrelatedVideoOrPageWaitsForARequestedPageWithMarks() {
+        val page = VideoPage(aid = 1, cid = 10)
+        val collision = """{"videoID":"collision","segments":[{"category":"sponsor","segment":[1,2]}]}"""
+        val anotherPage = """{"videoID":"target","segments":[{"cid":20,"category":"sponsor","segment":[1,2]}]}"""
+        val unscoped = """{"videoID":"target","segments":[{"category":"sponsor","segment":[2,3]}]}"""
+        val misses = listOf("[$collision]", "[$anotherPage]")
+        for (body in misses) {
+            val hedge = hedge()
+            hedge.start()
+            hedge.hedgeTimer()
+            assertEquals(Wait, hedge.replied(b, SponsorBlock.pageReply(200, "target", page) { body }))
+            val matching = SponsorBlock.pageReply(200, "target", page) { "[$unscoped,$anotherPage,$collision]" } as Reply.Found
+            val winner = hedge.replied(a, matching) as Done
+            assertEquals(a, winner.server)
+            assertEquals(true, winner.found)
+            assertEquals(2, SponsorBlock.parseAll(winner.body, "target").size)
+            assertEquals(emptyList<RawSegment>(), SponsorBlock.parseAll(winner.body, "collision"))
+        }
+    }
+
+    @Test
+    fun anotherPageBucketSurvivesAnEarlierEmptyReply() {
+        val page = VideoPage(aid = 1, cid = 10)
+        val body = """[{"videoID":"target","segments":[{"cid":20,"category":"sponsor","segment":[1,2]}]}]"""
+        val hedge = hedge()
+        hedge.start()
+        hedge.hedgeTimer()
+        assertEquals(Wait, hedge.replied(a, Reply.Empty))
+        val winner = hedge.replied(b, SponsorBlock.pageReply(200, "target", page) { body }) as Done
+        assertEquals(b, winner.server)
+        assertEquals(false, winner.found)
+        assertEquals(1, SponsorBlock.parseAll(winner.body, "target", "20").size)
+    }
+
+    @Test
     fun startAsksTheFirstCandidateOnly() {
         assertEquals(Launch(a), hedge().start())
     }

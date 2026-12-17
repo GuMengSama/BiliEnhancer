@@ -36,6 +36,7 @@ internal class SegmentBar(
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val thumbRect = RectF()
     private val minHighlightPx = (3f * view.resources.displayMetrics.density).coerceAtLeast(3f)
 
     override fun draw(canvas: Canvas) {
@@ -93,7 +94,8 @@ internal class SegmentBar(
         val bounds = bar.thumb?.bounds ?: return null
         val dx = (bar.paddingLeft - bar.thumbOffset).toFloat()
         val dy = bar.paddingTop.toFloat()
-        return RectF(bounds.left + dx, bounds.top + dy, bounds.right + dx, bounds.bottom + dy)
+        thumbRect.set(bounds.left + dx, bounds.top + dy, bounds.right + dx, bounds.bottom + dy)
+        return thumbRect
     }
 
     override fun setAlpha(alpha: Int) = Unit

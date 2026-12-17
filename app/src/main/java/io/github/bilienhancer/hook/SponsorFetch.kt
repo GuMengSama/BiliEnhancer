@@ -6,6 +6,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Reply
 import io.github.bilienhancer.core.ServerRotation
 import io.github.bilienhancer.core.SponsorBlock
+import io.github.bilienhancer.core.VideoPage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -31,68 +32,62 @@ internal object SponsorFetch {
     private val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
 
     /**
-     * The reply text, `[]` when nothing is marked. Starts with the healthiest preferred server and hedges up to
+     * The bucket entries for the requested video, or `[]` when the video is absent. Starts with the healthiest preferred server and hedges up to
      * [MAX_IN_FLIGHT] concurrent requests (up to [MAX_ATTEMPTS] servers on failures), putting failing servers into
      * exponential backoff and cancelling slower in-flight attempts once a winner decides. Throws the last error when
      * all attempted servers fail.
      */
-    fun get(bvid: String, log: Logger): String {
+    fun get(bvid: String, page: VideoPage, log: Logger): String {
         val candidates = rotation.order().take(MAX_ATTEMPTS)
         val hedge = Hedge(candidates, maxInFlight = MAX_IN_FLIGHT)
         val replies = LinkedBlockingQueue<Pair<String, Reply>>()
         val active = HashMap<String, Attempt>()
         var action = hedge.start()
         var deadline = System.nanoTime()
-        while (true) {
-            when (action) {
-                is HedgeAction.Launch -> {
-                    val server = action.server
-                    val attempt = Attempt(SponsorBlock.url(server, bvid))
-                    active[server] = attempt
-                    pool.execute { replies.put(server to attempt.run()) }
-                    deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
-                }
-                is HedgeAction.Done -> {
-                    cancelRemaining(active, keep = action.server)
-                    if (action.server != candidates.first()) log.info("sponsor: server ${action.server}")
-                    rotation.worked(action.server, prefer = action.found)
-                    return action.body
-                }
-                is HedgeAction.Fail -> {
-                    cancelRemaining(active, keep = null)
-                    throw action.error
-                }
-                HedgeAction.Wait -> Unit
-            }
-            val reply = replies.poll(maxOf(deadline - System.nanoTime(), 0), TimeUnit.NANOSECONDS)
-            if (reply == null) {
-                deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
-                action = hedge.hedgeTimer()
-            } else {
-                val (server, outcome) = reply
-                active.remove(server)
-                when (outcome) {
-                    is Reply.Failed -> {
-                        rotation.failed(server)
-                        log.info("sponsor: $server failed (${outcome.error.message})")
+        try {
+            while (true) {
+                when (action) {
+                    is HedgeAction.Launch -> {
+                        val server = action.server
+                        val attempt = Attempt(SponsorBlock.url(server, bvid), bvid, page)
+                        active[server] = attempt
+                        pool.execute { replies.put(server to attempt.run()) }
+                        deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
                     }
-                    is Reply.Found, Reply.Empty -> rotation.worked(server, prefer = false)
+                    is HedgeAction.Done -> {
+                        if (action.server != candidates.first()) log.info("sponsor: server ${action.server}")
+                        rotation.worked(action.server, prefer = action.found)
+                        return action.body
+                    }
+                    is HedgeAction.Fail -> throw action.error
+                    HedgeAction.Wait -> Unit
                 }
-                action = hedge.replied(server, outcome)
+                val reply = replies.poll(maxOf(deadline - System.nanoTime(), 0), TimeUnit.NANOSECONDS)
+                if (reply == null) {
+                    deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
+                    action = hedge.hedgeTimer()
+                } else {
+                    val (server, outcome) = reply
+                    active.remove(server)
+                    when (outcome) {
+                        is Reply.Failed -> {
+                            rotation.failed(server)
+                            log.info("sponsor: $server failed (${outcome.error.message})")
+                        }
+                        is Reply.Found, is Reply.NoMatch, Reply.Empty -> rotation.worked(server, prefer = false)
+                    }
+                    action = hedge.replied(server, outcome)
+                }
+            }
+        } finally {
+            for (attempt in active.values) {
+                attempt.markCancelled()
+                pool.execute { attempt.disconnect() }
             }
         }
     }
 
-    private fun cancelRemaining(active: MutableMap<String, Attempt>, keep: String?) {
-        val toCancel = active.entries.filter { it.key != keep }.map { it.value }
-        active.clear()
-        for (attempt in toCancel) {
-            attempt.markCancelled()
-            pool.execute { attempt.disconnect() }
-        }
-    }
-
-    private class Attempt(private val url: String) {
+    private class Attempt(private val url: String, private val bvid: String, private val page: VideoPage) {
         @Volatile private var cancelled = false
         @Volatile private var connection: HttpURLConnection? = null
 
@@ -109,7 +104,7 @@ internal object SponsorFetch {
                 val code = conn.responseCode
                 var drained = true
                 val reply = when (code) {
-                    200 -> Reply.of(200) { conn.inputStream.use(::read) }
+                    200 -> SponsorBlock.pageReply(200, bvid, page) { conn.inputStream.use(::read) }
                     404 -> {
                         drained = drainSmall(conn.errorStream)
                         Reply.Empty
