@@ -33,7 +33,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -70,7 +69,7 @@ fun MinePurifyPage(
             ),
         ) {
             item("control") {
-                Card(Modifier.padding(Spacing.GUTTER.dp), insideMargin = PaddingValues(Spacing.INSET.dp)) {
+                Card(Modifier.padding(start = Spacing.GUTTER.dp, top = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp), insideMargin = PaddingValues(Spacing.INSET.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = Spacing.PART.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -111,7 +110,7 @@ fun MinePurifyPage(
                 }
             }
             item("canvas-title") {
-                SmallTitle(if (previewMode) "效果预览" else "页面画布 · 点击模块切换隐藏")
+                SectionTitle(if (previewMode) "效果预览" else "页面画布 · 点击模块切换隐藏")
             }
             item("canvas") {
                 MineCanvas(

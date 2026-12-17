@@ -276,7 +276,7 @@ internal fun StatusDot(color: Color) {
 @Composable
 private fun InfoCard(link: Link, diagnostics: Diagnostics?) {
     SpecCard(
-        Modifier.padding(start = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp, bottom = Spacing.GUTTER.dp),
+        Modifier.padding(horizontal = Spacing.GUTTER.dp),
         stringResource(R.string.info_module) to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         stringResource(R.string.info_framework) to when (link) {
             is Link.Connected -> stringResource(R.string.framework_version, link.info.name, link.info.version, link.info.api)

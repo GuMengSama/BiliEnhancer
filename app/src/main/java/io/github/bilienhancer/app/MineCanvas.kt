@@ -28,6 +28,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -91,6 +94,10 @@ private const val HIDDEN_ALPHA = 0.3f
 
 private const val TAG_HEIGHT = 20
 
+/** Grid label size, and the smallest it shrinks to so a long name fits its column instead of being cut. */
+private const val GRID_LABEL_SP = 13
+private const val GRID_LABEL_MIN_SP = 10
+
 /** The page as the host shows it, with each hideable block tappable. [onToggleToken] flips one token, [onApplyHidden] replaces the set. */
 @Composable
 fun MineCanvas(
@@ -138,7 +145,7 @@ private fun Hideable(
         if (marked) {
             HostTag(
                 "已隐藏",
-                Spacing.RELATED,
+                Spacing.TIGHT,
                 Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(6.dp)).background(Color(0xFF999999)),
                 fontSize = 9.sp,
                 color = Color.White,
@@ -231,7 +238,7 @@ private fun VipBanner(p: HostPalette, marked: Boolean, enabled: Boolean, onClick
         Modifier.cardMargin().fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
-            Modifier.fillMaxSize().background(p.vipBackground).padding(horizontal = Spacing.INSET.dp),
+            Modifier.fillMaxSize().background(p.vipBackground).padding(horizontal = Spacing.PART.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TIGHT.dp)) {
@@ -254,7 +261,7 @@ private fun VipBanner(p: HostPalette, marked: Boolean, enabled: Boolean, onClick
 @Composable
 private fun PinkPill(p: HostPalette, text: String, fontSize: androidx.compose.ui.unit.TextUnit, leading: ImageVector? = null) {
     Row(
-        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(p.pink).padding(horizontal = Spacing.PART.dp),
+        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(p.pink).padding(horizontal = Spacing.RELATED.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) Icon(leading, contentDescription = null, Modifier.padding(end = Spacing.TIGHT.dp).size(16.dp), tint = Color.White)
@@ -268,7 +275,7 @@ private fun LiveTip(p: HostPalette, marked: Boolean, enabled: Boolean, onClick: 
         marked,
         Modifier.cardMargin().fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick),
     ) {
-        Row(Modifier.fillMaxWidth().background(p.vipBackground).padding(Spacing.INSET.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(p.vipBackground).padding(Spacing.PART.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("直播提醒横幅", Modifier.weight(1f), fontSize = 14.sp, color = p.text, textDecoration = strike(marked))
             Chevron(p, 16)
         }
@@ -285,7 +292,7 @@ private fun CreatorBanner(p: HostPalette, banner: MineCanvasBlock.CreatorBanner,
                 .fillMaxWidth()
                 .background(Brush.horizontalGradient(0.55f to p.surface, 1f to p.creatorGlow))
                 .border(1.dp, p.creatorBorder, shape)
-                .padding(Spacing.INSET.dp),
+                .padding(Spacing.PART.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.TIGHT.dp)) {
@@ -327,7 +334,7 @@ private fun SpecialCard(p: HostPalette, card: MineCanvasBlock.Card, enabled: Boo
     ) {
         Text(
             card.title,
-            Modifier.fillMaxWidth().background(p.chip).padding(Spacing.INSET.dp),
+            Modifier.fillMaxWidth().background(p.chip).padding(Spacing.PART.dp),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             color = p.text,
@@ -399,15 +406,13 @@ private fun GridTile(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onC
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             HostIcon(item.icon, 24.dp, itemFallback(item.title), p.pink)
-            Text(
+            BasicText(
                 item.title,
-                Modifier.padding(top = Spacing.TIGHT.dp, start = Spacing.TIGHT.dp, end = Spacing.TIGHT.dp),
-                fontSize = 13.sp,
-                maxLines = 1,
+                Modifier.padding(top = Spacing.TIGHT.dp),
+                style = TextStyle(color = p.text, fontSize = GRID_LABEL_SP.sp, textAlign = TextAlign.Center, textDecoration = strike(item.marked)),
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                textDecoration = strike(item.marked),
-                color = p.text,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = GRID_LABEL_MIN_SP.sp, maxFontSize = GRID_LABEL_SP.sp),
             )
         }
     }

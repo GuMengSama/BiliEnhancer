@@ -86,7 +86,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -583,7 +582,7 @@ private fun SettingsPage(
         ) {
             statusCards(link, diagnostics, state, onOpenStatus)
             for (sectionGroup in groups) {
-                item("group-title-${sectionGroup.group}") { SmallTitle(sectionGroup.title) }
+                item("group-title-${sectionGroup.group}") { SectionTitle(sectionGroup.title) }
                 item("group-${sectionGroup.group}") {
                     Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                         for (section in sectionGroup.sections) {
@@ -608,7 +607,7 @@ private fun SettingsPage(
                     }
                 }
             }
-            item("appearance-title") { SmallTitle(stringResource(R.string.appearance_title)) }
+            item("appearance-title") { SectionTitle(stringResource(R.string.appearance_title)) }
             item("appearance") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     AppearancePreference(Appearance.SETTINGS_STYLE, SettingsIcons.Palette, link, onIntSetting)

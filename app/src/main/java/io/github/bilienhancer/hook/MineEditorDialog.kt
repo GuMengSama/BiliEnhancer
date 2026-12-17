@@ -187,7 +187,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
 
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpi(Spacing.GUTTER), dpi(Spacing.RELATED), dpi(Spacing.GUTTER), dpi(Spacing.SECTION))
+            setPadding(dpi(Spacing.SURFACE), dpi(Spacing.RELATED), dpi(Spacing.SURFACE), dpi(Spacing.SECTION))
         }
         content.addView(canvas)
         content.addView(
@@ -312,7 +312,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         val body = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(p.vipBackground)
-            setPadding(dpi(Spacing.INSET), 0, dpi(Spacing.INSET), 0)
+            setPadding(dpi(Spacing.PART), 0, dpi(Spacing.PART), 0)
         }
         val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val title = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -343,7 +343,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         val body = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(p.vipBackground)
-            setPadding(dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET))
+            setPadding(dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART))
         }
         body.addView(label("直播提醒横幅", 14f, p.text).apply { strike(tip.marked) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         body.addView(Glyph(activity, false, p.secondary), LinearLayout.LayoutParams(dpi(16), dpi(16)))
@@ -359,7 +359,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
                 cornerRadius = dp(8f)
                 setStroke(dpi(1), p.creatorBorder)
             }
-            setPadding(dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET))
+            setPadding(dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART))
         }
         val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val title = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -391,7 +391,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private fun card(card: MineCanvasBlock.Card): View {
         val title = label(card.title, 15f, p.text, bold = true).apply {
             setBackgroundColor(p.chip)
-            setPadding(dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET))
+            setPadding(dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART))
             strike(card.marked)
         }
         val cell = hideable(title, FrameLayout.LayoutParams(MATCH, WRAP), card.marked) { toggle(card.token) }
@@ -425,7 +425,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
                 gravity = Gravity.CENTER
                 setSingleLine()
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(dpi(Spacing.TIGHT), 0, dpi(Spacing.TIGHT), 0)
+                setAutoSizeTextTypeUniformWithConfiguration(GRID_LABEL_MIN_SP, 13, 1, TypedValue.COMPLEX_UNIT_SP)
                 strike(item.marked)
             },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(Spacing.TIGHT) },
@@ -478,7 +478,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         val pill = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = pill(p.pink, 15f)
-            setPadding(dpi(Spacing.PART), 0, dpi(Spacing.PART), 0)
+            setPadding(dpi(Spacing.RELATED), 0, dpi(Spacing.RELATED), 0)
         }
         if (upload) pill.addView(Glyph(activity, true, Color.WHITE), LinearLayout.LayoutParams(dpi(16), dpi(16)).apply { marginEnd = dpi(Spacing.TIGHT) })
         pill.addView(label(text, 15f, Color.WHITE, bold = true).apply { setSingleLine() })
@@ -497,7 +497,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         if (marked) content.alpha = 0.3f
         cell.addView(content, params)
         if (marked) {
-            val tag = tag("已隐藏", 9f, Color.WHITE, Spacing.RELATED).apply { background = pill(0xFF999999.toInt(), 6f) }
+            val tag = tag("已隐藏", 9f, Color.WHITE, Spacing.TIGHT).apply { background = pill(0xFF999999.toInt(), 6f) }
             cell.addView(tag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
         }
         if (tappable && !controller.preview) cell.setOnClickListener { onClick() }
@@ -609,6 +609,9 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private companion object {
         const val SHEET_HEIGHT = 0.92f
         const val TAG_HEIGHT = 20
+
+        /** Smallest grid label size, so a long name shrinks to fit its column instead of being cut. */
+        const val GRID_LABEL_MIN_SP = 10
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     }

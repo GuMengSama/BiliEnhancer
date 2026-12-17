@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextButtonColors
@@ -109,23 +108,23 @@ internal fun StatusPage(
             if (d == null) return@LazyColumn
             val points = d.points
             if (broken.isNotEmpty()) {
-                item("broken-title") { SmallTitle(stringResource(R.string.broken_title)) }
-                items(broken, key = { "broken-${it.feature.key}" }) { BrokenCard(it) }
+                item("broken-title") { SectionTitle(stringResource(R.string.broken_title)) }
+                itemsIndexed(broken, key = { _, it -> "broken-${it.feature.key}" }) { i, it -> BrokenCard(it, if (i > 0) Spacing.GUTTER else 0) }
             }
             for ((category, features) in enabled) {
-                item("features-title-${category.name}") { SmallTitle(category.title) }
+                item("features-title-${category.name}") { SectionTitle(category.title) }
                 item("features-${category.name}") { FeaturesCard(features, statuses) }
             }
             if (points.isNotEmpty()) {
-                item("points-title") { SmallTitle(stringResource(R.string.hooks_title)) }
+                item("points-title") { SectionTitle(stringResource(R.string.hooks_title)) }
                 item("points") { PointsCard(points) }
             }
-            item("diag-title") { SmallTitle(stringResource(R.string.diag_title)) }
+            item("diag-title") { SectionTitle(stringResource(R.string.diag_title)) }
             item("diag") {
                 SpecCard(Modifier.padding(horizontal = Spacing.GUTTER.dp), stringResource(R.string.diag_process) to d.process, stringResource(R.string.diag_config) to d.config)
             }
             if (BuildConfig.DEBUG && points.isNotEmpty()) {
-                item("debug-title") { SmallTitle(stringResource(R.string.debug_title)) }
+                item("debug-title") { SectionTitle(stringResource(R.string.debug_title)) }
                 item("debug") {
                     Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                         val simulatedRename = (link as? Link.Connected)?.simulatedRename.orEmpty()
@@ -235,11 +234,11 @@ private fun Summary(state: ModuleState, report: StoredReport?, rescan: Rescan) {
 }
 
 @Composable
-private fun BrokenCard(broken: Broken) {
+private fun BrokenCard(broken: Broken, gapAbove: Int) {
     val context = LocalContext.current
     var open by rememberSaveable(broken.feature.key) { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Card(Modifier.padding(start = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp, bottom = Spacing.GUTTER.dp)) {
+    Card(Modifier.padding(start = Spacing.GUTTER.dp, top = gapAbove.dp, end = Spacing.GUTTER.dp)) {
         Column(Modifier.fillMaxWidth().padding(Spacing.INSET.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(Tone.Warn.color())

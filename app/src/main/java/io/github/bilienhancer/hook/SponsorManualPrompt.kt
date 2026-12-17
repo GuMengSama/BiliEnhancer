@@ -47,7 +47,7 @@ internal class SponsorManualPrompt {
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             elevation = dp(12).toFloat()
-            setPadding(dp(Spacing.PART), dp(Spacing.PART), dp(Spacing.PART), dp(Spacing.PART))
+            setPadding(dp(Spacing.INSET), dp(Spacing.PART), dp(Spacing.INSET), dp(Spacing.PART))
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
                 setColor(BACKGROUND_COLOR)

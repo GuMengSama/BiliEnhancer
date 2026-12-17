@@ -14,6 +14,7 @@ import android.text.style.ReplacementSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.Editable
+import android.text.TextDirectionHeuristics
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
@@ -69,7 +70,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
     private val toggle = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(ACCENT)
-        setPadding(0, dp(Spacing.RELATED), 0, 0)
+        setPadding(0, dp(Spacing.RELATED), 0, dp(Spacing.RELATED))
         setOnClickListener {
             expanded = !expanded
             redraw()
@@ -107,7 +108,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
 
     private fun chip(entry: String, matchStart: Int, matchLength: Int) = TextView(context).apply {
         text = SpannableString("$entry$CLOSE").apply {
-            setSpan(LeadingGap(dp(Spacing.TIGHT)), entry.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(LeadingGap(dp(Spacing.TIGHT), TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(entry, 0, entry.length)), entry.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (matchStart >= 0) {
                 setSpan(ForegroundColorSpan(ACCENT), matchStart, matchStart + matchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(StyleSpan(Typeface.BOLD), matchStart, matchStart + matchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -117,7 +118,7 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
         if (rejects(entry)) setTextColor(ERROR)
         gravity = Gravity.CENTER_VERTICAL
         minHeight = dp(CHIP_MIN_HEIGHT_DP)
-        setPadding(dp(Spacing.PART), 0, dp(Spacing.RELATED), 0)
+        setPaddingRelative(dp(Spacing.PART), 0, dp(Spacing.RELATED), 0)
         background = GradientDrawable().apply {
             cornerRadius = dp(8).toFloat()
             setColor(CHIP)
@@ -220,13 +221,13 @@ private class ChipFlow(context: Context) : ViewGroup(context) {
     }
 }
 
-/** Draws the span's text [gap] px right of where it starts. */
-private class LeadingGap(private val gap: Int) : ReplacementSpan() {
+/** Draws the span's text [gap] px after the text before it: to its right, or to its left when the paragraph is [rtl]. */
+private class LeadingGap(private val gap: Int, private val rtl: Boolean) : ReplacementSpan() {
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
         gap + paint.measureText(text, start, end).toInt()
 
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        canvas.drawText(text, start, end, x + gap, y.toFloat(), paint)
+        canvas.drawText(text, start, end, if (rtl) x else x + gap, y.toFloat(), paint)
     }
 }
 

@@ -56,7 +56,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -98,7 +97,7 @@ internal fun HomePage(
             }
             statusCards(link, diagnostics, state, onOpenStatus)
             item("cta") { HostEntryCard(connected = link is Link.Connected) { openHost(context) } }
-            item("guide-title") { SmallTitle(stringResource(R.string.guide_title), textColor = titleColor) }
+            item("guide-title") { SectionTitle(stringResource(R.string.guide_title), textColor = titleColor) }
             item("guide") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     GuideRow(SettingsIcons.Zap, guide, R.string.guide_activate_title, R.string.guide_activate_body)
@@ -110,7 +109,7 @@ internal fun HomePage(
                     GuideRow(SettingsIcons.TriangleAlert, guide, R.string.guide_broken_title, R.string.guide_broken_body)
                 }
             }
-            item("about-title") { SmallTitle(stringResource(R.string.about_title), textColor = titleColor) }
+            item("about-title") { SectionTitle(stringResource(R.string.about_title), textColor = titleColor) }
             item("about") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     ArrowPreference(
@@ -167,7 +166,7 @@ private fun StatusCardStyle.next(): StatusCardStyle = StatusCardStyle.entries[(o
 private fun HostEntryCard(connected: Boolean, onClick: () -> Unit) {
     val pink = CategoryGroup.PAGE.accentColor()
     val off = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Card(Modifier.padding(Spacing.GUTTER.dp)) {
+    Card(Modifier.padding(start = Spacing.GUTTER.dp, top = Spacing.SECTION.dp, end = Spacing.GUTTER.dp)) {
         Column(Modifier.padding(Spacing.INSET.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
