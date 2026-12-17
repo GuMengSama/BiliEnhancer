@@ -47,7 +47,7 @@ internal class SponsorManualPrompt {
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             elevation = dp(12).toFloat()
-            setPadding(dp(Spacing.INSET), dp(Spacing.RELATED), dp(Spacing.TIGHT), dp(Spacing.RELATED))
+            setPadding(dp(Spacing.PART), dp(Spacing.PART), dp(Spacing.PART), dp(Spacing.PART))
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
                 setColor(BACKGROUND_COLOR)
@@ -122,7 +122,7 @@ internal class SponsorManualPrompt {
         prompt.addView(
             textColumn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(Spacing.PART)
+                marginEnd = dp(Spacing.RELATED)
             },
         )
         prompt.addView(actionButton)

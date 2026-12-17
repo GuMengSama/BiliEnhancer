@@ -108,7 +108,7 @@ fun MineCanvas(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(p.surface)
-            .padding(bottom = Spacing.INSET.dp),
+            .padding(Spacing.INSET.dp),
     ) {
         for (block in MineLayout.of(snapshot, hidden, previewMode)) {
             when (block) {
@@ -162,15 +162,15 @@ private fun HostTag(
     }
 }
 
-/** A banner or card on the replica page: [Spacing.GUTTER] from the screen edge and from the block above. */
+/** A banner or card on the replica page: [Spacing.GUTTER] below the block above; the canvas inset holds the sides. */
 private fun Modifier.cardMargin(): Modifier =
-    padding(start = Spacing.GUTTER.dp, top = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp)
+    padding(top = Spacing.GUTTER.dp)
 
 private fun strike(marked: Boolean): TextDecoration? = if (marked) TextDecoration.LineThrough else null
 
 @Composable
 private fun TopBar(p: HostPalette, bar: MineCanvasBlock.TopBar, enabled: Boolean, onToggle: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = Spacing.RELATED.dp), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         for (button in bar.buttons) {
             Hideable(
                 marked = button.marked,
@@ -186,7 +186,7 @@ private fun TopBar(p: HostPalette, bar: MineCanvasBlock.TopBar, enabled: Boolean
 /** The signed-in header as a placeholder: the real one holds the account's own data. */
 @Composable
 private fun HostHeader(p: HostPalette) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.INSET.dp, vertical = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(60.dp).background(p.avatar, CircleShape))
         Column(Modifier.padding(start = Spacing.PART.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             Row(
@@ -347,7 +347,7 @@ private fun SectionTitle(
 ) {
     if (title == null) return
     Row(
-        Modifier.fillMaxWidth().padding(start = Spacing.INSET.dp, top = Spacing.SECTION.dp, end = Spacing.TIGHT.dp, bottom = Spacing.TIGHT.dp),
+        Modifier.fillMaxWidth().padding(top = Spacing.GUTTER.dp, bottom = Spacing.TIGHT.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title.text, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
@@ -357,7 +357,7 @@ private fun SectionTitle(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onApplyHidden(title.toggled(hidden)) }
-                    .padding(horizontal = Spacing.PART.dp, vertical = Spacing.RELATED.dp),
+                    .padding(start = Spacing.PART.dp, top = Spacing.RELATED.dp, bottom = Spacing.RELATED.dp),
                 fontSize = 12.sp,
                 color = p.pink,
             )
@@ -438,7 +438,7 @@ private fun ListRow(p: HostPalette, item: MineCanvasItem, enabled: Boolean, onCl
         Modifier.fillMaxWidth().height(56.dp).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.INSET.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HostIcon(item.icon, 22.dp, itemFallback(item.title), p.text)
             Text(
                 item.title,

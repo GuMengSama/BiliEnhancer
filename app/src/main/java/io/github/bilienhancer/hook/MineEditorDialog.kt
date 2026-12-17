@@ -211,7 +211,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         canvas.removeAllViews()
         canvas.background = pill(p.surface, 16f)
         round(canvas, 16f)
-        canvas.setPadding(0, 0, 0, dpi(Spacing.INSET))
+        canvas.setPadding(dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET))
         for (block in controller.blocks()) canvas.addView(view(block), LinearLayout.LayoutParams(MATCH, WRAP))
         styleControls()
         unsyncedHint.visibility = if (session.unsynced) View.VISIBLE else View.GONE
@@ -246,7 +246,6 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private fun topBar(bar: MineCanvasBlock.TopBar): View {
         val row = LinearLayout(activity).apply {
             gravity = Gravity.END
-            setPadding(0, dpi(Spacing.RELATED), 0, 0)
         }
         for (button in bar.buttons) {
             val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle, tint = p.text), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked) { toggle(button.token) }
@@ -283,7 +282,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
 
         val top = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(Spacing.INSET), dpi(Spacing.RELATED), dpi(Spacing.INSET), dpi(Spacing.RELATED))
+            setPadding(0, dpi(Spacing.RELATED), 0, dpi(Spacing.RELATED))
         }
         top.addView(View(activity).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(p.avatar) } }, LinearLayout.LayoutParams(dpi(60), dpi(60)))
         top.addView(column, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dpi(Spacing.PART) })
@@ -444,7 +443,6 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private fun listRow(item: MineCanvasItem): View {
         val content = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(Spacing.INSET), 0, dpi(Spacing.INSET), 0)
         }
         content.addView(icon(item.icon, 18, p.text), LinearLayout.LayoutParams(dpi(22), dpi(22)))
         content.addView(
@@ -462,13 +460,13 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private fun sectionTitle(title: MineSectionTitle): View {
         val row = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(Spacing.INSET), dpi(Spacing.SECTION), dpi(Spacing.TIGHT), dpi(Spacing.TIGHT))
+            setPadding(0, dpi(Spacing.GUTTER), 0, dpi(Spacing.TIGHT))
         }
         row.addView(label(title.text, 16f, p.text, bold = true), LinearLayout.LayoutParams(0, WRAP, 1f))
         if (!controller.preview && title.bulk) {
             row.addView(
                 label(if (title.allHidden) "全显" else "全藏", 12f, p.pink).apply {
-                    setPadding(dpi(Spacing.PART), dpi(Spacing.RELATED), dpi(Spacing.PART), dpi(Spacing.RELATED))
+                    setPadding(dpi(Spacing.PART), dpi(Spacing.RELATED), 0, dpi(Spacing.RELATED))
                     setOnClickListener { session.bulk(title); render() }
                 },
             )
@@ -506,9 +504,9 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         return cell
     }
 
-    /** A banner or card on the replica page: [Spacing.GUTTER] from the screen edge and from the block above. */
+    /** A banner or card on the replica page: [Spacing.GUTTER] below the block above; the canvas inset holds the sides. */
     private fun framed(cell: View, height: Int): View {
-        val frame = FrameLayout(activity).apply { setPadding(dpi(Spacing.GUTTER), dpi(Spacing.GUTTER), dpi(Spacing.GUTTER), 0) }
+        val frame = FrameLayout(activity).apply { setPadding(0, dpi(Spacing.GUTTER), 0, 0) }
         frame.addView(cell, FrameLayout.LayoutParams(MATCH, height))
         return frame
     }

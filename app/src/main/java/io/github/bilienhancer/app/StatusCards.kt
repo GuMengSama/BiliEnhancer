@@ -204,7 +204,7 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
     val blocked = diagnostics?.let { blockedByCategory(it) }
     Row(Modifier.padding(Spacing.GUTTER.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.GUTTER.dp)) {
         StatusCard(Modifier.weight(1f).fillMaxHeight(), onOpen, CardDefaults.defaultColors(color = Color.Transparent)) {
-            Column(Modifier.fillMaxSize().gradient(accent, second).padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().gradient(accent, second).padding(Spacing.INSET.dp)) {
                 Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(look.icon, contentDescription = null, Modifier.size(24.dp), tint = Color.White)
                 }
@@ -221,7 +221,7 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
             }
         }
         Card(Modifier.weight(1f).fillMaxHeight()) {
-            Column(Modifier.fillMaxSize().padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().padding(Spacing.INSET.dp)) {
                 Column {
                     Caption(stringResource(R.string.bento_blocked))
                     Text(

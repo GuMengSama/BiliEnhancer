@@ -312,7 +312,7 @@ private fun PointsCard(points: List<PointReport>) {
             }
         }
         AnimatedVisibility(open && faulty.isNotEmpty()) {
-            Column(Modifier.padding(start = Spacing.INSET.dp, end = Spacing.INSET.dp, bottom = Spacing.RELATED.dp)) {
+            Column(Modifier.padding(start = Spacing.INSET.dp, end = Spacing.INSET.dp, bottom = (Spacing.INSET - Spacing.RELATED).dp)) {
                 for (point in faulty) {
                     HorizontalDivider()
                     Row(Modifier.padding(vertical = Spacing.RELATED.dp)) {
