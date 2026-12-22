@@ -13,7 +13,6 @@ import io.github.bilienhancer.core.LocationsCodec
 import io.github.bilienhancer.core.PointStatus
 import java.io.File
 import org.luckypray.dexkit.DexKitBridge
-import org.luckypray.dexkit.query.FindMethod
 
 object LocationScan {
     private const val TAG = Contract.LOG_TAG
@@ -79,7 +78,10 @@ object LocationScan {
         val started = System.nanoTime()
         val results = try {
             System.loadLibrary("dexkit")
-            DexKitBridge.create(apk).use { bridge -> ids.associateWith { id -> locate(bridge, id) } }
+            DexKitBridge.create(apk).use { bridge ->
+                val finder = FingerprintFinder(bridge, ids.associateWith { Fingerprints.all.getValue(it) })
+                ids.associateWith { id -> locate(finder, id) }
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "locations: scan failed", t)
             ids.associateWith { Location.Missed("scan failed: ${t.javaClass.simpleName}: ${t.message}") }
@@ -88,10 +90,10 @@ object LocationScan {
         return results
     }
 
-    private fun locate(bridge: DexKitBridge, id: String): Location {
+    private fun locate(finder: FingerprintFinder, id: String): Location {
         val started = System.nanoTime()
         val matches = try {
-            bridge.findMethod(FindMethod.create().apply(Fingerprints.all.getValue(id))).map { it.descriptor }
+            finder.find(id)
         } catch (t: Throwable) {
             return Location.Missed("query failed: ${t.javaClass.simpleName}: ${t.message}")
         }
