@@ -62,8 +62,6 @@ object MineTargets {
         }
     }
 
-    fun blockToken(block: MineBlock): String = block.token
-
     fun isValidToken(token: String): Boolean =
         when {
             token.startsWith(BLOCK_PREFIX) -> MineBlock.byId(token.removePrefix(BLOCK_PREFIX)) != null
@@ -111,8 +109,6 @@ object MineIcons {
 
     fun isLocal(key: String): Boolean = key.startsWith(LOCAL_PREFIX)
 
-    fun isTop(key: String): Boolean = key.startsWith(TOP_PREFIX)
-
     /** True for a key that is an image URL the host can fetch itself. */
     fun isRemote(key: String): Boolean = key.startsWith("http://") || key.startsWith("https://")
 
@@ -123,10 +119,6 @@ object MineIcons {
         snapshot.groups.forEach { group -> group.items.forEach { if (it.icon.isNotEmpty()) keys += it.icon } }
         return keys
     }
-
-    fun localId(key: String): Long? = if (isLocal(key)) key.removePrefix(LOCAL_PREFIX).toLongOrNull() else null
-
-    fun topBlock(key: String): MineBlock? = if (isTop(key)) MineBlock.byId(key.removePrefix(TOP_PREFIX)) else null
 
     /** The key of a host item: its remote [url] (`//x` read as https) when that is http or https, else `local:<id>` for a nonzero [iconResId] on an item with an id, else "". */
     fun itemKey(url: String?, iconResId: Int, itemId: Long): String {

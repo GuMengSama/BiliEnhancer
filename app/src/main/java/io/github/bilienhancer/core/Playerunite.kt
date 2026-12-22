@@ -79,7 +79,6 @@ internal object Playerunite {
         const val DESCRIPTION = 3
         const val ERR_CODE = 4
         const val NEED_VIP = 6
-        const val NEED_LOGIN = 7
         const val NEW_DESCRIPTION = 11
         const val DISPLAY_DESC = 12
         const val VIP_FREE = 14

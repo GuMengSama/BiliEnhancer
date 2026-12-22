@@ -2,12 +2,11 @@ Raw gRPC replies of Bilibili 9.21.0 (9210300), as `ReplyDump` wrote them before 
 gRPC frame. Captured 2026-12-03 on the `Pixel_8_Vector` AVD, signed in to a test account that follows nobody.
 IDs, names and addresses of accounts, devices and commenters are placeholders of the same byte length.
 
-- `*View_View/ad-video.bin`, `*Reply_MainList/ad-video.bin`, `*View_RelatesFeed/ad-video-*.bin`, `*View_ViewProgress/ad-video.bin`:
+- `*View_View/ad-video.bin`, `*Reply_MainList/ad-video.bin`, `*View_RelatesFeed/ad-video-2.bin`:
   BV1771CzSEso. On screen its 简介 showed a 视频提及 module with a game download card (疯狂水世界), the second relate card
   had a 查看详情 link, and the UP's pinned comment linked the same game.
-- `*View_View/plain-*.bin`, `*Reply_MainList/plain.bin`, `*View_ViewProgress/plain.bin`: other videos from 热门, no ad seen.
-- `*Popular_Index/*.bin`: two pages of 热门.
-- `*Search_SearchAll/*.bin`: the 综合 results for `iphone` and `taobao`.
+- `*View_View/plain-*.bin`, `*Reply_MainList/plain.bin`: other videos from 热门, no ad seen.
+- `*Search_SearchAll/iphone.bin`: the 综合 results for `iphone`.
 - `*Dynamic_DynAll/1.bin`: the test account's own feed, one post, no ads.
 
 Captured 2026-12-04 on the `Pixel_8` AVD, same test account:
@@ -23,14 +22,6 @@ Captured 2026-12-04 on the `Pixel_8` AVD, same test account:
   worked and whose audio kept playing in the background.
 - The two `PlayViewUnite` files keep only field 2 (`play_arc_conf`). The rest of the reply held stream URLs that carry
   the account's mid, the buvid and the emulator's IP address.
-
-Captured 2026-12-09:
-
-- `*DM_DmView/yst.bin`: BV1pfKp6XE8V (av116952093695524, cid 40132938141), unauthenticated gRPC `DM/DmView` reply
-  carrying `activity_meta` id `10011` (云视听小电视同步播出贴片).
-- `*DM_DmView/effect.bin`: av117687220968906, carrying `activity_meta` id `20028` (弹幕特效包). Its `command` field also
-  holds a `#VOTE#`.
-- `*DM_DmView/plain.bin`: av117748676040072, no `activity_meta`.
 
 Captured 2026-12-11 on the emulator with `ReplyDump` from a debug build:
 
