@@ -202,6 +202,15 @@ object Fingerprints {
                 modifiers(Modifier.STATIC)
             }
         }
+        put(point(MAIN_RESOURCE_MANAGER, "e", "int", "java.util.List")) {
+            matcher {
+                declaredClass { usingStrings("MainResourceManager") }
+                usingStrings("bilibili://mall/home", "bilibili://mall/homepage")
+                paramTypes("int", "java.util.List")
+                returnType("java.util.List")
+                modifiers(Modifier.STATIC)
+            }
+        }
         put(point(SPLASH_SELECT, "loadSplashForShowInner", "boolean", "tv.danmaku.bili.splash.ad.model.SplashSource")) {
             matcher {
                 usingStrings("loadSplashForShowInner, isPreload = ")

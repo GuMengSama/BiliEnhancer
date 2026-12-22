@@ -8,6 +8,7 @@ object Features {
     const val UPDATE_CHECK = "update_check"
     const val HOME_POPUP = "home_popup"
     const val HIDE_GAME_CENTER = "hide_game_center"
+    const val HIDE_BOTTOM_BAR = "hide_bottom_bar"
     const val FEED_AD = "feed_ad"
     const val FEED_FILTER = "feed_filter"
     const val FEED_KEYWORD = "feed_keyword"
@@ -69,6 +70,7 @@ object Features {
         updateCheck,
         homePopup,
         hideGameCenter,
+        hideBottomBar,
         feedAd,
         feedFilter,
         feedKeyword,

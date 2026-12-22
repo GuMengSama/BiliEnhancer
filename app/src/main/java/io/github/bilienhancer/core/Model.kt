@@ -14,7 +14,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     PRIVACY("隐私保护", "剪贴板 · 搜索 · 分享 · 应用列表 · 广告 · 推送 · 权限与行为统计 · 崩溃报告", CategoryGroup.GENERAL),
     DISPLAY("显示", "完整数字显示", CategoryGroup.GENERAL),
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
-    HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心", CategoryGroup.PAGE),
+    HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
     PLAYER("视频播放", "画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
