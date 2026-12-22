@@ -54,6 +54,12 @@ class Router(
         AdapterKind.METHOD -> methodActive
     }
 
+    /** The ids of the hook points some enabled feature, or trace, uses right now. */
+    fun wantedPoints(): Set<String> =
+        AdapterKind.entries.filter { it != AdapterKind.METHOD && isActive(it) }.mapTo(HashSet()) { it.id }.also { ids ->
+            for ((target, entries) in method) if (entries.any { config.isEnabled(it.feature.key) }) ids.add(target.id)
+        }
+
     /** True when the reply of [rpc] is worth intercepting: trace is on, or an enabled feature has a rule for it. */
     fun mossWanted(rpc: String): Boolean =
         traceOn || moss[rpc]?.any { config.isEnabled(it.feature.key) } == true

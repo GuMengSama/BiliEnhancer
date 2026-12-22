@@ -37,9 +37,10 @@ class HookScannerTest {
     private val b = FakePoint("b", xposed, log)
     private var simulatedRename = emptySet<String>()
     private var locationsText: String? = null
+    private var wanted = setOf("a", "b")
     private val sent = ArrayList<String?>()
     private val tasks = ArrayList<Pair<Long, Runnable>>()
-    private val scanner = HookScanner(listOf(a, b), testLoader, "/host/base.apk", { simulatedRename }, { locationsText }, { sent.add(it) }, { delay, task -> tasks.add(delay to task) })
+    private val scanner = HookScanner(listOf(a, b), testLoader, "/host/base.apk", { simulatedRename }, { locationsText }, { sent.add(it) }, { delay, task -> tasks.add(delay to task) }, { wanted })
 
     private fun runTasks() {
         while (tasks.isNotEmpty()) tasks.removeAt(0).second.run()
@@ -141,5 +142,55 @@ class HookScannerTest {
         scanner.onChange(null)
         assertTrue(tasks.isEmpty())
         assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun aPointNoFeatureWantsWaitsForTheEndOfStartupAndIsNotReported() {
+        wanted = setOf("a")
+        scanner.start(null)
+        assertEquals(PointStatus.Installed(Locator.NAME), a.status)
+        assertEquals(PointStatus.Pending, b.status)
+        assertEquals(listOf(HookScanner.STARTUP_DELAY_MS), tasks.map { it.first })
+        runTasks()
+        assertEquals(PointStatus.Installed(Locator.NAME), b.status)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun aLatePointThatIsMissingIsReported() {
+        wanted = setOf("a")
+        b.present = false
+        scanner.start(null)
+        runTasks()
+        assertEquals(PointStatus.NotFound("class gone"), b.status)
+        assertEquals(listOf<String?>(null), sent)
+    }
+
+    @Test
+    fun aFeatureSwitchedOnDuringStartupGetsItsPointAtOnce() {
+        wanted = emptySet()
+        scanner.start(null)
+        val late = tasks.removeAt(0)
+        scanner.onChange(null)
+        assertTrue(tasks.isEmpty())
+        wanted = setOf("b")
+        scanner.onChange(null)
+        assertEquals(listOf(0L), tasks.map { it.first })
+        runTasks()
+        assertEquals(PointStatus.Pending, a.status)
+        assertEquals(PointStatus.Installed(Locator.NAME), b.status)
+        late.second.run()
+        assertEquals(PointStatus.Installed(Locator.NAME), a.status)
+        assertEquals(2, xposed.hooks.size)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun aSimulatedRenameIsTriedAtStartEvenWhenNoFeatureWantsThePoint() {
+        wanted = emptySet()
+        simulatedRename = setOf("a")
+        scanner.start(null)
+        assertEquals(PointStatus.NotFound(HookPoint.SIMULATED), a.status)
+        assertEquals(PointStatus.Pending, b.status)
     }
 }

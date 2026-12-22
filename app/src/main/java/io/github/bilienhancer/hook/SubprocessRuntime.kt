@@ -54,7 +54,8 @@ class SubprocessRuntime(
         simulatedRename = ::emptySet,
         locationsText = { remoteConfig.string(Contract.KEY_LOCATIONS) },
         send = {},
-        onWorker = { _, task -> task.run() },
+        onWorker = { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) },
+        wanted = router::wantedPoints,
     )
 
     fun start() {

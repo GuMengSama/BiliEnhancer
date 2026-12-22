@@ -68,6 +68,15 @@ class RouterTest {
     }
 
     @Test
+    fun onlyEnabledFeaturesAndTraceWantTheirPoints() {
+        assertEquals(emptySet<String>(), router.wantedPoints())
+        enable("second", "teen")
+        assertEquals(setOf(AdapterKind.MOSS.id, teenRef.id), router.wantedPoints())
+        enable(Features.TRACE)
+        assertEquals(setOf(AdapterKind.MOSS.id, AdapterKind.REST.id, AdapterKind.KX.id), router.wantedPoints())
+    }
+
+    @Test
     fun rulesRunOnlyForEnabledFeaturesAndOnlyOnTheirRoute() {
         val input = byteArrayOf(0)
         assertSame(input, router.applyMoss("pkg.Svc/Rpc", input))

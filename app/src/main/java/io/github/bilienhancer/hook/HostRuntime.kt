@@ -163,6 +163,7 @@ class HostRuntime(
         locationsText = { remoteConfig.string(Contract.KEY_LOCATIONS) },
         send = ::report,
         onWorker = { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) },
+        wanted = { router.wantedPoints() + ownedPointIds },
     )
 
     fun start() {
