@@ -1,6 +1,6 @@
 # BiliEnhancer
 
-<img align="right" src=".github/logo.svg" width="160" alt="BiliEnhancer 图标">
+<img align="right" src=".github/logo.png" width="160" alt="BiliEnhancer 图标">
 
 哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频、小窗播放和投屏，跳过恰饭等片段，并按等级、用户名或关键词过滤评论。
 
