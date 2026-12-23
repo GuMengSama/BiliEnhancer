@@ -98,6 +98,20 @@ class RegionSearchTest : RegionTest() {
     }
 
     @Test
+    fun aSeasonStaysOnTheMixedPageWhenOnlyAnotherRegionsTitleMatches() {
+        serve(
+            Region.HK to found(season(1, "進擊的巨人"), *(2L..5L).map { season(it, "进击的巨人 $it") }.toTypedArray()),
+            Region.TW to found(season(1, "进击的巨人")),
+        )
+
+        val edited = router(Region.HK, Region.TW).prepareMoss(ALL, allRequest("进击的巨人"))!!.reply(allPage)
+
+        assertEquals("three of Hong Kong, one of Taiwan", listOf<Long?>(2, 1, 3, 4, null), edited.seasons(4).take(5))
+        assertEquals("进击的巨人", edited.items(4)[1].message(38)!!.string(1))
+        assertEquals(allPage.items(4).size + 4, edited.items(4).size)
+    }
+
+    @Test
     fun blocksThePageOnlyDrawsAtTheTopStayThere() {
         val ip = proto { string(3, "ip_info_card"); varint(75, 3); varint(89, 1) }
         val campaign = proto { message(67) { string(1, "campaign") } }
@@ -195,12 +209,24 @@ class RegionSearchTest : RegionTest() {
 
     @Test
     fun seasonsReplaceTheNoResultHeaderAndComeBeforeTheRecommendations() {
-        serve(Region.HK to found(season(21680, "DARLING in the FRANXX"), season(28747, "凡人修仙传")))
+        serve(Region.HK to found(season(21680, "DARLING in the FRANXX")))
 
         val edited = router(Region.HK).prepareMoss(BY_TYPE, typeRequest("DARLING in the FRANXX"))!!.reply(nothing)
 
         assertEquals(listOf<Long?>(21680, 6260, 28747, 48578), edited.seasons(6))
         nothing.items(6).drop(1).forEachIndexed { i, item -> assertArrayEquals(item.toByteArray(), edited.items(6)[i + 1].toByteArray()) }
+    }
+
+    @Test
+    fun aSeasonThatIsAlsoRecommendedComesFirstAndOnce() {
+        serve(Region.HK to found(season(28747, "凡人修仙传")))
+
+        val edited = router(Region.HK).prepareMoss(BY_TYPE, typeRequest("凡人修仙传"))!!.reply(nothing)
+
+        assertEquals("no header, and the season is not recommended again", listOf<Long?>(28747, 6260, 48578), edited.seasons(6))
+        assertEquals("the server's card", "https://www.bilibili.com/bangumi/play/ss28747", edited.items(6).first().string(1))
+        val recommended = nothing.items(6).filter { it.message(38)?.varint(20) in listOf(6260L, 48578L) }
+        recommended.forEachIndexed { i, item -> assertArrayEquals(item.toByteArray(), edited.items(6)[i + 1].toByteArray()) }
     }
 
     @Test

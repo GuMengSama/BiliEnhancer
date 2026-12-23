@@ -255,18 +255,17 @@ class InAppSettings(
 
         private fun toggled(feature: Feature, node: Any, value: Any?): Boolean {
             val on = value as? Boolean ?: return false
-            settingRows[feature.key]?.forEach { w.enabled(it, on) }
-            notifyFlagChanged(feature, on)
-            writer.send(Write.Flag(feature.key, on)) { result ->
-                if (result.saved) {
-                    if (feature.needsRestart) guarded(Unit) { prompts.toast(activity, RESTART_TOAST) }
-                    return@send
-                }
-                if (w.isChecked(node) != on) return@send
-                w.checked(node, !on)
-                settingRows[feature.key]?.forEach { w.enabled(it, !on) }
-                notifyFlagChanged(feature, !on)
-                failed(result)
+            val follow = { shown: Boolean ->
+                settingRows[feature.key]?.forEach { w.enabled(it, shown) }
+                notifyFlagChanged(feature, shown)
+            }
+            follow(on)
+            submit(
+                Write.Flag(feature.key, on), !on, on,
+                onSaved = { if (feature.needsRestart) prompts.toast(activity, RESTART_TOAST) },
+            ) { saved ->
+                w.checked(node, saved)
+                follow(saved)
             }
             return true
         }
@@ -397,12 +396,7 @@ class InAppSettings(
             w.onChange(node) { value ->
                 guarded(false) {
                     val on = value as? Boolean ?: return@guarded false
-                    writer.send(Write.Flag(setting.key, on)) { result ->
-                        if (result.saved) return@send
-                        if (w.isChecked(node) != on) return@send
-                        w.checked(node, !on)
-                        failed(result)
-                    }
+                    submit(Write.Flag(setting.key, on), !on, on) { saved -> w.checked(node, saved) }
                     true
                 }
             }
@@ -500,6 +494,7 @@ class InAppSettings(
     /** What both pages share: the widgets they draw with, and saving a change the module app may refuse. */
     private abstract inner class Page(protected val w: HostWidgets, protected val activity: Activity, protected val screen: Any) {
         protected val numbers = HashMap<String, Int>()
+        private val unsettled = HashMap<String, Unsettled>()
 
         protected open fun summaryOf(setting: IntSetting, value: Int): String = setting.label(value)
 
@@ -520,7 +515,7 @@ class InAppSettings(
             }
         }
 
-        /** Shows [value] on [node] right away, then takes it back if the module app refuses [write]. */
+        /** Shows [value] on [node] right away, then has [submit] save it. */
         protected fun <T : Any> save(
             write: Write,
             value: T,
@@ -531,18 +526,34 @@ class InAppSettings(
         ) {
             val before = shown.getValue(write.key)
             if (value == before) return
-            shown[write.key] = value
-            w.summary(node, summary(value))
-            changed()
-            writer.send(write) { result ->
-                if (shown[write.key] != value) return@send
-                if (result.saved) {
-                    guarded(Unit) { onSaved() }
-                    return@send
-                }
-                shown[write.key] = before
-                w.summary(node, summary(before))
+            val show = { now: T ->
+                shown[write.key] = now
+                w.summary(node, summary(now))
                 changed()
+            }
+            show(value)
+            submit(write, before, value, onSaved = { if (shown[write.key] == value) onSaved() }, takeBack = show)
+        }
+
+        /**
+         * Sends [write] for a row that already shows its [value] and showed [before] until then. Answers come in the order
+         * the writes were sent, so only the last one under way for a key settles its row: [takeBack] then gets the value
+         * saved last, unless the row shows it already.
+         */
+        protected fun <T : Any> submit(write: Write, before: T, value: T, onSaved: () -> Unit = {}, takeBack: (T) -> Unit) {
+            val state = unsettled.getOrPut(write.key) { Unsettled(before) }
+            state.writes++
+            writer.send(write) { result ->
+                state.writes--
+                if (result.saved) {
+                    state.saved = value
+                    guarded(Unit) { onSaved() }
+                }
+                if (state.writes > 0) return@send
+                unsettled.remove(write.key)
+                if (state.saved == value) return@send
+                @Suppress("UNCHECKED_CAST")
+                takeBack(state.saved as T)
                 failed(result)
             }
         }
@@ -551,6 +562,9 @@ class InAppSettings(
             guarded(Unit) { prompts.toast(activity, "保存失败：${result.reason ?: "未知原因"}") }
         }
     }
+
+    /** The [writes] of one key that are still to be answered, and the value known to be [saved] under it. */
+    private class Unsettled(var saved: Any, var writes: Int = 0)
 
     /** The host calls listeners on its main thread, where a throw would take the app down. */
     private fun <T> guarded(onError: T, block: () -> T): T =

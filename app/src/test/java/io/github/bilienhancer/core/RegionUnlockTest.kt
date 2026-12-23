@@ -12,6 +12,8 @@ import org.junit.Test
 private const val PLAY = "bilibili.app.playerunite.v1.Player/PlayViewUnite"
 private const val SEARCH = "bilibili.polymer.app.search.v1.Search/SearchByType"
 private const val VIEW = "bilibili.app.viewunite.v1.View/View"
+private const val SUBTITLES = "bilibili.subtitle.Subtitle/SubtitleView"
+private const val PANEL = "bilibili.app.playerunite.v1.Player/PlayHalfChannels"
 private const val SEASON = 28669L
 
 class RegionUnlockTest : RegionTest() {
@@ -207,6 +209,80 @@ class RegionUnlockTest : RegionTest() {
 
         serve(Region.HK to preview)
         assertEquals("番剧地区解锁失败\n香港/澳门：只有预览，可能需要大会员\n服务器可能需要账号密钥，可在设置中开启", router(Region.HK).play().failure())
+    }
+
+    @Test
+    fun whatIsNoEpisodeToPlayDoesNotStandInForTheOneAnotherRegionHas() {
+        val unplayable = mapOf(
+            "a preview" to playurl().put("is_preview", true),
+            "no address" to playurl().apply {
+                getJSONObject("dash").put("video", JSONArray().put(JSONObject().put("id", 32).put("base_url", "unavailable")))
+            },
+        )
+        val played = unplayable.mapValues { (_, body) ->
+            serve(Region.HK to ok(body), Region.TW to ok())
+            router(Region.HK, Region.TW).play()
+            RegionUnlock.unlocked(120453316)?.region
+        }
+
+        assertEquals(unplayable.mapValues { Region.TW }, played)
+    }
+
+    @Test
+    fun aQualityListedAgainIsShownOnce() {
+        val body = playurl().apply {
+            val formats = getJSONArray("support_formats")
+            for (format in formats.objects()) repeat(20) { formats.put(format) }
+        }
+        serve(Region.HK to ok(body))
+
+        val listed = router(Region.HK).play().vod().messages(5).map { it.message(1)!!.varint(1) }
+
+        assertEquals(listOf<Long?>(125, 112, 80, 64, 32, 16), listed)
+    }
+
+    /** What Bilibili sends once it plays the restricted episode itself, with [content] as the field of its stream. */
+    private fun bilibiliPlays(content: Int): ByteArray = ProtoMessage.edit(restricted) { reply ->
+        reply.message(5)!!.message(2)!!.remove(5)
+        reply.message(1)!!.addMessage(5, proto { message(1) { varint(1, 80) }; message(content) { string(1, "https://v/80") } })
+    }
+
+    @Test
+    fun anEpisodeBilibiliPlaysItselfAgainGetsNothingFromTheServer() {
+        val cid = 120453316L
+        // Its request may name no video, and the reply then says which it is.
+        val requests = listOf(playRequest(), proto { message(1) { varint(3, 80) } })
+        for (request in requests) for (content in listOf(2, 3, 4)) {
+            RegionUnlock.forget()
+            val servers = serve(Region.TW to ok())
+            val router = router(Region.HK, Region.TW)
+            router.play()
+            val reply = bilibiliPlays(content)
+
+            assertSame(reply, router.play(request, reply))
+
+            val empty = ByteArray(0)
+            assertSame(empty, router.prepareMoss(SUBTITLES, proto { varint(2, cid) })!!.reply(empty))
+            assertSame(empty, router.prepareMoss(PANEL, proto { varint(2, cid) })!!.reply(empty))
+            assertEquals(1, servers.asked.size)
+
+            router.play()
+            assertEquals("the region is still known", Region.TW, servers.asked.last().first)
+            assertEquals(Region.TW, RegionUnlock.unlocked(cid)?.region)
+        }
+    }
+
+    @Test
+    fun aReplyWithoutVideoLeavesTheEpisodeWithTheServer() {
+        serve(Region.HK to ok())
+        val router = router(Region.HK)
+        router.play()
+        val listedOnly = ProtoMessage.edit(bilibiliPlays(2)) { it.message(1)!!.messages(5).single().remove(2) }
+
+        for (reply in listOf(ByteArray(0), fixture(playViewDir, "plain.bin"), listedOnly)) {
+            assertSame(reply, router.play(reply = reply))
+            assertEquals(Region.HK, RegionUnlock.unlocked(120453316)?.region)
+        }
     }
 
     @Test

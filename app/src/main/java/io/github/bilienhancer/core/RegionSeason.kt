@@ -2,6 +2,7 @@ package io.github.bilienhancer.core
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
 import org.json.JSONObject
 
 /** The ids the app knows an episode by. Its later calls about the episode carry [cid]. [seasonId] is 0 when unknown. */
@@ -38,18 +39,27 @@ internal class RegionSeason private constructor(val json: JSONObject, val sectio
         /** A server may look for more subtitles before it answers, and gives that up after 20 s. */
         private const val TIMEOUT_MS = 25_000L
 
-        /** The page and the player ask for a season at the same time, so they share one request. */
-        private val running = ConcurrentHashMap<Map<String, String>, FutureTask<RegionSeason?>>()
+        /**
+         * The page and the player ask for a season at the same time, so they share one request. It has a thread of its own,
+         * so that a caller who is interrupted gives up for itself alone.
+         */
+        private val running = ConcurrentHashMap<RegionCall, FutureTask<RegionSeason?>>()
 
         /** Asks the Southeast Asia server for a season by its own id, one of its episodes', or both. */
         fun ask(seasonId: Long, episodeId: Long): RegionSeason? {
             val ids = mapOf("season_id" to seasonId, "ep_id" to episodeId).filterValues { it > 0 }.mapValues { it.value.toString() }
             if (ids.isEmpty()) return null
-            val mine = FutureTask { fetch(ids) }
-            val task = running.putIfAbsent(ids, mine) ?: mine
-            if (task === mine) {
-                mine.run()
-                running.remove(ids, mine)
+            val server = RegionUnlock.configured()[Region.TH] ?: return null
+            val client = RegionUnlock.servers ?: return null
+            val call = RegionCall(Region.TH, server, PATH, ids + ("s_locale" to "zh_SG") + RegionUnlock.clientParams(Region.TH))
+            val task = running.computeIfAbsent(call) {
+                FutureTask {
+                    try {
+                        fetch(client, call)
+                    } finally {
+                        running.remove(call)
+                    }
+                }.also { thread(isDaemon = true, name = "BiliEnhancer-season") { it.run() } }
             }
             return try {
                 task.get()
@@ -59,12 +69,8 @@ internal class RegionSeason private constructor(val json: JSONObject, val sectio
             }
         }
 
-        private fun fetch(ids: Map<String, String>): RegionSeason? {
-            val server = RegionUnlock.configured()[Region.TH] ?: return null
-            val client = RegionUnlock.servers ?: return null
-            val call = RegionCall(Region.TH, server, PATH, ids + ("s_locale" to "zh_SG") + RegionUnlock.clientParams(Region.TH))
-            return (client.ask(listOf(call), TIMEOUT_MS) { true }[Region.TH] as? RegionReply.Ok)?.let { of(it.body) }
-        }
+        private fun fetch(client: RegionServers, call: RegionCall): RegionSeason? =
+            (client.ask(listOf(call), TIMEOUT_MS) { true }[Region.TH] as? RegionReply.Ok)?.let { of(it.body) }
 
         private fun of(json: JSONObject): RegionSeason? {
             val sections = json.optJSONArray("modules").objects().filter { episodesOf(it).isNotEmpty() }

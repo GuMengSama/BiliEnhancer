@@ -237,6 +237,105 @@ class InAppSettingsTest {
         assertEquals(listOf("保存失败：框架未连接"), toasts)
     }
 
+    /** Every way three writes in a row can be answered, true for saved. */
+    private val threeAnswers = List(8) { bits -> List(3) { bits shr it and 1 == 1 } }
+
+    private fun answerWith(saved: Boolean) {
+        reply = if (saved) PutResult(true) else PutResult(false, "框架未连接")
+    }
+
+    @Test
+    fun aSwitchTappedAgainBeforeTheAnswersEndsOnWhatWasSavedLast() {
+        val total = section(Features.all, Category.REGION)!!.switchable.size
+        for (key in listOf(Features.REGION_UNLOCK, "region_credential")) {
+            for (saves in threeAnswers) {
+                val index = page(inApp = true)
+                val page = page(inApp = true, category = Category.REGION.name)
+                val switch = row(page, key) as SwitchPreferenceCompat
+                toasts.clear()
+
+                var saved = false
+                for (accepted in saves) {
+                    answerWith(accepted)
+                    switch.performClick()
+                    if (accepted) saved = switch.isChecked
+                }
+                assertTrue("tapped on, off, on", switch.isChecked)
+                flush()
+
+                val case = "$key, saved: $saves"
+                assertEquals(case, saved, switch.isChecked)
+                assertEquals(case, if (saved) emptyList() else listOf("保存失败：框架未连接"), toasts)
+                if (key == Features.REGION_UNLOCK) {
+                    assertEquals(case, saved, row(page, "region_credential").isEnabled)
+                    assertEquals(case, inAppCategorySummary(Category.REGION, if (saved) 1 else 0, total), row(index, "category:REGION").summary)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anAddressChangedAgainBeforeTheAnswersEndsOnWhatWasSavedLastForEveryRowThatReadsIt() {
+        for (saves in threeAnswers) {
+            val page = page(inApp = true, category = Category.REGION.name)
+            val server = row(page, "region_server_tw")
+            answerWith(true)
+            (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+            answers.add(2)
+            row(page, "region_default").performClick()
+            flush()
+            toasts.clear()
+            checks.clear()
+
+            var saved: String? = null
+            for ((accepted, host) in saves.zip(listOf("a.example.com", "b.example.com", "a.example.com"))) {
+                answerWith(accepted)
+                answers.add(host)
+                server.performClick()
+                if (accepted) saved = "https://$host"
+            }
+            assertEquals("https://a.example.com", server.summary)
+            flush()
+
+            val case = "saved: $saves"
+            assertEquals(case, saved ?: "未设置", server.summary)
+            assertEquals(case, if (saved == null) "台湾（未设置服务器）" else "台湾", row(page, "region_default").summary)
+            row(page, "region_check").performClick()
+            assertEquals(case, listOfNotNull(saved).associateBy { Region.TW }, checks.single().first)
+            assertEquals(case, if (saved == "https://a.example.com") emptyList() else listOf("保存失败：框架未连接"), toasts)
+        }
+    }
+
+    @Test
+    fun anAnswerDoesNotChangeARowWhoseLaterWriteIsStillUnderWay() {
+        val page = page(inApp = true, category = Category.REGION.name)
+        val switch = row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat
+        val server = row(page, "region_server_hk")
+        answerWith(false)
+        repeat(3) { switch.performClick() }
+        for (host in listOf("a.example.com", "b.example.com", "a.example.com")) {
+            answers.add(host)
+            server.performClick()
+        }
+
+        repeat(2) {
+            mainQueue.removeAt(0).run()
+            assertTrue(switch.isChecked)
+            assertTrue(server.isEnabled)
+        }
+        mainQueue.removeAt(0).run()
+        assertFalse(switch.isChecked)
+        assertFalse(server.isEnabled)
+
+        repeat(2) {
+            mainQueue.removeAt(0).run()
+            assertEquals("https://a.example.com", server.summary)
+        }
+        mainQueue.removeAt(0).run()
+        assertEquals("未设置", server.summary)
+        assertEquals(List(2) { "保存失败：框架未连接" }, toasts)
+    }
+
     @Test
     fun aMultiChoiceRowShowsSummarySavesEncodedKeysAndRollsBackWhenRefused() {
         texts["feed_filter_types"] = "live,bangumi"
@@ -559,6 +658,7 @@ class InAppSettingsTest {
         flush()
         assertTrue(splashSwitch.isChecked)
         assertEquals(inAppCategorySummary(Category.STARTUP, 1, startupTotal), startupIndexRow.summary)
+        assertEquals("only a saved change asks for a restart", listOf("重启哔哩哔哩后生效", "保存失败：框架未连接"), toasts)
     }
 
     @Test

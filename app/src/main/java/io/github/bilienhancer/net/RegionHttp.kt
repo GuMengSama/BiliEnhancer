@@ -61,7 +61,7 @@ class RegionHttp(private val sign: (Map<String, String>) -> String, private val 
         return replies
     }
 
-    /** The answer to [call]. Without one for [PATIENCE_MS] it is sent once more, unless [finished]. A refusal of one then waits for the other. */
+    /** The answer to [call]. Without one for [PATIENCE_MS] it is sent once more, unless [finished]. If it was, a refusal of one waits for the other. */
     private fun get(call: RegionCall, timeoutMs: Long, deadline: Long, finished: AtomicBoolean): RegionReply {
         val answers = LinkedBlockingQueue<RegionReply>()
         val until = deadline - TimeUnit.MILLISECONDS.toNanos(HANDOVER_MS)
@@ -69,18 +69,21 @@ class RegionHttp(private val sign: (Map<String, String>) -> String, private val 
         fun next(): RegionReply? = answers.poll(until - System.nanoTime(), TimeUnit.NANOSECONDS)
         send()
         answers.poll(PATIENCE_MS, TimeUnit.MILLISECONDS)?.let { return it }
-        if (!finished.get()) send()
+        val repeated = !finished.get()
+        if (repeated) send()
         val answer = next() ?: return RegionReply.Refused(TIMED_OUT)
-        return answer as? RegionReply.Ok ?: next() as? RegionReply.Ok ?: answer
+        if (answer is RegionReply.Ok || !repeated) return answer
+        return next() as? RegionReply.Ok ?: answer
     }
 
     private fun fetch(call: RegionCall, timeoutMs: Long, deadline: Long): RegionReply {
         val query = try {
             val all = HashMap(call.params)
             all["area"] = call.region.id
-            // The person may have changed the address since [call] was made.
-            val trusted = regionCredential.value && call.region.server.value == call.server
-            if (trusted) accessKey()?.takeIf { it.isNotEmpty() }?.let { all["access_key"] = it.take(KEY_LENGTH) }
+            // The person may change either setting after [call] is made, and also while the key is looked up.
+            fun trusted() = regionCredential.value && call.region.server.value == call.server
+            val key = if (trusted()) accessKey() else null
+            if (!key.isNullOrEmpty() && trusted()) all["access_key"] = key.take(KEY_LENGTH)
             sign(all)
         } catch (_: Throwable) {
             return RegionReply.Refused("签名失败")

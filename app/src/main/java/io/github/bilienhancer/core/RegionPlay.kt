@@ -82,6 +82,8 @@ private val REBUILT_CONTROLS = longArrayOf(
     ConfType.NEXT, ConfType.SMALLWINDOW, ConfType.OUTERDM, ConfType.INNERDM, ConfType.RECORDSCREEN,
 )
 
+private val HTTP_URL = Regex("^https?://", RegexOption.IGNORE_CASE)
+
 private val RESTRICTION_NOTE = Regex("[僅仅]限")
 
 /** The regions that may play a season titled [title]: those its 僅限 note names, or all of them. */
@@ -100,10 +102,13 @@ internal object RegionPlay {
     private const val START_PLAYING = "start_playing"
     private const val PGC_TYPE_URL = "type.googleapis.com/bilibili.app.playerunite.pgcanymodel.PGCAnyModel"
 
+    /** `Stream.segment_video`, which is MP4 rather than DASH. */
+    private const val SEGMENT_VIDEO = 3
+
     /** What the player asked for. [codec] is a `codecid`. */
     private class Wanted(val qn: Int, val codec: Long?)
 
-    /** A reply with video to play. [videos] maps each quality in [formats] to its entries with a URL, if it has any. */
+    /** A reply with video to play. [formats] has each quality once, and [videos] maps those with a URL to their entries. */
     private class Playable(
         val body: JSONObject,
         val formats: List<JSONObject>,
@@ -172,7 +177,20 @@ internal object RegionPlay {
         val wanted = Wanted(vod.varint(VideoVod.QN)?.toInt() ?: 0, codec)
         val aid = vod.varint(VideoVod.AID) ?: 0
         val cid = vod.varint(VideoVod.CID) ?: 0
-        val edit = { reply: ByteArray -> unlock(reply, cid, wanted, servers, client) }
+        // What [recover] builds comes to [edit] too, and is not Bilibili's.
+        var rebuilt = false
+        val edit = { bytes: ByteArray ->
+            val reply = ProtoMessage.parse(bytes)
+            if (unlock(reply, cid, wanted, servers, client)) {
+                reply.toByteArray()
+            } else {
+                if (!rebuilt && plays(reply)) {
+                    RegionUnlock.playedByBilibili(cid)
+                    reply.message(PlayViewUniteReply.PLAY_ARC)?.varint(PlayArc.CID)?.let(RegionUnlock::playedByBilibili)
+                }
+                bytes
+            }
+        }
 
         // Only Southeast Asia has episodes Bilibili knows nothing of. The others get a reply, without streams.
         val overseas = servers.filterKeys { it == Region.TH }
@@ -187,10 +205,15 @@ internal object RegionPlay {
             if (code !in REGION_REFUSALS) return null
             val episode = if (episodeId > 0) EpisodeIds.of(episodeId, seasonId, aid, cid)
             else RegionSeason.ask(seasonId, episodeId = 0)?.episodeOf(aid, cid) ?: return null
+            rebuilt = true
             return rebuild(episode, wanted, overseas, client)
         }
         return Exchange(message.toByteArray(), edit, ::recover)
     }
+
+    /** Whether [reply] has video. A quality it only lists has nothing but its description. */
+    private fun plays(reply: ProtoMessage): Boolean = reply.message(PlayViewUniteReply.VOD_INFO)?.messages(VodInfo.STREAM_LIST).orEmpty()
+        .any { it.has(Stream.DASH_VIDEO) || it.has(SEGMENT_VIDEO) || it.has(Stream.MULTI_DASH_VIDEO) }
 
     private fun ProtoMessage.extraId(key: String): Long = messages(PlayViewUniteReq.EXTRA_CONTENT)
         .lastOrNull { it.string(ExtraContentEntry.KEY) == key }?.string(ExtraContentEntry.VALUE)?.toLongOrNull() ?: 0
@@ -211,20 +234,20 @@ internal object RegionPlay {
         return Answers(replies, replies.firstNotNullOfOrNull { (region, reply) -> region.api.playable(reply)?.let { region to it } })
     }
 
-    private fun unlock(bytes: ByteArray, requestCid: Long, wanted: Wanted, servers: Map<Region, String>, client: RegionServers): ByteArray {
-        val reply = ProtoMessage.parse(bytes)
-        val supplement = reply.message(PlayViewUniteReply.SUPPLEMENT) ?: return bytes
-        if (supplement.string(AnyMessage.TYPE_URL)?.endsWith("PGCAnyModel") != true) return bytes
-        val pgc = supplement.message(AnyMessage.VALUE) ?: return bytes
-        val viewInfo = pgc.message(PgcAny.VIEW_INFO) ?: return bytes
+    /** Edits [reply] when it refuses an episode for its region. False, with nothing changed, when it does not. */
+    private fun unlock(reply: ProtoMessage, requestCid: Long, wanted: Wanted, servers: Map<Region, String>, client: RegionServers): Boolean {
+        val supplement = reply.message(PlayViewUniteReply.SUPPLEMENT) ?: return false
+        if (supplement.string(AnyMessage.TYPE_URL)?.endsWith("PGCAnyModel") != true) return false
+        val pgc = supplement.message(AnyMessage.VALUE) ?: return false
+        val viewInfo = pgc.message(PgcAny.VIEW_INFO) ?: return false
         val dialogs = listOfNotNull(
             viewInfo.message(PgcViewInfo.DIALOG),
             viewInfo.message(PgcViewInfo.END_PAGE)?.message(PgcEndPage.DIALOG),
         ).filter { it.string(PgcDialog.TYPE) == AREA_LIMIT }
-        if (dialogs.isEmpty()) return bytes
-        val business = pgc.message(PgcAny.BUSINESS) ?: return bytes
-        val info = business.message(PgcBusiness.EPISODE_INFO) ?: return bytes
-        val episodeId = info.varint(PgcEpisode.EP_ID) ?: return bytes
+        if (dialogs.isEmpty()) return false
+        val business = pgc.message(PgcAny.BUSINESS) ?: return false
+        val info = business.message(PgcBusiness.EPISODE_INFO) ?: return false
+        val episodeId = info.varint(PgcEpisode.EP_ID) ?: return false
         val cid = listOfNotNull(info.varint(PgcEpisode.CID), requestCid).firstOrNull { it > 0 } ?: StandInId.of(episodeId)
         val season = info.message(PgcEpisode.SEASON_INFO)
         val episode = EpisodeIds(episodeId, season?.varint(PgcSeason.SEASON_ID) ?: 0, info.varint(PgcEpisode.AID) ?: 0, cid)
@@ -242,7 +265,7 @@ internal object RegionPlay {
             playerInfo?.messages(ViewInfo.DIALOG_MAP)
                 ?.filter { it.string(DialogMapEntry.KEY) == START_PLAYING }
                 ?.forEach { it.message(DialogMapEntry.VALUE)?.say(Dialog.TITLE, Dialog.SUBTITLE, text) }
-            return reply.toByteArray()
+            return true
         }
         viewInfo.remove(PgcViewInfo.DIALOG)
         viewInfo.remove(PgcViewInfo.END_PAGE)
@@ -250,7 +273,7 @@ internal object RegionPlay {
         playerInfo?.removeIf(ViewInfo.DIALOG_MAP) { it.string(DialogMapEntry.KEY) == START_PLAYING }
         val (region, video) = answers.found
         play(reply, episode, region, video, wanted)
-        return reply.toByteArray()
+        return true
     }
 
     /**
@@ -344,7 +367,8 @@ internal object RegionPlay {
         else -> "没有可播放的视频流"
     }
 
-    private fun isPreview(reply: RegionReply?): Boolean = reply is RegionReply.Ok && reply.body.optInt("is_preview") == 1
+    private fun isPreview(reply: RegionReply?): Boolean =
+        reply is RegionReply.Ok && reply.body.run { optBoolean("is_preview") || optInt("is_preview") == 1 }
 
     /** Puts all of [text] in a dialog's title, keeping its color. The half-screen player draws no subtitle. */
     private fun ProtoMessage.say(title: Int, subtitle: Int, text: String) {
@@ -355,14 +379,15 @@ internal object RegionPlay {
 
     private fun Api.playable(reply: RegionReply): Playable? = (reply as? RegionReply.Ok)?.takeUnless(::isPreview)?.let { read(it.body) }
 
-    /** Null when no quality in [formats] has a stream with a URL. */
+    /** Null when no quality in [listed] has a stream with a URL. */
     private fun playable(
         body: JSONObject,
-        formats: List<JSONObject>,
+        listed: List<JSONObject>,
         streams: Map<Int, List<JSONObject>>,
         audios: JSONArray?,
         dimension: JSONObject? = null,
     ): Playable? {
+        val formats = listed.distinctBy { it.optInt("quality") }
         val videos = formats.map { it.optInt("quality") }
             .mapNotNull { quality -> streams[quality]?.filter(::hasUrl)?.takeIf { it.isNotEmpty() }?.let { quality to it } }
             .toMap()
@@ -372,7 +397,7 @@ internal object RegionPlay {
     private fun hasUrl(stream: JSONObject): Boolean {
         val backups = stream.optJSONArray("backup_url")
         val urls = listOf(stream.opt("base_url")) + (0 until (backups?.length() ?: 0)).map { backups?.opt(it) }
-        return urls.any { it is String && it.isNotBlank() }
+        return urls.any { it is String && HTTP_URL.containsMatchIn(it) }
     }
 
     /** Replaces the streams of [vod] with those of [found], in one codec when the wanted one or the server's covers every quality. */
@@ -382,7 +407,7 @@ internal object RegionPlay {
         val videos = found.videos.mapValues { (_, entries) -> entries.firstOrNull { it.optLong("codecid") == codec } ?: entries.first() }
         val requested = if (wanted.qn > 0) wanted.qn else found.body.optInt("quality")
         val quality = videos.keys.filter { it <= requested }.maxOrNull() ?: videos.keys.min()
-        val audioId = found.audios.maxOfOrNull { it.optLong("id") } ?: 0
+        val audioIds = found.audios.map { it.optLong("id") }.filter { it > 0 }
 
         vod.remove(VodInfo.STREAM_LIST)
         vod.remove(VodInfo.DASH_AUDIO)
@@ -407,7 +432,9 @@ internal object RegionPlay {
                         Stream.DASH_VIDEO,
                         ProtoMessage.build {
                             it.writeJson(video, DASH_VIDEO_FIELDS)
-                            if (audioId > 0) it.setVarint(DashVideo.AUDIO_ID, audioId)
+                            // A server may pair a low quality with a small track. Else the best one goes with all.
+                            val audioId = video.optLong("audio_id").takeIf(audioIds::contains) ?: audioIds.maxOrNull()
+                            if (audioId != null) it.setVarint(DashVideo.AUDIO_ID, audioId)
                         },
                     )
                 },

@@ -23,7 +23,6 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
     private val setEnabled = preference.publicMethod("setEnabled", Boolean::class.javaPrimitiveType!!)
     private val setPersistent = preference.publicMethod("setPersistent", Boolean::class.javaPrimitiveType!!)
     private val setChecked = twoState.publicMethod("setChecked", Boolean::class.javaPrimitiveType!!)
-    private val getChecked = twoState.publicMethod("isChecked")
     private val removeAll = group.publicMethod("removeAll")
     private val setOnChange = preference.listenerSetter("setOnPreferenceChangeListener")
     private val setOnClick = preference.listenerSetter("setOnPreferenceClickListener")
@@ -54,8 +53,6 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
     fun checked(node: Any, on: Boolean) {
         setChecked.invoke(node, on)
     }
-
-    fun isChecked(node: Any): Boolean = getChecked.invoke(node) as Boolean
 
     fun clear(parent: Any) {
         removeAll.invoke(parent)

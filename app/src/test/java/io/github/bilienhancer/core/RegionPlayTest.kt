@@ -110,6 +110,22 @@ class RegionPlayTest : RegionTest() {
         assertTrue(log.errors.toString(), log.errors.isEmpty())
     }
 
+    @Test
+    fun aQualityKeepsTheAudioTrackTheServerPairsItWithWhenThereIsOne() {
+        fun paired(change: (JSONObject) -> Unit = {}): Map<Long?, Long?> {
+            val body = JSONObject(resourceText("region/playurl-th.json")).also { change(it.getJSONObject("data").getJSONObject("video_info")) }
+            serve(Region.TH to ok(body))
+            return router(Region.TH).refused()!!.message(1)!!.messages(5).associate { it.message(1)!!.varint(1) to it.message(2)!!.varint(7) }
+        }
+
+        assertEquals(mapOf<Long?, Long?>(112L to 30280L, 64L to 30232L, 32L to 30216L), paired())
+        assertEquals(
+            "the best one for a track that is not there",
+            mapOf<Long?, Long?>(112L to 30280L, 64L to 30232L, 32L to 30280L),
+            paired { info -> info.getJSONArray("dash_audio").run { remove((0 until length()).single { getJSONObject(it).getInt("id") == 30216 }) } },
+        )
+    }
+
     /** A server with the season of [EPISODE] and its three followers, the last of which has ids of its own. Gives the calls it gets. */
     private fun serveSeason(change: (index: Int, episode: JSONObject) -> Unit = { _, _ -> }): List<RegionCall> {
         val season = JSONObject(resourceText("region/season-th-synthetic.json")).getJSONObject("result")

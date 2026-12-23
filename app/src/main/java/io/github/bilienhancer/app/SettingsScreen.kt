@@ -507,7 +507,8 @@ private fun ServerCheckPreference(
     enabled: Boolean,
     startAction: (@Composable () -> Unit)? = null,
 ) {
-    var testing by rememberSaveable { mutableStateOf(false) }
+    // Not saveable: a rotation would send the requests again.
+    var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(testing) {
         if (testing) result = withContext(Dispatchers.IO) { ServerCheck.run(servers) }
@@ -543,7 +544,7 @@ private fun CdnTestPreference(
 ) {
     // Not saveable: a rotation would run the test, and use its traffic, again.
     var testing by remember { mutableStateOf(false) }
-    var report by remember { mutableStateOf(CdnReport("", emptyList())) }
+    var report by remember { mutableStateOf<CdnReport?>(null) }
     var picked by remember { mutableStateOf<ChoiceOption?>(null) }
     LaunchedEffect(testing) {
         if (testing) withContext(Dispatchers.IO) { CdnTest().run(CDN_NODES, { !isActive }) { if (isActive) report = it } }
@@ -555,6 +556,7 @@ private fun CdnTestPreference(
         enabled = enabled,
         onClick = {
             picked = null
+            report = null
             testing = true
         },
     )
@@ -562,7 +564,7 @@ private fun CdnTestPreference(
     OverlayDialog(
         show = testing,
         title = node?.let(::cdnTargetTitle) ?: item.title,
-        summary = report.status.takeIf { node == null },
+        summary = report?.status.takeIf { node == null },
         onDismissRequest = { if (picked == null) testing = false else picked = null },
     ) {
         Column {
@@ -571,7 +573,7 @@ private fun CdnTestPreference(
                 // Without a key, both lists compile to the same group, and a region's row keeps the speed of the node's row before it.
                 key(node) {
                     if (node == null) {
-                        for (speed in report.speeds) DialogRow(speed.node.label, speed.label) { picked = speed.node }
+                        for (speed in report?.speeds.orEmpty()) DialogRow(speed.node.label, speed.label) { picked = speed.node }
                     } else {
                         for ((label, regions) in cdnTargets()) {
                             DialogRow(label) {

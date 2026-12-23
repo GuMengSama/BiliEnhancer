@@ -1,8 +1,10 @@
 package io.github.bilienhancer.core
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -75,5 +77,65 @@ class RegionSeasonTest : RegionTest() {
         assertEquals("the refusal stands, and the host still sees the interrupt", listOf<Pair<ByteArray?, Boolean>>(null to true), replies.toList())
         assertTrue(router.live(Features.REGION_UNLOCK))
         assertTrue(log.errors.toString(), log.errors.isEmpty())
+    }
+
+    @Test
+    fun anInterruptedCallerLeavesTheRequestToTheOthers() {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val asked = AtomicInteger()
+        RegionUnlock.servers = object : RegionServers {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+                asked.incrementAndGet()
+                arrived.countDown()
+                return try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS))
+                    mapOf(Region.TH to RegionReply.of(200, resourceText("region/season-th.json")))
+                } catch (_: InterruptedException) {
+                    mapOf(Region.TH to RegionReply.Refused("请求超时"))
+                }
+            }
+        }
+        router(Region.TH)
+        val found = ConcurrentHashMap<String, Boolean>()
+
+        val first = thread { found["interrupted"] = RegionSeason.ask(37976, 0) != null }
+        assertTrue(arrived.await(5, TimeUnit.SECONDS))
+        val second = thread { found["other"] = RegionSeason.ask(37976, 0) != null }
+        while (second.state != Thread.State.WAITING && second.isAlive) Thread.sleep(1)
+        first.interrupt()
+        first.join(5_000)
+        release.countDown()
+        second.join(5_000)
+
+        assertEquals(mapOf("interrupted" to false, "other" to true), found.toMap())
+        assertEquals(1, asked.get())
+    }
+
+    @Test
+    fun aNewServerIsAskedWhileTheOldOneHasNotAnswered() {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        RegionUnlock.servers = object : RegionServers {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+                val server = calls.single().server
+                if (server == "https://th.example.com") {
+                    arrived.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+                val season = JSONObject(resourceText("region/season-th.json")).getJSONObject("result").put("title", server)
+                return mapOf(Region.TH to RegionReply.Ok(season))
+            }
+        }
+        router(Region.TH)
+        val old = thread { RegionSeason.ask(37976, 0) }
+        assertTrue(arrived.await(5, TimeUnit.SECONDS))
+
+        router(strings = mapOf(Region.TH.server.key to "new.example.com"))
+        val found = RegionSeason.ask(37976, 0)
+        release.countDown()
+        old.join(5_000)
+
+        assertEquals("https://new.example.com", found?.json?.getString("title"))
     }
 }

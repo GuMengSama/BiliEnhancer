@@ -165,15 +165,28 @@ class RegionHttpTest {
         assertEquals(RegionReply.Refused("请求过于频繁", byServer = true), replies[Region.TH])
     }
 
+    /** Nor does anything wait for a second answer from it, which would hold a thread until the time is up. */
     @Test
     fun aSlowServerIsNotAskedAgainOnceAnotherHasTheVideo() {
-        on("/slow/play") { release.await(20, TimeUnit.SECONDS) }
+        on("/slow/play") {
+            release.await(20, TimeUnit.SECONDS)
+            reply(200, """{"code":-10403,"message":"地区限制！"}""")
+        }
         on("/fast/play") { reply(200, """{"code":0}""") }
+        val before = Thread.getAllStackTraces().keys
+        fun busy() = Thread.getAllStackTraces().filter { (thread, stack) ->
+            thread !in before && stack.any { it.className.startsWith(RegionHttp::class.java.name) }
+        }
 
-        ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play")
+        ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play", timeoutMs = 20_000)
         Thread.sleep(3_000)
 
         assertEquals(2, queries.size)
+        assertTrue(busy().isNotEmpty())
+        release.countDown()
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (busy().isNotEmpty() && System.nanoTime() < until) Thread.sleep(20)
+        assertEquals(emptySet<Thread>(), busy().keys)
     }
 
     @Test
@@ -224,6 +237,28 @@ class RegionHttpTest {
         }
 
         assertEquals(List(2) { "area=hk&ep_id=1&sign=s" }, queries.toList())
+    }
+
+    @Test
+    fun aChangeOfMindWhileTheCredentialIsLookedUpKeepsItBack() {
+        on("/play") { reply(200, """{"code":0}""") }
+        val config = Config(Features.all)
+        fun set(credential: Boolean, server: String) =
+            config.reload(flags(booleans = mapOf(regionCredential.key to credential), strings = mapOf(Region.HK.server.key to server)))
+
+        for ((credential, server) in listOf(false to address, true to "https://other.example.com")) {
+            set(true, address)
+            val client = RegionHttp(
+                sign = { params -> params.keys.sorted().joinToString("&") },
+                accessKey = {
+                    set(credential, server)
+                    "key"
+                },
+            )
+            ask(mapOf(Region.HK to address), "/play", client = client)
+        }
+
+        assertEquals(List(2) { "area&ep_id" }, queries.toList())
     }
 
     @Test

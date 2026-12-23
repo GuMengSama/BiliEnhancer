@@ -181,12 +181,14 @@ internal object RegionSearch {
         val search = ProtoMessage.parse(request)
         if (SearchAllReq.FILTERS.any(search::has)) return null
         val keyword = search.string(SearchAllReq.KEYWORD).orEmpty()
-        return prepare(request, search.message(SearchAllReq.PAGINATION), keyword, BANGUMI_TYPE, SearchAllReply.ITEMS) { reply, official, found ->
-            val matching = found.map { seasons -> seasons.filter { titleMatches(it.json.optString("title"), keyword) }.take(PER_REGION) }
-            if (matching.all { it.isEmpty() }) return@prepare null
+        return prepare(
+            request, search.message(SearchAllReq.PAGINATION), keyword, BANGUMI_TYPE, SearchAllReply.ITEMS,
+            perRegion = PER_REGION,
+            fits = { titleMatches(it.json.optString("title"), keyword) },
+        ) { reply, official, found ->
             val group = ownFrame(reply)
             val top = topCards(reply, official)
-            official.take(top).bytes() + interleave(matching.map { seasons -> seasons.map { item(it, group) } }) + official.drop(top).bytes()
+            official.take(top).bytes() + interleave(found.map { seasons -> seasons.map { item(it, group) } }) + official.drop(top).bytes()
         }
     }
 
@@ -196,15 +198,16 @@ internal object RegionSearch {
         val type = search.varint(SearchByTypeReq.TYPE)?.takeIf { it in TYPES } ?: return null
         val keyword = search.string(SearchByTypeReq.KEYWORD).orEmpty()
         return prepare(request, search.message(SearchByTypeReq.PAGINATION), keyword, type, SearchByTypeReply.ITEMS) { _, official, found ->
-            val results = official.takeWhile { !it.has(ResultItem.HOT_RECOMMEND) }
+            val results = results(official)
             val recommended = official.drop(if (results.isEmpty()) 1 else results.size)
             interleave(listOf(results.bytes()) + found.map { seasons -> seasons.map { item(it) } }) + recommended.bytes()
         }
     }
 
     /**
-     * [place] makes the new item list from the official one and what each region found, a season once and none the
-     * official page has. Official items keep their bytes and order. Null leaves the reply alone.
+     * [place] makes the new item list from the official one and at most [perRegion] seasons of each region, all of which
+     * [fits] accepts. A season comes once, and not at all when it is an official result. An official recommendation of a
+     * season that is added is left out. All other official items keep their bytes and order.
      */
     private fun prepare(
         request: ByteArray,
@@ -212,7 +215,9 @@ internal object RegionSearch {
         keyword: String,
         type: Long,
         items: Int,
-        place: (reply: ProtoMessage, official: List<ProtoMessage>, found: List<List<Season>>) -> List<ByteArray>?,
+        perRegion: Int = Int.MAX_VALUE,
+        fits: (Season) -> Boolean = { true },
+        place: (reply: ProtoMessage, official: List<ProtoMessage>, found: List<List<Season>>) -> List<ByteArray>,
     ): Exchange? {
         val servers = RegionUnlock.configured()
         val client = RegionUnlock.servers
@@ -226,17 +231,25 @@ internal object RegionSearch {
             val replies = client.ask(calls, TIMEOUT_MS) { false }
             val reply = ProtoMessage.parse(bytes)
             val official = reply.messages(items)
-            val known = official.flatMapTo(HashSet(), ::seasonIds)
-            val found = calls.map { call -> seasons(call.region, replies[call.region]).filter { it.id !in known } }
+            val results = results(official)
+            val known = results.flatMapTo(HashSet(), ::seasonIds)
+            // Another region may have the same season under a title that fits, so this comes before a season is kept once.
+            val found = calls.map { call -> seasons(call.region, replies[call.region]).filter { it.id !in known && fits(it) } }
             val once = interleave(found).distinctBy { it.id }.toSet()
             if (once.isEmpty()) return bytes
-            val merged = place(reply, official, found.map { it.filter(once::contains) }) ?: return bytes
+            val added = found.map { it.filter(once::contains).take(perRegion) }
+            val addedIds = added.flatten().mapTo(HashSet()) { it.id }
+            val recommended = official.drop(results.size).filter { seasonIds(it).none(addedIds::contains) }
+            val merged = place(reply, results + recommended, added)
             reply.remove(items)
             merged.forEach { reply.addMessage(items, it) }
             return reply.toByteArray()
         }
         return Exchange(request, edit = ::merge)
     }
+
+    /** What Bilibili found, without the recommendations it shows when that is nothing. */
+    private fun results(official: List<ProtoMessage>) = official.takeWhile { !it.has(ResultItem.HOT_RECOMMEND) }
 
     /** A server that finds nothing recommends popular seasons too, under the same header. */
     private fun seasons(region: Region, reply: RegionReply?): List<Season> =

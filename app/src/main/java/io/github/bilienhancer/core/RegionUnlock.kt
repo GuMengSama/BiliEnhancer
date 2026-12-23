@@ -16,8 +16,8 @@ internal val regionCredential = BoolSetting(
 /** The codes Bilibili refuses a season or an episode of another region with: that it does not exist, or that the region is wrong. */
 internal val REGION_REFUSALS = setOf(-404, -10403)
 
-/** An episode that a parse server plays. */
-data class Unlocked(val region: Region, val episodeId: Long, val seasonId: Long)
+/** An episode that a parse server played. [current] until Bilibili plays it itself. */
+data class Unlocked(val region: Region, val episodeId: Long, val seasonId: Long, val current: Boolean = true)
 
 /**
  * The `aid` and `cid` of an episode whose server gives no usable pair. They are far above those of any video, so what the app asks
@@ -55,8 +55,13 @@ object RegionUnlock {
         }
     }
 
-    /** Which region played [cid], null for a video no parse server was needed for. */
-    fun unlocked(cid: Long): Unlocked? = synchronized(played) { played[cid] }
+    /** Notes that Bilibili now plays [cid] itself. Its region is still the first to ask, should Bilibili refuse it again. */
+    fun playedByBilibili(cid: Long) {
+        synchronized(played) { played[cid]?.let { played[cid] = it.copy(current = false) } }
+    }
+
+    /** Which region plays [cid], null for a video that needs no parse server. */
+    fun unlocked(cid: Long): Unlocked? = synchronized(played) { played[cid] }?.takeIf { it.current }
 
     /** The region to ask first for [episodeId]: the one that played it, else one that played its season, else the person's default. */
     fun firstFor(episodeId: Long, seasonId: Long): Region? {
