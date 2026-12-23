@@ -1,12 +1,12 @@
 # BiliEnhancer
 
-<img align="right" src=".github/logo.png" width="160" alt="BiliEnhancer 图标">
+<img align="right" src=".github/logo.png" width="128" alt="BiliEnhancer 图标">
 
 哔哩哔哩 Android 客户端的 Xposed 模块。它去掉广告和运营弹窗，解锁后台听视频、小窗播放和投屏，跳过恰饭等片段，并按等级、用户名或关键词过滤评论。
 
 [![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![libxposed API 101+](https://img.shields.io/badge/libxposed%20API-101%2B-F57C00)](https://github.com/libxposed/api)
-[![哔哩哔哩 9.21.0](https://img.shields.io/badge/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9-9.21.0-FB7299?logo=bilibili&logoColor=white)](#兼容性)
+[![哔哩哔哩 9.24.0](https://img.shields.io/badge/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9-9.24.0-FB7299?logo=bilibili&logoColor=white)](#兼容性)
 
 ## 功能
 
@@ -134,7 +134,7 @@
 
 ## 兼容性
 
-BiliEnhancer 只作用于包名为 `tv.danmaku.bili` 的哔哩哔哩，不支持 HD 版和国际版。所有 hook 点按 9.21.0 适配并实测，对应 versionCode 9210300。在其他版本上，找不到 hook 点的功能会在「运行状态」页标为未生效，其余功能照常工作。
+BiliEnhancer 只作用于包名为 `tv.danmaku.bili` 的哔哩哔哩，不支持 HD 版和国际版。已在 9.24.0（versionCode 9240300）上实测，100 个 hook 点全部装上，其中 17 个因类名或方法名变化由特征定位找回。在其他版本上，找不到 hook 点的功能会在「运行状态」页标为未生效，其余功能照常工作。
 
 设备需要 Android 9 及以上，CPU 架构为 arm64-v8a。
 
