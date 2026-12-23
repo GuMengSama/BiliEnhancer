@@ -256,7 +256,6 @@ fun SettingsScreen(
                         state = state,
                         list = homeList,
                         onOpenStatus = { page = Page.Status(Page.Home) },
-                        onOpenSettings = { page = Page.Settings },
                         onIntSetting = onIntSetting,
                     )
                     Page.Settings -> SettingsPage(

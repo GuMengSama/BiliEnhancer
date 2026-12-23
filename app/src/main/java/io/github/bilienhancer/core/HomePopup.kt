@@ -12,7 +12,6 @@ internal val homePopup = Feature(
     key = Features.HOME_POPUP,
     tally = Tally.BLOCKS,
     title = "屏蔽首页运营弹窗",
-    summary = "拦截首页活动、评分、推送、游戏预约等运营弹窗。",
     category = Category.HOME,
     defaultOn = false,
     rules = listOf(

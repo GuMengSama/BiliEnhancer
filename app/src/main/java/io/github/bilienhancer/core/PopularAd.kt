@@ -34,7 +34,6 @@ internal val popularAd = Feature(
     key = Features.POPULAR_AD,
     tally = Tally.ITEMS,
     title = "屏蔽热门广告",
-    summary = "移除热门页的广告与带广告标记的视频卡片。",
     category = Category.HOME,
     defaultOn = false,
     rules = listOf(

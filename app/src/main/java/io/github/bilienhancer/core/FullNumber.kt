@@ -97,7 +97,6 @@ private fun editSearch(reply: ProtoMessage, itemsField: Int) {
 internal val fullNumber = Feature(
     key = Features.FULL_NUMBER,
     title = "完整数字显示",
-    summary = "禁用万、亿等数字缩写，在视频详情、评论、动态、搜索等页面显示完整数字。服务端未下发原始数值的卡片保持原样。",
     category = Category.DISPLAY,
     defaultOn = false,
     rules = listOf(

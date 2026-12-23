@@ -61,7 +61,6 @@ internal val crashPrivacy = Feature(
     key = Features.CRASH_PRIVACY,
     tally = Tally.BLOCKS,
     title = "隐藏 Bugly 报告中的账号和设备标识",
-    summary = "将 Bugly 崩溃、ANR 和会话报告的用户 ID 替换为 unknown，并移除其中的 buvid。保留堆栈、设备信息和其他诊断字段。",
     category = Category.PRIVACY,
     subprocesses = Contract.SUPPORTED_SUBPROCESSES,
     rules = listOf(

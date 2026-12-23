@@ -166,7 +166,6 @@ internal val storyAd = Feature(
     key = Features.STORY_AD,
     tally = Tally.ITEMS,
     title = "屏蔽竖屏视频广告",
-    summary = "移除竖屏视频流的广告卡片与左下角带货、推广入口，可另选直播、带货内容一并移除。",
     category = Category.STORY,
     defaultOn = false,
     setting = storyFilterTypes,

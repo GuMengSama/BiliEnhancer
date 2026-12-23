@@ -460,7 +460,6 @@ val minePurifySetting = VisualSetting(Features.MINE_PURIFY_HIDDEN, "自定义「
 internal val minePurify = Feature(
     key = Features.MINE_PURIFY,
     title = "自定义「我的」页面",
-    summary = "隐藏顶部按钮、大会员卡片、创作推广与服务菜单项。",
     category = Category.MINE,
     alwaysOn = true,
     rules = listOf(

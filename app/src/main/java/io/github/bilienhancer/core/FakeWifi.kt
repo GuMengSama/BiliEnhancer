@@ -79,7 +79,7 @@ internal object FakeWifi {
 internal val fakeWifi = Feature(
     key = Features.FAKE_WIFI,
     title = "伪装 Wi-Fi",
-    summary = "将播放器和哔哩哔哩网络头中的蜂窝网络伪装为 Wi-Fi，减少自动降画质。可能增加移动流量消耗并使运营商免流卡失效。",
+    summary = "减少自动降画质，可能多耗流量、免流失效",
     category = Category.PLAYER,
     rules = listOf(
         FakeWifi.reachabilityCurrent,

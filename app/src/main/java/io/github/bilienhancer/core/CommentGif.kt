@@ -23,7 +23,6 @@ internal fun playCommentGifs(comment: ProtoMessage) {
 internal val commentGif = Feature(
     key = Features.COMMENT_GIF,
     title = "解锁评论区动图",
-    summary = "去掉评论图片的大会员专属角标，GIF 一律直接播放。",
     category = Category.COMMENTS,
     defaultOn = false,
     rules = listOf(

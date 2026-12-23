@@ -43,7 +43,7 @@ private fun dropBottomTabs(call: Call): Outcome {
 internal val hideBottomBar = Feature(
     key = Features.HIDE_BOTTOM_BAR,
     title = "隐藏底栏入口",
-    summary = "去掉底部导航栏里选中的入口，全选时不起作用。",
+    summary = "全选时不生效",
     category = Category.HOME,
     defaultOn = false,
     needsRestart = true,

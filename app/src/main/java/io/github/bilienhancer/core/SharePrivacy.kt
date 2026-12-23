@@ -126,7 +126,7 @@ internal val sharePrivacy = Feature(
     key = Features.SHARE_PRIVACY,
     tally = Tally.BLOCKS,
     title = "净化分享链接",
-    summary = "复制或分享到其他应用的哔哩哔哩链接去掉分享会话、来源和设备标识等追踪参数，保留分 P、时间和评论定位。短链不展开。",
+    summary = "保留分 P、时间和评论定位",
     category = Category.PRIVACY,
     rules = listOf(
         // Prevent the builder from decoding an already encoded or signed query while adding the session.

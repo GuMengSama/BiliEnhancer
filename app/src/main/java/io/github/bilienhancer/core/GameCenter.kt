@@ -50,7 +50,6 @@ private fun dropGameCenterTabs(call: Call): Outcome {
 internal val hideGameCenter = Feature(
     key = Features.HIDE_GAME_CENTER,
     title = "隐藏首页游戏中心",
-    summary = "隐藏首页右上角游戏中心入口。",
     category = Category.HOME,
     defaultOn = false,
     needsRestart = true,

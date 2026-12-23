@@ -40,7 +40,6 @@ internal val ystPaster = Feature(
     key = Features.YST_PASTER,
     tally = Tally.ITEMS,
     title = "屏蔽「云视听小电视」贴片",
-    summary = "移除播放器左上角的「云视听小电视」同步播出贴片。",
     category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(

@@ -64,7 +64,6 @@ internal val statisticsPrivacy = Feature(
     key = Features.STATISTICS_PRIVACY,
     tally = Tally.BLOCKS,
     title = "隐藏行为统计的账号与运营商",
-    summary = "旧版行为统计（InfoEyes）不再附带登录账号 MID 和 SIM 运营商，已排队和发送失败重试的也一样。版本、网络类型和统计内容照常，Neurons、请求头、登录和风控不受影响。",
     category = Category.PRIVACY,
     rules = listOf(
         Rule.Method(INFO_EYES_UPLOAD) { call ->

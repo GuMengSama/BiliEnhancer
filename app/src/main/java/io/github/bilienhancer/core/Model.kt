@@ -252,7 +252,7 @@ class ModesSetting(
 class BoolSetting(
     override val key: String,
     override val title: String,
-    val summary: String,
+    val summary: String? = null,
     val default: Boolean = false,
 ) : Setting {
     @Volatile var value: Boolean = default
@@ -285,7 +285,8 @@ class AccountSetting(
 class Feature(
     val key: String,
     val title: String,
-    val summary: String,
+    /** Only what the title leaves out, such as a side effect or what keeps working; null when the title says it all. */
+    val summary: String? = null,
     val category: Category,
     val defaultOn: Boolean = false,
     val rules: List<Rule> = emptyList(),

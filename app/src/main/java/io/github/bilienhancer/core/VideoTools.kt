@@ -15,7 +15,6 @@ interface VideoObserver {
 val videoAiSummarySetting = BoolSetting(
     key = "video_ai_summary",
     title = "AI 视频总结",
-    summary = "在视频简介与「视频数据」弹窗内提供 AI 总结入口，调用官方接口拉取摘要与分段大纲。",
     default = true,
 )
 
@@ -44,7 +43,7 @@ private fun <T : Any> observeReply(bytes: ByteArray, parse: (ByteArray) -> T?, n
 internal val videoTools = Feature(
     key = Features.VIDEO_TOOLS,
     title = "视频下载与数据",
-    summary = "在视频简介添加「视频数据」「下载视频」与「AI 总结」入口，支持封面保存、码率统计与最高 8K 混流导出 MP4。",
+    summary = "入口在视频简介",
     category = Category.PLAYER,
     defaultOn = false,
     extraSettings = listOf(videoAiSummarySetting),

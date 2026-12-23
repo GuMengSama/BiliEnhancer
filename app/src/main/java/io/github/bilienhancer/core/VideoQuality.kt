@@ -18,10 +18,10 @@ internal object VideoQuality {
     private val tiers = listOf(127, 126, 129, 125, 120, 112, 116, 80, 74, 64, 32, 16)
     // Kept separate from tiers so adding 129 does not shift persisted half/full IntSetting indices.
     private val choices = listOf(0, 127, 126, 125, 120, 112, 116, 80, 74, 64, 32, 16)
-    val trial = BoolSetting("quality_trial", "无限试用会员画质", "请求试用并移除本地试用倒计时，仅对服务器实际下发的流有效。")
-    val syncUi = BoolSetting("quality_sync_ui", "同步试用画质状态", "试用时将可播放的会员档位在清晰度面板中标为可用。", true)
-    val highest = BoolSetting("quality_highest", "解锁最高码率", "请求 8K，优先选择 8K、杜比视界、HDR、4K，同档优先更高码率。", true)
-    val avoidHdr = BoolSetting("quality_avoid_hdr", "避免 HDR / 杜比视界", "优先选用可播放的 SDR 档位，无 SDR 流时保留原选择。")
+    val trial = BoolSetting("quality_trial", "无限试用会员画质", "仅对服务器下发的流有效")
+    val syncUi = BoolSetting("quality_sync_ui", "同步试用画质状态", "在清晰度面板中标为可用", true)
+    val highest = BoolSetting("quality_highest", "解锁最高码率", default = true)
+    val avoidHdr = BoolSetting("quality_avoid_hdr", "避免 HDR / 杜比视界")
     val half = screenSetting("quality_half", "半屏默认清晰度")
     val full = screenSetting("quality_full", "全屏默认清晰度")
 
@@ -171,7 +171,7 @@ internal object VideoQuality {
 internal val videoQuality = Feature(
     key = Features.VIDEO_QUALITY,
     title = "画质与码率增强",
-    summary = "调整播放请求和清晰度策略。半屏、全屏指定的档位优先于自动择优。",
+    summary = "指定档位优先于自动择优",
     category = Category.PLAYER,
     extraSettings = with(VideoQuality) { listOf(trial, syncUi, highest, avoidHdr, half, full) },
     rules = listOf(

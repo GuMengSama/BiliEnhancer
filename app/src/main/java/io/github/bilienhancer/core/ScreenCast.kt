@@ -12,7 +12,6 @@ internal fun clearProjIntercept(body: Any): Any {
 internal val screenCast = Feature(
     key = Features.SCREEN_CAST,
     title = "解锁投屏",
-    summary = "解除版权视频的投屏入口与设备拦截限制。",
     category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(

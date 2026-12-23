@@ -46,7 +46,6 @@ internal val dynamicAd = Feature(
     key = Features.DYNAMIC_AD,
     tally = Tally.ITEMS,
     title = "屏蔽动态广告",
-    summary = "移除动态页广告、话题推广及动态下挂的商品附加卡。",
     category = Category.DYNAMIC,
     defaultOn = false,
     rules = listOf(

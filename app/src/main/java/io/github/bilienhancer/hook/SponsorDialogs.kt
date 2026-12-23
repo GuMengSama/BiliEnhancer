@@ -425,7 +425,7 @@ internal object SponsorDialogs {
                     }
                 },
             )
-            addView(note(activity, "提交后片段会公开收录到空降助手数据库，请确认时间准确。时间格式：分:秒（如 1:23.5）或秒数。"))
+            addView(note(activity, "提交后公开收录。时间格式：1:23.5 或秒数"))
         }
 
         dialog = AlertDialog.Builder(activity)
@@ -583,7 +583,7 @@ internal object SponsorDialogs {
             )
         }
         when (draft.action) {
-            SponsorBlock.ACTION_FULL -> addView(note(activity, "整段标签：标记整个视频属于此分类，不需要时间。"))
+            SponsorBlock.ACTION_FULL -> addView(note(activity, "整段视频属于此分类，无需时间"))
             SponsorBlock.ACTION_POI -> addView(timeRow(activity, "时间点", draft.start, currentPositionMs) { draft.start = it })
             else -> {
                 addView(timeRow(activity, "开始", draft.start, currentPositionMs) { draft.start = it })

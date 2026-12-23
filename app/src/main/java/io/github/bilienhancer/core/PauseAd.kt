@@ -30,7 +30,6 @@ internal val pauseAd = Feature(
     key = Features.PAUSE_AD,
     tally = Tally.BLOCKS,
     title = "屏蔽暂停广告",
-    summary = "暂停视频时不请求也不显示暂停广告面板。",
     category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(

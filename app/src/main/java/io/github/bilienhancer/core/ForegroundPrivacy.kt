@@ -91,7 +91,6 @@ internal val foregroundPrivacy = Feature(
     key = Features.FOREGROUND_PRIVACY,
     tally = Tally.BLOCKS,
     title = "隐藏前台活跃统计的设备标识",
-    summary = "每次回到前台的活跃统计不再附带 Android ID、IMEI、MAC、OAID、DRM ID、本地 BUVID 和 VPN 状态，也不再写进日志。活跃统计、登录和风控照常。",
     category = Category.PRIVACY,
     rules = listOf(
         Rule.Method(NEURONS_REPORT) { call ->

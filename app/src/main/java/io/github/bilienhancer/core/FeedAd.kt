@@ -109,7 +109,6 @@ internal val feedAd = Feature(
     key = Features.FEED_AD,
     tally = Tally.ITEMS,
     title = "屏蔽推荐流广告",
-    summary = "移除首页推荐流与轮播图中的广告卡片。",
     category = Category.HOME,
     defaultOn = false,
     rules = listOf(

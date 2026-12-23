@@ -40,7 +40,6 @@ internal val shareContactPrivacy = Feature(
     key = Features.SHARE_CONTACT_PRIVACY,
     tally = Tally.BLOCKS,
     title = "隐藏分享面板的私信联系人统计",
-    summary = "分享面板里私信联系人的曝光、选择和发送统计不再附带联系人 UID 和分享会话标识。私信分享照常。",
     category = Category.PRIVACY,
     rules = listOf(
         shareContactRule(MethodRef(NEURONS, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map"))),

@@ -44,7 +44,6 @@ internal val relateAd = Feature(
     key = Features.RELATE_AD,
     tally = Tally.ITEMS,
     title = "屏蔽相关推荐广告",
-    summary = "移除相关推荐与播放结束页的广告、游戏、课堂和运营卡片。",
     category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(

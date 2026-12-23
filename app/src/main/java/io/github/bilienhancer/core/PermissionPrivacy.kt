@@ -35,7 +35,6 @@ internal val permissionPrivacy = Feature(
     key = Features.PERMISSION_PRIVACY,
     tally = Tally.BLOCKS,
     title = "阻止权限状态统计",
-    summary = "启动时不再上报电话、位置、日历、相机、麦克风、存储权限和个性化广告开关的状态。权限申请和使用照常。",
     category = Category.PRIVACY,
     rules = listOf(
         Rule.Method(NEURONS_REPORT_FULL) { call ->

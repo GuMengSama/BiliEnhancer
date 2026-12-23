@@ -14,7 +14,6 @@ internal val STORY_SHOWN_IDS = MethodRef("com.bilibili.adcommon.utils.AdStoryExp
 internal val storyPrivacy = Feature(
     key = Features.STORY_PRIVACY,
     title = "阻止广告回传竖屏曝光历史",
-    summary = "广告请求不再附带最近曝光的竖屏广告视频 ID、直播标记和时间。本地曝光队列照常更新。",
     category = Category.PRIVACY,
     tally = Tally.BLOCKS,
     subprocesses = Contract.SUBPROCESSES,

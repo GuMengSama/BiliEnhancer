@@ -23,7 +23,6 @@ internal fun isNeuronPostDump(tag: Any?, message: Any?): Boolean =
 internal val neuronLogPrivacy = Feature(
     key = Features.NEURON_LOG_PRIVACY,
     title = "不在本地日志中记录埋点上报内容",
-    summary = "埋点上报前不再把 buvid 和每条事件的字段写入哔哩哔哩的本地日志。上报结果和错误日志照常记录。",
     category = Category.PRIVACY,
     rules = listOf(
         Rule.Method(NEURON_LOGGER_INFO) { call ->

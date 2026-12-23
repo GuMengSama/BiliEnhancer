@@ -13,7 +13,6 @@ internal val splashAd = Feature(
     key = Features.SPLASH_AD,
     tally = Tally.BLOCKS,
     title = "屏蔽开屏广告",
-    summary = "移除冷启动开屏广告并清理磁盘缓存。",
     category = Category.STARTUP,
     defaultOn = false,
     needsRestart = true,

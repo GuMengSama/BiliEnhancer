@@ -78,8 +78,8 @@ fun MinePurifyPage(
                         Text(
                             when {
                                 !isConnected -> "框架未连接，仅可预览"
-                                snapshot.isLive -> "已同步哔哩哔哩真实页面"
-                                else -> "内置布局预览（打开一次哔哩哔哩「我的」页自动同步）"
+                                snapshot.isLive -> "已同步"
+                                else -> "未同步，打开一次「我的」页即可"
                             },
                             fontSize = 12.5.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -110,7 +110,7 @@ fun MinePurifyPage(
                 }
             }
             item("canvas-title") {
-                SectionTitle(if (previewMode) "效果预览" else "页面画布 · 点击模块切换隐藏")
+                SectionTitle(if (previewMode) "" else "点击模块切换隐藏")
             }
             item("canvas") {
                 MineCanvas(
@@ -120,15 +120,6 @@ fun MinePurifyPage(
                     isConnected,
                     onToggleToken = ::toggleToken,
                     onApplyHidden = ::applyHidden,
-                )
-            }
-            item("hint") {
-                Text(
-                    "「BiliEnhancer」与「设置」入口始终保留；改动保存后回到哔哩哔哩立即生效。",
-                    Modifier.padding(start = (Spacing.GUTTER + Spacing.INSET).dp, top = Spacing.RELATED.dp, end = (Spacing.GUTTER + Spacing.INSET).dp),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }

@@ -8,7 +8,6 @@ private fun asSwitch(row: ProtoMessage) {
 internal val backgroundPlay = Feature(
     key = Features.BACKGROUND_PLAY,
     title = "解锁后台听视频",
-    summary = "解除版权限制，解锁顶栏听视频入口与后台听视频。",
     category = Category.PLAYER,
     defaultOn = false,
     rules = listOf(

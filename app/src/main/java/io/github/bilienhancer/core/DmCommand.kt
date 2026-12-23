@@ -36,7 +36,6 @@ internal val dmCommand = Feature(
     key = Features.DM_COMMAND,
     tally = Tally.ITEMS,
     title = "屏蔽互动弹幕",
-    summary = "按类型移除 UP 主在视频里加的投票、评分、关注提示、关联视频等互动弹窗。",
     category = Category.PLAYER,
     defaultOn = false,
     setting = dmCommandTypes,

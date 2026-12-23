@@ -119,7 +119,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private val minimalButton = label("一键极简", 13f, p.text)
     private val restoreButton = label("全部恢复", 13f, p.text)
 
-    private val unsyncedHint = label("未同步当前页面，先打开一次「我的」页可显示真实内容", 12f, p.secondary).apply {
+    private val unsyncedHint = label("未同步，打开一次「我的」页即可", 12f, p.secondary).apply {
         setPadding(dpi(Spacing.SURFACE), dpi(Spacing.TIGHT), dpi(Spacing.SURFACE), dpi(Spacing.TIGHT))
     }
 
@@ -190,12 +190,6 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             setPadding(dpi(Spacing.SURFACE), dpi(Spacing.RELATED), dpi(Spacing.SURFACE), dpi(Spacing.SECTION))
         }
         content.addView(canvas)
-        content.addView(
-            label("「BiliEnhancer」与「设置」入口始终保留，返回「我的」页立即生效", 12f, p.secondary).apply {
-                setPadding(dpi(Spacing.INSET), dpi(Spacing.RELATED), dpi(Spacing.INSET), 0)
-                setLineSpacing(0f, 1.2f)
-            },
-        )
         sheet.addView(ScrollView(activity).apply { addView(content) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         return sheet
     }

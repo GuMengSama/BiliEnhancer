@@ -24,21 +24,20 @@ private val sponsorCategories = ModesSetting(
 val sponsorSkipPromptSetting = BoolSetting(
     key = "sponsor_skip_prompt",
     title = "跳过后显示撤销按钮",
-    summary = "显示跳过的时长，5 秒内可撤销。关闭后仍保留手动跳过和空降提示。",
     default = true,
 )
 
 val sponsorReportViewsSetting = BoolSetting(
     key = "sponsor_report_views",
     title = "回报跳过次数",
-    summary = "跳过片段后向空降助手回报一次观看，计入提交者的贡献统计。",
+    summary = "计入片段提交者的贡献",
     default = true,
 )
 
 val sponsorAccountSetting = AccountSetting(
     key = "sponsor_private_user_id",
     title = "贡献者账号",
-    summary = "查看贡献统计、设置用户名、管理私人 ID（可沿用其他平台的 ID）。",
+    summary = "贡献统计 · 用户名 · 私人 ID",
 )
 
 object SponsorSkip {
@@ -83,7 +82,7 @@ internal val sponsorSkip = Feature(
     key = Features.SPONSOR_SKIP,
     tally = Tally.SKIPS,
     title = "空降助手",
-    summary = "按分类标出、跳过或提示社区标记的恰饭、片头片尾等片段，支持查看、投票与提交。",
+    summary = "跳过社区标记的恰饭、片头片尾等片段",
     category = Category.PLAYER,
     defaultOn = false,
     setting = sponsorCategories,

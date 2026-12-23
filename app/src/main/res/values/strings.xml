@@ -2,11 +2,11 @@
 <resources>
     <string name="app_name">BiliEnhancer</string>
     <string name="flip_status_card">切换状态卡样式</string>
-    <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件，解锁后台听视频、小窗播放和投屏，跳过恰饭片段，按等级或用户名过滤评论。在框架里启用本模块，作用域选择哔哩哔哩。</string>
+    <string name="xposed_description">去除哔哩哔哩的广告和臃肿组件，解锁后台听视频、小窗播放和投屏，跳过恰饭片段，按等级或用户名过滤评论。</string>
 
     <string name="state_inactive">未激活</string>
     <string name="state_waiting">已激活</string>
-    <string name="state_waiting_hint">还没有收到哔哩哔哩的报告，打开哔哩哔哩后会自动上报。</string>
+    <string name="state_waiting_hint">打开哔哩哔哩后自动上报</string>
     <string name="state_working">工作中</string>
     <string name="state_working_hint">所有功能正常</string>
     <string name="state_degraded">工作异常</string>
@@ -26,7 +26,7 @@
 
     <string name="framework_version">%1$s %2$s (API %3$d)</string>
     <string name="framework_disconnected">框架未连接</string>
-    <string name="framework_disconnected_hint">请在 LSPosed、Vector 或 NPatch（本地模式）里启用本模块，作用域选择哔哩哔哩，再回到这里。</string>
+    <string name="framework_disconnected_hint">在 LSPosed、Vector 或 NPatch 中启用，作用域勾选哔哩哔哩</string>
 
     <string name="save_failed">保存失败：%s</string>
     <string name="save">保存</string>
@@ -53,8 +53,8 @@
     <string name="hooks_updated">更新于 %s</string>
     <string name="rescan_action">重新扫描</string>
     <string name="rescan_waiting">正在等待哔哩哔哩回应…</string>
-    <string name="rescan_no_answer_updated">哔哩哔哩没有回应：模块更新后它还没重启，收不到请求。重启哔哩哔哩后会自动上报。</string>
-    <string name="rescan_no_answer">哔哩哔哩没有回应：它可能没有运行，或在后台被系统冻结。切到哔哩哔哩后会自动上报。</string>
+    <string name="rescan_no_answer_updated">哔哩哔哩无回应，模块更新后需重启哔哩哔哩</string>
+    <string name="rescan_no_answer">哔哩哔哩无回应，切到哔哩哔哩后自动上报</string>
 
     <string name="point_installed">已装上 · 触发 %d 次</string>
     <string name="point_installed_fingerprint">已装上（特征定位）· 触发 %d 次</string>
@@ -63,7 +63,7 @@
     <string name="point_install_failed_fingerprint">已定位（特征定位），安装失败：%s</string>
     <string name="point_pending">尚未扫描</string>
 
-    <string name="diag_title">诊断（来自哔哩哔哩）</string>
+    <string name="diag_title">诊断</string>
     <string name="diag_process">进程</string>
     <string name="diag_config">配置来源</string>
 
@@ -92,38 +92,34 @@
     <string name="feature_skips">已跳过 %d 次</string>
     <string name="status_active">已生效</string>
     <string name="tech_details">技术细节</string>
-    <string name="cause_not_found">这版哔哩哔哩改了相关代码，BiliEnhancer 找不到要改的地方。等 BiliEnhancer 更新适配，其他功能不受影响。</string>
-    <string name="cause_install_failed">找到了要改的地方，但框架没能装上。试试重新扫描，或重启哔哩哔哩。</string>
-    <string name="cause_not_scanned">哔哩哔哩还没扫描完，稍后重新扫描看看。</string>
-    <string name="cause_error">运行时出错，这一项已停用，重启哔哩哔哩后再试。其他功能不受影响。</string>
+    <string name="cause_not_found">此版本哔哩哔哩暂未适配</string>
+    <string name="cause_install_failed">安装失败，可重新扫描或重启哔哩哔哩</string>
+    <string name="cause_not_scanned">扫描未完成，稍后重新扫描</string>
+    <string name="cause_error">运行出错已停用，重启哔哩哔哩后重试</string>
 
     <string name="appearance_title">外观</string>
     <string name="settings_style_host_applies">从哔哩哔哩打开设置时生效</string>
 
-    <string name="cta_title">设置在哔哩哔哩里</string>
-    <string name="cta_body">所有开关都在哔哩哔哩里：我的 → BiliEnhancer，或长按首页左上角头像。</string>
+    <string name="cta_title">在哔哩哔哩中设置</string>
+    <string name="cta_body">我的 → BiliEnhancer，或长按首页左上角头像</string>
     <string name="cta_button">打开哔哩哔哩</string>
     <string name="cta_inactive_title">激活后才能设置</string>
-    <string name="cta_inactive_body">先按下方「激活模块」完成启用，入口才会出现。</string>
     <string name="cta_inactive_button">尚未激活</string>
     <string name="home_host_missing">没有找到哔哩哔哩</string>
 
     <string name="guide_title">使用说明</string>
     <string name="guide_activate_title">激活模块</string>
-    <string name="guide_activate_body">1. 在 LSPosed、Vector 或 NPatch（本地模式）里启用 BiliEnhancer。\n2. 作用域勾选哔哩哔哩。\n3. 强行停止哔哩哔哩后重新打开，回到这里看到「工作中」即可。</string>
+    <string name="guide_activate_body">1. 在 LSPosed、Vector 或 NPatch（本地模式）中启用，作用域勾选哔哩哔哩\n2. 强行停止哔哩哔哩后重开</string>
     <string name="guide_open_title">打开设置</string>
-    <string name="guide_open_body">所有开关都在设置页。从哔哩哔哩进入：\n1. 我的 → BiliEnhancer，在「设置」上方。\n2. 或长按首页左上角头像。\n设置页的风格可在页尾「外观」里切换。</string>
-    <string name="guide_open_fallback">哔哩哔哩里的入口打不开？在这里打开设置</string>
-    <string name="guide_restart_title">「重启生效」是什么</string>
-    <string name="guide_restart_body">带「重启生效」标记的功能，修改后要完全退出哔哩哔哩再打开才会生效。其余功能改完立即生效。</string>
-    <string name="guide_broken_title">状态异常怎么办</string>
-    <string name="guide_broken_body">点上方状态卡，进入「运行状态」页，查看哪些功能未生效及其原因。先点「重新扫描」，或者重启哔哩哔哩。仍未生效就复制报告，附在 Issue 里反馈。</string>
+    <string name="guide_open_body">我的 → BiliEnhancer，或长按首页左上角头像</string>
+    <string name="guide_restart_title">重启生效</string>
+    <string name="guide_restart_body">带此标记的功能需完全退出哔哩哔哩再打开，其余即改即生效</string>
+    <string name="guide_broken_title">状态异常</string>
+    <string name="guide_broken_body">点状态卡查看原因，先重新扫描或重启哔哩哔哩，仍未生效就复制报告提 Issue</string>
 
     <string name="about_title">关于</string>
     <string name="about_project_title">项目主页</string>
-    <string name="about_project_summary">GitHub</string>
     <string name="about_feedback_title">反馈问题</string>
-    <string name="about_feedback_summary">在 GitHub 提交 Issue，附上运行状态页的报告</string>
 
     <string name="debug_title">调试</string>
     <string name="debug_simulate">模拟类名失效：%s</string>

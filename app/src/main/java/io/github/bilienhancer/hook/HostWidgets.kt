@@ -31,9 +31,9 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
         it.name == "setIcon" && it.parameterCount == 1 && it.parameterTypes[0] == Drawable::class.java
     }
 
-    fun plain(like: Any, key: String, title: String, summary: String): Any = made(plainCtor, like, key, title, summary)
+    fun plain(like: Any, key: String, title: String, summary: String?): Any = made(plainCtor, like, key, title, summary)
 
-    fun switch(like: Any, key: String, title: String, summary: String): Any = made(switchCtor, like, key, title, summary)
+    fun switch(like: Any, key: String, title: String, summary: String?): Any = made(switchCtor, like, key, title, summary)
 
     /** A group with a [title], or a bare gap when it has none. */
     fun category(like: Any, key: String, title: String?): Any = made(categoryCtor, like, key, title, null)

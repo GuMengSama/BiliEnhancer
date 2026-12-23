@@ -127,7 +127,6 @@ internal val crashNavigationPrivacy = Feature(
     key = Features.CRASH_NAVIGATION_PRIVACY,
     tally = Tally.BLOCKS,
     title = "隐藏崩溃报告中的浏览记录",
-    summary = "崩溃和 ANR 报告不再附带页面浏览历史、网页地址和最近打开的链接。保留结构化报告中的堆栈。含浏览字段或无法读取的原始崩溃附件不上传。",
     category = Category.PRIVACY,
     subprocesses = Contract.SUPPORTED_SUBPROCESSES,
     rules = listOf(

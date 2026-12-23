@@ -74,7 +74,6 @@ internal val replyAd = Feature(
     key = Features.REPLY_AD,
     tally = Tally.ITEMS,
     title = "屏蔽评论区广告",
-    summary = "移除评论区顶部广告条、商品挂件及带商业链接的推广评论。",
     category = Category.COMMENTS,
     defaultOn = false,
     rules = listOf(

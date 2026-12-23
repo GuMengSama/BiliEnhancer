@@ -61,7 +61,7 @@ object Features {
         Feature(
             key = TRACE,
             title = "记录网络路由",
-            summary = "首次匹配 gRPC、REST 和 kotlinx 路由时写入 logcat。",
+            summary = "首次匹配时写入 logcat",
             category = Category.DEBUG,
             defaultOn = false,
         ),

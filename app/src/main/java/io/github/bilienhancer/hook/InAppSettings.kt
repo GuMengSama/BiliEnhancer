@@ -157,7 +157,7 @@ class InAppSettings(
                 }
                 w.category(screen, key("group:${sectionGroup.group.name}"), sectionGroup.title) to categoryNodes
             } + listOf(w.category(screen, key("group:appearance"), APPEARANCE_TITLE) to listOf(styleRow()))
-            val status = w.plain(screen, key("status"), "运行状态", "屏蔽统计 · 未生效原因 · Hook 点状态")
+            val status = w.plain(screen, key("status"), "运行状态", null)
             guarded(Unit) { w.icon(status, statusBadge(activity)) }
             w.onClick(status) { guarded(Unit) { moduleApp.openStatus(activity) } }
             render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status)) + groups)
@@ -404,7 +404,7 @@ class InAppSettings(
             }
         }
 
-        private fun settingRow(feature: Feature, name: String, title: String, summary: String): Any {
+        private fun settingRow(feature: Feature, name: String, title: String, summary: String?): Any {
             val node = w.plain(screen, key(name), title, summary)
             w.enabled(node, config.isEnabled(feature.key))
             settingRows.getOrPut(feature.key, ::ArrayList).add(node)
