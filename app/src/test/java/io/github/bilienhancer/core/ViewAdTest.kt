@@ -45,4 +45,30 @@ class ViewAdTest : ViewuniteTest() {
         val remaining = tabs.map { tab -> tab.message(Viewunite.TabModule.INTRODUCTION)!!.messages(Viewunite.IntroductionTab.MODULES).map { it.varint(1) } }
         assertEquals(listOf(listOf(55L), listOf(9L), listOf(55L), listOf(5L), listOf(55L)), remaining)
     }
+
+    private class Popup
+    private class Task
+    private class Activity(val popup: Popup?, val task: Task?)
+    private class Success(val data: Any?)
+
+    private fun clear(body: Any) = clearOgvPromotion(body, Activity::class.java.name, setOf(Popup::class.java.name))
+
+    @Test
+    fun animeActivityLosesPromotionsAndKeepsTheRest() {
+        val activity = Activity(Popup(), Task())
+        val body = Success(activity)
+
+        val (result, blocked) = Blocked.tally { clear(body) }
+
+        assertSame(body, result)
+        assertEquals(null, activity.popup)
+        assertEquals(true, activity.task != null)
+        assertEquals(1L, blocked)
+        assertEquals(0L, Blocked.tally { clear(body) }.second)
+    }
+
+    @Test
+    fun aResponseWithoutAnActivityIsLeftAlone() {
+        for (body in listOf(Success(null), Success(Popup()))) assertSame(body, clear(body))
+    }
 }

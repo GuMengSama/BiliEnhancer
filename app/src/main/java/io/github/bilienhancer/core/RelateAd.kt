@@ -12,6 +12,9 @@ private fun isAd(card: ProtoMessage): Boolean = when (card.varint(Viewunite.Rela
     Viewunite.RelateCardType.AV,
     Viewunite.RelateCardType.SPECIAL,
     -> card.message(Viewunite.RelateCard.BASIC_INFO)?.string(Viewunite.CardBasicInfo.FROM) == OPERATION
+    // An anime page's resource card. Only shop goods carry mall info.
+    Viewunite.RelateCardType.RESOURCE ->
+        card.message(Viewunite.RelateCard.RESOURCE)?.has(Viewunite.RelateBangumiResourceCard.MALL_INFO) == true
     else -> false
 }
 

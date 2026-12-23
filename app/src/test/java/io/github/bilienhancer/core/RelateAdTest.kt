@@ -75,6 +75,18 @@ class RelateAdTest : ViewuniteTest() {
     }
 
     @Test
+    fun aResourceCardIsDroppedOnlyWhenItSellsShopGoods() {
+        fun resource(mall: Boolean) = proto {
+            varint(Viewunite.RelateCard.RELATE_CARD_TYPE, 3L)
+            message(Viewunite.RelateCard.RESOURCE) { if (mall) message(Viewunite.RelateBangumiResourceCard.MALL_INFO) { string(1, "goods") } }
+        }
+
+        val after = feed(proto { listOf(resource(true), resource(false)).forEach { message(Viewunite.RelatesFeedReply.RELATES, it) } })
+
+        assertSameBytes(listOf(ProtoMessage.parse(resource(false))), feedCards(after))
+    }
+
+    @Test
     fun viewAdAndRelateAdEachWorkAloneAndTogetherInEitherOrder() {
         val before = fixture(viewFixtures, "ad-video.bin")
         val viewAdOnly = edit(viewAd, "View")(before)

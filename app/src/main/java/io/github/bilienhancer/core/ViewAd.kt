@@ -1,5 +1,7 @@
 package io.github.bilienhancer.core
 
+import java.lang.reflect.Modifier
+
 private val PROMOTION = setOf(
     Viewunite.ModuleType.ACTIVITY,
     Viewunite.ModuleType.ACTIVITY_ENTRANCE,
@@ -23,6 +25,31 @@ private fun editAsync(reply: ProtoMessage) {
     Blocked.add(reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.removeIf(Viewunite.AsyncModule.MODULES, ::isPromotion) ?: 0)
 }
 
+internal const val OGV_ACTIVITY_PATH = "/pgc/activity/deliver/material/receive"
+private const val OGV_ACTIVITY = "com.bilibili.ship.theseus.ogv.activity"
+
+/** The anime page's promotions: the bottom coupon bar, the pop-up, the half-screen pop-up and the floating ball. */
+private val OGV_PROMOTION = setOf(
+    "$OGV_ACTIVITY.OgvOperationGuideFloatingVo",
+    "$OGV_ACTIVITY.OgvActivityDialogVo",
+    "$OGV_ACTIVITY.OgvActivityHalfScreenPopup",
+    "$OGV_ACTIVITY.OgvIntroFloatingBall",
+)
+
+private fun instanceFields(target: Any) =
+    target.javaClass.declaredFields.filter { !Modifier.isStatic(it.modifiers) && !it.type.isPrimitive }.onEach { it.isAccessible = true }
+
+/** Field names are obfuscated and the model types are not, so fields are found by type. The host takes null for each of them. */
+internal fun clearOgvPromotion(body: Any, activityType: String = "$OGV_ACTIVITY.OgvActivityVo", promotion: Set<String> = OGV_PROMOTION): Any {
+    val activity = instanceFields(body).firstNotNullOfOrNull { field -> field.get(body)?.takeIf { it.javaClass.name == activityType } } ?: return body
+    for (field in instanceFields(activity)) {
+        if (field.type.name !in promotion || field.get(activity) == null) continue
+        field.set(activity, null)
+        Blocked.add(1)
+    }
+    return body
+}
+
 internal val viewAd = Feature(
     key = Features.VIEW_AD,
     tally = Tally.ITEMS,
@@ -32,5 +59,6 @@ internal val viewAd = Feature(
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },
         Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { ProtoMessage.edit(it, ::editAsync) },
+        Rule.Rest(OGV_ACTIVITY_PATH, optional = true) { clearOgvPromotion(it) },
     ),
 )

@@ -247,6 +247,7 @@ internal object Viewunite {
     object RelateCard {
         const val RELATE_CARD_TYPE = 1
         const val AV = 2
+        const val RESOURCE = 4
         const val BANGUMI_AV = 8
         const val CM_STOCK = 11
         const val BASIC_INFO = 12
@@ -255,6 +256,10 @@ internal object Viewunite {
 
     object RelateAvCard {
         const val STAT = 4
+    }
+
+    object RelateBangumiResourceCard {
+        const val MALL_INFO = 13
     }
 
     object RelateBangumiAvCard {
@@ -267,6 +272,7 @@ internal object Viewunite {
 
     object RelateCardType {
         const val AV = 1L
+        const val RESOURCE = 3L
         const val GAME = 4L
         const val CM = 5L
         const val LIVE = 6L
