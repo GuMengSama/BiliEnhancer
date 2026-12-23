@@ -1,9 +1,15 @@
 package io.github.bilienhancer.core
 
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val PLAY = "bilibili.app.playerunite.v1.Player/PlayViewUnite"
@@ -12,7 +18,37 @@ private const val COS = "upos-sz-mirrorcos.bilivideo.com"
 private const val COSB = "upos-sz-mirrorcosb.bilivideo.com"
 private const val FILE = "/upgcxcode/43/31/13073143/13073143_p1-1-30032.m4s"
 
+private fun host(url: String) = url.substringAfter("://").substringBefore('/')
+
 class RegionCdnTest : RegionTest() {
+    /** Lets [winner] win every race it is in, once [go] is open. */
+    private class FakeProbe(@Volatile var winner: String?, val go: CountDownLatch = CountDownLatch(0)) : CdnProbe {
+        val races = CopyOnWriteArrayList<List<String>>()
+
+        /** Races between more than one host. The others only check the known winner. */
+        val measurements get() = races.filter { it.size > 1 }
+
+        override fun fastest(urls: List<String>, bytes: Int, timeoutMs: Long): String? {
+            races += urls
+            go.await(20, TimeUnit.SECONDS)
+            return urls.firstOrNull { host(it) == winner }
+        }
+    }
+
+    private var elapsed = 0L
+
+    @After
+    fun forgetNodes() {
+        RegionCdn.nodes = null
+    }
+
+    private fun measureWith(probe: FakeProbe) {
+        RegionCdn.nodes = CdnNodes(probe) { System.nanoTime() + elapsed }
+    }
+
+    private fun automatic(vararg cdn: Pair<Region, String>) =
+        router(booleans = mapOf(regionCdnAuto.key to true), strings = cdn.associate { (region, host) -> region.cdn.key to host })
+
     private fun stream(base: String, vararg backups: String) = JSONObject().put("base_url", base).put("backup_url", JSONArray(backups.toList()))
 
     private fun cosStream() = stream("https://$COS$FILE?os=cosbv&upsig=1", "https://$COSB$FILE?os=cosbbv&upsig=2")
@@ -78,9 +114,115 @@ class RegionCdnTest : RegionTest() {
     }
 
     @Test
-    fun withNoHostSetNothingChanges() {
+    fun withNoHostSetAndTheAutomaticChoiceOffNothingChangesAndNothingIsAsked() {
+        val probe = FakeProbe(ALI).also(::measureWith)
         router(strings = mapOf(Region.TW.cdn.key to ALI))
         assertEquals(cosStream().urls(), played(Region.HK))
+        assertTrue(probe.races.isEmpty())
+    }
+
+    @Test
+    fun aHostTheUserSetIsNotMeasured() {
+        val probe = FakeProbe(COSB).also(::measureWith)
+        automatic(Region.HK to ALI)
+        assertEquals(ALI, host(played().first()))
+        assertTrue(probe.races.isEmpty())
+    }
+
+    @Test
+    fun theFastestNodeIsMeasuredOncePerRegionWithTheStreamItself() {
+        val probe = FakeProbe(ALI).also(::measureWith)
+        automatic()
+
+        assertEquals(listOf("https://$ALI$FILE?os=cosbv&upsig=1") + cosStream().urls(), played())
+        assertEquals(ALI, host(played().first()))
+
+        val measured = probe.measurements.single()
+        assertTrue("the server's own nodes take part", measured.containsAll(cosStream().urls()))
+        assertTrue(measured.all { it.substringAfter("/upgcxcode").startsWith(FILE.substringAfter("/upgcxcode")) })
+        assertEquals("one race per node", measured.size, measured.map(::host).distinct().size)
+
+        played(Region.TW)
+        assertEquals(2, probe.measurements.size)
+    }
+
+    @Test
+    fun southeastAsiaIsMeasuredOnTheMainlandMirrorsToo() {
+        val probe = FakeProbe(ALI).also(::measureWith)
+        automatic()
+        val file = "/iupxcodeboss/9t/l7/n240514er10b8kr6m0hcb21coj8ql79t-1-231210110000.m4s"
+
+        val urls = played(Region.TH, stream("http://upos-sz-mirrorcosbstar1.bilivideo.com$file"))
+
+        assertEquals("http://$ALI$file", urls.first())
+        assertTrue(probe.measurements.single().map(::host).containsAll(listOf("upos-sz-mirrorcosbstar1.bilivideo.com", ALI)))
+    }
+
+    @Test
+    fun aWinnerThatFailsIsMeasuredAnew() {
+        val probe = FakeProbe(ALI).also(::measureWith)
+        automatic()
+        played()
+
+        probe.winner = COSB
+        assertEquals(COSB, host(played().first()))
+        assertEquals(2, probe.measurements.size)
+    }
+
+    @Test
+    fun aResultIsMeasuredAnewAfterAWhile() {
+        val probe = FakeProbe(ALI).also(::measureWith)
+        automatic()
+        played()
+
+        elapsed = TimeUnit.MINUTES.toNanos(30)
+        played()
+        assertEquals(1, probe.measurements.size)
+
+        elapsed = TimeUnit.MINUTES.toNanos(60)
+        played()
+        assertEquals(2, probe.measurements.size)
+    }
+
+    @Test
+    fun withNoNodeAnsweringTheStreamsStayAndTheNextPlaybackMeasuresAgain() {
+        val probe = FakeProbe(null).also(::measureWith)
+        automatic()
+        assertEquals(cosStream().urls(), played())
+
+        probe.winner = ALI
+        assertEquals(ALI, host(played().first()))
+    }
+
+    @Test
+    fun playbackDoesNotWaitForASlowMeasurementAndTheNextOneUsesIt() {
+        val probe = FakeProbe(ALI, CountDownLatch(1)).also(::measureWith)
+        automatic()
+
+        val started = System.nanoTime()
+        assertEquals(cosStream().urls(), played())
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) in 1_000..5_000)
+
+        probe.go.countDown()
+        assertEquals(ALI, host(played().first()))
+        assertEquals(1, probe.measurements.size)
+    }
+
+    @Test
+    fun twoPlaybacksAtOnceShareOneMeasurement() {
+        val probe = FakeProbe(ALI, CountDownLatch(1)).also(::measureWith)
+        automatic()
+        val players = Executors.newFixedThreadPool(4)
+        try {
+            val playing = (1..4).map { players.submit<List<String>> { played() } }
+            while (probe.measurements.isEmpty()) Thread.sleep(5)
+            Thread.sleep(200)
+            probe.go.countDown()
+            for (player in playing) assertEquals(ALI, host(player.get(10, TimeUnit.SECONDS).first()))
+        } finally {
+            players.shutdownNow()
+        }
+        assertEquals(1, probe.measurements.size)
     }
 
     @Test

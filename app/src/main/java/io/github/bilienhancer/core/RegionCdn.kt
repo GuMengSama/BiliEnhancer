@@ -1,6 +1,10 @@
 package io.github.bilienhancer.core
 
+import java.util.EnumMap
 import java.util.Locale
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -43,8 +47,8 @@ internal class StreamUrls(private val stream: JSONObject) {
     private val all = (listOf(stream.opt("base_url")) + (0 until (backups?.length() ?: 0)).map { backups?.opt(it) })
         .filterIsInstance<String>().filter { it.isNotBlank() }
 
-    /** Whether the server named a mirror, so that [on] can name another. */
-    val mirrored: Boolean = all.any { hostOf(it) != null }
+    /** The mirrors the server named. Without any, [on] can name none. */
+    val hosts: List<String> = all.mapNotNull(::hostOf)
 
     /** The same file on [host], or null when the server gave P2P nodes only. */
     fun on(host: String): String? {
@@ -63,12 +67,86 @@ internal class StreamUrls(private val stream: JSONObject) {
     }
 }
 
-/** Points a parse server's streams at the CDN host set for its region. */
+interface CdnProbe {
+    /**
+     * The one of [urls] whose first [bytes] arrive first, or null when none has delivered them after [timeoutMs].
+     * Blocks until then. Never throws.
+     */
+    fun fastest(urls: List<String>, bytes: Int, timeoutMs: Long): String?
+}
+
+/** Which mirror is the fastest for each region, measured with the streams that are played. [now] is in nanoseconds. */
+internal class CdnNodes(private val probe: CdnProbe, private val now: () -> Long = System::nanoTime) {
+    private inner class Measurement(stream: StreamUrls) {
+        private val startedAt = now()
+        private val task = FutureTask {
+            val hosts = (stream.hosts + CDN_NODES.map { it.key }).distinct().associateBy { stream.on(it) }
+            hosts[probe.fastest(hosts.keys.filterNotNull(), SAMPLE_BYTES, MEASURE_MS)]
+        }
+
+        init {
+            Thread(task, "BiliEnhancer-cdn").apply { isDaemon = true }.start()
+        }
+
+        val usable get() = !task.isDone || task.get() != null && now() - startedAt < TimeUnit.MINUTES.toNanos(LIFETIME_MIN)
+
+        fun await(deadline: Long): String? = try {
+            task.get(deadline - now(), TimeUnit.NANOSECONDS)
+        } catch (_: TimeoutException) {
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        }
+    }
+
+    private val measurements = EnumMap<Region, Measurement>(Region::class.java)
+
+    /** The host to fetch [stream] from, or null when none is known within [WAIT_MS]. The measurement then goes on for the next playback. */
+    fun fastest(region: Region, stream: StreamUrls): String? {
+        val deadline = now() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
+        val known = synchronized(measurements) { measurements[region]?.takeIf { it.usable } }
+        if (known != null) {
+            val host = known.await(deadline) ?: return null
+            // It was the fastest with another stream, and may have gone down since or not hold this one.
+            val left = TimeUnit.NANOSECONDS.toMillis(deadline - now())
+            if (probe.fastest(listOfNotNull(stream.on(host)), CHECK_BYTES, left) != null) return host
+        }
+        val fresh = synchronized(measurements) {
+            measurements[region]?.takeIf { it !== known && it.usable } ?: Measurement(stream).also { measurements[region] = it }
+        }
+        return fresh.await(deadline)
+    }
+
+    private companion object {
+        /**
+         * How long playback may wait. A mirror 150 ms away takes 1.2 s for the sample: some four round trips to
+         * connect, and four more for TCP to speed up.
+         */
+        const val WAIT_MS = 1_500L
+        const val MEASURE_MS = 8_000L
+
+        /** About two episodes. The network the person is on may have changed by then. */
+        const val LIFETIME_MIN = 45L
+        const val SAMPLE_BYTES = 256 * 1024
+        const val CHECK_BYTES = 16 * 1024
+    }
+}
+
+/** Points a parse server's streams at the CDN host set for its region, or at the fastest one measured. */
 internal object RegionCdn {
+    /** Set once by the host runtime before the hooks install. */
+    @Volatile var nodes: CdnNodes? = null
+
     /** Rewrites `base_url` and `backup_url` of each of [streams] in place. */
     fun apply(region: Region, streams: List<JSONObject>) {
-        val host = region.cdn.value.ifEmpty { return }
-        for (stream in streams) StreamUrls(stream).prefer(host)
+        val all = streams.map(::StreamUrls)
+        val host = region.cdn.value.ifEmpty {
+            if (!regionCdnAuto.value) return
+            val sample = all.firstOrNull { it.hosts.isNotEmpty() } ?: return
+            nodes?.fastest(region, sample) ?: return
+        }
+        for (stream in all) stream.prefer(host)
     }
 }
 
@@ -90,5 +168,5 @@ data class CdnReport(val status: String, val speeds: List<NodeSpeed>)
 internal fun sampleIn(reply: JSONObject): StreamUrls? {
     val videos = reply.optJSONObject("data")?.optJSONObject("dash")?.optJSONArray("video") ?: return null
     return (0 until videos.length()).mapNotNull(videos::optJSONObject).sortedByDescending { it.optLong("bandwidth") }
-        .map(::StreamUrls).firstOrNull { it.mirrored }
+        .map(::StreamUrls).firstOrNull { it.hosts.isNotEmpty() }
 }

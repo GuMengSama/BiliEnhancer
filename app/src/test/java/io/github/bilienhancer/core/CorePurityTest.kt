@@ -58,7 +58,7 @@ class CorePurityTest {
             ".openConnection(",
         )
         val fetchFiles = setOf(
-            "net/SponsorHttp.kt", "net/BiliWebHttp.kt", "net/RegionHttp.kt", "net/ServerCheck.kt", "net/CdnTest.kt", "net/StrictTls.kt",
+            "net/SponsorHttp.kt", "net/BiliWebHttp.kt", "net/RegionHttp.kt", "net/ServerCheck.kt", "net/CdnTest.kt", "net/CdnHttp.kt", "net/StrictTls.kt",
             "hook/SponsorFetch.kt", "hook/MineIconFetch.kt",
         )
         val offenders = sourcesIn(mainRoot)

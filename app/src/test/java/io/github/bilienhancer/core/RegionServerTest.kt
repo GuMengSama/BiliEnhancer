@@ -67,7 +67,7 @@ class RegionServerTest {
         assertEquals(
             listOf(Row.Toggle(regionUnlock)) + Region.entries.map { Row.Text(regionUnlock, it.server) } + test +
                 Row.Choice(regionUnlock, regionDefault) + Row.Bool(regionUnlock, regionCredential) +
-                Region.entries.map { Row.Text(regionUnlock, it.cdn) } + cdnTest,
+                Region.entries.map { Row.Text(regionUnlock, it.cdn) } + Row.Bool(regionUnlock, regionCdnAuto) + cdnTest,
             rows,
         )
         assertEquals(listOf("不指定", "香港/澳门", "台湾", "东南亚", "中国大陆"), regionDefault.values.map(regionDefault.label))
