@@ -61,21 +61,26 @@ class RegionHttp(private val sign: (Map<String, String>) -> String, private val 
         return replies
     }
 
-    /** The first answer to [call]. Without one for [PATIENCE_MS] it is sent once more, unless [finished]. */
+    /** The answer to [call]. Without one for [PATIENCE_MS] it is sent once more, unless [finished]. A refusal of one then waits for the other. */
     private fun get(call: RegionCall, timeoutMs: Long, deadline: Long, finished: AtomicBoolean): RegionReply {
         val answers = LinkedBlockingQueue<RegionReply>()
+        val until = deadline - TimeUnit.MILLISECONDS.toNanos(HANDOVER_MS)
         fun send() = workers.execute { answers.add(fetch(call, timeoutMs, deadline)) }
+        fun next(): RegionReply? = answers.poll(until - System.nanoTime(), TimeUnit.NANOSECONDS)
         send()
         answers.poll(PATIENCE_MS, TimeUnit.MILLISECONDS)?.let { return it }
         if (!finished.get()) send()
-        return answers.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) ?: RegionReply.Refused(TIMED_OUT)
+        val answer = next() ?: return RegionReply.Refused(TIMED_OUT)
+        return answer as? RegionReply.Ok ?: next() as? RegionReply.Ok ?: answer
     }
 
     private fun fetch(call: RegionCall, timeoutMs: Long, deadline: Long): RegionReply {
         val query = try {
             val all = HashMap(call.params)
             all["area"] = call.region.id
-            if (regionCredential.value) accessKey()?.takeIf { it.isNotEmpty() }?.let { all["access_key"] = it.take(KEY_LENGTH) }
+            // The person may have changed the address since [call] was made.
+            val trusted = regionCredential.value && call.region.server.value == call.server
+            if (trusted) accessKey()?.takeIf { it.isNotEmpty() }?.let { all["access_key"] = it.take(KEY_LENGTH) }
             sign(all)
         } catch (_: Throwable) {
             return RegionReply.Refused("签名失败")
@@ -132,6 +137,9 @@ class RegionHttp(private val sign: (Map<String, String>) -> String, private val 
 
         /** A server tried on 2026-12-23 answered most requests for a season within 2.4 s, and some after 20 s, at random. */
         const val PATIENCE_MS = 2_500L
+
+        /** A refusal held back until the end reaches [ask] before that gives up and says the server did not answer. */
+        const val HANDOVER_MS = 100L
         const val CONNECT_TIMEOUT_MS = 5_000L
         const val MAX_BYTES = 2 * 1024 * 1024
         const val TIMED_OUT = "请求超时"

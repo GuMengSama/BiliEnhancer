@@ -249,7 +249,6 @@ internal object RegionPlay {
         viewInfo.remove(PgcViewInfo.EXT_DIALOG)
         playerInfo?.removeIf(ViewInfo.DIALOG_MAP) { it.string(DialogMapEntry.KEY) == START_PLAYING }
         val (region, video) = answers.found
-        if (video.body.optInt("is_preview") == 1) business.setVarint(PgcBusiness.IS_PREVIEW, 1)
         play(reply, episode, region, video, wanted)
         return reply.toByteArray()
     }
@@ -354,7 +353,7 @@ internal object RegionPlay {
         remove(subtitle)
     }
 
-    private fun Api.playable(reply: RegionReply): Playable? = (reply as? RegionReply.Ok)?.let { read(it.body) }
+    private fun Api.playable(reply: RegionReply): Playable? = (reply as? RegionReply.Ok)?.takeUnless(::isPreview)?.let { read(it.body) }
 
     /** Null when no quality in [formats] has a stream with a URL. */
     private fun playable(

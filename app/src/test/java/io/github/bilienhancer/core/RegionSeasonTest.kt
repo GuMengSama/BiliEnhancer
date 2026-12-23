@@ -47,4 +47,33 @@ class RegionSeasonTest : RegionTest() {
         page.recover(-404)
         assertEquals("a later page asks anew", 2, asked.count { it == "season" })
     }
+
+    @Test
+    fun anInterruptedWaitLeavesTheFeatureOn() {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        RegionUnlock.servers = object : RegionServers {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+                arrived.countDown()
+                assertTrue(release.await(5, TimeUnit.SECONDS))
+                return mapOf(Region.TH to RegionReply.of(200, resourceText("region/season-th.json")))
+            }
+        }
+        val router = router(Region.TH)
+        val page = router.prepareMoss("${Viewunite.SERVICE}/View", proto { message(9, proto { string(1, "season_id"); string(2, "37976") }) })!!
+        val replies = CopyOnWriteArrayList<Pair<ByteArray?, Boolean>>()
+
+        val owner = thread { page.recover(-404) }
+        assertTrue(arrived.await(5, TimeUnit.SECONDS))
+        val waiting = thread { replies += page.recover(-404) to Thread.currentThread().isInterrupted }
+        while (waiting.state != Thread.State.WAITING && waiting.isAlive) Thread.sleep(1)
+        waiting.interrupt()
+        waiting.join(5_000)
+        release.countDown()
+        owner.join(5_000)
+
+        assertEquals("the refusal stands, and the host still sees the interrupt", listOf<Pair<ByteArray?, Boolean>>(null to true), replies.toList())
+        assertTrue(router.live(Features.REGION_UNLOCK))
+        assertTrue(log.errors.toString(), log.errors.isEmpty())
+    }
 }

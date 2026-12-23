@@ -22,10 +22,11 @@ internal class RegionSeason private constructor(val json: JSONObject, val sectio
     private val borrowed = sections.flatMap(::episodesOf).distinctBy { it.optLong("id") }
         .groupBy { it.optLong("aid") }.filterValues { it.size > 1 }.keys
 
-    /** The episode with the video [cid] or [aid], else the first one. */
+    /** The episode with the video [aid] or [cid], else the first one. */
     fun episodeOf(aid: Long, cid: Long): EpisodeIds {
-        val all = sections.flatMap(::episodesOf).map(::idsOf)
-        return all.firstOrNull { it.cid == cid } ?: all.firstOrNull { it.aid == aid } ?: idsOf(episodesOf(main).first())
+        val all = sections.flatMap(::episodesOf)
+        val named = all.firstOrNull { aid > 0 && aid !in borrowed && it.optLong("aid") == aid } ?: all.firstOrNull { cid > 0 && it.optLong("cid") == cid }
+        return idsOf(named ?: episodesOf(main).first())
     }
 
     fun idsOf(episode: JSONObject): EpisodeIds =
@@ -50,7 +51,12 @@ internal class RegionSeason private constructor(val json: JSONObject, val sectio
                 mine.run()
                 running.remove(ids, mine)
             }
-            return task.get()
+            return try {
+                task.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                null
+            }
         }
 
         private fun fetch(ids: Map<String, String>): RegionSeason? {

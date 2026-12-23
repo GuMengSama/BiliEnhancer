@@ -68,7 +68,25 @@ class RegionSubtitleTest : RegionTest() {
         serve(Region.TH to RegionReply.Ok(body().apply { subtitles().getJSONObject(0).put("url", url) }))
         played()
 
-        assertEquals("$url&sign=0", items(ask()).first().string(5))
+        assertEquals("https://s-bstarstatic.akamaized.net/ogv/subtitle/1.json?sign=0&hdnts=exp=1798115781~hmac=23a3", items(ask()).first().string(5))
+    }
+
+    /** The app looks at the first `sign` of the query, and without a value there it adds the account's key. */
+    @Test
+    fun noUrlMakesTheAppAddTheAccountsKey() {
+        val cases = mapOf(
+            "https://a.com/1.json#cue" to "https://a.com/1.json?sign=0",
+            "https://a.com/1.json#cue?sign=1" to "https://a.com/1.json?sign=0",
+            "https://a.com/1.json?t=1#cue" to "https://a.com/1.json?sign=0&t=1",
+            "https://a.com/1.json?sign" to "https://a.com/1.json?sign=0&sign",
+            "https://a.com/1.json?%73ign&t=1" to "https://a.com/1.json?sign=0&%73ign&t=1",
+            "https://a.com/1.json?" to "https://a.com/1.json?sign=0&",
+        )
+        played()
+        for ((url, asked) in cases) {
+            serve(Region.TH to RegionReply.Ok(body().apply { subtitles().getJSONObject(0).put("url", url) }))
+            assertEquals(url, asked, items(ask()).first().string(5))
+        }
     }
 
     /** The three replies are built apart, and the player carries the ids of one into the request of the next. */

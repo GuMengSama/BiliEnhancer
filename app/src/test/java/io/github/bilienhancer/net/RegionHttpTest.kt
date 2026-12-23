@@ -137,6 +137,34 @@ class RegionHttpTest {
         assertEquals(2, queries.size)
     }
 
+    /** A server that limits its callers may refuse the second one at once. */
+    @Test
+    fun aRefusalOfTheRepeatLeavesTheFirstRequestItsTime() {
+        on("/play") {
+            if (queries.size == 1) {
+                Thread.sleep(3_000)
+                reply(200, """{"code":0,"quality":32}""")
+            } else {
+                reply(429, """{"code":-429,"message":"请求过于频繁"}""")
+            }
+        }
+
+        assertTrue(ask(mapOf(Region.TH to address), "/play", timeoutMs = 6_000)[Region.TH] is RegionReply.Ok)
+        assertEquals(2, queries.size)
+    }
+
+    @Test
+    fun aRefusalOfTheRepeatIsTheAnswerWhenTheFirstRequestGetsNone() {
+        on("/play") {
+            if (queries.size == 1) release.await(20, TimeUnit.SECONDS)
+            reply(429, """{"code":-429,"message":"请求过于频繁"}""")
+        }
+
+        val replies = ask(mapOf(Region.TH to address), "/play", timeoutMs = 3_500)
+
+        assertEquals(RegionReply.Refused("请求过于频繁", byServer = true), replies[Region.TH])
+    }
+
     @Test
     fun aSlowServerIsNotAskedAgainOnceAnotherHasTheVideo() {
         on("/slow/play") { release.await(20, TimeUnit.SECONDS) }
@@ -177,11 +205,25 @@ class RegionHttpTest {
         val config = Config(Features.all)
 
         ask(mapOf(Region.HK to address), "/play")
-        config.reload(flags(regionCredential.key to true))
+        config.reload(flags(booleans = mapOf(regionCredential.key to true), strings = mapOf(Region.HK.server.key to address)))
         ask(mapOf(Region.HK to address), "/play")
 
         val without = "area=hk&ep_id=1&sign=s"
         assertEquals(listOf(without, "access_key=0123456789abcdef0123456789abcdef&area=hk&ep_id=1&sign=s"), queries.toList())
+    }
+
+    /** A search waits for Bilibili's own reply before it asks, and the person may change the address meanwhile. */
+    @Test
+    fun aServerThatIsNoLongerSetDoesNotGetTheCredential() {
+        on("/play") { reply(200, """{"code":0}""") }
+        val config = Config(Features.all)
+
+        for (now in listOf("", "https://other.example.com")) {
+            config.reload(flags(booleans = mapOf(regionCredential.key to true), strings = mapOf(Region.HK.server.key to now)))
+            ask(mapOf(Region.HK to address), "/play")
+        }
+
+        assertEquals(List(2) { "area=hk&ep_id=1&sign=s" }, queries.toList())
     }
 
     @Test

@@ -191,6 +191,25 @@ class RegionUnlockTest : RegionTest() {
     }
 
     @Test
+    fun aPreviewDoesNotStandInForTheEpisodeAnotherRegionHas() {
+        val preview = ok(playurl().put("is_preview", 1))
+        val ends = ArrayList<Boolean>()
+        RegionUnlock.servers = object : RegionServers {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+                listOf(preview, ok()).mapTo(ends, enough)
+                return linkedMapOf(Region.HK to preview, Region.TW to ok(playurl().put("timelength", 1000)))
+            }
+        }
+
+        assertEquals(1000L, router(Region.HK, Region.TW).play().vod().varint(3))
+        assertEquals(listOf(false, true), ends)
+        assertEquals(Region.TW, RegionUnlock.unlocked(120453316)?.region)
+
+        serve(Region.HK to preview)
+        assertEquals("番剧地区解锁失败\n香港/澳门：只有预览，可能需要大会员\n服务器可能需要账号密钥，可在设置中开启", router(Region.HK).play().failure())
+    }
+
+    @Test
     fun theDefaultRegionIsAskedFirstUntilAnotherOnePlayedTheEpisode() {
         val servers = serve(Region.TW to ok())
         val router = router(Region.HK, Region.TW, ints = mapOf(regionDefault.key to 1))
@@ -255,12 +274,11 @@ class RegionUnlockTest : RegionTest() {
     }
 
     @Test
-    fun aPreviewStaysAPreviewAndAQualityTheServerHeldBackGetsNoStream() {
-        serve(Region.HK to ok(playurl().put("is_preview", 1)))
+    fun aQualityTheServerHeldBackGetsNoStream() {
+        serve(Region.HK to ok())
 
         val edited = router(Region.HK).play(playRequest(qn = 112))
 
-        assertEquals(true, edited.pgc().message(3)!!.bool(1))
         val vipOnly = edited.streams().getValue(112)
         assertEquals(true, vipOnly.message(1)!!.bool(6))
         assertTrue(!vipOnly.has(2))

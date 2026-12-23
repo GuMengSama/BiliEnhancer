@@ -69,10 +69,13 @@ internal object RegionSubtitle {
     private fun JSONObject.text(key: String): String? = (opt(key) as? String)?.ifEmpty { null }
 
     /**
-     * The app signs each URL that has no `sign` yet. That adds the account's key, and encodes the `=` in the token of an
-     * Akamai URL, which Akamai then refuses.
+     * The app signs each URL whose first `sign` has no value. That adds the account's key, whoever the URL belongs to, and
+     * encodes the `=` in the token of an Akamai URL, which Akamai then refuses. So ours comes first, and no fragment before it.
      */
-    private fun asSigned(url: String): String = url + (if ('?' in url) '&' else '?') + "sign=0"
+    private fun asSigned(url: String): String {
+        val parts = url.substringBefore('#').split('?', limit = 2)
+        return (listOf("${parts[0]}?sign=0") + parts.drop(1)).joinToString("&")
+    }
 
     private fun item(json: JSONObject, role: (ProtoMessage) -> Unit = {}): ByteArray = ProtoMessage.build {
         it.writeJson(json, SUBTITLE_FIELDS)

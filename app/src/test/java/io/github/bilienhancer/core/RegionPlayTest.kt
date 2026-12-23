@@ -111,8 +111,10 @@ class RegionPlayTest : RegionTest() {
     }
 
     /** A server with the season of [EPISODE] and its three followers, the last of which has ids of its own. Gives the calls it gets. */
-    private fun serveSeason(): List<RegionCall> {
+    private fun serveSeason(change: (index: Int, episode: JSONObject) -> Unit = { _, _ -> }): List<RegionCall> {
         val season = JSONObject(resourceText("region/season-th-synthetic.json")).getJSONObject("result")
+        val episodes = season.getJSONArray("modules").getJSONObject(0).getJSONObject("data").getJSONArray("episodes")
+        for (index in 0 until episodes.length()) change(index, episodes.getJSONObject(index))
         val asked = ArrayList<RegionCall>()
         RegionUnlock.servers = object : RegionServers {
             override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
@@ -162,6 +164,16 @@ class RegionPlayTest : RegionTest() {
         assertEquals("by aid", listOf<Long?>(377546, 120453316, 69497122), played(aid = 69497122, cid = 0))
         assertEquals("neither is of this season", listOf<Long?>(EPISODE, STAND_IN, STAND_IN), played(aid = 5, cid = 99))
         assertEquals(listOf("377546", "377546", "$EPISODE"), asked.mapNotNull { it.params["ep_id"] })
+    }
+
+    @Test
+    fun anIdThatSeveralEpisodesShareDoesNotSayWhichOneToPlay() {
+        fun second(aid: Long, cid: Long) = router(Region.TH).refused(request(aid, cid, extra = arrayOf("season_id" to "37738")))!!.episodeIds().first()
+
+        serveSeason { index, episode -> episode.put("aid", 55).put("cid", 100 + index) }
+        assertEquals("one aid for all", 377545L, second(aid = 55, cid = 101))
+        serveSeason { index, episode -> episode.put("aid", 55 + index).put("cid", 101) }
+        assertEquals("one cid for all", 377545L, second(aid = 56, cid = 101))
     }
 
     @Test
