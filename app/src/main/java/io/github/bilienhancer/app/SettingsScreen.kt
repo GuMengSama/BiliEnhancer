@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -61,7 +62,11 @@ import io.github.bilienhancer.core.AccountSetting
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.BoolSetting
+import io.github.bilienhancer.core.CDN_NODES
 import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.CdnReport
+import io.github.bilienhancer.core.CdnTestItem
+import io.github.bilienhancer.core.ChoiceOption
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.EntriesView
 import androidx.compose.ui.text.buildAnnotatedString
@@ -79,19 +84,23 @@ import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.ServerCheckItem
 import io.github.bilienhancer.core.Spacing
-import io.github.bilienhancer.core.TextGroup
 import io.github.bilienhancer.core.TextSetting
+import io.github.bilienhancer.core.cdnTargetTitle
+import io.github.bilienhancer.core.cdnTargets
 import io.github.bilienhancer.core.choiceNote
 import io.github.bilienhancer.core.minePurifySetting
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
+import io.github.bilienhancer.core.presetIndex
+import io.github.bilienhancer.core.presetLabels
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
 import io.github.bilienhancer.core.serversIn
 import io.github.bilienhancer.core.textSummary
-import io.github.bilienhancer.core.textsSummary
+import io.github.bilienhancer.net.CdnTest
 import io.github.bilienhancer.net.ServerCheck
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -442,17 +451,25 @@ private fun TextPreference(
     var editing by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
     var refused by rememberSaveable { mutableStateOf(false) }
-    ArrowPreference(
-        title = setting.title,
-        summary = textSummary(setting, text),
-        startAction = startAction,
-        enabled = enabled,
-        onClick = {
-            typed = setting.accept(text).orEmpty()
-            refused = false
-            editing = true
-        },
-    )
+    val edit = {
+        typed = setting.accept(text).orEmpty()
+        refused = false
+        editing = true
+    }
+    if (setting.presets.isEmpty()) {
+        ArrowPreference(title = setting.title, summary = textSummary(setting, text), startAction = startAction, enabled = enabled, onClick = edit)
+    } else {
+        val picked = presetIndex(setting, text)
+        OverlayDropdownPreference(
+            items = presetLabels(setting),
+            selectedIndex = picked,
+            title = setting.title,
+            summary = textSummary(setting, text).takeIf { picked == setting.presets.size },
+            startAction = startAction,
+            enabled = enabled,
+            onSelectedIndexChange = { index -> setting.presets.getOrNull(index)?.let { onSave(it.key) } ?: edit() },
+        )
+    }
     OverlayDialog(show = editing, title = setting.title, summary = setting.hint, onDismissRequest = { editing = false }) {
         val save = {
             val accepted = setting.accept(typed)
@@ -478,65 +495,6 @@ private fun TextPreference(
         Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
             TextButton(stringResource(R.string.save), save, Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
-        }
-    }
-}
-
-/** Shows how many lines of a [TextGroup] are set and opens a dialog with one field per line. */
-@Composable
-private fun TextGroupPreference(
-    group: TextGroup,
-    text: (TextSetting) -> String,
-    enabled: Boolean,
-    onSave: (TextSetting, String) -> Unit,
-    startAction: (@Composable () -> Unit)? = null,
-) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var typed by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
-    var refused by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    ArrowPreference(
-        title = group.title,
-        summary = textsSummary(group, text),
-        startAction = startAction,
-        enabled = enabled,
-        onClick = {
-            typed = group.items.associate { it.key to it.accept(text(it)).orEmpty() }
-            refused = emptySet()
-            editing = true
-        },
-    )
-    OverlayDialog(show = editing, title = group.title, summary = group.items.first().hint, onDismissRequest = { editing = false }) {
-        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
-            for (item in group.items) {
-                TextField(
-                    value = typed[item.key].orEmpty(),
-                    onValueChange = {
-                        typed = typed + (item.key to it)
-                        refused = refused - item.key
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = item.title,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                if (item.key in refused) Text(stringResource(R.string.text_refused), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
-            }
-        }
-        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
-            TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
-            TextButton(
-                stringResource(R.string.save),
-                {
-                    val accepted = group.items.associateWith { it.accept(typed[it.key].orEmpty()) }
-                    refused = accepted.filterValues { it == null }.mapTo(HashSet()) { it.key.key }
-                    if (refused.isEmpty()) {
-                        editing = false
-                        accepted.forEach { (item, line) -> if (line != null && line != text(item)) onSave(item, line) }
-                    }
-                },
-                Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
         }
     }
 }
@@ -569,6 +527,75 @@ private fun ServerCheckPreference(
             Text(stringResource(R.string.server_check_lan), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
         TextButton(stringResource(R.string.close), { testing = false }, Modifier.padding(top = Spacing.PART.dp).fillMaxWidth())
+    }
+}
+
+/**
+ * Opens a dialog that tests every CDN node and lists the results as they come. Tapping a node asks which regions to use it for.
+ * Closing the dialog, or the page, stops the test.
+ */
+@Composable
+private fun CdnTestPreference(
+    item: CdnTestItem,
+    enabled: Boolean,
+    onPick: (Region, String) -> Unit,
+    startAction: (@Composable () -> Unit)? = null,
+) {
+    // Not saveable: a rotation would run the test, and use its traffic, again.
+    var testing by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf(CdnReport("", emptyList())) }
+    var picked by remember { mutableStateOf<ChoiceOption?>(null) }
+    LaunchedEffect(testing) {
+        if (testing) withContext(Dispatchers.IO) { CdnTest().run(CDN_NODES, { !isActive }) { if (isActive) report = it } }
+    }
+    ArrowPreference(
+        title = item.title,
+        summary = item.summary,
+        startAction = startAction,
+        enabled = enabled,
+        onClick = {
+            picked = null
+            testing = true
+        },
+    )
+    val node = picked
+    OverlayDialog(
+        show = testing,
+        title = node?.let(::cdnTargetTitle) ?: item.title,
+        summary = report.status.takeIf { node == null },
+        onDismissRequest = { if (picked == null) testing = false else picked = null },
+    ) {
+        Column {
+            // The list gets the height that the title and the button leave.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                // Without a key, both lists compile to the same group, and a region's row keeps the speed of the node's row before it.
+                key(node) {
+                    if (node == null) {
+                        for (speed in report.speeds) DialogRow(speed.node.label, speed.label) { picked = speed.node }
+                    } else {
+                        for ((label, regions) in cdnTargets()) {
+                            DialogRow(label) {
+                                testing = false
+                                for (region in regions) onPick(region, node.key)
+                            }
+                        }
+                    }
+                }
+            }
+            TextButton(
+                stringResource(if (node == null) R.string.close else R.string.back),
+                { if (node == null) testing = false else picked = null },
+                Modifier.padding(top = Spacing.PART.dp).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DialogRow(label: String, value: String = "", onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).defaultMinSize(minHeight = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 15.sp)
+        Text(value, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
@@ -865,17 +892,16 @@ private fun CategoryDetailPage(
                                 onSave = { onTextSetting(row.setting, it) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
-                            is SettingRow.Texts -> TextGroupPreference(
-                                group = row.group,
-                                text = link::text,
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSave = onTextSetting,
-                                startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
                             is SettingRow.ServerCheck -> ServerCheckPreference(
                                 item = row.item,
                                 servers = serversIn(link::text),
                                 enabled = link is Link.Connected && link.isOn(row.feature),
+                                startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.CdnTest -> CdnTestPreference(
+                                item = row.item,
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onPick = { region, host -> onTextSetting(region.cdn, host) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
                             is SettingRow.MultiChoice -> MultiChoicePreference(

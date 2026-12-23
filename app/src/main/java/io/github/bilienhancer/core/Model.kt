@@ -16,7 +16,8 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "番剧地区解锁 · 画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
+    PLAYER("视频播放", "画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
+    REGION("番剧解锁", "解析服务器 · 账号密钥 · CDN", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
@@ -157,11 +158,11 @@ sealed interface FeatureItem {
 /** A setting that tunes its feature, saved under [key]. The host's [Config] keeps its value current. */
 sealed interface Setting : FeatureItem
 
-/** Several [items] behind one row, each a setting of its own. Nothing is saved under [key]. */
-class TextGroup(override val key: String, override val title: String, val items: List<TextSetting>) : FeatureItem
-
 /** Tests the connection to the parse servers when tapped. Nothing is saved under [key]. */
 class ServerCheckItem(override val key: String, override val title: String) : FeatureItem
+
+/** Tests how fast each of [CDN_NODES] is when tapped, and lets the person pick one from the results. Nothing is saved under [key]. */
+class CdnTestItem(override val key: String, override val title: String, val summary: String) : FeatureItem
 
 /**
  * A whole number in [values] that tunes its feature, saved under [key]. The host's [Config] keeps [value] current.
@@ -218,8 +219,17 @@ class LinesSetting(override val key: String, override val title: String, val hin
     }
 }
 
-/** One line of text. [normalize] gives the form to store, null refuses. */
-class TextSetting(override val key: String, override val title: String, val hint: String, val normalize: (String) -> String?) : Setting {
+/**
+ * One line of text. [normalize] gives the form to store, null refuses. With [presets], each a text to store and its label, the
+ * person picks one of those or types another.
+ */
+class TextSetting(
+    override val key: String,
+    override val title: String,
+    val hint: String,
+    val normalize: (String) -> String?,
+    val presets: List<ChoiceOption> = emptyList(),
+) : Setting {
     /** Empty when unset. */
     @Volatile var value: String = ""
         internal set
@@ -228,7 +238,7 @@ class TextSetting(override val key: String, override val title: String, val hint
     fun accept(typed: String): String? = if (typed.isBlank()) "" else normalize(typed)
 }
 
-/** One selectable option of a [MultiChoiceSetting]. */
+/** One selectable option of a setting. */
 data class ChoiceOption(val key: String, val label: String)
 
 /** A multi-select setting backed by comma-separated option keys under [key]. */
@@ -349,13 +359,7 @@ class Feature(
 
     /** Every [Setting] owned by this feature, in display order. */
     val allSettings: List<Setting>
-        get() = items.flatMap {
-            when (it) {
-                is Setting -> listOf(it)
-                is TextGroup -> it.items
-                is ServerCheckItem -> emptyList()
-            }
-        }
+        get() = items.filterIsInstance<Setting>()
 }
 
 enum class Locator { NAME, FINGERPRINT }

@@ -70,7 +70,7 @@ object BiliWebHttp {
     private const val LEGACY_PLAYURL_URL = "https://api.bilibili.com/x/player/playurl"
     private const val CONCLUSION_URL = "https://api.bilibili.com/x/web-interface/view/conclusion/get"
     private const val REFERER = "https://www.bilibili.com/"
-    private const val USER_AGENT =
+    internal const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val API_TIMEOUT_MS = 12_000
     private const val STREAM_CONNECT_TIMEOUT_MS = 15_000

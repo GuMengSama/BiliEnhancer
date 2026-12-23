@@ -11,6 +11,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import io.github.bilienhancer.core.CdnReport
+import io.github.bilienhancer.core.ChoiceOption
 import io.github.bilienhancer.core.Spacing
 
 /** What the settings page asks the person, in one place so a test can answer for them. */
@@ -36,7 +38,17 @@ interface Prompts {
     /** Shows [text] until the person closes it. The result replaces the text, and may be called after that. */
     fun report(context: Context, title: String, text: String): (String) -> Unit
 
+    /** Lists CDN nodes with their speeds until it is closed, which [onClose] hears. [onPick] gets the node of a tapped row, and the list stays. */
+    fun speeds(context: Context, title: String, onClose: () -> Unit, onPick: (ChoiceOption) -> Unit): SpeedList
+
     fun toast(context: Context, text: String)
+}
+
+/** The open list of [Prompts.speeds]. */
+interface SpeedList {
+    fun show(report: CdnReport)
+
+    fun close()
 }
 
 /** Framework dialogs on the host's activity, which R8 left no androidx dialog for. */
@@ -118,12 +130,15 @@ object AlertPrompts : Prompts {
         return { dialog.setMessage(it) }
     }
 
+    override fun speeds(context: Context, title: String, onClose: () -> Unit, onPick: (ChoiceOption) -> Unit): SpeedList =
+        SpeedDialog(context, title, onClose, onPick)
+
     override fun toast(context: Context, text: String) {
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
 
     private const val SAVE = "保存"
     private const val CANCEL = "取消"
-    private const val CLOSE = "关闭"
+    internal const val CLOSE = "关闭"
     private const val REFUSED = "地址无效"
 }

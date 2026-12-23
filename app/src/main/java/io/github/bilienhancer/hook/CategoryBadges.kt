@@ -23,6 +23,7 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
         Category.HOME -> BadgeKind.HOME
         Category.SEARCH -> BadgeKind.SEARCH
         Category.PLAYER -> BadgeKind.PLAYER
+        Category.REGION -> BadgeKind.REGION
         Category.STORY -> BadgeKind.STORY
         Category.COMMENTS -> BadgeKind.COMMENTS
         Category.DYNAMIC -> BadgeKind.DYNAMIC
@@ -44,6 +45,7 @@ private enum class BadgeKind {
     HOME,
     SEARCH,
     PLAYER,
+    REGION,
     STORY,
     COMMENTS,
     DYNAMIC,
@@ -57,7 +59,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
         BadgeKind.STARTUP, BadgeKind.PRIVACY, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
-        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.STORY, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
+        BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.REGION, BadgeKind.STORY, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
         BadgeKind.STATUS, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
     }
@@ -176,6 +178,15 @@ private class BadgeDrawable(
                 scratchPath.lineTo(if (portrait) 15.5f else 16f, 12f)
                 scratchPath.lineTo(10f, 15.5f)
                 scratchPath.close()
+                canvas.drawPath(scratchPath, strokePaint)
+            }
+            BadgeKind.REGION -> {
+                canvas.drawCircle(12f, 12f, 9f, strokePaint)
+                canvas.drawLine(3f, 12f, 21f, 12f, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(12f, 3f)
+                scratchPath.cubicTo(17f, 8f, 17f, 16f, 12f, 21f)
+                scratchPath.cubicTo(7f, 16f, 7f, 8f, 12f, 3f)
                 canvas.drawPath(scratchPath, strokePaint)
             }
             BadgeKind.COMMENTS -> {

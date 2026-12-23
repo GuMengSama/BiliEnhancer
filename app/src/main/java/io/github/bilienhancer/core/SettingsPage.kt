@@ -28,11 +28,11 @@ sealed interface Row {
     /** A [TextSetting], typed on one line. */
     data class Text(override val feature: Feature, val setting: TextSetting) : Row
 
-    /** A [TextGroup], its lines edited from one row. */
-    data class Texts(override val feature: Feature, val group: TextGroup) : Row
-
     /** A [ServerCheckItem], which runs when tapped. */
     data class ServerCheck(override val feature: Feature, val item: ServerCheckItem) : Row
+
+    /** A [CdnTestItem], which runs when tapped. */
+    data class CdnTest(override val feature: Feature, val item: CdnTestItem) : Row
 
     /** A [MultiChoiceSetting], toggled from its options. */
     data class MultiChoice(override val feature: Feature, val setting: MultiChoiceSetting) : Row
@@ -89,8 +89,8 @@ private fun rowOf(feature: Feature, item: FeatureItem): Row =
         is IntSetting -> Row.Choice(feature, item)
         is LinesSetting -> Row.Lines(feature, item)
         is TextSetting -> Row.Text(feature, item)
-        is TextGroup -> Row.Texts(feature, item)
         is ServerCheckItem -> Row.ServerCheck(feature, item)
+        is CdnTestItem -> Row.CdnTest(feature, item)
         is MultiChoiceSetting -> Row.MultiChoice(feature, item)
         is ModesSetting -> Row.Modes(feature, item)
         is BoolSetting -> Row.Bool(feature, item)
@@ -98,14 +98,25 @@ private fun rowOf(feature: Feature, item: FeatureItem): Row =
         is AccountSetting -> Row.Account(feature, item)
     }
 
-/** "未设置" or the text. */
-fun textSummary(setting: TextSetting, text: String?): String = setting.accept(text.orEmpty()).orEmpty().ifEmpty { "未设置" }
-
-/** "未设置" or "已设置 2 项", for the lines [text] gives. */
-fun textsSummary(group: TextGroup, text: (TextSetting) -> String?): String {
-    val count = group.items.count { !it.accept(text(it).orEmpty()).isNullOrEmpty() }
-    return if (count == 0) "未设置" else "已设置 $count 项"
+/** The label of the preset [text] is, else the text, or "未设置" without any. */
+fun textSummary(setting: TextSetting, text: String?): String {
+    val stored = setting.accept(text.orEmpty()).orEmpty()
+    return setting.presets.firstOrNull { it.key == stored }?.label ?: stored.ifEmpty { "未设置" }
 }
+
+/** What the picker of a [setting] with presets lists: those, then an entry that opens the editor. */
+fun presetLabels(setting: TextSetting): List<String> = setting.presets.map { it.label } + "自定义…"
+
+/** Which of [presetLabels] [text] is. */
+fun presetIndex(setting: TextSetting, text: String?): Int {
+    val stored = setting.accept(text.orEmpty()).orEmpty()
+    return setting.presets.indexOfFirst { it.key == stored }.takeIf { it >= 0 } ?: setting.presets.size
+}
+
+fun cdnTargetTitle(node: ChoiceOption): String = "${node.label}用于哪个地区"
+
+/** What a node picked from a CDN test can be used for. */
+fun cdnTargets(): List<Pair<String, List<Region>>> = listOf("全部地区" to Region.entries) + Region.entries.map { it.label to listOf(it) }
 
 /** Why [value] does nothing yet, null when it works. [text] gives the stored lines. */
 fun choiceNote(setting: IntSetting, value: Int, text: (TextSetting) -> String?): String? {

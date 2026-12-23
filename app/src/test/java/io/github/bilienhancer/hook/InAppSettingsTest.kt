@@ -8,11 +8,15 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.SwitchPreferenceCompat
 import com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment
 import io.github.bilienhancer.core.Appearance
+import io.github.bilienhancer.core.CDN_NODES
 import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.CdnReport
+import io.github.bilienhancer.core.ChoiceOption
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.MineSnapshot
+import io.github.bilienhancer.core.NodeSpeed
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.Region
@@ -132,10 +136,25 @@ class InAppSettingsTest {
             return { shown += "$title|$it" }
         }
 
+        override fun speeds(context: Context, title: String, onClose: () -> Unit, onPick: (ChoiceOption) -> Unit): SpeedList {
+            shown += title
+            tapNode = onPick
+            closeSpeeds = onClose
+            return object : SpeedList {
+                override fun show(report: CdnReport) {
+                    shown += "${report.status}|${report.speeds.joinToString(",") { "${it.node.key} ${it.label}" }}"
+                }
+
+                override fun close() = onClose()
+            }
+        }
+
         override fun toast(context: Context, text: String) {
             toasts.add(text)
         }
     }
+    private var tapNode: (ChoiceOption) -> Unit = {}
+    private var closeSpeeds: () -> Unit = {}
     private val shown = ArrayList<String>()
     private val rejected = ArrayList<String>()
     private val refusals = ArrayList<String>()
@@ -165,8 +184,10 @@ class InAppSettingsTest {
         prompts,
         newIntent = { RecordingIntent() },
         checkServers = { servers, done -> checks += servers to done },
+        testCdn = { stopped, show -> cdnTests += stopped to show },
     )
     private val checks = ArrayList<Pair<Map<Region, String>, (String) -> Unit>>()
+    private val cdnTests = ArrayList<Pair<() -> Boolean, (CdnReport) -> Unit>>()
 
     private val create = WatermarkSettingsPrefFragment::class.java.getDeclaredMethod("onCreatePreferences", android.os.Bundle::class.java, String::class.java)
 
@@ -254,7 +275,7 @@ class InAppSettingsTest {
 
     @Test
     fun aServerRowSavesTheNormalizedAddressAndRefusesOneThatIsNot() {
-        val page = page(inApp = true, category = Category.PLAYER.name)
+        val page = page(inApp = true, category = Category.REGION.name)
         val server = row(page, "region_server_hk")
         assertEquals("未设置", server.summary)
         (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
@@ -276,7 +297,7 @@ class InAppSettingsTest {
     @Test
     fun testingServersUsesTheAddressesOnThePageAndSendsNoWrite() {
         texts["region_server_cn"] = "http://127.0.0.1:8080"
-        val page = page(inApp = true, category = Category.PLAYER.name)
+        val page = page(inApp = true, category = Category.REGION.name)
         (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
         answers.add("example.com")
         row(page, "region_server_hk").performClick()
@@ -295,7 +316,7 @@ class InAppSettingsTest {
 
     @Test
     fun theDefaultRegionSaysWhenItsServerIsMissingAndFollowsTheServerRow() {
-        val page = page(inApp = true, category = Category.PLAYER.name)
+        val page = page(inApp = true, category = Category.REGION.name)
         val default = row(page, "region_default")
         assertEquals("不指定", default.summary)
         (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
@@ -318,23 +339,86 @@ class InAppSettingsTest {
     }
 
     @Test
-    fun theCdnRowListsItsRegionsAndSavesTheOnePicked() {
+    fun aCdnRowListsNodesToPickAndLetsAnotherHostBeTyped() {
         texts["region_cdn_hk"] = "a.example.com"
-        val page = page(inApp = true, category = Category.PLAYER.name)
-        val cdn = row(page, "region_cdn")
-        assertEquals("已设置 1 项", cdn.summary)
+        val page = page(inApp = true, category = Category.REGION.name)
+        val cdn = row(page, "region_cdn_hk")
+        assertEquals("a.example.com", cdn.summary)
+        (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+        flush()
+        sent.clear()
+        val nodes = Region.HK.cdn.presets
+        val custom = nodes.size
+
+        answers.add(nodes.indexOfFirst { it.label == "腾讯云（cos）" })
+        cdn.performClick()
+        flush()
+        assertEquals("香港/澳门番剧 CDN|${nodes.joinToString(",") { it.label }},自定义…|$custom", shown.single())
+        assertEquals(listOf<Write>(Write.Text("region_cdn_hk", "upos-sz-mirrorcos.bilivideo.com")), sent)
+        assertEquals("腾讯云（cos）", cdn.summary)
+
+        answers.add(custom)
+        answers.add("B.example.com")
+        cdn.performClick()
+        flush()
+        assertEquals(Write.Text("region_cdn_hk", "b.example.com"), sent.last())
+        assertEquals("b.example.com", cdn.summary)
+
+        answers.add(0)
+        cdn.performClick()
+        flush()
+        assertEquals(Write.Text("region_cdn_hk", ""), sent.last())
+        assertEquals("不指定", cdn.summary)
+    }
+
+    @Test
+    fun aNodeTappedInTheCdnTestIsSavedForTheRegionsPicked() {
+        texts["region_cdn_hk"] = "a.example.com"
+        val page = page(inApp = true, category = Category.REGION.name)
+        (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+        flush()
+        sent.clear()
+        val test = row(page, "region_cdn_test")
+        val (cos, ali) = listOf("cos", "ali").map { id -> CDN_NODES.first { it.key == "upos-sz-mirror$id.bilivideo.com" } }
+
+        test.performClick()
+        val (stopped, show) = cdnTests.single()
+        show(CdnReport("正在测速…", listOf(NodeSpeed(cos, 2048), NodeSpeed(ali))))
+        assertEquals(listOf("番剧 CDN 测速", "正在测速…|${cos.key} 2.0 MB/s,${ali.key} …"), shown)
+        assertTrue(sent.isEmpty())
+        assertFalse(stopped())
+
+        shown.clear()
+        answers.add(2)
+        tapNode(cos)
+        flush()
+        assertEquals(listOf("腾讯云（cos）用于哪个地区|全部地区,香港/澳门,台湾,东南亚,中国大陆|-1"), shown)
+        assertEquals(listOf<Write>(Write.Text("region_cdn_tw", cos.key)), sent)
+        assertEquals("腾讯云（cos）", row(page, "region_cdn_tw").summary)
+        assertEquals("a.example.com", row(page, "region_cdn_hk").summary)
+        assertTrue("picking closes the list, which stops the test", stopped())
+
+        sent.clear()
+        test.performClick()
+        answers.add(0)
+        tapNode(ali)
+        flush()
+        assertEquals(Region.entries.map { Write.Text(it.cdn.key, ali.key) }, sent)
+        assertEquals(List(4) { "阿里云（ali）" }, Region.entries.map { row(page, it.cdn.key).summary })
+    }
+
+    @Test
+    fun closingTheCdnTestStopsItAndSavesNothing() {
+        val page = page(inApp = true, category = Category.REGION.name)
         (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
         flush()
         sent.clear()
 
-        answers.add(1)
-        answers.add("B.example.com")
-        cdn.performClick()
-        flush()
+        row(page, "region_cdn_test").performClick()
+        closeSpeeds()
 
-        assertEquals("番剧 CDN|香港/澳门番剧 CDN：a.example.com,台湾番剧 CDN：未设置,东南亚番剧 CDN：未设置,中国大陆番剧 CDN：未设置|-1", shown.first())
-        assertEquals(listOf<Write>(Write.Text("region_cdn_tw", "b.example.com")), sent)
-        assertEquals("已设置 2 项", cdn.summary)
+        assertTrue(cdnTests.single().first())
+        assertTrue(sent.isEmpty())
     }
 
     @Test

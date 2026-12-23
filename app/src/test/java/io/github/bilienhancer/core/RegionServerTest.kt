@@ -60,23 +60,35 @@ class RegionServerTest {
     }
 
     @Test
-    fun theSettingsPageListsServersAndTheirTestThenHowTheyAreUsedThenCdnsInOneRow() {
-        val rows = section(listOf(regionUnlock), Category.PLAYER)!!.rows
+    fun theSettingsPageListsServersAndTheirTestThenHowTheyAreUsedThenCdnsAndTheirTest() {
+        val rows = section(Features.all, Category.REGION)!!.rows
         val test = rows.filterIsInstance<Row.ServerCheck>().single()
-        val cdns = rows.filterIsInstance<Row.Texts>().single()
+        val cdnTest = rows.filterIsInstance<Row.CdnTest>().single()
         assertEquals(
             listOf(Row.Toggle(regionUnlock)) + Region.entries.map { Row.Text(regionUnlock, it.server) } + test +
                 Row.Choice(regionUnlock, regionDefault) + Row.Bool(regionUnlock, regionCredential) +
-                cdns + Row.Bool(regionUnlock, regionCdnAuto),
+                Region.entries.map { Row.Text(regionUnlock, it.cdn) } + cdnTest,
             rows,
         )
-        assertEquals(Region.entries.map { it.cdn }, cdns.group.items)
         assertEquals(listOf("不指定", "香港/澳门", "台湾", "东南亚", "中国大陆"), regionDefault.values.map(regionDefault.label))
         assertEquals(false, regionCredential.default)
+    }
 
-        val stored = mapOf("region_cdn_hk" to "a.example.com", "region_cdn_cn" to "b.example.com")
-        assertEquals("已设置 2 项", textsSummary(cdns.group) { stored[it.key] })
-        assertEquals("未设置", textsSummary(cdns.group) { null })
+    @Test
+    fun aCdnIsOneOfTheListedNodesOrAnotherHost() {
+        val cdn = Region.HK.cdn
+        for (node in cdn.presets) assertEquals("the row can store it", node.key, cdn.accept(node.key))
+        val labels = presetLabels(cdn)
+        assertEquals(labels.size, labels.toSet().size)
+        assertEquals("不指定", labels.first())
+        assertEquals("自定义…", labels.last())
+
+        assertEquals("不指定", textSummary(cdn, null))
+        assertEquals("腾讯云（cos）", textSummary(cdn, "upos-sz-mirrorcos.bilivideo.com"))
+        assertEquals("a.example.com", textSummary(cdn, "a.example.com"))
+        assertEquals("腾讯云（cos）", labels[presetIndex(cdn, "upos-sz-mirrorcos.bilivideo.com")])
+        assertEquals("自定义…", labels[presetIndex(cdn, "a.example.com")])
+        assertEquals("不指定", labels[presetIndex(cdn, "")])
     }
 
     @Test

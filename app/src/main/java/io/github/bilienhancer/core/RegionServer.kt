@@ -13,7 +13,7 @@ enum class Region(val id: String, val label: String, val named: Regex) {
     val server = TextSetting("region_server_$id", "${label}解析服务器", "如 example.com，留空不使用", ::serverAddress)
 
     /** The host that streams from this region's server are fetched from. */
-    val cdn = TextSetting("region_cdn_$id", "${label}番剧 CDN", "如 upos-sz-mirrorali.bilivideo.com，留空不替换", ::cdnHost)
+    val cdn = TextSetting("region_cdn_$id", "${label}番剧 CDN", "如 upos-sz-mirrorali.bilivideo.com，留空不指定", ::cdnHost, CDN_CHOICES)
 }
 
 private val ADDRESS = Regex("""(?:(https?)://)?([a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::(\d{1,5}))?/?""", RegexOption.IGNORE_CASE)

@@ -7,7 +7,9 @@ import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import io.github.bilienhancer.core.Appearance
+import io.github.bilienhancer.core.CDN_NODES
 import io.github.bilienhancer.core.Category
+import io.github.bilienhancer.core.CdnReport
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
@@ -28,20 +30,25 @@ import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
+import io.github.bilienhancer.core.cdnTargetTitle
+import io.github.bilienhancer.core.cdnTargets
 import io.github.bilienhancer.core.choiceSummary
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
+import io.github.bilienhancer.core.presetIndex
+import io.github.bilienhancer.core.presetLabels
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
 import io.github.bilienhancer.core.serversIn
 import io.github.bilienhancer.core.textSummary
-import io.github.bilienhancer.core.textsSummary
+import io.github.bilienhancer.net.CdnTest
 import io.github.bilienhancer.net.ServerCheck
 import io.github.libxposed.api.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Executable
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -66,6 +73,7 @@ class InAppSettings(
     private val openEditor: (Activity, MineEditorSession) -> Unit = MineEditorDialog::show,
     private val openSponsorAccount: ((Activity) -> Unit)? = null,
     private val checkServers: (Map<Region, String>, (String) -> Unit) -> Unit = ::checkInBackground,
+    private val testCdn: (stopped: () -> Boolean, show: (CdnReport) -> Unit) -> Unit = ::testCdnInBackground,
 ) {
     val point: HookPoint = CarrierPoint()
     private val indexPages = ArrayList<WeakReference<IndexPage>>()
@@ -204,6 +212,9 @@ class InAppSettings(
         private val section: Section,
     ) : Page(w, activity, screen) {
         private val texts = HashMap<String, String>()
+
+        /** Saves a [TextSetting] as its row does, by key. */
+        private val stores = HashMap<String, (String) -> Unit>()
         private val settingRows = HashMap<String, MutableList<Any>>()
         private val afterAdd = ArrayList<() -> Unit>()
         private val choices = ArrayList<() -> Unit>()
@@ -226,8 +237,8 @@ class InAppSettings(
                 is Row.Choice -> choice(row)
                 is Row.Lines -> lines(row)
                 is Row.Text -> textRow(row)
-                is Row.Texts -> textGroup(row)
                 is Row.ServerCheck -> serverCheck(row)
+                is Row.CdnTest -> cdnTest(row)
                 is Row.MultiChoice -> multiChoice(row)
                 is Row.Modes -> modes(row)
                 is Row.Bool -> boolSetting(row)
@@ -289,29 +300,14 @@ class InAppSettings(
             val setting: TextSetting = row.setting
             texts[setting.key] = text(setting.key).orEmpty()
             val node = settingRow(row.feature, setting.key, setting.title, textSummary(setting, texts[setting.key]))
+            val store = { value: String -> save(Write.Text(setting.key, value), value, node, texts) { textSummary(setting, it) } }
+            stores[setting.key] = store
+            val edit = { prompts.editText(activity, setting.title, setting.hint, texts.getValue(setting.key), setting::accept, store) }
             w.onClick(node) {
                 guarded(Unit) {
-                    prompts.editText(activity, setting.title, setting.hint, texts.getValue(setting.key), setting::accept) { typed ->
-                        save(Write.Text(setting.key, typed), typed, node, texts) { textSummary(setting, it) }
-                    }
-                }
-            }
-            return node
-        }
-
-        private fun textGroup(row: Row.Texts): Any {
-            val group = row.group
-            group.items.forEach { texts[it.key] = text(it.key).orEmpty() }
-            val summary = { textsSummary(group) { texts[it.key] } }
-            val node = settingRow(row.feature, group.key, group.title, summary())
-            w.onClick(node) {
-                guarded(Unit) {
-                    val labels = group.items.map { "${it.title}：${textSummary(it, texts[it.key])}" }
-                    prompts.pick(activity, group.title, labels, -1) { index ->
-                        val setting = group.items[index]
-                        prompts.editText(activity, setting.title, setting.hint, texts.getValue(setting.key), setting::accept) { typed ->
-                            save(Write.Text(setting.key, typed), typed, node, texts) { summary() }
-                        }
+                    if (setting.presets.isEmpty()) return@guarded edit()
+                    prompts.pick(activity, setting.title, presetLabels(setting), presetIndex(setting, texts[setting.key])) { index ->
+                        setting.presets.getOrNull(index)?.let { store(it.key) } ?: edit()
                     }
                 }
             }
@@ -325,6 +321,28 @@ class InAppSettings(
                 guarded(Unit) {
                     val show = prompts.report(activity, row.item.title, "正在测试…")
                     checkServers(serversIn { texts[it.key] }) { result -> guarded(Unit) { show(result) } }
+                }
+            }
+            return node
+        }
+
+        /** Tapping a node asks which regions to use it for. The results stay until one is picked, so a pick can be taken back. */
+        private fun cdnTest(row: Row.CdnTest): Any {
+            val node = settingRow(row.feature, row.item.key, row.item.title, row.item.summary)
+            w.onClick(node) {
+                guarded(Unit) {
+                    val closed = AtomicBoolean()
+                    lateinit var list: SpeedList
+                    list = prompts.speeds(activity, row.item.title, onClose = { closed.set(true) }) { cdn ->
+                        guarded(Unit) {
+                            val targets = cdnTargets()
+                            prompts.pick(activity, cdnTargetTitle(cdn), targets.map { it.first }, -1) { index ->
+                                for (region in targets[index].second) stores.getValue(region.cdn.key)(cdn.key)
+                                list.close()
+                            }
+                        }
+                    }
+                    testCdn({ closed.get() || activity.isDestroyed }) { report -> guarded(Unit) { list.show(report) } }
                 }
             }
             return node
@@ -561,5 +579,12 @@ private fun checkInBackground(servers: Map<Region, String>, done: (String) -> Un
     thread(isDaemon = true, name = "BiliEnhancer-check") {
         val result = ServerCheck.run(servers)
         Handler(Looper.getMainLooper()).post { done(result) }
+    }
+}
+
+private fun testCdnInBackground(stopped: () -> Boolean, show: (CdnReport) -> Unit) {
+    val main = Handler(Looper.getMainLooper())
+    thread(isDaemon = true, name = "BiliEnhancer-cdn") {
+        CdnTest().run(CDN_NODES, stopped) { report -> main.post { show(report) } }
     }
 }

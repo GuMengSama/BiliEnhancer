@@ -13,8 +13,6 @@ internal val regionCredential = BoolSetting(
     "随搜索、详情、播放和字幕请求发送；密钥可操作你的账号，只提供给信得过的服务器",
 )
 
-internal val regionCdnAuto = BoolSetting("region_cdn_auto", "番剧 CDN 自动测速", "未指定 CDN 的地区改用测速最快的节点")
-
 /** The codes Bilibili refuses a season or an episode of another region with: that it does not exist, or that the region is wrong. */
 internal val REGION_REFUSALS = setOf(-404, -10403)
 
@@ -83,10 +81,10 @@ internal val regionUnlock = Feature(
     key = Features.REGION_UNLOCK,
     title = "番剧地区解锁",
     summary = "需填写解析服务器",
-    category = Category.PLAYER,
+    category = Category.REGION,
     defaultOn = false,
     extraSettings = Region.entries.map { it.server } + ServerCheckItem("region_check", "测试连接") + regionDefault + regionCredential +
-        TextGroup("region_cdn", "番剧 CDN", Region.entries.map { it.cdn }) + regionCdnAuto,
+        Region.entries.map { it.cdn } + CdnTestItem("region_cdn_test", "番剧 CDN 测速", "每次最多用 22 MB 流量"),
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View", prepare = RegionView::prepare) { it },
         Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite", prepare = RegionPlay::prepare) { it },
