@@ -1,5 +1,6 @@
 package io.github.bilienhancer.app
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.R
@@ -70,16 +72,27 @@ import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.MultiChoiceSetting
+import io.github.bilienhancer.core.Region
 import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Section
+import io.github.bilienhancer.core.ServerCheckItem
 import io.github.bilienhancer.core.Spacing
+import io.github.bilienhancer.core.TextGroup
+import io.github.bilienhancer.core.TextSetting
+import io.github.bilienhancer.core.choiceNote
 import io.github.bilienhancer.core.minePurifySetting
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
+import io.github.bilienhancer.core.serversIn
+import io.github.bilienhancer.core.textSummary
+import io.github.bilienhancer.core.textsSummary
+import io.github.bilienhancer.net.ServerCheck
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -110,6 +123,9 @@ sealed interface Link {
     /** The text as typed, which [LinesSetting.parse] turns into entries. */
     fun text(setting: LinesSetting): String
 
+    /** The stored line of a [TextSetting]. */
+    fun text(setting: TextSetting): String
+
     /** The raw string a [MultiChoiceSetting] stores. */
     fun text(setting: MultiChoiceSetting): String
 
@@ -131,6 +147,8 @@ sealed interface Link {
         override fun value(setting: IntSetting) = setting.default
 
         override fun text(setting: LinesSetting) = ""
+
+        override fun text(setting: TextSetting) = ""
 
         override fun text(setting: MultiChoiceSetting) = ""
 
@@ -156,6 +174,8 @@ sealed interface Link {
         override fun value(setting: IntSetting) = values[setting.key] ?: setting.default
 
         override fun text(setting: LinesSetting) = texts[setting.key].orEmpty()
+
+        override fun text(setting: TextSetting) = texts[setting.key].orEmpty()
 
         override fun text(setting: MultiChoiceSetting) = texts[setting.key].orEmpty()
 
@@ -203,6 +223,7 @@ fun SettingsScreen(
     onBoolSetting: (BoolSetting, Boolean) -> Unit = { _, _ -> },
     onAccountSetting: (AccountSetting, String) -> Boolean = { _, _ -> false },
     onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
+    onTextSetting: (TextSetting, String) -> Unit = { _, _ -> },
     onExit: () -> Unit = {},
 ) {
     val root = entry.rootPage()
@@ -281,6 +302,7 @@ fun SettingsScreen(
                             onToggle = onToggle,
                             onIntSetting = onIntSetting,
                             onLinesSetting = onLinesSetting,
+                            onTextSetting = onTextSetting,
                             onMultiChoiceSetting = onMultiChoiceSetting,
                             onModesSetting = onModesSetting,
                             onBoolSetting = onBoolSetting,
@@ -407,6 +429,151 @@ private fun LinesPreference(
         }
     }
 }
+
+/** Shows the line of a [TextSetting] and opens a dialog to edit it, which stays open on text the setting refuses. */
+@Composable
+private fun TextPreference(
+    setting: TextSetting,
+    text: String,
+    enabled: Boolean,
+    onSave: (String) -> Unit,
+    startAction: (@Composable () -> Unit)? = null,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    ArrowPreference(
+        title = setting.title,
+        summary = textSummary(setting, text),
+        startAction = startAction,
+        enabled = enabled,
+        onClick = {
+            typed = setting.accept(text).orEmpty()
+            refused = false
+            editing = true
+        },
+    )
+    OverlayDialog(show = editing, title = setting.title, summary = setting.hint, onDismissRequest = { editing = false }) {
+        val save = {
+            val accepted = setting.accept(typed)
+            if (accepted == null) {
+                refused = true
+            } else {
+                editing = false
+                onSave(accepted)
+            }
+        }
+        TextField(
+            value = typed,
+            onValueChange = {
+                typed = it
+                refused = false
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { save() }),
+        )
+        if (refused) Text(stringResource(R.string.text_refused), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+            TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
+            TextButton(stringResource(R.string.save), save, Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+        }
+    }
+}
+
+/** Shows how many lines of a [TextGroup] are set and opens a dialog with one field per line. */
+@Composable
+private fun TextGroupPreference(
+    group: TextGroup,
+    text: (TextSetting) -> String,
+    enabled: Boolean,
+    onSave: (TextSetting, String) -> Unit,
+    startAction: (@Composable () -> Unit)? = null,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
+    var refused by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    ArrowPreference(
+        title = group.title,
+        summary = textsSummary(group, text),
+        startAction = startAction,
+        enabled = enabled,
+        onClick = {
+            typed = group.items.associate { it.key to it.accept(text(it)).orEmpty() }
+            refused = emptySet()
+            editing = true
+        },
+    )
+    OverlayDialog(show = editing, title = group.title, summary = group.items.first().hint, onDismissRequest = { editing = false }) {
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+            for (item in group.items) {
+                TextField(
+                    value = typed[item.key].orEmpty(),
+                    onValueChange = {
+                        typed = typed + (item.key to it)
+                        refused = refused - item.key
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = item.title,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                if (item.key in refused) Text(stringResource(R.string.text_refused), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+            }
+        }
+        Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+            TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
+            TextButton(
+                stringResource(R.string.save),
+                {
+                    val accepted = group.items.associateWith { it.accept(typed[it.key].orEmpty()) }
+                    refused = accepted.filterValues { it == null }.mapTo(HashSet()) { it.key.key }
+                    if (refused.isEmpty()) {
+                        editing = false
+                        accepted.forEach { (item, line) -> if (line != null && line != text(item)) onSave(item, line) }
+                    }
+                },
+                Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    }
+}
+
+/** Opens a dialog that tests [servers] and shows what came of it. Closing it, or the page, drops the result. */
+@Composable
+private fun ServerCheckPreference(
+    item: ServerCheckItem,
+    servers: Map<Region, String>,
+    enabled: Boolean,
+    startAction: (@Composable () -> Unit)? = null,
+) {
+    var testing by rememberSaveable { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(testing) {
+        if (testing) result = withContext(Dispatchers.IO) { ServerCheck.run(servers) }
+    }
+    ArrowPreference(
+        title = item.title,
+        startAction = startAction,
+        enabled = enabled,
+        onClick = {
+            result = null
+            testing = true
+        },
+    )
+    OverlayDialog(show = testing, title = item.title, onDismissRequest = { testing = false }) {
+        Text(result ?: stringResource(R.string.server_check_running), fontSize = 14.sp, lineHeight = 22.sp)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && servers.values.any(LAN_ADDRESS::containsMatchIn)) {
+            Text(stringResource(R.string.server_check_lan), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+        TextButton(stringResource(R.string.close), { testing = false }, Modifier.padding(top = Spacing.PART.dp).fillMaxWidth())
+    }
+}
+
+/** This app targets Android 17 and does not ask for `ACCESS_LOCAL_NETWORK`. Bilibili's older target needs no permission. */
+private val LAN_ADDRESS = Regex("""://(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+(:\d+)?$""")
 
 /**
  * One entry with a cross that removes it, the [matchLength] characters from [matchStart] highlighted when it is not -1.
@@ -638,6 +805,7 @@ private fun CategoryDetailPage(
     onToggle: (Feature, Boolean) -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
     onLinesSetting: (LinesSetting, String) -> Unit,
+    onTextSetting: (TextSetting, String) -> Unit,
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit,
     onModesSetting: (ModesSetting, String) -> Unit,
     onBoolSetting: (BoolSetting, Boolean) -> Unit,
@@ -678,6 +846,7 @@ private fun CategoryDetailPage(
                                 items = row.setting.values.map(row.setting.label),
                                 selectedIndex = link.value(row.setting) - row.setting.values.first,
                                 title = row.setting.title,
+                                summary = choiceNote(row.setting, link.value(row.setting), link::text),
                                 startAction = { FeatureLeadingIcon(SettingsIcons.ChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values.first + it) },
@@ -688,6 +857,26 @@ private fun CategoryDetailPage(
                                 enabled = link is Link.Connected && link.isOn(row.feature),
                                 onSave = { onLinesSetting(row.setting, it) },
                                 startAction = { FeatureLeadingIcon(SettingsIcons.LinesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.Text -> TextPreference(
+                                setting = row.setting,
+                                text = link.text(row.setting),
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSave = { onTextSetting(row.setting, it) },
+                                startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.Texts -> TextGroupPreference(
+                                group = row.group,
+                                text = link::text,
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                onSave = onTextSetting,
+                                startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                            )
+                            is SettingRow.ServerCheck -> ServerCheckPreference(
+                                item = row.item,
+                                servers = serversIn(link::text),
+                                enabled = link is Link.Connected && link.isOn(row.feature),
+                                startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
                             )
                             is SettingRow.MultiChoice -> MultiChoicePreference(
                                 setting = row.setting,

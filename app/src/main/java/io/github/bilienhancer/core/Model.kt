@@ -16,7 +16,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
+    PLAYER("视频播放", "番剧地区解锁 · 画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
@@ -84,6 +84,17 @@ data class Versions(val since: Long? = null, val until: Long? = null) {
     }
 }
 
+/**
+ * What [Rule.Moss.prepare] returns. [request] goes to the next rule's prepare, and is sent after the last. [edit], when
+ * set, replaces the rule's own edit for this call's reply. [recover] gets the code Bilibili refused the call with and
+ * may answer in its place: the reply it returns goes through every rule's edit, and null leaves the refusal alone.
+ */
+class Exchange(
+    val request: ByteArray,
+    val edit: ((ByteArray) -> ByteArray)? = null,
+    val recover: ((code: Int) -> ByteArray?)? = null,
+)
+
 sealed interface Rule {
     val kind: AdapterKind
 
@@ -96,12 +107,15 @@ sealed interface Rule {
 
     val versions: Versions
 
-    /** [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. */
+    /**
+     * [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. A rule
+     * whose [prepare] returns null sits out that call.
+     */
     data class Moss(
         val rpc: String,
         override val optional: Boolean = false,
         override val versions: Versions = Versions.ALL,
-        val prepare: ((ByteArray) -> ByteArray?)? = null,
+        val prepare: ((ByteArray) -> Exchange?)? = null,
         val edit: (ByteArray) -> ByteArray,
     ) : Rule {
         override val kind get() = AdapterKind.MOSS
@@ -134,14 +148,33 @@ sealed interface Rule {
     }
 }
 
-/** A setting that tunes its feature, saved under [key]. The host's [Config] keeps its value current. */
-sealed interface Setting {
+/** What gets one row under a feature's switch. [key] names the row. */
+sealed interface FeatureItem {
     val key: String
     val title: String
 }
 
-/** A whole number in [values] that tunes its feature, saved under [key]. The host's [Config] keeps [value] current. */
-class IntSetting(override val key: String, override val title: String, val values: IntRange, val default: Int, val label: (Int) -> String) : Setting {
+/** A setting that tunes its feature, saved under [key]. The host's [Config] keeps its value current. */
+sealed interface Setting : FeatureItem
+
+/** Several [items] behind one row, each a setting of its own. Nothing is saved under [key]. */
+class TextGroup(override val key: String, override val title: String, val items: List<TextSetting>) : FeatureItem
+
+/** Tests the connection to the parse servers when tapped. Nothing is saved under [key]. */
+class ServerCheckItem(override val key: String, override val title: String) : FeatureItem
+
+/**
+ * A whole number in [values] that tunes its feature, saved under [key]. The host's [Config] keeps [value] current.
+ * [needs] gives the server a value does nothing without.
+ */
+class IntSetting(
+    override val key: String,
+    override val title: String,
+    val values: IntRange,
+    val default: Int,
+    val needs: (Int) -> TextSetting? = { null },
+    val label: (Int) -> String,
+) : Setting {
     init {
         require(default in values) { "default $default outside $values" }
     }
@@ -183,6 +216,16 @@ class LinesSetting(override val key: String, override val title: String, val hin
         /** The stored text of [entries], one per line. */
         fun text(entries: List<String>): String = entries.joinToString("\n")
     }
+}
+
+/** One line of text. [normalize] gives the form to store, null refuses. */
+class TextSetting(override val key: String, override val title: String, val hint: String, val normalize: (String) -> String?) : Setting {
+    /** Empty when unset. */
+    @Volatile var value: String = ""
+        internal set
+
+    /** What to store for [typed]: empty for blank, which clears, and null when refused. */
+    fun accept(typed: String): String? = if (typed.isBlank()) "" else normalize(typed)
 }
 
 /** One selectable option of a [MultiChoiceSetting]. */
@@ -291,7 +334,7 @@ class Feature(
     val defaultOn: Boolean = false,
     val rules: List<Rule> = emptyList(),
     val setting: Setting? = null,
-    val extraSettings: List<Setting> = emptyList(),
+    val extraSettings: List<FeatureItem> = emptyList(),
     /** Active with no switch: whatever the stored flag says, the feature is on, and its [setting] decides what it does. */
     val alwaysOn: Boolean = false,
     /** The [Contract.SUPPORTED_SUBPROCESSES] its method rules also hook. */
@@ -301,8 +344,18 @@ class Feature(
     /** What its rules count through [Blocked]; null for a feature that changes how something works instead of removing it. */
     val tally: Tally? = null,
 ) {
+    /** What gets a row under the switch, in display order. */
+    val items: List<FeatureItem> get() = listOfNotNull(setting) + extraSettings
+
     /** Every [Setting] owned by this feature, in display order. */
-    val allSettings: List<Setting> get() = listOfNotNull(setting) + extraSettings
+    val allSettings: List<Setting>
+        get() = items.flatMap {
+            when (it) {
+                is Setting -> listOf(it)
+                is TextGroup -> it.items
+                is ServerCheckItem -> emptyList()
+            }
+        }
 }
 
 enum class Locator { NAME, FINGERPRINT }

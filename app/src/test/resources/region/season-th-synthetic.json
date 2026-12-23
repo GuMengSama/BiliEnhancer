@@ -1,0 +1,201 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "season_id": 37738,
+  "alias": "",
+  "title": "合成番剧（仅限东南亚地区）",
+  "subtitle": "",
+  "season_title": "第一季",
+  "square_cover": "https://pic.bstarstatic.com/ogv/synthetic/square.png",
+  "refine_cover": "",
+  "cover": "https://pic.bstarstatic.com/ogv/synthetic/cover.png",
+  "horizon_cover": "https://pic.bstarstatic.com/ogv/synthetic/horizon.png",
+  "share_url": "https://www.bilibili.tv/play/37738",
+  "share_copy": "",
+  "short_link": "",
+  "evaluate": "一段简介。",
+  "link": "https://www.bilibili.tv/play/37738",
+  "type": 1,
+  "type_name": "番剧",
+  "mode": 2,
+  "status": 13,
+  "total": 3,
+  "origin_name": "Synthetic Season",
+  "styles": [
+   {
+    "id": 1,
+    "name": "奇幻"
+   },
+   {
+    "id": 2,
+    "name": "战斗"
+   }
+  ],
+  "areas": [
+   {
+    "id": 2,
+    "name": "日本"
+   }
+  ],
+  "publish": {
+   "is_finish": 1,
+   "is_started": 1,
+   "pub_time": "2020-10-03 01:00:00",
+   "pub_time_show": "2020年10月03日01:00",
+   "release_date_show": "2020年10月3日开播",
+   "time_length_show": "已完结, 全3话",
+   "unknow_pub_date": 0,
+   "update_info_desc": "已完结, 全3话",
+   "weekday": -1
+  },
+  "new_ep": {
+   "id": 377546,
+   "title": "3",
+   "desc": "已完结, 全3话",
+   "is_new": 0
+  },
+  "rating": {
+   "score": 9.8,
+   "count": 100
+  },
+  "stat": {
+   "followers": "12.3万",
+   "views": 1234567
+  },
+  "user_status": {
+   "follow": 1,
+   "vip": 1
+  },
+  "modules": [
+   {
+    "id": 2,
+    "style": "positive",
+    "title": "正片",
+    "more": "全3话",
+    "can_ord_desc": 1,
+    "module_style": {
+     "line": 1,
+     "hidden": 0
+    },
+    "partition": 0,
+    "data": {
+     "episodes": [
+      {
+       "aid": 0,
+       "cid": 0,
+       "cover": "https://pic.bstarstatic.com/ogv/synthetic/ep377544.png",
+       "id": 377544,
+       "title": "1",
+       "long_title": "开端",
+       "status": 2,
+       "from": "",
+       "share_url": "https://www.bilibili.tv/play/1/377544",
+       "dimension": {
+        "width": 1920,
+        "height": 1080,
+        "rotate": 0
+       },
+       "jump": null,
+       "title_display": "第1话",
+       "long_title_display": "开端",
+       "subtitles": []
+      },
+      {
+       "aid": 0,
+       "cid": 0,
+       "cover": "https://pic.bstarstatic.com/ogv/synthetic/ep377545.png",
+       "id": 377545,
+       "title": "2",
+       "long_title": "会员集",
+       "status": 13,
+       "from": "",
+       "share_url": "https://www.bilibili.tv/play/1/377545",
+       "dimension": {
+        "width": 1920,
+        "height": 1080,
+        "rotate": 0
+       },
+       "jump": null,
+       "title_display": "第2话",
+       "long_title_display": "会员集",
+       "subtitles": []
+      },
+      {
+       "aid": 69497122,
+       "cid": 120453316,
+       "cover": "https://pic.bstarstatic.com/ogv/synthetic/ep377546.png",
+       "id": 377546,
+       "title": "3",
+       "long_title": "有稿件",
+       "status": 2,
+       "from": "",
+       "share_url": "https://www.bilibili.tv/play/1/377546",
+       "dimension": {
+        "width": 1920,
+        "height": 1080,
+        "rotate": 0
+       },
+       "jump": null,
+       "title_display": "第3话",
+       "long_title_display": "有稿件",
+       "subtitles": []
+      }
+     ]
+    }
+   },
+   {
+    "id": 3,
+    "style": "section",
+    "title": "花絮",
+    "more": "",
+    "can_ord_desc": 0,
+    "module_style": {
+     "line": 1,
+     "hidden": 0
+    },
+    "partition": 0,
+    "data": {
+     "episodes": [
+      {
+       "aid": 0,
+       "cid": 0,
+       "cover": "https://pic.bstarstatic.com/ogv/synthetic/ep377550.png",
+       "id": 377550,
+       "title": "PV1",
+       "long_title": "预告",
+       "status": 2,
+       "from": "",
+       "share_url": "https://www.bilibili.tv/play/1/377550",
+       "dimension": {
+        "width": 1920,
+        "height": 1080,
+        "rotate": 0
+       },
+       "jump": null,
+       "title_display": "PV1",
+       "long_title_display": "预告",
+       "subtitles": []
+      }
+     ]
+    }
+   }
+  ],
+  "stat_format": {
+   "play": "123.5万播放"
+  },
+  "series": {
+   "seasons": [
+    {
+     "quarter_title": "第一季",
+     "season_id": 37738
+    },
+    {
+     "quarter_title": "第二季",
+     "season_id": 37739
+    }
+   ]
+  }
+ },
+ "success": true
+}

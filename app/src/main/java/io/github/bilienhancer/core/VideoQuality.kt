@@ -165,7 +165,7 @@ internal object VideoQuality {
         sorted.forEach { addMessage(field, it.toByteArray()) }
     }
 
-    fun rule(rpc: String, unite: Boolean) = Rule.Moss(rpc, optional = !unite, prepare = { prepare(it, unite) }) { editReply(it, unite) }
+    fun rule(rpc: String, unite: Boolean) = Rule.Moss(rpc, optional = !unite, prepare = { prepare(it, unite)?.let(::Exchange) }) { editReply(it, unite) }
 }
 
 internal val videoQuality = Feature(

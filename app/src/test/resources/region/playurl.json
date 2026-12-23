@@ -1,0 +1,400 @@
+{
+ "accept_format": "hdflv2,hdflv2,flv,flv720,flv480,mp4",
+ "code": 0,
+ "seek_param": "start",
+ "is_preview": 0,
+ "fnval": 4048,
+ "video_project": true,
+ "fnver": 0,
+ "type": "DASH",
+ "bp": 0,
+ "seek_type": "offset",
+ "result": "suee",
+ "from": "local",
+ "video_codecid": 7,
+ "record_info": {
+  "record_icon": "",
+  "record": "登记号：10417060209293001"
+ },
+ "can_watch_reason": 0,
+ "is_drm": false,
+ "no_rexcode": 0,
+ "format": "flv480",
+ "support_formats": [
+  {
+   "limit_watch_reason": 0,
+   "report_params": "{}",
+   "sub_description": "",
+   "superscript": "",
+   "codecs": [
+    "hvc1.2.4.L120.90"
+   ],
+   "format": "hdflv2",
+   "description": "真彩 HDR",
+   "need_vip": true,
+   "quality": 125,
+   "new_description": "HDR 真彩",
+   "display_desc": "HDR",
+   "has_preview": false,
+   "need_login": true,
+   "attribute": 1,
+   "can_watch_qn_reason": 0
+  },
+  {
+   "limit_watch_reason": 0,
+   "report_params": "{}",
+   "sub_description": "",
+   "superscript": "高码率",
+   "codecs": [
+    "av01.0.08M.08.0.110.01.01.01.0",
+    "avc1.640028",
+    "hev1.1.6.L150.90"
+   ],
+   "format": "hdflv2",
+   "description": "高清 1080P+",
+   "need_vip": true,
+   "quality": 112,
+   "new_description": "1080P 高码率",
+   "display_desc": "1080P",
+   "has_preview": false,
+   "need_login": true,
+   "attribute": 0,
+   "can_watch_qn_reason": 0
+  },
+  {
+   "limit_watch_reason": 0,
+   "report_params": "{}",
+   "sub_description": "",
+   "superscript": "",
+   "codecs": [
+    "av01.0.08M.08.0.110.01.01.01.0",
+    "avc1.640028",
+    "hev1.1.6.L150.90"
+   ],
+   "format": "flv",
+   "description": "高清 1080P",
+   "quality": 80,
+   "new_description": "1080P 高清",
+   "display_desc": "1080P",
+   "has_preview": false,
+   "need_login": true,
+   "attribute": 0,
+   "can_watch_qn_reason": 0
+  },
+  {
+   "limit_watch_reason": 0,
+   "report_params": "{}",
+   "sub_description": "",
+   "superscript": "",
+   "codecs": [
+    "av01.0.05M.08.0.110.01.01.01.0",
+    "avc1.64001F",
+    "hev1.1.6.L120.90"
+   ],
+   "format": "flv720",
+   "description": "高清 720P",
+   "quality": 64,
+   "new_description": "720P 准高清",
+   "display_desc": "720P",
+   "has_preview": false,
+   "need_login": true,
+   "attribute": 0,
+   "can_watch_qn_reason": 0
+  },
+  {
+   "limit_watch_reason": 0,
+   "report_params": "{}",
+   "sub_description": "",
+   "superscript": "",
+   "codecs": [
+    "av01.0.04M.08.0.110.01.01.01.0",
+    "avc1.64001E",
+    "hev1.1.6.L120.90"
+   ],
+   "format": "flv480",
+   "description": "清晰 480P",
+   "quality": 32,
+   "new_description": "480P 标清",
+   "display_desc": "480P",
+   "has_preview": false,
+   "attribute": 0,
+   "can_watch_qn_reason": 0
+  },
+  {
+   "limit_watch_reason": 0,
+   "report_params": "{}",
+   "sub_description": "",
+   "superscript": "",
+   "codecs": [
+    "av01.0.01M.08.0.110.01.01.01.0",
+    "avc1.64001E",
+    "hev1.1.6.L120.90"
+   ],
+   "format": "mp4",
+   "description": "流畅 360P",
+   "quality": 16,
+   "new_description": "360P 流畅",
+   "display_desc": "360P",
+   "has_preview": false,
+   "attribute": 0,
+   "can_watch_qn_reason": 0
+  }
+ ],
+ "message": "Success",
+ "accept_quality": [
+  125,
+  112,
+  80,
+  64,
+  32,
+  16
+ ],
+ "quality": 32,
+ "timelength": 240372,
+ "durls": [],
+ "has_paid": false,
+ "vip_risk": {
+  "allow": false,
+  "device_status": 0,
+  "reason": 0,
+  "type": 0
+ },
+ "error_code": 0,
+ "dash": {
+  "duration": 241,
+  "min_buffer_time": 1.5,
+  "video": [
+   {
+    "start_with_sap": 1,
+    "bandwidth": 146701,
+    "sar": "1:1",
+    "codecs": "hev1.1.6.L120.90",
+    "base_url": "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1x1-1-31057.m4s",
+    "backup_url": [
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1x1-1-31057.m4s",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1x1-1-31057.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-1143",
+     "index_range": "1144-1751"
+    },
+    "frame_rate": "23.810",
+    "codecid": 12,
+    "size": 4405457,
+    "mime_type": "video/mp4",
+    "width": 852,
+    "id": 32,
+    "height": 480,
+    "md5": "0517949c559b9691f0ae3f7a17f4b322"
+   },
+   {
+    "start_with_sap": 1,
+    "bandwidth": 668072,
+    "sar": "1:1",
+    "codecs": "avc1.64001E",
+    "base_url": "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30032.m4s",
+    "backup_url": [
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30032.m4s",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30032.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-977",
+     "index_range": "978-1585"
+    },
+    "frame_rate": "23.810",
+    "codecid": 7,
+    "size": 20062138,
+    "mime_type": "video/mp4",
+    "width": 852,
+    "id": 32,
+    "height": 480,
+    "md5": "fd71a47b4fc4989be35409fdcb4b6513"
+   },
+   {
+    "start_with_sap": 1,
+    "bandwidth": 304771,
+    "sar": "1:1",
+    "codecs": "av01.0.04M.08.0.110.01.01.01.0",
+    "base_url": "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-100023.m4s",
+    "backup_url": [
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-100023.m4s",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-100023.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-923",
+     "index_range": "1000-1607"
+    },
+    "frame_rate": "23.976",
+    "codecid": 13,
+    "size": 9204572,
+    "mime_type": "video/mp4",
+    "width": 852,
+    "id": 32,
+    "height": 480,
+    "md5": "29c714fbc419219ad65b6eba31433cab"
+   },
+   {
+    "start_with_sap": 1,
+    "bandwidth": 106474,
+    "sar": "1:1",
+    "codecs": "hev1.1.6.L120.90",
+    "base_url": "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1x1-1-31035.m4s",
+    "backup_url": [
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1x1-1-31035.m4s",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1x1-1-31035.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-1141",
+     "index_range": "1142-1749"
+    },
+    "frame_rate": "23.810",
+    "codecid": 12,
+    "size": 3197444,
+    "mime_type": "video/mp4",
+    "width": 640,
+    "id": 16,
+    "height": 360,
+    "md5": "8a03ca1b179aa64dd826f52230b9b89d"
+   },
+   {
+    "start_with_sap": 1,
+    "bandwidth": 392725,
+    "sar": "1:1",
+    "codecs": "avc1.64001E",
+    "base_url": "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30016.m4s",
+    "backup_url": [
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30016.m4s",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30016.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-984",
+     "index_range": "985-1592"
+    },
+    "frame_rate": "23.810",
+    "codecid": 7,
+    "size": 11793508,
+    "mime_type": "video/mp4",
+    "width": 640,
+    "id": 16,
+    "height": 360,
+    "md5": "ffa7deb15b0ad364aa67db312c539ffd"
+   },
+   {
+    "start_with_sap": 1,
+    "bandwidth": 198612,
+    "sar": "1:1",
+    "codecs": "av01.0.01M.08.0.110.01.01.01.0",
+    "base_url": "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-100022.m4s",
+    "backup_url": [
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-100022.m4s",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-100022.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-923",
+     "index_range": "1000-1607"
+    },
+    "frame_rate": "23.976",
+    "codecid": 13,
+    "size": 6016623,
+    "mime_type": "video/mp4",
+    "width": 640,
+    "id": 16,
+    "height": 360,
+    "md5": "ba026a228837214bc5cfb637b975f8f2"
+   }
+  ],
+  "audio": [
+   {
+    "start_with_sap": 0,
+    "bandwidth": 67164,
+    "sar": "",
+    "codecs": "mp4a.40.2",
+    "base_url": "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30216.m4s",
+    "backup_url": [
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30216.m4s",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30216.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-940",
+     "index_range": "941-1560"
+    },
+    "frame_rate": "",
+    "codecid": 0,
+    "size": 2018053,
+    "mime_type": "audio/mp4",
+    "width": 0,
+    "id": 30216,
+    "height": 0,
+    "md5": "d9b8d414661b75dbdc2bb0a30f8ff3d9"
+   },
+   {
+    "start_with_sap": 0,
+    "bandwidth": 193600,
+    "sar": "",
+    "codecs": "mp4a.40.2",
+    "base_url": "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30280.m4s",
+    "backup_url": [
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30280.m4s",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30280.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-907",
+     "index_range": "908-1527"
+    },
+    "frame_rate": "",
+    "codecid": 0,
+    "size": 5817035,
+    "mime_type": "audio/mp4",
+    "width": 0,
+    "id": 30280,
+    "height": 0,
+    "md5": "4426574c46e6475cb2cc9b841d1e50e3"
+   },
+   {
+    "start_with_sap": 0,
+    "bandwidth": 132653,
+    "sar": "",
+    "codecs": "mp4a.40.2",
+    "base_url": "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30232.m4s",
+    "backup_url": [
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30232.m4s",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/43/31/13073143/13073143_p1-1-30232.m4s"
+    ],
+    "segment_base": {
+     "initialization": "0-907",
+     "index_range": "908-1527"
+    },
+    "frame_rate": "",
+    "codecid": 0,
+    "size": 3985783,
+    "mime_type": "audio/mp4",
+    "width": 0,
+    "id": 30232,
+    "height": 0,
+    "md5": "484f195baa9c912c6e19c619959145d1"
+   }
+  ],
+  "dolby": {
+   "audio": [],
+   "type": "NONE"
+  }
+ },
+ "clip_info_list": [
+  {
+   "materialNo": 0,
+   "start": 199,
+   "end": 229,
+   "toastText": "即将跳过片尾",
+   "clipType": "CLIP_TYPE_ED"
+  }
+ ],
+ "accept_description": [
+  "真彩 HDR",
+  "高清 1080P+",
+  "高清 1080P",
+  "高清 720P",
+  "清晰 480P",
+  "流畅 360P"
+ ],
+ "status": 2
+}

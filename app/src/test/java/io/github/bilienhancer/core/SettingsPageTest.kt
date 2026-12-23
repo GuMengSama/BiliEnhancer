@@ -60,4 +60,23 @@ class SettingsPageTest {
         assertEquals("中档：甲、乙、丙", modesSummary(grades, "a=mid,b=mid,c=mid"))
         assertEquals("全部关闭", modesSummary(grades, "a=lo,b=lo,c=lo"))
     }
+
+    @Test
+    fun aRowThatStoresNothingHasNoKeyToWriteWhileTheFoldedLinesKeepTheirs() {
+        val features = listOf(regionUnlock)
+        for (key in listOf("region_check", "region_cdn")) {
+            for (value in listOf("a.example.com", true, 1)) assertNull("$key $value", Write.parse(features, key, value))
+        }
+        assertEquals(Write.Text("region_cdn_hk", "a.example.com"), Write.parse(features, "region_cdn_hk", "A.example.com"))
+        assertEquals(Write.Text("region_server_tw", "https://a.example.com"), Write.parse(features, "region_server_tw", "a.example.com"))
+
+        val config = Config(features)
+        try {
+            config.reload(flags(booleans = mapOf("region_credential" to true), strings = mapOf("region_cdn_hk" to "a.example.com")))
+            assertEquals("a.example.com", Region.HK.cdn.value)
+            assertEquals(true, regionCredential.value)
+        } finally {
+            config.reload(flags())
+        }
+    }
 }

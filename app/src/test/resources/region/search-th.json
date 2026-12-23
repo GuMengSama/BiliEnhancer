@@ -1,0 +1,223 @@
+{
+ "code": 0,
+ "data": {
+  "items": [
+   {
+    "goto": "bangumi",
+    "param": "1",
+    "season_id": 1,
+    "season_type": 1,
+    "uri": "https://www.bilibili.com/video/av1",
+    "watch_button": {
+     "link": "https://www.bilibili.com/video/av1",
+     "title": "公告"
+    },
+    "title": "公告"
+   },
+   {
+    "Offset": 0,
+    "author": "",
+    "card_corner_mark": null,
+    "cover": "https://pic.bstarstatic.com/ogv/75312378c7c86827c23df7004bc55fc8.png",
+    "danmaku": 0,
+    "follow_button": {
+     "icon": "https://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "status_report": "bangumi",
+     "texts": {
+      "0": "收藏",
+      "1": "已收藏"
+     }
+    },
+    "goto": "bangumi",
+    "param": "37976",
+    "play": 0,
+    "ptime": 0,
+    "score": 0,
+    "season_id": 37976,
+    "season_type": 1,
+    "statics": {
+     "view": "214748.4万 播放"
+    },
+    "styles": "ดัดแปลงจากมังงะ | เลือดร้อน | แฟนตาซี | ต่อสู้ | ผจญภัย | แรงบันดาลใจ | ดราม่า",
+    "tag": {
+     "bg_color": "#0CB6F2",
+     "tag_type": 1
+    },
+    "title": "<em class=\"keyword\">海贼</em><em class=\"keyword\">王</em>",
+    "uri": "https://www.bilibili.com/bangumi/play/ss37976"
+   },
+   {
+    "Offset": 0,
+    "author": "",
+    "card_corner_mark": null,
+    "copyright_info": "Premium",
+    "copyright_info_color": "#FB7299",
+    "cover": "https://pic.bstarstatic.com/ogv/c39ea1bd938f0996ad3297839ebad75e1b61200a.jpg",
+    "danmaku": 0,
+    "follow_button": {
+     "icon": "https://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "status_report": "bangumi",
+     "texts": {
+      "0": "收藏",
+      "1": "已收藏"
+     }
+    },
+    "goto": "bangumi",
+    "param": "2094678",
+    "play": 0,
+    "ptime": 0,
+    "score": 0,
+    "season_id": 2094678,
+    "season_type": 1,
+    "statics": {
+     "view": "2.5万 播放"
+    },
+    "styles": "เลือดร้อน | ต่อสู้ | ตลก",
+    "tag": {
+     "bg_color": "#0CB6F2",
+     "tag_type": 1
+    },
+    "title": "<em class=\"keyword\">海贼</em><em class=\"keyword\">王</em> 目标 <em class=\"keyword\">海贼</em>棒球<em class=\"keyword\">王</em>",
+    "uri": "https://www.bilibili.com/bangumi/play/ss2094678"
+   },
+   {
+    "Offset": 0,
+    "author": "",
+    "card_corner_mark": null,
+    "copyright_info": "Premium",
+    "copyright_info_color": "#FB7299",
+    "cover": "https://pic.bstarstatic.com/ogv/c39ea1bd938f0996ad3297839ebad75e1b61200a.jpg",
+    "danmaku": 0,
+    "follow_button": {
+     "icon": "https://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "status_report": "bangumi",
+     "texts": {
+      "0": "收藏",
+      "1": "已收藏"
+     }
+    },
+    "goto": "bangumi",
+    "param": "37122",
+    "play": 0,
+    "ptime": 0,
+    "score": 0,
+    "season_id": 37122,
+    "season_type": 1,
+    "statics": {
+     "view": "872.3万 播放"
+    },
+    "styles": "ดัดแปลงจากมังงะ | เลือดร้อน | แฟนตาซี | ต่อสู้ | ผจญภัย | แรงบันดาลใจ | ดราม่า",
+    "tag": {
+     "bg_color": "#0CB6F2",
+     "tag_type": 1
+    },
+    "title": "<em class=\"keyword\">海贼</em><em class=\"keyword\">王</em> 狂热行动",
+    "uri": "https://www.bilibili.com/bangumi/play/ss37122"
+   },
+   {
+    "Offset": 0,
+    "author": "",
+    "card_corner_mark": null,
+    "copyright_info": "Premium",
+    "copyright_info_color": "#FB7299",
+    "cover": "https://pic.bstarstatic.com/ogv/c39ea1bd938f0996ad3297839ebad75e1b61200a.jpg",
+    "danmaku": 0,
+    "follow_button": {
+     "icon": "https://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "status_report": "bangumi",
+     "texts": {
+      "0": "收藏",
+      "1": "已收藏"
+     }
+    },
+    "goto": "bangumi",
+    "param": "37642",
+    "play": 0,
+    "ptime": 0,
+    "score": 0,
+    "season_id": 37642,
+    "season_type": 1,
+    "statics": {
+     "view": "634.7万 播放"
+    },
+    "styles": "ดัดแปลงจากมังงะ | เลือดร้อน | แฟนตาซี | ต่อสู้ | ผจญภัย | แรงบันดาลใจ | ดราม่า",
+    "tag": {
+     "bg_color": "#0CB6F2",
+     "tag_type": 1
+    },
+    "title": "<em class=\"keyword\">海贼</em><em class=\"keyword\">王</em> 黄金城",
+    "uri": "https://www.bilibili.com/bangumi/play/ss37642"
+   },
+   {
+    "Offset": 0,
+    "author": "",
+    "card_corner_mark": null,
+    "copyright_info": "Premium",
+    "copyright_info_color": "#FB7299",
+    "cover": "https://pic.bstarstatic.com/ogv/c39ea1bd938f0996ad3297839ebad75e1b61200a.jpg",
+    "danmaku": 0,
+    "follow_button": {
+     "icon": "https://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "status_report": "bangumi",
+     "texts": {
+      "0": "收藏",
+      "1": "已收藏"
+     }
+    },
+    "goto": "bangumi",
+    "param": "2094552",
+    "play": 0,
+    "ptime": 0,
+    "score": 0,
+    "season_id": 2094552,
+    "season_type": 1,
+    "statics": {
+     "view": "3.4万 播放"
+    },
+    "styles": "เลือดร้อน | ต่อสู้ | ตลก",
+    "tag": {
+     "bg_color": "#0CB6F2",
+     "tag_type": 1
+    },
+    "title": "<em class=\"keyword\">海贼</em><em class=\"keyword\">王</em> 梦幻足球<em class=\"keyword\">王</em>",
+    "uri": "https://www.bilibili.com/bangumi/play/ss2094552"
+   },
+   {
+    "Offset": 0,
+    "author": "",
+    "card_corner_mark": null,
+    "copyright_info": "Premium",
+    "copyright_info_color": "#FB7299",
+    "cover": "https://pic.bstarstatic.com/ogv/c39ea1bd938f0996ad3297839ebad75e1b61200a.jpg",
+    "danmaku": 0,
+    "follow_button": {
+     "icon": "https://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "status_report": "bangumi",
+     "texts": {
+      "0": "收藏",
+      "1": "已收藏"
+     }
+    },
+    "goto": "bangumi",
+    "param": "38072",
+    "play": 0,
+    "ptime": 0,
+    "score": 0,
+    "season_id": 38072,
+    "season_type": 1,
+    "statics": {
+     "view": "247.1万 播放"
+    },
+    "styles": "ดัดแปลงจากมังงะ | เลือดร้อน | แฟนตาซี | ต่อสู้ | ผจญภัย | แรงบันดาลใจ | ดราม่า",
+    "tag": {
+     "bg_color": "#0CB6F2",
+     "tag_type": 1
+    },
+    "title": "<em class=\"keyword\">海贼</em><em class=\"keyword\">王</em> 沙漠的王女与<em class=\"keyword\">海贼</em>们",
+    "uri": "https://www.bilibili.com/bangumi/play/ss38072"
+   }
+  ],
+  "pages": 3,
+  "total": 50
+ }
+}

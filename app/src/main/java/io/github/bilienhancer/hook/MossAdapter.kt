@@ -66,7 +66,7 @@ class MossAdapter(
         if (CallbackProxy.isWrapped(callback) || !router.mossWanted(rpc)) return null
         val call = router.prepareMoss(rpc, request)
         @Suppress("UNCHECKED_CAST")
-        val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback) { reply ->
+        val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback, { error -> refusal(error)?.let { call?.recover?.invoke(it) } }) { reply ->
             router.trace(AdapterKind.MOSS, rpc, "gRPC", reply.size, "resp")
             dumpReply(rpc, reply)
             call?.reply(reply) ?: router.applyMoss(rpc, reply)
@@ -76,6 +76,10 @@ class MossAdapter(
             it[3] = wrapped
         }
     }
+
+    /** The code of a `KBusinessException`, Bilibili's own refusal. Null for a network or platform error. */
+    private fun refusal(error: Any?): Int? =
+        error?.javaClass?.methods?.firstOrNull { it.name == "getCode" && it.parameterCount == 0 && it.returnType == Int::class.java }?.invoke(error) as? Int
 
     private fun dumpReply(rpc: String, reply: ByteArray) {
         if (dump == null || !router.tracing) return

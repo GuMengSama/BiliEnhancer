@@ -32,6 +32,7 @@ import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.SponsorContributor
+import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.isInstalled
 import java.util.UUID
@@ -82,6 +83,7 @@ class SettingsActivity : ComponentActivity() {
                 onToggle = ::saveAndRequestReport,
                 onIntSetting = ::saveIntSetting,
                 onLinesSetting = ::saveLinesSetting,
+                onTextSetting = ::saveTextSetting,
                 onMultiChoiceSetting = ::saveMultiChoiceSetting,
                 onModesSetting = ::saveModesSetting,
                 onBoolSetting = ::saveBoolSetting,
@@ -143,7 +145,7 @@ class SettingsActivity : ComponentActivity() {
         val values = (settings.filterIsInstance<IntSetting>() + Appearance.all).associate { it.key to storedValue(prefs, it) }
         val bools = settings.filterIsInstance<BoolSetting>().associate { it.key to storedBool(prefs, it) }
         val texts = settings.filter {
-            it is LinesSetting || it is VisualSetting || it is MultiChoiceSetting || it is ModesSetting || it is AccountSetting
+            it is LinesSetting || it is TextSetting || it is VisualSetting || it is MultiChoiceSetting || it is ModesSetting || it is AccountSetting
         }.associate { it.key to storedText(prefs, it.key) }
         return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts, bools)
     }
@@ -221,6 +223,11 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun saveLinesSetting(setting: LinesSetting, text: String) {
+        edit { it.putString(setting.key, text) }
+        link = readLink()
+    }
+
+    private fun saveTextSetting(setting: TextSetting, text: String) {
         edit { it.putString(setting.key, text) }
         link = readLink()
     }

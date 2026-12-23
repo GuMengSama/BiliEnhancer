@@ -82,6 +82,17 @@ class ProtoMessage private constructor(private val source: ByteArray, private va
         edited = true
     }
 
+    /** Drops every occurrence of [number] and appends one double holding [value]. */
+    fun setDouble(number: Int, value: Double) {
+        fields.removeAll { it.number == number }
+        val bits = java.lang.Double.doubleToLongBits(value)
+        fields.add(written(number, FIXED64) { out -> repeat(8) { out.write((bits ushr (8 * it)).toInt()) } })
+        edited = true
+    }
+
+    /** Appends [number] as one more UTF-8 string. */
+    fun addString(number: Int, value: String) = addMessage(number, value.toByteArray(Charsets.UTF_8))
+
     /** Appends [number] as a length-delimited field whose bytes are [body]. */
     fun addMessage(number: Int, body: ByteArray) {
         fields.add(written(number, LEN) { writeVarint(it, body.size.toLong()); it.write(body) })

@@ -14,6 +14,7 @@ object Features {
     const val FEED_KEYWORD = "feed_keyword"
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
+    const val REGION_UNLOCK = "region_unlock"
     const val VIEW_AD = "view_ad"
     const val STORY_AD = "story_ad"
     const val RELATE_AD = "relate_ad"
@@ -76,6 +77,8 @@ object Features {
         feedKeyword,
         popularAd,
         searchAd,
+        // First of the player features: it fills the streams the ones after it edit in the same reply.
+        regionUnlock,
         viewAd,
         storyAd,
         relateAd,

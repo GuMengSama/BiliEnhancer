@@ -27,3 +27,19 @@ Captured 2026-12-11 on the emulator with `ReplyDump` from a debug build:
 
 - `*DM_DmView/vote.bin`: BV1oqkYz5EWA (av117733307981182, cid 44194923826). `command` (field 22) carries 1 `#VOTE#`,
   6 `#GRADE#` and 1 `#ATTENTION#` command danmaku.
+
+Captured 2026-12-23, Bilibili 9.24.0, on the `Pixel_8` AVD with a mainland IP:
+
+- `*Player_PlayViewUnite/area-limit.bin`: ep285145 (香蕉喵 不可思議的夥伴們, 僅限港澳台地區). No streams;
+  `PGCAnyModel`'s dialog and `view_info.dialog_map["start_playing"]` say `area_limit`. `RegionUnlockTest` uses it.
+- `*View_View/area-limit.bin`: ss21680 (DARLING in the FRANXX, 僅限港澳台地區), cut down to the tabs and the first two
+  episodes. Each episode's `rights` say `area_limit`, for which the page shows no comments. `RegionUnlockTest` uses it.
+- `../region/playurl.json`: the app API's `pgc/player/api/playurl` body for ep100615, which parse servers pass on.
+  `../region/search.json`: its `x/v2/search/type` body for 香蕉喵. URL queries are stripped from both.
+
+Fetched 2026-12-23 from the official endpoint without a login:
+
+- `*Search_SearchByType/no-result.bin`: the 番剧 tab for `DARLING in the FRANXX`, cut down to the 暂无搜索结果 header and
+  the first three recommendations, without trackids and URL queries. `RegionSearchTest` uses it.
+- `../region/search-th.json`: a parse server's `intl/gateway/v2/app/search/type` body for 海贼王, cut down to the first
+  seven items, without descriptions. The first item is the server's own notice, its texts and link replaced.

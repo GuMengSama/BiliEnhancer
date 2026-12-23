@@ -1,6 +1,7 @@
 package io.github.bilienhancer.hook
 
 import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.StandInId
 import io.github.bilienhancer.core.VideoPage
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
@@ -67,13 +68,13 @@ internal class PlayerApi(private val loader: ClassLoader) {
 
     fun view(widget: Any): Any = call(getView, widget)!!
 
-    /** The page the player has loaded, null while it has none or the video has no aid that maps to a BV id. */
+    /** The page the player has loaded, null while it has none or the video has no BV id of its own. */
     fun page(director: Any): VideoPage? {
         val params = call(getParams, director) ?: return null
         val shown = call(getDisplay, params) ?: return null
         val aid = call(getAvid, shown) as Long
         val cid = call(getCid, shown) as Long
-        return if (aid in Bvid.AIDS && cid > 0) VideoPage(aid, cid) else null
+        return if (aid in Bvid.AIDS && !StandInId.isOne(aid) && cid > 0) VideoPage(aid, cid) else null
     }
 
     /** The player container a function widget keeps. R8 names the field, so it is found by its type. */

@@ -67,24 +67,39 @@ class Router(
     fun applyMoss(rpc: String, bytes: ByteArray): ByteArray =
         apply(moss[rpc], bytes) { rule, value -> rule.edit(value) }
 
-    internal class MossCall(val request: ByteArray, val reply: (ByteArray) -> ByteArray)
+    /** [recover] gives the reply to pass on instead of a refusal, or null to pass the refusal on. */
+    internal class MossCall(val request: ByteArray, val reply: (ByteArray) -> ByteArray, val recover: (code: Int) -> ByteArray?)
 
     internal fun prepareMoss(rpc: String, request: ByteArray): MossCall? {
         val entries = moss[rpc] ?: return null
         if (entries.none { it.rule.prepare != null }) return null
         var outgoing = request
-        val accepted = entries.filter { entry ->
-            val prepare = entry.rule.prepare ?: return@filter true
-            if (!usable(entry)) return@filter false
+        val recoveries = ArrayList<Pair<Entry<Rule.Moss>, (Int) -> ByteArray?>>()
+        val accepted = entries.mapNotNull { entry ->
+            val prepare = entry.rule.prepare ?: return@mapNotNull entry
+            if (!usable(entry)) return@mapNotNull null
             try {
-                outgoing = prepare(outgoing) ?: return@filter false
-                true
+                val exchange = prepare(outgoing) ?: return@mapNotNull null
+                outgoing = exchange.request
+                exchange.recover?.let { recoveries.add(entry to it) }
+                exchange.edit?.let { Entry(entry.feature, entry.rule.copy(edit = it)) } ?: entry
             } catch (failure: Throwable) {
                 fail(entry.feature.key, failure)
-                false
+                null
             }
         }
-        return MossCall(outgoing) { bytes -> apply(accepted, bytes) { rule, value -> rule.edit(value) } }
+        val reply = { bytes: ByteArray -> apply(accepted, bytes) { rule, value -> rule.edit(value) } }
+        return MossCall(outgoing, reply) { code -> recoveries.firstNotNullOfOrNull { (entry, recover) -> recovered(entry, recover, code) }?.let(reply) }
+    }
+
+    private fun recovered(entry: Entry<Rule.Moss>, recover: (Int) -> ByteArray?, code: Int): ByteArray? {
+        if (!usable(entry)) return null
+        return try {
+            recover(code)
+        } catch (failure: Throwable) {
+            fail(entry.feature.key, failure)
+            null
+        }
     }
 
     fun applyRest(path: String, body: Any): Any =

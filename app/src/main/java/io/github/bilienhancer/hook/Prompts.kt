@@ -2,7 +2,16 @@ package io.github.bilienhancer.hook
 
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Color
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import io.github.bilienhancer.core.Spacing
 
 /** What the settings page asks the person, in one place so a test can answer for them. */
 interface Prompts {
@@ -17,6 +26,15 @@ interface Prompts {
      * [onSave] gets the list.
      */
     fun editList(context: Context, title: String, hint: String, entries: List<String>, rejects: (String) -> Boolean, onSave: (List<String>) -> Unit)
+
+    /**
+     * Lets the person edit [current], one line of text. 保存 closes only on text [accept] takes, and [onSave] gets what it
+     * returned.
+     */
+    fun editText(context: Context, title: String, hint: String, current: String, accept: (String) -> String?, onSave: (String) -> Unit)
+
+    /** Shows [text] until the person closes it. The result replaces the text, and may be called after that. */
+    fun report(context: Context, title: String, text: String): (String) -> Unit
 
     fun toast(context: Context, text: String)
 }
@@ -48,10 +66,64 @@ object AlertPrompts : Prompts {
         ListEditor(context, entries, rejects).show(title, hint, onSave)
     }
 
+    override fun editText(context: Context, title: String, hint: String, current: String, accept: (String) -> String?, onSave: (String) -> Unit) {
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val refusal = TextView(context).apply {
+            text = REFUSED
+            setTextColor(Color.rgb(0xE5, 0x39, 0x35))
+            visibility = View.GONE
+        }
+        val field = EditText(context).apply {
+            setText(current)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    refusal.visibility = View.GONE
+                }
+
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(Spacing.SURFACE), dp(Spacing.RELATED), dp(Spacing.SURFACE), dp(Spacing.PART))
+            addView(field)
+            addView(refusal)
+        }
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(title)
+            .setMessage(hint)
+            .setView(box)
+            .setPositiveButton(SAVE, null)
+            .setNegativeButton(CANCEL, null)
+            .show()
+        // Set after show(): the builder's own listener would close the dialog on refused text.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val accepted = accept(field.text.toString())
+            if (accepted == null) {
+                refusal.visibility = View.VISIBLE
+            } else {
+                dialog.dismiss()
+                onSave(accepted)
+            }
+        }
+    }
+
+    override fun report(context: Context, title: String, text: String): (String) -> Unit {
+        val dialog = AlertDialog.Builder(context).setTitle(title).setMessage(text).setPositiveButton(CLOSE, null).show()
+        return { dialog.setMessage(it) }
+    }
+
     override fun toast(context: Context, text: String) {
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
 
     private const val SAVE = "保存"
     private const val CANCEL = "取消"
+    private const val CLOSE = "关闭"
+    private const val REFUSED = "地址无效"
 }

@@ -5,11 +5,11 @@ import java.util.List;
 
 public final class RecordingCallback implements MossCallback {
     public final List<byte[]> replies = new ArrayList<>();
-    public final List<String> errors = new ArrayList<>();
+    public final List<Exception> errors = new ArrayList<>();
     public int completed;
 
     @Override
-    public void onError(String error) {
+    public void onError(Exception error) {
         errors.add(error);
     }
 

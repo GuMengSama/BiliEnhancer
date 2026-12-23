@@ -6,7 +6,7 @@ public interface MossCallback {
         return 0L;
     }
 
-    void onError(String error);
+    void onError(Exception error);
 
     void onNext(byte[] bytes);
 

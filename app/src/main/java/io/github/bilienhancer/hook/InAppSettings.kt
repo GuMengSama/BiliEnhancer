@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Config
@@ -18,21 +20,29 @@ import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineTargets
 import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.Region
 import io.github.bilienhancer.core.Row
 import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.SettingsStyle
+import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
+import io.github.bilienhancer.core.choiceSummary
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
+import io.github.bilienhancer.core.serversIn
+import io.github.bilienhancer.core.textSummary
+import io.github.bilienhancer.core.textsSummary
+import io.github.bilienhancer.net.ServerCheck
 import io.github.libxposed.api.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Executable
+import kotlin.concurrent.thread
 
 /**
  * BiliEnhancer's settings inside Bilibili. [open] starts Bilibili's own settings activity on a small page of
@@ -55,6 +65,7 @@ class InAppSettings(
     private val mineEditor: MineEditorSource? = null,
     private val openEditor: (Activity, MineEditorSession) -> Unit = MineEditorDialog::show,
     private val openSponsorAccount: ((Activity) -> Unit)? = null,
+    private val checkServers: (Map<Region, String>, (String) -> Unit) -> Unit = ::checkInBackground,
 ) {
     val point: HookPoint = CarrierPoint()
     private val indexPages = ArrayList<WeakReference<IndexPage>>()
@@ -195,6 +206,7 @@ class InAppSettings(
         private val texts = HashMap<String, String>()
         private val settingRows = HashMap<String, MutableList<Any>>()
         private val afterAdd = ArrayList<() -> Unit>()
+        private val choices = ArrayList<() -> Unit>()
         private var liveEditor: MineEditorSession? = null
         private val editors = HashMap<String, MineEditorController>()
 
@@ -204,11 +216,18 @@ class InAppSettings(
             afterAdd.forEach { it() }
         }
 
+        override fun summaryOf(setting: IntSetting, value: Int) = choiceSummary(setting, value) { texts[it.key] }
+
+        override fun changed() = choices.forEach { it() }
+
         private fun row(row: Row): Any =
             when (row) {
                 is Row.Toggle -> toggle(row.feature)
                 is Row.Choice -> choice(row)
                 is Row.Lines -> lines(row)
+                is Row.Text -> textRow(row)
+                is Row.Texts -> textGroup(row)
+                is Row.ServerCheck -> serverCheck(row)
                 is Row.MultiChoice -> multiChoice(row)
                 is Row.Modes -> modes(row)
                 is Row.Bool -> boolSetting(row)
@@ -243,8 +262,11 @@ class InAppSettings(
 
         private fun choice(row: Row.Choice): Any {
             val setting = row.setting
-            val node = settingRow(row.feature, setting.key, setting.title, setting.label(setting.value))
+            val node = settingRow(row.feature, setting.key, setting.title, null)
             pickOnClick(node, setting)
+            val show = { w.summary(node, summaryOf(setting, numbers.getValue(setting.key))) }
+            show()
+            choices += show
             return node
         }
 
@@ -258,6 +280,51 @@ class InAppSettings(
                         val text = LinesSetting.text(entries)
                         save(Write.Text(setting.key, text), text, node, texts) { linesSummary(setting, it) }
                     }
+                }
+            }
+            return node
+        }
+
+        private fun textRow(row: Row.Text): Any {
+            val setting: TextSetting = row.setting
+            texts[setting.key] = text(setting.key).orEmpty()
+            val node = settingRow(row.feature, setting.key, setting.title, textSummary(setting, texts[setting.key]))
+            w.onClick(node) {
+                guarded(Unit) {
+                    prompts.editText(activity, setting.title, setting.hint, texts.getValue(setting.key), setting::accept) { typed ->
+                        save(Write.Text(setting.key, typed), typed, node, texts) { textSummary(setting, it) }
+                    }
+                }
+            }
+            return node
+        }
+
+        private fun textGroup(row: Row.Texts): Any {
+            val group = row.group
+            group.items.forEach { texts[it.key] = text(it.key).orEmpty() }
+            val summary = { textsSummary(group) { texts[it.key] } }
+            val node = settingRow(row.feature, group.key, group.title, summary())
+            w.onClick(node) {
+                guarded(Unit) {
+                    val labels = group.items.map { "${it.title}：${textSummary(it, texts[it.key])}" }
+                    prompts.pick(activity, group.title, labels, -1) { index ->
+                        val setting = group.items[index]
+                        prompts.editText(activity, setting.title, setting.hint, texts.getValue(setting.key), setting::accept) { typed ->
+                            save(Write.Text(setting.key, typed), typed, node, texts) { summary() }
+                        }
+                    }
+                }
+            }
+            return node
+        }
+
+        /** Tests the addresses this page shows, which the config may not have yet. */
+        private fun serverCheck(row: Row.ServerCheck): Any {
+            val node = settingRow(row.feature, row.item.key, row.item.title, null)
+            w.onClick(node) {
+                guarded(Unit) {
+                    val show = prompts.report(activity, row.item.title, "正在测试…")
+                    checkServers(serversIn { texts[it.key] }) { result -> guarded(Unit) { show(result) } }
                 }
             }
             return node
@@ -414,7 +481,12 @@ class InAppSettings(
 
     /** What both pages share: the widgets they draw with, and saving a change the module app may refuse. */
     private abstract inner class Page(protected val w: HostWidgets, protected val activity: Activity, protected val screen: Any) {
-        private val numbers = HashMap<String, Int>()
+        protected val numbers = HashMap<String, Int>()
+
+        protected open fun summaryOf(setting: IntSetting, value: Int): String = setting.label(value)
+
+        /** A row shows another value than before, so one that depends on it may have to follow. */
+        protected open fun changed() = Unit
 
         /** Makes [node], the row of [setting], offer its labels when clicked and save the pick. [saved] runs once the module app has kept it. */
         protected fun pickOnClick(node: Any, setting: IntSetting, saved: (Int) -> Unit = {}) {
@@ -424,7 +496,7 @@ class InAppSettings(
                     val labels = setting.values.map(setting.label)
                     prompts.pick(activity, setting.title, labels, numbers.getValue(setting.key) - setting.values.first) { index ->
                         val value = setting.values.first + index
-                        save(Write.Number(setting.key, value), value, node, numbers, onSaved = { saved(value) }) { setting.label(it) }
+                        save(Write.Number(setting.key, value), value, node, numbers, onSaved = { saved(value) }) { summaryOf(setting, it) }
                     }
                 }
             }
@@ -443,6 +515,7 @@ class InAppSettings(
             if (value == before) return
             shown[write.key] = value
             w.summary(node, summary(value))
+            changed()
             writer.send(write) { result ->
                 if (shown[write.key] != value) return@send
                 if (result.saved) {
@@ -451,6 +524,7 @@ class InAppSettings(
                 }
                 shown[write.key] = before
                 w.summary(node, summary(before))
+                changed()
                 failed(result)
             }
         }
@@ -480,5 +554,12 @@ class InAppSettings(
         const val RESTART_SUFFIX = "（重启生效）"
         const val RESTART_TOAST = "重启哔哩哔哩后生效"
         const val APPEARANCE_TITLE = "外观"
+    }
+}
+
+private fun checkInBackground(servers: Map<Region, String>, done: (String) -> Unit) {
+    thread(isDaemon = true, name = "BiliEnhancer-check") {
+        val result = ServerCheck.run(servers)
+        Handler(Looper.getMainLooper()).post { done(result) }
     }
 }

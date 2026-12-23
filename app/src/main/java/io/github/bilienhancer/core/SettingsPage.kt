@@ -25,6 +25,15 @@ sealed interface Row {
     /** A [LinesSetting], typed one entry per line. */
     data class Lines(override val feature: Feature, val setting: LinesSetting) : Row
 
+    /** A [TextSetting], typed on one line. */
+    data class Text(override val feature: Feature, val setting: TextSetting) : Row
+
+    /** A [TextGroup], its lines edited from one row. */
+    data class Texts(override val feature: Feature, val group: TextGroup) : Row
+
+    /** A [ServerCheckItem], which runs when tapped. */
+    data class ServerCheck(override val feature: Feature, val item: ServerCheckItem) : Row
+
     /** A [MultiChoiceSetting], toggled from its options. */
     data class MultiChoice(override val feature: Feature, val setting: MultiChoiceSetting) : Row
 
@@ -49,7 +58,7 @@ data class SectionGroup(val group: CategoryGroup, val sections: List<Section>) {
 /** One category's section in order, or null when [features] has none in [category]. */
 fun section(features: List<Feature>, category: Category): Section? {
     val rows = features.filter { it.category == category }.flatMap { feature ->
-        listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn }) + feature.allSettings.map { rowOf(feature, it) }
+        listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn }) + feature.items.map { rowOf(feature, it) }
     }
     return Section(category, rows).takeIf { rows.isNotEmpty() }
 }
@@ -75,16 +84,42 @@ fun categorySummary(enabledCount: Int?, totalCount: Int): String =
 fun inAppCategorySummary(category: Category, enabledCount: Int, totalCount: Int): String =
     if (enabledCount > 0) "已开 $enabledCount/$totalCount · ${category.summary}" else category.summary
 
-private fun rowOf(feature: Feature, setting: Setting): Row =
-    when (setting) {
-        is IntSetting -> Row.Choice(feature, setting)
-        is LinesSetting -> Row.Lines(feature, setting)
-        is MultiChoiceSetting -> Row.MultiChoice(feature, setting)
-        is ModesSetting -> Row.Modes(feature, setting)
-        is BoolSetting -> Row.Bool(feature, setting)
-        is VisualSetting -> Row.Visual(feature, setting)
-        is AccountSetting -> Row.Account(feature, setting)
+private fun rowOf(feature: Feature, item: FeatureItem): Row =
+    when (item) {
+        is IntSetting -> Row.Choice(feature, item)
+        is LinesSetting -> Row.Lines(feature, item)
+        is TextSetting -> Row.Text(feature, item)
+        is TextGroup -> Row.Texts(feature, item)
+        is ServerCheckItem -> Row.ServerCheck(feature, item)
+        is MultiChoiceSetting -> Row.MultiChoice(feature, item)
+        is ModesSetting -> Row.Modes(feature, item)
+        is BoolSetting -> Row.Bool(feature, item)
+        is VisualSetting -> Row.Visual(feature, item)
+        is AccountSetting -> Row.Account(feature, item)
     }
+
+/** "未设置" or the text. */
+fun textSummary(setting: TextSetting, text: String?): String = setting.accept(text.orEmpty()).orEmpty().ifEmpty { "未设置" }
+
+/** "未设置" or "已设置 2 项", for the lines [text] gives. */
+fun textsSummary(group: TextGroup, text: (TextSetting) -> String?): String {
+    val count = group.items.count { !it.accept(text(it).orEmpty()).isNullOrEmpty() }
+    return if (count == 0) "未设置" else "已设置 $count 项"
+}
+
+/** Why [value] does nothing yet, null when it works. [text] gives the stored lines. */
+fun choiceNote(setting: IntSetting, value: Int, text: (TextSetting) -> String?): String? {
+    val server = setting.needs(value) ?: return null
+    return "未设置服务器".takeIf { server.accept(text(server).orEmpty()).isNullOrEmpty() }
+}
+
+/** "台湾" or "台湾（未设置服务器）". */
+fun choiceSummary(setting: IntSetting, value: Int, text: (TextSetting) -> String?): String =
+    setting.label(value) + choiceNote(setting, value, text)?.let { "（$it）" }.orEmpty()
+
+/** The parse servers in the lines [text] gives, in [Region] order. */
+fun serversIn(text: (TextSetting) -> String?): Map<Region, String> =
+    Region.entries.associateWith { it.server.accept(text(it.server).orEmpty()).orEmpty() }.filterValues { it.isNotEmpty() }
 
 /** "未选择" or "已选 N 项：前 3 项…". */
 fun multiChoiceSummary(setting: MultiChoiceSetting, text: String?): String {
@@ -134,6 +169,7 @@ sealed interface Write {
                 is IntSetting -> (value as? Int)?.takeIf { it in setting.values }?.let { Number(key, it) }
                 is BoolSetting -> (value as? Boolean)?.let { Flag(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }
+                is TextSetting -> (value as? String)?.let(setting::accept)?.let { Text(key, it) }
                 is MultiChoiceSetting -> (value as? String)?.let { Text(key, it) }
                 is ModesSetting -> (value as? String)?.let { Text(key, it) }
                 is VisualSetting -> (value as? String)?.let { Text(key, it) }

@@ -57,7 +57,10 @@ class CorePurityTest {
             "io.ktor.",
             ".openConnection(",
         )
-        val fetchFiles = setOf("net/SponsorHttp.kt", "net/BiliWebHttp.kt", "hook/SponsorFetch.kt", "hook/MineIconFetch.kt")
+        val fetchFiles = setOf(
+            "net/SponsorHttp.kt", "net/BiliWebHttp.kt", "net/RegionHttp.kt", "net/ServerCheck.kt", "net/CdnHttp.kt", "net/StrictTls.kt",
+            "hook/SponsorFetch.kt", "hook/MineIconFetch.kt",
+        )
         val offenders = sourcesIn(mainRoot)
             .filterNot { it.relativeTo(mainRoot).invariantSeparatorsPath in fetchFiles }
             .flatMap { file ->

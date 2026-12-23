@@ -1,0 +1,4 @@
+- `season-th.json`: a parse server's `/intl/gateway/v2/ogv/view/app/season` body for ss37976, cut to three episodes, three related seasons and one subtitle each, URL queries stripped.
+- `playurl-th.json`: a parse server's `/intl/gateway/v2/ogv/playurl` body for ep10344255, cut to three qualities, URL queries stripped.
+- `season-th-synthetic.json`, `playurl-th-synthetic.json`: made up in the form of those two, for what they lack: an episode with ids of its own, a second section, a rating, qualities without a stream.
+- `subtitle.json`: a parse server's `/intl/gateway/v2/app/subtitle` body for ep183800, fetched without a login, URL queries stripped.

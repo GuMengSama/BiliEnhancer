@@ -1,0 +1,52 @@
+{
+  "code": 0,
+  "message": "OK",
+  "ttl": 1,
+  "data": {
+    "suggest_key": "zh-Hans",
+    "subtitles": [
+      {
+        "key": "zh-Hans",
+        "id": 1615874127673,
+        "url": "https://s.bstarstatic.com/ogv/subtitle/17d74d8c2a84c8c5466321ac51b49f0a07fe5497.json",
+        "title": "中文（简体）",
+        "is_machine": false
+      },
+      {
+        "key": "en",
+        "id": 1617262194687,
+        "url": "https://s.bstarstatic.com/ogv/subtitle/4695c1cd238c43f7ce2b3981dfefa2f3a8817858.json",
+        "title": "English",
+        "is_machine": false
+      },
+      {
+        "key": "th",
+        "id": 1617188455032,
+        "url": "https://s.bstarstatic.com/ogv/subtitle/d16b31e82813c0eddf3330b75a5b9be76e41f28b.json",
+        "title": "ภาษาไทย",
+        "is_machine": false
+      },
+      {
+        "key": "vi",
+        "id": 1617628833864,
+        "url": "https://s.bstarstatic.com/ogv/subtitle/b2e5dc1b2556908747f1494421e898077b44d2e0.json",
+        "title": "Tiếng Việt",
+        "is_machine": false
+      },
+      {
+        "key": "id",
+        "id": 1617211752503,
+        "url": "https://s.bstarstatic.com/ogv/subtitle/8991931ae188ca36f64904a05dadfcfa7b46ca74.json",
+        "title": "Bahasa Indonesia",
+        "is_machine": false
+      },
+      {
+        "key": "ms",
+        "id": 1617630509459,
+        "url": "https://s.bstarstatic.com/ogv/subtitle/506b87a56a7fef7982bfb304c88d274f0741db5d.json",
+        "title": "Bahasa Melayu",
+        "is_machine": false
+      }
+    ]
+  }
+}

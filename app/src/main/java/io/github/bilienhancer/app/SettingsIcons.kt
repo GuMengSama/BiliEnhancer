@@ -67,6 +67,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.FEED_KEYWORD -> SettingsIcons.TextSearch
     Features.POPULAR_AD -> SettingsIcons.TrendingUp
     Features.SEARCH_AD -> SettingsIcons.Search
+    Features.REGION_UNLOCK -> SettingsIcons.Globe
     Features.VIEW_AD -> SettingsIcons.PlaySquare
     Features.STORY_AD -> SettingsIcons.PlayPortrait
     Features.RELATE_AD -> SettingsIcons.ListVideo
@@ -265,6 +266,25 @@ object SettingsIcons {
     val ModesSetting: ImageVector = ChoiceSetting
 
     val VisualSetting: ImageVector = LayoutDashboard
+
+    val Globe: ImageVector = outlineIcon("Globe") {
+        circle(12f, 12f, 9f)
+        moveTo(3f, 12f); lineTo(21f, 12f)
+        moveTo(12f, 3f)
+        curveTo(17f, 8f, 17f, 16f, 12f, 21f)
+        curveTo(7f, 16f, 7f, 8f, 12f, 3f)
+    }
+
+    val TextSetting: ImageVector = Globe
+
+    val ServerCheck: ImageVector = outlineIcon("ServerCheck") {
+        moveTo(3f, 12f)
+        lineTo(7f, 12f)
+        lineTo(10f, 20f)
+        lineTo(14f, 4f)
+        lineTo(17f, 12f)
+        lineTo(21f, 12f)
+    }
 
     val User: ImageVector = outlineIcon("User") {
         circle(12f, 8f, 4f)

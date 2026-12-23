@@ -1,5 +1,6 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.Exchange
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.Locator
@@ -91,13 +92,41 @@ class MossAdapterTest {
         val wrapped = engine.seenCallback!!
         assertNotSame(callback, wrapped)
         wrapped.onNext(byteArrayOf(5))
-        wrapped.onError("e")
+        val error = IllegalStateException("e")
+        wrapped.onError(error)
         wrapped.onCompleted()
         assertEquals(0L, wrapped.a(byteArrayOf()))
         assertArrayEquals(byteArrayOf(5, 1), callback.replies.single())
-        assertEquals(listOf("e"), callback.errors)
+        assertEquals(listOf<Exception>(error), callback.errors)
         assertEquals(1, callback.completed)
         assertArrayEquals(byteArrayOf(1, 2, 3), engine.seenRequest)
+    }
+
+    /** Like the host's `KBusinessException`. */
+    class Refusal(@Suppress("unused") val code: Int) : Exception()
+
+    @Test
+    fun aRuleMayAnswerForACallBilibiliRefusedAndTheOtherRulesEditItsReply() {
+        val codes = ArrayList<Int>()
+        val refused = AdapterRig(
+            listOf(
+                AdapterRig.feature("recovers", Rule.Moss(dynAll, prepare = { Exchange(it, recover = { code -> codes.add(code); if (code == -404) byteArrayOf(7) else null }) }) { it }),
+                AdapterRig.feature("dyn", Rule.Moss(dynAll) { it + 1 }),
+            ),
+        )
+        MossAdapter(refused.xposed, refused.router, refused.log).scan(testLoader)
+        fun fail(error: Exception) = RecordingCallback().also {
+            refused.xposed.call(publicA, engine, Ctx(), Descriptor("bilibili.app.dynamic.v2", "Dynamic", "DynAll"), byteArrayOf(1), it, null)
+            engine.seenCallback!!.onError(error)
+        }
+        refused.enable("recovers", "dyn")
+
+        val answered = fail(Refusal(-404))
+        assertArrayEquals(byteArrayOf(7, 1), answered.replies.single())
+        assertEquals(1, answered.completed)
+        assertEquals(1, fail(Refusal(-403)).errors.size)
+        assertEquals("a network error has no code", 1, fail(IllegalStateException("offline")).errors.size)
+        assertEquals(listOf(-404, -403), codes)
     }
 
     @Test

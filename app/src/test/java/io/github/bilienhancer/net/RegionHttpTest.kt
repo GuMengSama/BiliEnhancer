@@ -1,0 +1,210 @@
+package io.github.bilienhancer.net
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import io.github.bilienhancer.core.Config
+import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.Region
+import io.github.bilienhancer.core.RegionCall
+import io.github.bilienhancer.core.RegionReply
+import io.github.bilienhancer.core.flags
+import io.github.bilienhancer.core.regionCredential
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class RegionHttpTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val handlers = Executors.newCachedThreadPool()
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        executor = handlers
+        start()
+    }
+    private val release = CountDownLatch(1)
+    private val address = "http://127.0.0.1:${server.address.port}"
+    private val queries = CopyOnWriteArrayList<String>()
+    private val client = RegionHttp(
+        sign = { params -> params.toSortedMap().entries.joinToString("&") { "${it.key}=${it.value}" } + "&sign=s" },
+        accessKey = { "0123456789abcdef".repeat(2) + "CjBlonger" },
+    )
+
+    @After
+    fun stop() {
+        release.countDown()
+        server.stop(0)
+        handlers.shutdownNow()
+        Config(Features.all).reload(flags())
+    }
+
+    private fun HttpExchange.reply(status: Int, body: String) {
+        val bytes = body.toByteArray()
+        sendResponseHeaders(status, bytes.size.toLong())
+        responseBody.use { it.write(bytes) }
+    }
+
+    private fun on(path: String, handle: HttpExchange.() -> Unit) {
+        server.createContext(path) {
+            queries.add(it.requestURI.rawQuery.orEmpty())
+            it.handle()
+        }
+    }
+
+    private fun ask(
+        servers: Map<Region, String>,
+        path: String,
+        timeoutMs: Long = 10_000,
+        first: Region? = null,
+        client: RegionHttp = this.client,
+    ) = client.ask(servers.map { (region, server) -> RegionCall(region, server, path, mapOf("ep_id" to "1")) }, timeoutMs, first) { it is RegionReply.Ok }
+
+    @Test
+    fun theFirstGoodAnswerReturnsWithoutWaitingForASlowOne() {
+        on("/slow/play") {
+            release.await(10, TimeUnit.SECONDS)
+            reply(200, """{"code":0}""")
+        }
+        on("/fast/play") { reply(200, """{"code":0,"quality":32}""") }
+
+        val started = System.nanoTime()
+        val replies = ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play")
+
+        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
+        assertEquals(setOf(Region.TW), replies.keys)
+        assertEquals(32, (replies.getValue(Region.TW) as RegionReply.Ok).body.getInt("quality"))
+    }
+
+    @Test
+    fun theFirstRegionAnswersAloneWhenItIsQuick() {
+        on("/hk/play") { reply(200, """{"code":0}""") }
+        on("/tw/play") { reply(200, """{"code":0}""") }
+
+        val replies = ask(mapOf(Region.TW to "$address/tw", Region.HK to "$address/hk"), "/play", first = Region.HK)
+
+        assertEquals(setOf(Region.HK), replies.keys)
+        assertEquals(1, queries.size)
+    }
+
+    @Test
+    fun theOthersAreAskedWhenTheFirstRegionRefusesOrIsSlow() {
+        on("/refuse/play") { reply(200, """{"code":-10403,"message":"地区限制！"}""") }
+        on("/slow/play") {
+            release.await(10, TimeUnit.SECONDS)
+            reply(200, """{"code":0}""")
+        }
+        on("/tw/play") { reply(200, """{"code":0,"quality":32}""") }
+
+        for (first in listOf("/refuse", "/slow")) {
+            val started = System.nanoTime()
+            val replies = ask(mapOf(Region.HK to "$address$first", Region.TW to "$address/tw"), "/play", first = Region.HK)
+
+            assertTrue(first, replies[Region.TW] is RegionReply.Ok)
+            assertTrue(first, TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
+        }
+    }
+
+    @Test
+    fun aServerThatDoesNotAnswerInTimeIsRefused() {
+        on("/play") { release.await(10, TimeUnit.SECONDS) }
+        on("/refuse/play") { reply(403, """{"code":-10403,"message":"地区限制！"}""") }
+
+        val replies = ask(mapOf(Region.HK to address, Region.TW to "$address/refuse"), "/play", timeoutMs = 700)
+
+        assertEquals(RegionReply.Refused("请求超时"), replies[Region.HK])
+        assertEquals(RegionReply.Refused("地区限制！", byServer = true), replies[Region.TW])
+    }
+
+    @Test
+    fun aRequestLeftUnansweredIsSentOnceMore() {
+        on("/play") {
+            if (queries.size == 1) release.await(20, TimeUnit.SECONDS)
+            reply(200, """{"code":0,"quality":32}""")
+        }
+
+        val started = System.nanoTime()
+        val replies = ask(mapOf(Region.TH to address), "/play")
+
+        assertEquals(32, (replies.getValue(Region.TH) as RegionReply.Ok).body.getInt("quality"))
+        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
+        assertEquals(2, queries.size)
+    }
+
+    @Test
+    fun aSlowServerIsNotAskedAgainOnceAnotherHasTheVideo() {
+        on("/slow/play") { release.await(20, TimeUnit.SECONDS) }
+        on("/fast/play") { reply(200, """{"code":0}""") }
+
+        ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play")
+        Thread.sleep(3_000)
+
+        assertEquals(2, queries.size)
+    }
+
+    @Test
+    fun aRedirectIsNotFollowed() {
+        val followed = CountDownLatch(1)
+        on("/play") {
+            responseHeaders.add("Location", "$address/elsewhere")
+            sendResponseHeaders(302, -1)
+            close()
+        }
+        on("/elsewhere") {
+            followed.countDown()
+            reply(200, """{"code":0}""")
+        }
+
+        assertEquals(RegionReply.Refused("HTTP 302"), ask(mapOf(Region.HK to address), "/play")[Region.HK])
+        assertEquals(1L, followed.count)
+    }
+
+    @Test
+    fun aSelfSignedServerIsRefusedEvenAfterTheHostTrustsEverything() = withSelfSignedServer(folder.root) { url, requests ->
+        assertEquals(RegionReply.Refused("TLS 握手失败"), ask(mapOf(Region.HK to url), "/play")[Region.HK])
+        assertEquals(emptyList<String>(), requests)
+    }
+
+    @Test
+    fun theCredentialIsSentOnlyWhenSwitchedOnAndCutTo32Characters() {
+        on("/play") { reply(200, """{"code":0}""") }
+        val config = Config(Features.all)
+
+        ask(mapOf(Region.HK to address), "/play")
+        config.reload(flags(regionCredential.key to true))
+        ask(mapOf(Region.HK to address), "/play")
+
+        val without = "area=hk&ep_id=1&sign=s"
+        assertEquals(listOf(without, "access_key=0123456789abcdef0123456789abcdef&area=hk&ep_id=1&sign=s"), queries.toList())
+    }
+
+    @Test
+    fun aRequestSaysThatTheKeyIsTheAndroidAppsWhateverAppItNames() {
+        val platforms = CopyOnWriteArrayList<String>()
+        on("/play") {
+            platforms += requestHeaders.getFirst("platform-from-biliroaming")
+            reply(200, """{"code":0}""")
+        }
+
+        ask(mapOf(Region.TH to address), "/play")
+
+        assertEquals(listOf("android"), platforms.toList())
+    }
+
+    @Test
+    fun anOversizedReplyAndAFailingSignerAreRefusedWithoutThrowing() {
+        on("/play") { reply(200, " ".repeat(3 * 1024 * 1024)) }
+
+        assertEquals(RegionReply.Refused("网络错误"), ask(mapOf(Region.HK to address), "/play")[Region.HK])
+
+        val unsigned = RegionHttp(sign = { error("no signer") }, accessKey = { null })
+        val replies = ask(mapOf(Region.HK to address), "/play", client = unsigned)
+        assertEquals(RegionReply.Refused("签名失败"), replies[Region.HK])
+    }
+}

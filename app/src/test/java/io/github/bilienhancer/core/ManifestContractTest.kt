@@ -35,6 +35,14 @@ class ManifestContractTest {
         assertEquals(listOf("android.permission.INTERNET"), permissions)
     }
 
+    /** A parse server on this device or a private network may be plain http, which the target SDK blocks unless a config allows it. */
+    @Test
+    fun theModuleAppMayTestAPlainHttpServer() {
+        assertTrue("android:networkSecurityConfig=\"@xml/network_security_config\"" in manifest)
+        val config = File("src/main/res/xml/network_security_config.xml").readText()
+        assertTrue(config, "<base-config cleartextTrafficPermitted=\"true\" />" in config)
+    }
+
     @Test
     fun manifestWiresUiComponentFactoryAndHostQueries() {
         assertTrue("android:appComponentFactory=\"io.github.bilienhancer.app.UiComponentFactory\"" in manifest)

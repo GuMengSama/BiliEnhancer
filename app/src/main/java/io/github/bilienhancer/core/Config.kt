@@ -16,7 +16,7 @@ fun interface FlagSource {
  * Each feature's [Setting] is read the same way into its `value`, key [Setting.key]: an [IntSetting] falls back to
  * [IntSetting.default], a [LinesSetting] keeps the lines [LinesSetting.parse] finds in the stored text, a
  * [MultiChoiceSetting] keeps the option keys [MultiChoiceSetting.parse] finds in the stored text, a [ModesSetting] keeps
- * the modes [ModesSetting.parse] finds in it, and a
+ * the modes [ModesSetting.parse] finds in it, a [TextSetting] keeps what [TextSetting.accept] gives for it or nothing, and a
  * [VisualSetting] keeps the stored text. The [Appearance] settings are read with them.
  */
 class Config(private val features: List<Feature>) {
@@ -70,6 +70,10 @@ class Config(private val features: List<Feature>) {
             }
             is ModesSetting -> {
                 val value = setting.parse(flags.getString(setting.key, null))
+                Read(setting.value != value) { setting.value = value }
+            }
+            is TextSetting -> {
+                val value = setting.accept(flags.getString(setting.key, null).orEmpty()).orEmpty()
                 Read(setting.value != value) { setting.value = value }
             }
             is BoolSetting -> {

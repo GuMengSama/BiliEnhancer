@@ -1,0 +1,122 @@
+{
+ "code": 0,
+ "data": {
+  "dimension": {
+   "height": 1080,
+   "rotate": 0,
+   "width": 1920
+  },
+  "video_info": {
+   "dash_audio": [
+    {
+     "backup_url": [
+      "https://upos-bstar1-mirrorakam.akamaized.net/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-2d1301000023.m4s"
+     ],
+     "bandwidth": 162516,
+     "base_url": "https://upos-sz-mirrorcosbstar1.bilivideo.com/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-2d1301000023.m4s",
+     "codecid": 0,
+     "id": 30280,
+     "md5": "",
+     "size": 30478696
+    },
+    {
+     "backup_url": [
+      "https://upos-bstar1-mirrorakam.akamaized.net/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-2c1301000023.m4s"
+     ],
+     "bandwidth": 91906,
+     "base_url": "https://upos-sz-mirrorcosbstar1.bilivideo.com/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-2c1301000023.m4s",
+     "codecid": 0,
+     "id": 30232,
+     "md5": "",
+     "size": 17238306
+    },
+    {
+     "backup_url": [
+      "https://upos-bstar1-mirrorakam.akamaized.net/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-2a1301000023.m4s"
+     ],
+     "bandwidth": 43876,
+     "base_url": "https://upos-sz-mirrorcosbstar1.bilivideo.com/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-2a1301000023.m4s",
+     "codecid": 0,
+     "id": 30216,
+     "md5": "",
+     "size": 8232489
+    }
+   ],
+   "quality": 112,
+   "stream_list": [
+    {
+     "dash_video": {
+      "audio_id": 30280,
+      "backup_url": [
+       "https://upos-bstar1-mirrorakam.akamaized.net/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-261210110000.m4s"
+      ],
+      "bandwidth": 2648249,
+      "base_url": "https://upos-sz-mirrorcosbstar1.bilivideo.com/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-261210110000.m4s",
+      "codecid": 7,
+      "md5": "",
+      "size": 496564926
+     },
+     "stream_info": {
+      "description": "1080P(HD)",
+      "display_desc": "1080P(HD)",
+      "intact": false,
+      "need_login": true,
+      "need_vip": true,
+      "new_description": "1080P(HD)",
+      "no_rexcode": false,
+      "quality": 112
+     }
+    },
+    {
+     "dash_video": {
+      "audio_id": 30232,
+      "backup_url": [
+       "https://upos-bstar1-mirrorakam.akamaized.net/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-241210110000.m4s"
+      ],
+      "bandwidth": 611978,
+      "base_url": "https://upos-sz-mirrorcosbstar1.bilivideo.com/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-241210110000.m4s",
+      "codecid": 7,
+      "md5": "",
+      "size": 114753664
+     },
+     "stream_info": {
+      "description": "720P",
+      "display_desc": "720P",
+      "intact": false,
+      "need_login": true,
+      "need_vip": false,
+      "new_description": "720P",
+      "no_rexcode": false,
+      "quality": 64
+     }
+    },
+    {
+     "dash_video": {
+      "audio_id": 30216,
+      "backup_url": [
+       "https://upos-bstar1-mirrorakam.akamaized.net/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-231210110000.m4s"
+      ],
+      "bandwidth": 371912,
+      "base_url": "https://upos-sz-mirrorcosbstar1.bilivideo.com/iupxcodeboss/9i/4r/n240829er2k3bo6xabkafi146gih4r9i-1-231210110000.m4s",
+      "codecid": 7,
+      "md5": "",
+      "size": 69739975
+     },
+     "stream_info": {
+      "description": "480P",
+      "display_desc": "480P",
+      "intact": false,
+      "need_login": false,
+      "need_vip": false,
+      "new_description": "480P",
+      "no_rexcode": false,
+      "quality": 32
+     }
+    }
+   ],
+   "timelength": 1500041
+  }
+ },
+ "message": "OK",
+ "ttl": 1
+}

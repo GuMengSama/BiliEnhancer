@@ -12,13 +12,13 @@ import org.junit.Test
 /** Uses a Java interface with default methods, as the host's callback is. */
 class CallbackProxyTest {
     private fun wrap(original: MossCallback, rewrite: (ByteArray) -> ByteArray) =
-        CallbackProxy.wrapOnNext(MossCallback::class.java, original, rewrite)
+        CallbackProxy.wrapOnNext(MossCallback::class.java, original, rewrite = rewrite)
 
     @Test
     fun defaultMethodOverriddenByTheOriginalReachesTheOverride() {
         val original = object : MossCallback {
             override fun a(bytes: ByteArray): Long = bytes.size.toLong()
-            override fun onError(error: String?) {}
+            override fun onError(error: Exception?) {}
             override fun onNext(bytes: ByteArray) {}
         }
         assertEquals(3L, wrap(original) { it }.a(byteArrayOf(1, 2, 3)))
@@ -33,10 +33,38 @@ class CallbackProxyTest {
     }
 
     @Test
+    fun aRecoveredErrorArrivesAsAReplyAndOneEndOfTheCall() {
+        val original = RecordingCallback()
+        val refusal = IllegalStateException("-404")
+        val wrapped = CallbackProxy.wrapOnNext(MossCallback::class.java, original, { if (it === refusal) byteArrayOf(7) else null }) { it }
+
+        wrapped.onError(refusal)
+        assertEquals(1, original.completed)
+        wrapped.onCompleted()
+
+        assertEquals(listOf<Byte>(7), original.replies.single().toList())
+        assertEquals(1, original.completed)
+        assertTrue(original.errors.isEmpty())
+    }
+
+    @Test
+    fun anErrorNothingRecoversOrWhoseRecoveryThrowsIsForwarded() {
+        val original = RecordingCallback()
+        val refusal = IllegalStateException("-404")
+
+        wrap(original) { it }.onError(refusal)
+        CallbackProxy.wrapOnNext(MossCallback::class.java, original, { error("bad rule") }) { it }.onError(refusal)
+
+        assertEquals(listOf<Exception>(refusal, refusal), original.errors)
+        assertTrue(original.replies.isEmpty())
+        assertEquals(0, original.completed)
+    }
+
+    @Test
     fun exceptionsFromTheOriginalSurfaceUnwrapped() {
         val original = object : MossCallback {
             override fun onNext(bytes: ByteArray) = throw IllegalStateException("downstream")
-            override fun onError(error: String?) {}
+            override fun onError(error: Exception?) {}
         }
         try {
             wrap(original) { it }.onNext(byteArrayOf())

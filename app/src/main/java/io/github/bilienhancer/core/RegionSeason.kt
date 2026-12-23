@@ -1,0 +1,71 @@
+package io.github.bilienhancer.core
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.FutureTask
+import org.json.JSONObject
+
+/** The ids the app knows an episode by. Its later calls about the episode carry [cid]. [seasonId] is 0 when unknown. */
+internal class EpisodeIds(val id: Long, val seasonId: Long, val aid: Long, val cid: Long) {
+    companion object {
+        /** With a [StandInId] for both unless [aid] and [cid] are both known. */
+        fun of(id: Long, seasonId: Long, aid: Long, cid: Long): EpisodeIds =
+            if (aid > 0 && cid > 0) EpisodeIds(id, seasonId, aid, cid) else StandInId.of(id).let { EpisodeIds(id, seasonId, it, it) }
+    }
+}
+
+/** A season as the Southeast Asia server describes it, with at least one episode. */
+internal class RegionSeason private constructor(val json: JSONObject, val sections: List<JSONObject>) {
+    val id = json.optLong("season_id")
+    val main = sections.firstOrNull { it.optString("style") == "positive" } ?: sections.first()
+
+    /** Parse servers may put one video's `aid` on every episode, as a place for comments. */
+    private val borrowed = sections.flatMap(::episodesOf).distinctBy { it.optLong("id") }
+        .groupBy { it.optLong("aid") }.filterValues { it.size > 1 }.keys
+
+    /** The episode with the video [cid] or [aid], else the first one. */
+    fun episodeOf(aid: Long, cid: Long): EpisodeIds {
+        val all = sections.flatMap(::episodesOf).map(::idsOf)
+        return all.firstOrNull { it.cid == cid } ?: all.firstOrNull { it.aid == aid } ?: idsOf(episodesOf(main).first())
+    }
+
+    fun idsOf(episode: JSONObject): EpisodeIds =
+        EpisodeIds.of(episode.optLong("id"), id, episode.optLong("aid").takeIf { it !in borrowed } ?: 0, episode.optLong("cid"))
+
+    companion object {
+        private const val PATH = "/intl/gateway/v2/ogv/view/app/season"
+
+        /** A server may look for more subtitles before it answers, and gives that up after 20 s. */
+        private const val TIMEOUT_MS = 25_000L
+
+        /** The page and the player ask for a season at the same time, so they share one request. */
+        private val running = ConcurrentHashMap<Map<String, String>, FutureTask<RegionSeason?>>()
+
+        /** Asks the Southeast Asia server for a season by its own id, one of its episodes', or both. */
+        fun ask(seasonId: Long, episodeId: Long): RegionSeason? {
+            val ids = mapOf("season_id" to seasonId, "ep_id" to episodeId).filterValues { it > 0 }.mapValues { it.value.toString() }
+            if (ids.isEmpty()) return null
+            val mine = FutureTask { fetch(ids) }
+            val task = running.putIfAbsent(ids, mine) ?: mine
+            if (task === mine) {
+                mine.run()
+                running.remove(ids, mine)
+            }
+            return task.get()
+        }
+
+        private fun fetch(ids: Map<String, String>): RegionSeason? {
+            val server = RegionUnlock.configured()[Region.TH] ?: return null
+            val client = RegionUnlock.servers ?: return null
+            val call = RegionCall(Region.TH, server, PATH, ids + ("s_locale" to "zh_SG") + RegionUnlock.clientParams(Region.TH))
+            return (client.ask(listOf(call), TIMEOUT_MS) { true }[Region.TH] as? RegionReply.Ok)?.let { of(it.body) }
+        }
+
+        private fun of(json: JSONObject): RegionSeason? {
+            val sections = json.optJSONArray("modules").objects().filter { episodesOf(it).isNotEmpty() }
+            return if (json.optLong("season_id") > 0 && sections.isNotEmpty()) RegionSeason(json, sections) else null
+        }
+
+        fun episodesOf(section: JSONObject): List<JSONObject> =
+            section.optJSONObject("data")?.optJSONArray("episodes").objects().filter { it.optLong("id") > 0 }
+    }
+}

@@ -15,6 +15,7 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RecordingLogger
+import io.github.bilienhancer.core.Region
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.core.inAppCategorySummary
@@ -121,12 +122,23 @@ class InAppSettingsTest {
             onSave(answers.removeFirst() as List<String>)
         }
 
+        override fun editText(context: Context, title: String, hint: String, current: String, accept: (String) -> String?, onSave: (String) -> Unit) {
+            shown += "$title|$hint|$current"
+            accept(answers.removeFirst() as String)?.let(onSave) ?: refusals.add(title)
+        }
+
+        override fun report(context: Context, title: String, text: String): (String) -> Unit {
+            shown += "$title|$text"
+            return { shown += "$title|$it" }
+        }
+
         override fun toast(context: Context, text: String) {
             toasts.add(text)
         }
     }
     private val shown = ArrayList<String>()
     private val rejected = ArrayList<String>()
+    private val refusals = ArrayList<String>()
 
     private val moduleApp = object : ModuleApp(log, ::RecordingIntent) {
         var opened = 0
@@ -152,7 +164,9 @@ class InAppSettingsTest {
         moduleApp,
         prompts,
         newIntent = { RecordingIntent() },
+        checkServers = { servers, done -> checks += servers to done },
     )
+    private val checks = ArrayList<Pair<Map<Region, String>, (String) -> Unit>>()
 
     private val create = WatermarkSettingsPrefFragment::class.java.getDeclaredMethod("onCreatePreferences", android.os.Bundle::class.java, String::class.java)
 
@@ -236,6 +250,91 @@ class InAppSettingsTest {
         flush()
         assertEquals("已选 2 项：图文、直播", types.summary)
         assertEquals(listOf("保存失败：框架未连接"), toasts)
+    }
+
+    @Test
+    fun aServerRowSavesTheNormalizedAddressAndRefusesOneThatIsNot() {
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        val server = row(page, "region_server_hk")
+        assertEquals("未设置", server.summary)
+        (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+        flush()
+        sent.clear()
+
+        answers.add("http://example.com")
+        server.performClick()
+        assertEquals(listOf("香港/澳门解析服务器"), refusals)
+        assertTrue(sent.isEmpty())
+
+        answers.add("example.com/")
+        server.performClick()
+        flush()
+        assertEquals(listOf<Write>(Write.Text("region_server_hk", "https://example.com")), sent)
+        assertEquals("https://example.com", server.summary)
+    }
+
+    @Test
+    fun testingServersUsesTheAddressesOnThePageAndSendsNoWrite() {
+        texts["region_server_cn"] = "http://127.0.0.1:8080"
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+        answers.add("example.com")
+        row(page, "region_server_hk").performClick()
+        flush()
+        sent.clear()
+        shown.clear()
+
+        row(page, "region_check").performClick()
+
+        val (servers, done) = checks.single()
+        assertEquals(mapOf(Region.HK to "https://example.com", Region.CN to "http://127.0.0.1:8080"), servers)
+        done("香港/澳门：可访问，12 毫秒")
+        assertEquals(listOf("测试连接|正在测试…", "测试连接|香港/澳门：可访问，12 毫秒"), shown)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun theDefaultRegionSaysWhenItsServerIsMissingAndFollowsTheServerRow() {
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        val default = row(page, "region_default")
+        assertEquals("不指定", default.summary)
+        (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+
+        answers.add(2)
+        default.performClick()
+        assertEquals("台湾（未设置服务器）", default.summary)
+
+        answers.add("example.com")
+        row(page, "region_server_tw").performClick()
+        flush()
+        assertEquals("台湾", default.summary)
+
+        reply = PutResult(false, "框架未连接")
+        answers.add("")
+        row(page, "region_server_tw").performClick()
+        assertEquals("台湾（未设置服务器）", default.summary)
+        flush()
+        assertEquals("a refused write leaves the server in place", "台湾", default.summary)
+    }
+
+    @Test
+    fun theCdnRowListsItsRegionsAndSavesTheOnePicked() {
+        texts["region_cdn_hk"] = "a.example.com"
+        val page = page(inApp = true, category = Category.PLAYER.name)
+        val cdn = row(page, "region_cdn")
+        assertEquals("已设置 1 项", cdn.summary)
+        (row(page, Features.REGION_UNLOCK) as SwitchPreferenceCompat).performClick()
+        flush()
+        sent.clear()
+
+        answers.add(1)
+        answers.add("B.example.com")
+        cdn.performClick()
+        flush()
+
+        assertEquals("番剧 CDN|香港/澳门番剧 CDN：a.example.com,台湾番剧 CDN：未设置,东南亚番剧 CDN：未设置,中国大陆番剧 CDN：未设置|-1", shown.first())
+        assertEquals(listOf<Write>(Write.Text("region_cdn_tw", "b.example.com")), sent)
+        assertEquals("已设置 2 项", cdn.summary)
     }
 
     @Test

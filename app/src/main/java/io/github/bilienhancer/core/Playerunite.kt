@@ -12,11 +12,19 @@ internal object Playerunite {
         const val FROM_SCENE = 8
     }
 
+    object ExtraContentEntry {
+        const val KEY = 1
+        const val VALUE = 2
+    }
+
     object VideoVod {
+        const val AID = 1
+        const val CID = 2
         const val QN = 3
         const val FNVAL = 5
         const val DOWNLOAD = 6
         const val FOURK = 8
+        const val PREFER_CODEC_TYPE = 9
         const val IS_NEED_TRIAL = 11
     }
 
@@ -28,15 +36,110 @@ internal object Playerunite {
     object PlayViewUniteReply {
         const val VOD_INFO = 1
         const val PLAY_ARC_CONF = 2
+        const val SUPPLEMENT = 5
         const val PLAY_ARC = 6
         const val QN_TRIAL_INFO = 7
+        const val VIEW_INFO = 9
+    }
+
+    /** `google.protobuf.Any`. */
+    object AnyMessage {
+        const val TYPE_URL = 1
+        const val VALUE = 2
+    }
+
+    /** `playershared.ViewInfo`. */
+    object ViewInfo {
+        const val DIALOG_MAP = 1
+    }
+
+    object DialogMapEntry {
+        const val KEY = 1
+        const val VALUE = 2
+    }
+
+    /** `playershared.Dialog`. */
+    object Dialog {
+        const val STYLE_TYPE = 1
+        const val BACKGROUND_INFO = 2
+        const val TITLE = 3
+        const val SUBTITLE = 4
+    }
+
+    object GuideStyle {
+        const val SIMPLE_TEXT = 3L
+    }
+
+    object BackgroundInfo {
+        const val DRAWABLE_COLOR = 1
+    }
+
+    object TextInfo {
+        const val TEXT = 1
+        const val TEXT_COLOR = 2
+    }
+
+    /** `pgcanymodel.PGCAnyModel`. */
+    object PgcAny {
+        const val BUSINESS = 3
+        const val VIEW_INFO = 5
+    }
+
+    object PgcBusiness {
+        const val IS_PREVIEW = 1
+        const val EP_WHOLE_DURATION = 8
+        const val EPISODE_INFO = 18
+    }
+
+    object PgcEpisode {
+        const val EP_ID = 1
+        const val CID = 2
+        const val AID = 3
+        const val EP_STATUS = 4
+        const val SEASON_INFO = 5
+    }
+
+    object PgcSeason {
+        const val SEASON_ID = 1
+        const val SEASON_TYPE = 2
+        const val TITLE = 5
+    }
+
+    object PgcViewInfo {
+        const val DIALOG = 1
+        const val END_PAGE = 5
+        const val EXT_DIALOG = 11
+    }
+
+    object PgcEndPage {
+        const val DIALOG = 1
+    }
+
+    object PgcDialog {
+        const val MSG = 2
+        const val TYPE = 3
+        const val TITLE = 6
+        const val SUBTITLE = 7
     }
 
     object PlayArc {
+        const val VIDEO_TYPE = 1
         const val AID = 2
         const val CID = 3
+        const val DIMENSION = 7
         const val DURATION = 8
+        const val WATCH_TIME_LENGTH = 10
         const val DURATION_MS = 11
+    }
+
+    object BizType {
+        const val PGC = 2L
+    }
+
+    object Dimension {
+        const val WIDTH = 1
+        const val HEIGHT = 2
+        const val ROTATE = 3
     }
 
     object VodInfo {
@@ -79,8 +182,13 @@ internal object Playerunite {
         const val DESCRIPTION = 3
         const val ERR_CODE = 4
         const val NEED_VIP = 6
+        const val NEED_LOGIN = 7
+        const val INTACT = 8
+        const val NO_REXCODE = 9
+        const val ATTRIBUTE = 10
         const val NEW_DESCRIPTION = 11
         const val DISPLAY_DESC = 12
+        const val SUPERSCRIPT = 13
         const val VIP_FREE = 14
     }
 
@@ -89,8 +197,10 @@ internal object Playerunite {
         const val BACKUP_URL = 2
         const val BANDWIDTH = 3
         const val CODECID = 4
+        const val MD5 = 5
         const val SIZE = 6
         const val AUDIO_ID = 7
+        const val NO_REXCODE = 8
         const val FRAME_RATE = 9
         const val WIDTH = 10
         const val HEIGHT = 11
@@ -102,6 +212,7 @@ internal object Playerunite {
         const val BACKUP_URL = 3
         const val BANDWIDTH = 4
         const val CODECID = 5
+        const val MD5 = 6
         const val SIZE = 7
         const val FRAME_RATE = 8
     }
@@ -128,9 +239,25 @@ internal object Playerunite {
     }
 
     object ConfType {
+        const val FLIPCONF = 1L
         const val CASTCONF = 2L
+        const val SUBTITLE = 4L
+        const val PLAYBACKRATE = 5L
+        const val TIMEUP = 6L
+        const val PLAYBACKMODE = 7L
+        const val SCALEMODE = 8L
         const val BACKGROUNDPLAY = 9L
+        const val SCREENSHOT = 15L
+        const val LOCKSCREEN = 16L
+        const val PLAYBACKSPEED = 18L
+        const val DEFINITION = 19L
+        const val SELECTIONS = 20L
+        const val NEXT = 21L
+        const val EDITDM = 22L
         const val SMALLWINDOW = 23L
+        const val OUTERDM = 25L
+        const val INNERDM = 26L
+        const val RECORDSCREEN = 34L
         const val LISTEN = 36L
     }
 
@@ -164,16 +291,16 @@ internal object Playerunite {
     }
 }
 
-/** The `PlayViewUnite` edit that leaves each of [types] in `play_arc_conf` as a bare `is_support`, which the client reads as playable and not disabled. */
+/** The `play_arc_conf` entry for [type] that the client reads as playable and not disabled. */
+internal fun supportedConf(type: Long): ByteArray = ProtoMessage.build { entry ->
+    entry.setVarint(Playerunite.ArcConfsEntry.KEY, type)
+    entry.addMessage(Playerunite.ArcConfsEntry.VALUE, ProtoMessage.build { it.setVarint(Playerunite.ArcConf.IS_SUPPORT, 1) })
+}
+
+/** The `PlayViewUnite` edit that leaves each of [types] in `play_arc_conf` as its [supportedConf]. */
 internal fun supportArcConf(vararg types: Long): (ByteArray) -> ByteArray {
     val typeSet = types.toSet()
-    val supportedValue = ProtoMessage.build { it.setVarint(Playerunite.ArcConf.IS_SUPPORT, 1) }
-    val supported = typeSet.map { type ->
-        ProtoMessage.build { entry ->
-            entry.setVarint(Playerunite.ArcConfsEntry.KEY, type)
-            entry.addMessage(Playerunite.ArcConfsEntry.VALUE, supportedValue)
-        }
-    }
+    val supported = typeSet.map(::supportedConf)
     return { bytes ->
         ProtoMessage.edit(bytes) { reply ->
             reply.message(Playerunite.PlayViewUniteReply.PLAY_ARC_CONF)?.let { conf ->

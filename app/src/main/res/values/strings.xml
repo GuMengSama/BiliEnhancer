@@ -44,6 +44,10 @@
     <string name="lines_no_match">没有匹配的项</string>
     <string name="lines_expand">展开全部 %d 个</string>
     <string name="lines_collapse">收起</string>
+    <string name="text_refused">地址无效</string>
+    <string name="close">关闭</string>
+    <string name="server_check_running">正在测试…</string>
+    <string name="server_check_lan">此系统限制插件访问内网，内网地址请在哔哩哔哩内的设置页测试</string>
 
     <string name="hooks_title">Hook 点</string>
     <string name="bilibili">哔哩哔哩</string>

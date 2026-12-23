@@ -1,0 +1,595 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "qv_id": "",
+  "pages": 1,
+  "page": 1,
+  "total": 5,
+  "exp_str": "100010#5500#6699",
+  "keyword": "",
+  "result_is_recommend": 0,
+  "items": [
+   {
+    "title": "<em class=\"keyword\">香蕉喵</em> 不可思议的伙伴们",
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/52df11ffc5c9946a8cdb035f3c09e376e934118a.jpg",
+    "uri": "https://www.bilibili.com/bangumi/play/ss28589/",
+    "param": "28222687",
+    "goto": "bangumi",
+    "ptime": 1569859200,
+    "season_id": 28589,
+    "season_type": 1,
+    "season_type_name": "番剧",
+    "media_type": 1,
+    "style": "治愈/少儿/萌系/原创",
+    "styles": "2019 | 番剧 | 日本",
+    "styles_v2": "2019 | 日本",
+    "style_label": {
+     "text": "大会员",
+     "text_color": "#FB7299",
+     "text_color_night": "#D44E7D",
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "border_color": "#FB7299",
+     "border_color_night": "#D44E7D",
+     "bg_style": 2
+    },
+    "cv": "梶裕贵\n村濑步\n优木加奈",
+    "rating": 9.6,
+    "vote": 648,
+    "area": "日本",
+    "staff": "原作：クーリア\n监督：矢立きょう\n脚本：たかたまさひろ\n角色设计：長野明代\n音响监督：阿部信行\n音乐：立山秋航\n动画制作：TMS Entertainment / Gathering",
+    "author_prefix": "",
+    "is_selection": 1,
+    "pub_time": "",
+    "badge": "番剧",
+    "episodes": [
+     {
+      "position": 1,
+      "uri": "https://www.bilibili.com/bangumi/play/ep285131?story_mode=1",
+      "param": "285131",
+      "index": "1",
+      "author_prefix": "",
+      "pub_time": "",
+      "is_sug_style_exp": 0,
+      "more_search_type": 0,
+      "share_from": "",
+      "auto_expand": false,
+      "bubbles": null,
+      "business": "",
+      "message_id": 0,
+      "like_state": 0,
+      "like_number": 0,
+      "highlight_type": 0,
+      "card_style": 0,
+      "show_follow_button": 0,
+      "aspect_ratio": 0,
+      "pedia_card_ui": null,
+      "cover_type": 0,
+      "up_uri": "",
+      "row": 0,
+      "reply_text": "",
+      "is_more": false,
+      "user_card_desc": "",
+      "inline_title_style": 0,
+      "cover_badge": null,
+      "ShortOGVInfo": {
+       "AppId": "",
+       "SeasonId": 0,
+       "EpisodeId": 0
+      }
+     },
+     {
+      "position": 2,
+      "uri": "https://www.bilibili.com/bangumi/play/ep285132?story_mode=1",
+      "param": "285132",
+      "index": "2",
+      "author_prefix": "",
+      "pub_time": "",
+      "is_sug_style_exp": 0,
+      "more_search_type": 0,
+      "share_from": "",
+      "auto_expand": false,
+      "bubbles": null,
+      "business": "",
+      "message_id": 0,
+      "like_state": 0,
+      "like_number": 0,
+      "highlight_type": 0,
+      "card_style": 0,
+      "show_follow_button": 0,
+      "aspect_ratio": 0,
+      "pedia_card_ui": null,
+      "cover_type": 0,
+      "up_uri": "",
+      "row": 0,
+      "reply_text": "",
+      "is_more": false,
+      "user_card_desc": "",
+      "inline_title_style": 0,
+      "cover_badge": null,
+      "ShortOGVInfo": {
+       "AppId": "",
+       "SeasonId": 0,
+       "EpisodeId": 0
+      }
+     }
+    ],
+    "label": "治愈/少儿/萌系/原创",
+    "watch_button": {
+     "title": "立即观看",
+     "link": "https://www.bilibili.com/bangumi/play/ss28589?story_mode=1"
+    },
+    "follow_button": {
+     "icon": "http://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "texts": {
+      "0": "追番",
+      "1": "已追番"
+     },
+     "status_report": "bangumi"
+    },
+    "selection_style": "grid",
+    "episodes_new": [
+     {
+      "title": "1",
+      "uri": "https://www.bilibili.com/bangumi/play/ep285131?report_flow_data=%7B%7D&story_mode=1",
+      "param": "285131",
+      "is_new": 0,
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "position": 1
+     },
+     {
+      "title": "2",
+      "uri": "https://www.bilibili.com/bangumi/play/ep285132?report_flow_data=%7B%7D&story_mode=1",
+      "param": "285132",
+      "is_new": 0,
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "position": 2
+     }
+    ],
+    "is_sug_style_exp": 0,
+    "badges": [
+     {
+      "text": "大会员",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#E5E5E5",
+      "bg_color": "#FB7299",
+      "bg_color_night": "#D44E7D",
+      "border_color": "#FB7299",
+      "border_color_night": "#D44E7D",
+      "bg_style": 1
+     }
+    ],
+    "badges_v2": [
+     {
+      "text": "番剧",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#FFFFFF",
+      "bg_color": "#FF6699",
+      "bg_color_night": "#D44E7D",
+      "bg_style": 1
+     }
+    ],
+    "more_search_type": 0,
+    "share_from": "",
+    "auto_expand": false,
+    "bubbles": null,
+    "business": "",
+    "message_id": 0,
+    "like_state": 0,
+    "like_number": 0,
+    "highlight_type": 0,
+    "card_style": 0,
+    "show_follow_button": 0,
+    "aspect_ratio": 0,
+    "pedia_card_ui": null,
+    "cover_type": 0,
+    "up_uri": "",
+    "row": 0,
+    "reply_text": "",
+    "is_more": false,
+    "user_card_desc": "",
+    "inline_title_style": 0,
+    "cover_badge": null,
+    "ShortOGVInfo": {
+     "AppId": "",
+     "SeasonId": 0,
+     "EpisodeId": 0
+    }
+   },
+   {
+    "title": "<em class=\"keyword\">香蕉喵</em>",
+    "cover": "https://i0.hdslb.com/bfs/bangumi/5a7ca76e6a90132f4e8e5f03627f9e673a6547a9.jpg",
+    "uri": "https://www.bilibili.com/bangumi/play/ss5026/",
+    "param": "5026",
+    "goto": "bangumi",
+    "ptime": 1467561600,
+    "season_id": 5026,
+    "season_type": 1,
+    "season_type_name": "番剧",
+    "media_type": 1,
+    "styles": "2016 | 番剧 | 日本",
+    "styles_v2": "2016 | 日本",
+    "cv": "<em class=\"keyword\">香蕉喵</em>：梶裕贵\n虎香蕉喵：村濑步\n旁白：蛭子能收",
+    "rating": 9.5,
+    "vote": 421,
+    "area": "日本",
+    "staff": "原作：Q-LiA\n监督：矢立恭\n脚本、演出：矢立恭、高田昌弘、三田润\n作画监督：三田润\n摄影监督：横枕洸一\n音响监督：阿部信行\n动画制作：Gathering\n制作协力：TMS Entertainment",
+    "author_prefix": "",
+    "is_selection": 1,
+    "pub_time": "",
+    "badge": "番剧",
+    "episodes": [
+     {
+      "position": 1,
+      "uri": "https://www.bilibili.com/bangumi/play/ep101501?story_mode=1",
+      "param": "101501",
+      "index": "1",
+      "author_prefix": "",
+      "pub_time": "",
+      "is_sug_style_exp": 0,
+      "more_search_type": 0,
+      "share_from": "",
+      "auto_expand": false,
+      "bubbles": null,
+      "business": "",
+      "message_id": 0,
+      "like_state": 0,
+      "like_number": 0,
+      "highlight_type": 0,
+      "card_style": 0,
+      "show_follow_button": 0,
+      "aspect_ratio": 0,
+      "pedia_card_ui": null,
+      "cover_type": 0,
+      "up_uri": "",
+      "row": 0,
+      "reply_text": "",
+      "is_more": false,
+      "user_card_desc": "",
+      "inline_title_style": 0,
+      "cover_badge": null,
+      "ShortOGVInfo": {
+       "AppId": "",
+       "SeasonId": 0,
+       "EpisodeId": 0
+      }
+     },
+     {
+      "position": 2,
+      "uri": "https://www.bilibili.com/bangumi/play/ep101502?story_mode=1",
+      "param": "101502",
+      "index": "2",
+      "author_prefix": "",
+      "pub_time": "",
+      "is_sug_style_exp": 0,
+      "more_search_type": 0,
+      "share_from": "",
+      "auto_expand": false,
+      "bubbles": null,
+      "business": "",
+      "message_id": 0,
+      "like_state": 0,
+      "like_number": 0,
+      "highlight_type": 0,
+      "card_style": 0,
+      "show_follow_button": 0,
+      "aspect_ratio": 0,
+      "pedia_card_ui": null,
+      "cover_type": 0,
+      "up_uri": "",
+      "row": 0,
+      "reply_text": "",
+      "is_more": false,
+      "user_card_desc": "",
+      "inline_title_style": 0,
+      "cover_badge": null,
+      "ShortOGVInfo": {
+       "AppId": "",
+       "SeasonId": 0,
+       "EpisodeId": 0
+      }
+     }
+    ],
+    "watch_button": {
+     "title": "立即观看",
+     "link": "https://www.bilibili.com/bangumi/play/ss5026?story_mode=1"
+    },
+    "follow_button": {
+     "icon": "http://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "texts": {
+      "0": "追番",
+      "1": "已追番"
+     },
+     "status_report": "bangumi"
+    },
+    "selection_style": "grid",
+    "episodes_new": [
+     {
+      "title": "1",
+      "uri": "https://www.bilibili.com/bangumi/play/ep101501?report_flow_data=%7B%7D&story_mode=1",
+      "param": "101501",
+      "is_new": 0,
+      "position": 1
+     },
+     {
+      "title": "2",
+      "uri": "https://www.bilibili.com/bangumi/play/ep101502?report_flow_data=%7B%7D&story_mode=1",
+      "param": "101502",
+      "is_new": 0,
+      "position": 2
+     }
+    ],
+    "is_sug_style_exp": 0,
+    "badges_v2": [
+     {
+      "text": "番剧",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#FFFFFF",
+      "bg_color": "#FF6699",
+      "bg_color_night": "#D44E7D",
+      "bg_style": 1
+     }
+    ],
+    "more_search_type": 0,
+    "share_from": "",
+    "auto_expand": false,
+    "bubbles": null,
+    "business": "",
+    "message_id": 0,
+    "like_state": 0,
+    "like_number": 0,
+    "highlight_type": 0,
+    "card_style": 0,
+    "show_follow_button": 0,
+    "aspect_ratio": 0,
+    "pedia_card_ui": null,
+    "cover_type": 0,
+    "up_uri": "",
+    "row": 0,
+    "reply_text": "",
+    "is_more": false,
+    "user_card_desc": "",
+    "inline_title_style": 0,
+    "cover_badge": null,
+    "ShortOGVInfo": {
+     "AppId": "",
+     "SeasonId": 0,
+     "EpisodeId": 0
+    }
+   },
+   {
+    "title": "香蕉怪大叔 呐呐~呐 北海妖怪追追追！（第三季）",
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/46c49261a04f374426e704b9ab22497db3b8e857.png",
+    "uri": "https://www.bilibili.com/bangumi/play/ss33049/",
+    "param": "28228437",
+    "goto": "bangumi",
+    "ptime": 1586966400,
+    "season_id": 33049,
+    "season_type": 1,
+    "season_type_name": "番剧",
+    "media_type": 1,
+    "style": "原创",
+    "styles": "2020 | 番剧 | 日本",
+    "styles_v2": "2020 | 日本",
+    "style_label": {
+     "text": "大会员",
+     "text_color": "#FB7299",
+     "text_color_night": "#D44E7D",
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "border_color": "#FB7299",
+     "border_color_night": "#D44E7D",
+     "bg_style": 2
+    },
+    "cv": "七岡：ビビる大木\n七森：温水洋一\n七山：つぶやきシロー",
+    "rating": 9.3,
+    "vote": 261,
+    "area": "日本",
+    "staff": "脚本: 文原聡\n导演: 文原聡\n动画制作: studio crocodille\n",
+    "author_prefix": "",
+    "is_selection": 1,
+    "pub_time": "",
+    "badge": "番剧",
+    "episodes": [
+     {
+      "position": 1,
+      "uri": "https://www.bilibili.com/bangumi/play/ep317883",
+      "param": "317883",
+      "index": "1",
+      "author_prefix": "",
+      "pub_time": "",
+      "is_sug_style_exp": 0,
+      "more_search_type": 0,
+      "share_from": "",
+      "auto_expand": false,
+      "bubbles": null,
+      "business": "",
+      "message_id": 0,
+      "like_state": 0,
+      "like_number": 0,
+      "highlight_type": 0,
+      "card_style": 0,
+      "show_follow_button": 0,
+      "aspect_ratio": 0,
+      "pedia_card_ui": null,
+      "cover_type": 0,
+      "up_uri": "",
+      "row": 0,
+      "reply_text": "",
+      "is_more": false,
+      "user_card_desc": "",
+      "inline_title_style": 0,
+      "cover_badge": null,
+      "ShortOGVInfo": {
+       "AppId": "",
+       "SeasonId": 0,
+       "EpisodeId": 0
+      }
+     },
+     {
+      "position": 2,
+      "uri": "https://www.bilibili.com/bangumi/play/ep317884",
+      "param": "317884",
+      "index": "2",
+      "author_prefix": "",
+      "pub_time": "",
+      "is_sug_style_exp": 0,
+      "more_search_type": 0,
+      "share_from": "",
+      "auto_expand": false,
+      "bubbles": null,
+      "business": "",
+      "message_id": 0,
+      "like_state": 0,
+      "like_number": 0,
+      "highlight_type": 0,
+      "card_style": 0,
+      "show_follow_button": 0,
+      "aspect_ratio": 0,
+      "pedia_card_ui": null,
+      "cover_type": 0,
+      "up_uri": "",
+      "row": 0,
+      "reply_text": "",
+      "is_more": false,
+      "user_card_desc": "",
+      "inline_title_style": 0,
+      "cover_badge": null,
+      "ShortOGVInfo": {
+       "AppId": "",
+       "SeasonId": 0,
+       "EpisodeId": 0
+      }
+     }
+    ],
+    "label": "原创",
+    "watch_button": {
+     "title": "立即观看",
+     "link": "https://www.bilibili.com/bangumi/play/ss33049"
+    },
+    "follow_button": {
+     "icon": "http://i0.hdslb.com/bfs/bangumi/154b6898d2b2c20c21ccef9e41fcf809b518ebb4.png",
+     "texts": {
+      "0": "追番",
+      "1": "已追番"
+     },
+     "status_report": "bangumi"
+    },
+    "selection_style": "grid",
+    "episodes_new": [
+     {
+      "title": "1",
+      "uri": "https://www.bilibili.com/bangumi/play/ep317883?report_flow_data=%7B%7D",
+      "param": "317883",
+      "is_new": 0,
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "position": 1
+     },
+     {
+      "title": "2",
+      "uri": "https://www.bilibili.com/bangumi/play/ep317884?report_flow_data=%7B%7D",
+      "param": "317884",
+      "is_new": 0,
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "position": 2
+     }
+    ],
+    "is_sug_style_exp": 0,
+    "badges": [
+     {
+      "text": "大会员",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#E5E5E5",
+      "bg_color": "#FB7299",
+      "bg_color_night": "#D44E7D",
+      "border_color": "#FB7299",
+      "border_color_night": "#D44E7D",
+      "bg_style": 1
+     }
+    ],
+    "badges_v2": [
+     {
+      "text": "番剧",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#FFFFFF",
+      "bg_color": "#FF6699",
+      "bg_color_night": "#D44E7D",
+      "bg_style": 1
+     }
+    ],
+    "more_search_type": 0,
+    "share_from": "",
+    "auto_expand": false,
+    "bubbles": null,
+    "business": "",
+    "message_id": 0,
+    "like_state": 0,
+    "like_number": 0,
+    "highlight_type": 0,
+    "card_style": 0,
+    "show_follow_button": 0,
+    "aspect_ratio": 0,
+    "pedia_card_ui": null,
+    "cover_type": 0,
+    "up_uri": "",
+    "row": 0,
+    "reply_text": "",
+    "is_more": false,
+    "user_card_desc": "",
+    "inline_title_style": 0,
+    "cover_badge": null,
+    "ShortOGVInfo": {
+     "AppId": "",
+     "SeasonId": 0,
+     "EpisodeId": 0
+    }
+   }
+  ]
+ }
+}

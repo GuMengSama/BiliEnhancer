@@ -1,0 +1,322 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "activity_dialog": {
+   "btn_right": {
+    "badge_info": null,
+    "link": "bstar://user_center/vip/buy/1",
+    "title": "成为Premium",
+    "type": "vip"
+   },
+   "title": "开通VIP观看"
+  },
+  "actor": {
+   "info": "",
+   "title": ""
+  },
+  "alias": "",
+  "areas": [
+   {
+    "id": 2,
+    "name": "日本"
+   }
+  ],
+  "comment_restriction": "非常抱歉，根据版权方要求，您所在地区不支持查看评论",
+  "cover": "https://pic.bstarstatic.com/ogv/75312378c7c86827c23df7004bc55fc8.png",
+  "detail": "",
+  "dynamic_subtitle": "",
+  "evaluate": "传说中海贼王哥尔·D·罗杰在死前说出他留下了具有财富、名声、力量的宝藏「ONE PIECE」，许多人为了争夺ONE PIECE，争相出海，许多海贼开始树立霸权，而形成了大海贼时代。十年后，草帽小子 蒙其·D·路飞为了要实现与因救他而断臂的海贼红发香克斯的约定而出海，在遥远的路途上找寻着志同道合的伙伴，一起进入「伟大的航道」，目标当上海贼王。",
+  "horizon_cover": "https://pic.bstarstatic.com/ogv/48d1caf91d1e619fadd4153586d50491.png",
+  "limit": null,
+  "link": "",
+  "login_dialog": {
+   "btn_right": {
+    "badge_info": null,
+    "link": "bstar://login",
+    "title": "登录",
+    "type": "link"
+   },
+   "title": "非常抱歉，根据版权方要求，登录后可观看本片。"
+  },
+  "mode": 2,
+  "modules": [
+   {
+    "can_ord_desc": 0,
+    "data": {
+     "episodes": [
+      {
+       "aid": 44853235,
+       "cid": 0,
+       "cover": "https://pic.bstarstatic.com/ogv/a1e57cbe35c32a62eee9ad89c98686838c7843cf.webp",
+       "dimension": {
+        "height": 1080,
+        "rotate": 0,
+        "width": 1920
+       },
+       "from": "bangumi",
+       "id": 10344255,
+       "jump": {
+        "ed": {
+         "end": 1459,
+         "end_ms": 1459334,
+         "start": 1391,
+         "start_ms": 1391267
+        },
+        "op": {
+         "end": 123,
+         "end_ms": 123623,
+         "start": 47,
+         "start_ms": 47381
+        }
+       },
+       "long_title": "我是路飞！将要成为海贼王的男人",
+       "long_title_display": "第1集 - 我是路飞！将要成为海贼王的男人",
+       "share_url": "https://www.bilibili.tv/en/play/37976/10344255",
+       "status": 14,
+       "subtitles": [
+        {
+         "id": 1617629877370,
+         "is_machine": false,
+         "key": "en",
+         "title": "English",
+         "url": "https://s.bstarstatic.com/ogv/subtitle/bc2b70361072018dbb237678a72befef.ass"
+        }
+       ],
+       "title": "1",
+       "title_display": "第1集"
+      },
+      {
+       "aid": 44853235,
+       "cid": 0,
+       "cover": "https://pic.bstarstatic.com/ogv/a249d15c9a097c124dd53926a9b3c0fa38cfa84b.webp",
+       "dimension": {
+        "height": 1080,
+        "rotate": 0,
+        "width": 1920
+       },
+       "from": "bangumi",
+       "id": 10344397,
+       "jump": {
+        "ed": {
+         "end": 1459,
+         "end_ms": 1459501,
+         "start": 1391,
+         "start_ms": 1391267
+        },
+        "op": {
+         "end": 123,
+         "end_ms": 123623,
+         "start": 47,
+         "start_ms": 47381
+        }
+       },
+       "long_title": "大剑客现身！海贼猎人罗罗诺亚·卓洛",
+       "long_title_display": "第2集 - 大剑客现身！海贼猎人罗罗诺亚·卓洛",
+       "share_url": "https://www.bilibili.tv/en/play/37976/10344397",
+       "status": 14,
+       "subtitles": [
+        {
+         "id": 1617629877374,
+         "is_machine": false,
+         "key": "en",
+         "title": "English",
+         "url": "https://s.bstarstatic.com/ogv/subtitle/2b6f6be02612e071f2634b6740d7cdc3.ass"
+        }
+       ],
+       "title": "2",
+       "title_display": "第2集"
+      },
+      {
+       "aid": 44853235,
+       "cid": 0,
+       "cover": "https://pic.bstarstatic.com/ogv/97aa864f490966b5df9ae34152d2d2256c50cfe4.png",
+       "dimension": {
+        "height": 2160,
+        "rotate": 0,
+        "width": 3840
+       },
+       "from": "bangumi",
+       "id": 13525423,
+       "jump": {
+        "ed": {
+         "end": 1393,
+         "end_ms": 1393435,
+         "start": 1307,
+         "start_ms": 1307183
+        },
+        "op": {
+         "end": 96,
+         "end_ms": 96429,
+         "start": 13,
+         "start_ms": 13347
+        }
+       },
+       "long_title": "",
+       "long_title_display": "第517(retake)集",
+       "share_url": "https://www.bilibili.tv/en/play/37976/13525423",
+       "status": 13,
+       "subtitles": [],
+       "title": "517(retake)",
+       "title_display": "第517(retake)集"
+      }
+     ]
+    },
+    "id": 1,
+    "module_style": {
+     "hidden": 0,
+     "line": 0,
+     "show_pages": null
+    },
+    "more": "",
+    "partition": 50,
+    "style": "positive",
+    "title": "选集"
+   }
+  ],
+  "new_ep": {
+   "id": 30838069,
+   "title": "1180"
+  },
+  "no_comment": "抱歉，暂无剧集可供评论",
+  "open_skip_switch": false,
+  "origin_name": "ONE PIECE",
+  "payment": {
+   "dialog": {
+    "btn_right": {
+     "badge_info": null,
+     "link": "bstar://user_center/vip/buy/1",
+     "title": "成为Premium",
+     "type": "vip"
+    },
+    "title": "开通VIP观看"
+   },
+   "pay_mode_display": "登录观看",
+   "pay_type": {
+    "allow_ticket": 0
+   },
+   "price": "0",
+   "tv_price": "0"
+  },
+  "publish": {
+   "is_finish": 0,
+   "is_started": 0,
+   "pub_time": "",
+   "pub_time_show": "",
+   "release_date_show": "1999/10/20 开播",
+   "time_length_show": "更新至1180集",
+   "unknow_pub_date": 0,
+   "weekday": 0
+  },
+  "rating": null,
+  "refine_cover": "",
+  "rights": {
+   "allow_bp": 0,
+   "allow_bp_rank": 0,
+   "allow_download": 1,
+   "allow_review": 0,
+   "area_limit": 0,
+   "ban_area_show": 2,
+   "can_watch": 1,
+   "copyright": "",
+   "forbidPre": 0,
+   "is_preview": 0,
+   "onlyVipDownload": 0
+  },
+  "season_id": 37976,
+  "season_title": "",
+  "series": {
+   "seasons": [
+    {
+     "quarter_title": "TV",
+     "season_id": 37976
+    },
+    {
+     "quarter_title": "剧场版1",
+     "season_id": 37120
+    },
+    {
+     "quarter_title": "剧场版2",
+     "season_id": 37118
+    }
+   ]
+  },
+  "share_copy": "",
+  "share_url": "https://www.bilibili.tv/en/play/37976",
+  "short_link": "https://b23.tv/ss37976",
+  "square_cover": "",
+  "staff": null,
+  "stat": {
+   "coins": 0,
+   "danmakus": 0,
+   "favorites": 0,
+   "followers": "",
+   "hot": 0,
+   "likes": 3212531,
+   "play": "",
+   "reply": 34658,
+   "series_play": "",
+   "share": 0,
+   "views": 2147483647
+  },
+  "stat_format": {
+   "likes": "321.3万",
+   "play": "214748.4万播放",
+   "reply": "3.5万",
+   "share": ""
+  },
+  "status": 2,
+  "styles": [
+   {
+    "id": 20002,
+    "name": "漫画改",
+    "url": "bstar://pgc/bangumi/index?style_id=20002"
+   },
+   {
+    "id": 20006,
+    "name": "热血",
+    "url": "bstar://pgc/bangumi/index?style_id=20006"
+   },
+   {
+    "id": 20010,
+    "name": "奇幻",
+    "url": "bstar://pgc/bangumi/index?style_id=20010"
+   },
+   {
+    "id": 20011,
+    "name": "战斗",
+    "url": "bstar://pgc/bangumi/index?style_id=20011"
+   },
+   {
+    "id": 20021,
+    "name": "冒险",
+    "url": "bstar://pgc/bangumi/index?style_id=20021"
+   },
+   {
+    "id": 20025,
+    "name": "励志",
+    "url": "bstar://pgc/bangumi/index?style_id=20025"
+   },
+   {
+    "id": 20046,
+    "name": "剧情",
+    "url": "bstar://pgc/bangumi/index?style_id=20046"
+   }
+  ],
+  "subtitle": "",
+  "subtitle_suggest_key": "zh-Hans",
+  "title": "海贼王",
+  "total": 0,
+  "type": 1,
+  "type_name": "动画",
+  "up_info": null,
+  "update_partten": "每周一 10:00更新",
+  "user_status": {
+   "demand_no_pay_epids": null,
+   "follow": 0,
+   "like_state": 0,
+   "vip": 0
+  }
+ },
+ "success": true
+}
