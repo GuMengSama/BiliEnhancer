@@ -1,10 +1,14 @@
 package io.github.bilienhancer.core
 
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private const val RELATES_FEED = "bilibili.app.viewunite.v1.View_RelatesFeed"
@@ -18,6 +22,19 @@ private const val BASIC_INFO_TITLE = 1
 private const val BASIC_INFO_NOT_TITLE = 2
 private const val BASIC_INFO_TRANSLATED_TITLE = 18
 private const val BASIC_INFO_ID = 12
+
+private const val RELATES_FEED_PAGINATION = 2
+private const val PAGINATION_PAGE_SIZE = 1
+private const val PAGINATION_NEXT = 2
+
+/** How many emptied pages in a row get a stub. */
+private const val STUB_LIMIT = 5
+
+private const val CONTINUOUS_PLAY = "bilibili.app.view.v1.View/ContinuousPlay"
+private const val CONTINUOUS_PLAY_RELATES = 1
+private const val QUEUED_AID = 1
+private const val QUEUED_TITLE = 3
+private const val QUEUED_GOTO = 7
 
 /** Option key to its label and card types. */
 private val typeOptions = mapOf(
@@ -64,7 +81,7 @@ class RelateFilterContractTest : ViewuniteTest() {
             reply = { cards ->
                 proto {
                     cards.forEach { message(Viewunite.RelatesFeedReply.RELATES, it) }
-                    message(2) { string(1, "next page") }
+                    message(RELATES_FEED_PAGINATION) { string(PAGINATION_NEXT, "next page") }
                 }
             },
             cards = { ProtoMessage.parse(it).messages(Viewunite.RelatesFeedReply.RELATES) },
@@ -104,6 +121,22 @@ class RelateFilterContractTest : ViewuniteTest() {
 
     private val captured = listOf("ad-video.bin", "plain-1.bin", "plain-2.bin").map { Triple(it, "View", fixture(viewFixtures, it)) } +
         Triple("ad-video-2.bin", "RelatesFeed", fixture(RELATES_FEED, "ad-video-2.bin"))
+
+    private val filters = listOf(relateFilter, relateKeyword)
+
+    /** Under the settings of [openVideo] both features drop [spam] and neither drops [wanted]. */
+    private val spam = card(VIDEO, 1, "sponsor")
+    private val wanted = card(LIVE, 2, "直播")
+
+    /** Opening a video starts the count of stubbed pages over, which the features share for as long as the process lives. */
+    @Before
+    fun openVideo() {
+        configure(types = "video", keywords = "sponsor")
+        val page = surface("View").reply(listOf(wanted))
+        for (feature in filters) {
+            val _ = edit(feature, "View")(page)
+        }
+    }
 
     @After
     fun resetSettings() {
@@ -146,6 +179,49 @@ class RelateFilterContractTest : ViewuniteTest() {
     private fun typeOf(card: ProtoMessage) = card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)
 
     private fun titleOf(card: ProtoMessage) = card.message(Viewunite.RelateCard.BASIC_INFO)?.string(BASIC_INFO_TITLE)
+
+    private fun feed(vararg cards: ByteArray, next: String? = "next page") = proto {
+        cards.forEach { message(Viewunite.RelatesFeedReply.RELATES, it) }
+        next?.let { message(RELATES_FEED_PAGINATION) { string(PAGINATION_NEXT, it) } }
+    }
+
+    private fun feedCards(reply: ByteArray) = ProtoMessage.parse(reply).messages(Viewunite.RelatesFeedReply.RELATES)
+
+    private fun withoutFeedCards(reply: ByteArray) = ProtoMessage.edit(reply) { it.remove(Viewunite.RelatesFeedReply.RELATES) }
+
+    /** [after] holds one card, the stub, and besides it exactly [rest]. */
+    private fun assertStubbed(case: String, rest: ByteArray, after: ByteArray) {
+        val stub = feedCards(after).also { assertEquals(case, 1, it.size) }.single()
+        assertEquals(case, 0L, typeOf(stub))
+        assertEquals(case, 0, stub.message(Viewunite.RelateCard.BASIC_INFO)?.toByteArray()?.size)
+        assertEquals("$case: only a written type and an empty basic_info", 4, stub.toByteArray().size)
+        assertArrayEquals(case, rest, withoutFeedCards(after))
+    }
+
+    /** Whether [feature] leaves a stub in a page it empties. */
+    private fun stubs(feature: Feature): Boolean {
+        val after = edit(feature, "RelatesFeed")(feed(spam, spam))
+        if (feedCards(after).isEmpty()) return false.also { assertArrayEquals(feature.key, feed(), after) }
+        assertStubbed(feature.key, feed(), after)
+        return true
+    }
+
+    /** From a fresh count, [page] after page is stubbed up to the limit and never again. */
+    private fun assertLimited(case: String, page: (Int) -> Boolean) =
+        assertEquals(case, List(2 * STUB_LIMIT + 2) { it < STUB_LIMIT }, List(2 * STUB_LIMIT + 2, page))
+
+    private fun queued(aid: Long, title: String?, goto: String = "av", more: ProtoWriter.() -> Unit = {}) = proto {
+        varint(QUEUED_AID, aid)
+        title?.let { string(QUEUED_TITLE, it) }
+        string(QUEUED_GOTO, goto)
+        more()
+    }
+
+    private fun queue(entries: List<ByteArray>) = proto {
+        fixed32(200, 7)
+        entries.forEach { message(CONTINUOUS_PLAY_RELATES, it) }
+        message(RELATES_FEED_PAGINATION) { string(PAGINATION_NEXT, "next page") }
+    }
 
     /** On every surface [feature] turns a reply holding [cards] into the very reply that held only [kept]. */
     private fun assertKeeps(feature: Feature, cards: List<ByteArray>, kept: List<ByteArray>, case: String) {
@@ -460,5 +536,342 @@ class RelateFilterContractTest : ViewuniteTest() {
             assertEquals(surface.method, listOf("1:6"), after())
             assertEquals(surface.method, mapOf("relate_filter" to 4 * copies, "relate_keyword" to 6 * copies), counts.snapshot())
         }
+    }
+
+    @Test
+    fun aPageEmptiedByAFeatureGetsOneStubAndKeepsTheRestByteForByte() {
+        val pagination = proto {
+            varint(PAGINATION_PAGE_SIZE, 20)
+            padded(PAGINATION_NEXT, "下一页".toByteArray())
+            fixed64(200, 8)
+        }
+        fun page(cards: List<ByteArray>) = proto {
+            fixed32(200, 7)
+            cards.forEach { padded(Viewunite.RelatesFeedReply.RELATES, it) }
+            string(201, "between")
+            cards.forEach { message(Viewunite.RelatesFeedReply.RELATES, it) }
+            padded(RELATES_FEED_PAGINATION, pagination)
+            string(202, "after")
+        }
+        for (feature in filters) {
+            assertStubbed(feature.key, page(emptyList()), edit(feature, "RelatesFeed")(page(listOf(spam, spam))))
+            assertStubbed("${feature.key}, one card", feed(), edit(feature, "RelatesFeed")(feed(spam)))
+        }
+    }
+
+    @Test
+    fun anEmptiedPageWithoutANextPageStaysEmpty() {
+        val ends = mapOf(
+            "no pagination" to proto {},
+            "empty pagination" to proto { message(RELATES_FEED_PAGINATION) {} },
+            "page size only" to proto { message(RELATES_FEED_PAGINATION) { varint(PAGINATION_PAGE_SIZE, 20) } },
+            "empty next" to feed(next = ""),
+        )
+        for (feature in filters) for ((case, end) in ends) {
+            assertArrayEquals("${feature.key} $case", end, edit(feature, "RelatesFeed")(feed(spam, spam, next = null) + end))
+        }
+    }
+
+    @Test
+    fun aPageThatArrivesEmptyIsUnchanged() {
+        val padded = proto { padded(RELATES_FEED_PAGINATION, proto { string(PAGINATION_NEXT, "next page") }) }
+        for (feature in filters) for (page in listOf(feed(), feed(next = null), feed(next = ""), padded)) {
+            assertArrayEquals(feature.key, page, edit(feature, "RelatesFeed")(page))
+        }
+    }
+
+    @Test
+    fun aPageThatKeepsACardGetsNoStub() {
+        for (feature in filters) for (kept in listOf(wanted, card(0L, 3), card(null, 4))) {
+            assertArrayEquals(feature.key, feed(kept), edit(feature, "RelatesFeed")(feed(spam, kept, spam)))
+        }
+    }
+
+    @Test
+    fun aPageTheFeaturesEmptyTogetherGetsOneStubInEitherOrder() {
+        val page = feed(card(VIDEO, 1, "普通标题"), card(LIVE, 2, "sponsor"), spam)
+        for (order in listOf(filters, filters.reversed())) {
+            assertStubbed(order.first().key, feed(), order.fold(page) { reply, feature -> edit(feature, "RelatesFeed")(reply) })
+        }
+    }
+
+    @Test
+    fun aCapturedFeedPageEmptiedAfterRelateAdStillLeadsToTheNextOne() {
+        val page = fixture(RELATES_FEED, "ad-video-2.bin")
+        val withoutAds = edit(relateAd, "RelatesFeed")(page)
+        assertEquals(10, feedCards(withoutAds).size)
+        configure(types = "video", keywords = "/./")
+        for (feature in filters) {
+            val after = edit(feature, "RelatesFeed")(withoutAds)
+            assertStubbed(feature.key, withoutFeedCards(page), after)
+            assertEquals("cmVsYXRlNA==", ProtoMessage.parse(after).message(RELATES_FEED_PAGINATION)?.string(PAGINATION_NEXT))
+        }
+    }
+
+    @Test
+    fun repliesOfNoKnownKindNeverGetAStub() {
+        fun replies(cards: List<ByteArray>): Map<String, ByteArray> {
+            val next = proto { message(RELATES_FEED_PAGINATION) { string(PAGINATION_NEXT, "next page") } }
+            return mapOf(
+                "View" to surface("View").reply(cards) + next,
+                "ViewEndPage" to proto {
+                    cards.forEach { card -> message(Viewunite.ViewEndPageReply.RELATES) { message(Viewunite.ViewEndPageCard.RELATE, card) } }
+                } + next,
+                "AIRelateAsync" to proto {
+                    message(Viewunite.AIRelateAsyncReply.MODULE) {
+                        message(Viewunite.AsyncModule.MODULES, relates(cards))
+                        string(PAGINATION_NEXT, "next page")
+                    }
+                },
+            )
+        }
+        val emptied = replies(emptyList())
+        for (feature in filters) for ((method, reply) in replies(listOf(spam, spam))) {
+            assertArrayEquals("${feature.key} $method", emptied.getValue(method), edit(feature, method)(reply))
+        }
+        configure(types = everyOption, keywords = "/./")
+        for (feature in filters) for ((name, method, page) in captured.filter { it.second == "View" }) {
+            val after = edit(feature, method)(edit(relateAd, method)(page))
+            assertEquals("${feature.key} $name", listOf(0L), surface(method).cards(after).map(::typeOf))
+        }
+    }
+
+    @Test
+    fun onlyAnOrdinaryVideosEmptiedViewGetsOneStub() {
+        fun view(bizType: Long?, first: List<ByteArray>, second: List<ByteArray> = emptyList()) =
+            (bizType?.let { proto { message(Viewunite.ViewReply.VIEW_BASE) { varint(Viewunite.ViewBase.BIZ_TYPE, it) } } } ?: ByteArray(0)) +
+                viewReply(tabModule(Viewunite.TabType.TAB_INTRODUCTION, relates(first), relates(second)))
+        val stub = proto { raw(0x08, 0, 0x62, 0) }
+        for (feature in filters) {
+            val filter = edit(feature, "View")
+            assertArrayEquals(feature.key, view(1, listOf(stub)), filter(view(1, listOf(spam, spam), listOf(spam))))
+            assertArrayEquals(feature.key, view(1, emptyList(), listOf(stub)), filter(view(1, emptyList(), listOf(spam))))
+            assertArrayEquals(feature.key, view(1, emptyList(), listOf(wanted)), filter(view(1, listOf(spam), listOf(wanted))))
+            assertArrayEquals(feature.key, view(1, emptyList()), filter(view(1, emptyList())))
+            for (other in listOf(null, 0L, 2L, 3L)) {
+                assertArrayEquals("${feature.key} $other", view(other, emptyList()), filter(view(other, listOf(spam))))
+            }
+        }
+        configure(types = "video", keywords = "/.*/")
+        val page = view(1, listOf(spam, wanted))
+        for (order in listOf(listOf(relateAd) + filters, listOf(relateAd) + filters.reversed())) {
+            assertArrayEquals(view(1, listOf(stub)), order.fold(page) { reply, feature -> edit(feature, "View")(reply) })
+        }
+    }
+
+    @Test
+    fun atMostFivePagesInARowAreStubbedOverBothFeatures() {
+        val turns = mapOf<String, (Int) -> Feature>(
+            "types only" to { relateFilter },
+            "keywords only" to { relateKeyword },
+            "alternating" to { filters[it % 2] },
+            "types, then keywords" to { if (it < 3) relateFilter else relateKeyword },
+            "keywords, then types" to { if (it < 3) relateKeyword else relateFilter },
+        )
+        for ((case, turn) in turns) {
+            openVideo()
+            assertLimited(case) { stubs(turn(it)) }
+        }
+    }
+
+    @Test
+    fun aStubIsLeftAloneByTheOtherFeaturesAndCountsOnceInAnyOrder() {
+        val orders = listOf(relateAd, relateFilter, relateKeyword).let { all ->
+            all.flatMap { a -> (all - a).flatMap { b -> (all - a - b).map { listOf(a, b, it) } } } + listOf(filters, filters.reversed())
+        }
+        val page = feed(spam, spam)
+        for (order in orders) {
+            openVideo()
+            configure(types = everyOption, keywords = "sponsor\n/.*/")
+            val case = order.joinToString { it.key }
+            val dropper = order.first { it != relateAd }
+            assertLimited(case) {
+                val steps = order.runningFold(page) { reply, feature -> edit(feature, "RelatesFeed")(reply) }.drop(1)
+                val emptied = steps[order.indexOf(dropper)]
+                for (after in steps.drop(order.indexOf(dropper))) assertArrayEquals(case, emptied, after)
+                feedCards(emptied).isNotEmpty().also { stubbed -> if (stubbed) assertStubbed(case, feed(), emptied) }
+            }
+        }
+    }
+
+    @Test
+    fun aFeedPageThatKeepsACardStartsTheCountOver() {
+        for (counted in filters) for (keeper in filters) for (page in listOf(feed(wanted), feed(spam, wanted))) for (stubbed in listOf(3, 7)) {
+            openVideo()
+            repeat(stubbed) { stubs(counted) }
+            val _ = edit(keeper, "RelatesFeed")(page)
+            assertLimited("${counted.key}, reset by ${keeper.key} after $stubbed") { stubs(counted) }
+        }
+    }
+
+    @Test
+    fun anyViewReplyStartsTheCountOver() {
+        val replies = mapOf(
+            "cards kept" to surface("View").reply(listOf(spam, wanted)),
+            "nothing to drop" to surface("View").reply(listOf(wanted)),
+            "emptied" to surface("View").reply(listOf(spam)),
+            "no related cards" to fixture(viewFixtures, "area-limit.bin"),
+            "captured" to fixture(viewFixtures, "plain-1.bin"),
+        )
+        for (counted in filters) for (viewer in filters) for ((case, reply) in replies) {
+            openVideo()
+            repeat(7) { stubs(counted) }
+            val _ = edit(viewer, "View")(reply)
+            assertLimited("${counted.key}, $case seen by ${viewer.key}") { stubs(counted) }
+        }
+    }
+
+    @Test
+    fun noOtherReplyChangesTheCount() {
+        val others = buildList<Triple<String, Feature, ByteArray>> {
+            for (feature in filters) {
+                add(Triple("RelatesFeed", feature, feed()))
+                add(Triple("RelatesFeed", feature, feed(spam, next = null)))
+                add(Triple("RelatesFeed", feature, feed(spam, next = "")))
+                for (method in listOf("ViewEndPage", "AIRelateAsync")) for (card in listOf(spam, wanted)) {
+                    add(Triple(method, feature, surface(method).reply(listOf(card))))
+                }
+            }
+            add(Triple("RelatesFeed", relateAd, feed(card(CM, 3))))
+            add(Triple("RelatesFeed", relateAd, feed(spam)))
+        }.map { (method, feature, reply) -> "${feature.key} $method" to { edit(feature, method)(reply) } } +
+            listOf("sponsor", "普通标题").map { title ->
+                "ContinuousPlay $title" to { relateKeyword.mossEdit(CONTINUOUS_PLAY, queue(listOf(queued(1, title)))) }
+            }
+        for (feature in filters) others.forEachIndexed { i, (case, send) ->
+            openVideo()
+            assertLimited("${feature.key}, $case ($i)") {
+                val _ = send()
+                stubs(feature)
+            }
+        }
+    }
+
+    @Test
+    fun pagesArrivingTogetherShareTheLimit() {
+        val threads = 8
+        val pool = Executors.newFixedThreadPool(threads)
+        try {
+            repeat(300) { round ->
+                openVideo()
+                val start = CyclicBarrier(threads)
+                val stubbed = List(threads) { i ->
+                    pool.submit<Int> {
+                        start.await()
+                        List(3) { stubs(filters[i % 2]) }.count { it }
+                    }
+                }.sumOf { it.get() }
+                assertEquals("round $round", STUB_LIMIT, stubbed)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun relateAdAloneNeverLeavesAStub() {
+        val ads = feed(card(CM, 1, "sponsor"), card(GAME, 2, "sponsor"))
+        val emptied = edit(relateAd, "RelatesFeed")(ads)
+        assertArrayEquals(feed(), emptied)
+        for (feature in filters) assertArrayEquals(feature.key, emptied, edit(feature, "RelatesFeed")(emptied))
+    }
+
+    @Test
+    fun stubsAreNotCountedAsBlocked() {
+        val pages = 7
+        val all = listOf(relateAd, relateFilter, relateKeyword)
+        val cases = listOf(
+            Triple(all, arrayOf(relateFilter), relateFilter),
+            Triple(all, arrayOf(relateKeyword), relateKeyword),
+            Triple(all, all.toTypedArray(), relateFilter),
+            Triple(all.reversed(), all.toTypedArray(), relateKeyword),
+        )
+        for ((order, on, counted) in cases) {
+            openVideo()
+            val counts = BlockCounts()
+            val router = Router(order, config, RecordingLogger(), counts = counts)
+            configure("video", "sponsor", *on)
+            val stubbed = List(pages) { feedCards(router.applyMoss(route("RelatesFeed"), feed(spam, spam, spam))).size }.sum()
+            assertEquals(counted.key, STUB_LIMIT, stubbed)
+            assertEquals(counted.key, mapOf(counted.key to 3L * pages), counts.snapshot())
+        }
+    }
+
+    @Test
+    fun keywordLinesDropQueuedVideosByTitle() {
+        val titles = listOf("限时 SponSor 推荐", "SPONSOR", "震惊！UC体标题", "普通标题")
+        val entries = titles.mapIndexed { i, title -> queued(i + 1L, title) }
+        val cases = mapOf(
+            "sponsor" to setOf(0, 1),
+            "uC体" to setOf(2),
+            "/^spon.+r$/" to setOf(1),
+            "/震惊.*体/\n\n  限时  " to setOf(0, 2),
+            "/[/\nSPONSOR" to setOf(0, 1),
+        )
+        for ((lines, dropped) in cases) {
+            configure(keywords = lines)
+            assertArrayEquals(lines, queue(entries.filterIndexed { i, _ -> i !in dropped }), relateKeyword.mossEdit(CONTINUOUS_PLAY, queue(entries)))
+        }
+        configure(keywords = "/./")
+        assertArrayEquals("emptied", queue(emptyList()), relateKeyword.mossEdit(CONTINUOUS_PLAY, queue(entries)))
+    }
+
+    @Test
+    fun keptQueuedVideosKeepTheirOrderAndTheirBytes() {
+        val kept = listOf(
+            queued(9, "普通标题") { fixed64(201, 8).padded(4, proto { string(2, "作者") }) },
+            queued(3, null, goto = "bangumi"),
+            queued(3, ""),
+            queued(1, "普通标题") { string(10, "标题之后") },
+        )
+        fun reply(entries: List<ByteArray>, dropped: ByteArray?) = proto {
+            string(202, "before")
+            dropped?.let { message(CONTINUOUS_PLAY_RELATES, it) }
+            for (entry in entries) {
+                padded(CONTINUOUS_PLAY_RELATES, entry)
+                dropped?.let { message(CONTINUOUS_PLAY_RELATES, it) }
+            }
+            string(203, "after")
+        }
+        configure(keywords = "sponsor")
+        assertArrayEquals(reply(kept, null), relateKeyword.mossEdit(CONTINUOUS_PLAY, reply(kept, queued(5, "Sponsor"))))
+    }
+
+    @Test
+    fun aQueueWithoutAMatchingTitleIsUnchanged() {
+        val hit = "sponsor"
+        val queue = proto {
+            padded(CONTINUOUS_PLAY_RELATES, queued(1, "普通标题", goto = hit) {
+                string(2, hit)
+                message(4) { string(2, hit) }
+                string(9, hit)
+                message(12) { string(BASIC_INFO_TITLE, hit) }
+                string(14, hit)
+                string(18, hit)
+            })
+            padded(CONTINUOUS_PLAY_RELATES, queued(2, null))
+            string(QUEUED_TITLE, hit)
+        }
+        for (lines in listOf(null, " \n\n", "/[/", hit, "没有这个标题")) {
+            configure(types = everyOption, keywords = lines)
+            assertArrayEquals("$lines", queue, relateKeyword.mossEdit(CONTINUOUS_PLAY, queue))
+        }
+    }
+
+    @Test
+    fun theTypeFilterStaysOutOfTheQueueAndTheKeywordsCountWhatTheyDropThere() {
+        val entries = (1L..14L).map { queued(it, if (it % 2 == 0L) "sponsor" else "普通标题") }
+        val counts = BlockCounts()
+        val router = Router(listOf(relateAd, relateFilter, relateKeyword), config, RecordingLogger(), counts = counts)
+
+        configure(everyOption, "sponsor", relateFilter)
+        assertFalse(router.mossWanted(CONTINUOUS_PLAY))
+        assertArrayEquals(queue(entries), router.applyMoss(CONTINUOUS_PLAY, queue(entries)))
+        assertEquals(emptyMap<String, Long>(), counts.snapshot())
+
+        configure(everyOption, "sponsor", relateFilter, relateKeyword)
+        assertTrue(router.mossWanted(CONTINUOUS_PLAY))
+        assertArrayEquals(queue(entries.filterIndexed { i, _ -> i % 2 == 0 }), router.applyMoss(CONTINUOUS_PLAY, queue(entries)))
+        assertEquals(mapOf("relate_keyword" to 7L), counts.snapshot())
     }
 }

@@ -92,11 +92,25 @@ private fun dropFeedCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean
     return reply.toByteArray()
 }
 
+/**
+ * An ordinary video whose page lists no card gets no end page, so replay and share go missing with it. A list emptied here
+ * gets a [stubCard]. Bangumi pages have an end page of their own, where the stub is untested.
+ */
+private fun dropViewCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean)?): ByteArray {
+    if (unwanted == null) return bytes
+    return ProtoMessage.edit(bytes) { reply ->
+        val lists = viewRelates(reply).filterNot(RelateCards::isEmpty)
+        lists.forEach { it.drop(unwanted) }
+        val isUgc = reply.message(Viewunite.ViewReply.VIEW_BASE)?.varint(Viewunite.ViewBase.BIZ_TYPE) == Viewunite.BizType.UGC
+        if (isUgc && lists.all(RelateCards::isEmpty)) lists.firstOrNull()?.add(stubCard)
+    }
+}
+
 /** Drops the cards that [unwanted], read at call time, says yes to. */
 private fun dropRules(unwanted: () -> ((ProtoMessage) -> Boolean)?): List<Rule> = listOf(
     Rule.Moss("${Viewunite.SERVICE}/View") {
         StubbedPages.reset()
-        dropCards(it, unwanted(), ::viewRelates)
+        dropViewCards(it, unwanted())
     },
     Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { dropFeedCards(it, unwanted()) },
     Rule.Moss("${Viewunite.SERVICE}/ViewEndPage") { dropCards(it, unwanted(), ::endPageRelates) },
@@ -119,7 +133,7 @@ internal val relateFilter = Feature(
     key = Features.RELATE_FILTER,
     tally = Tally.ITEMS,
     title = "过滤相关推荐卡片",
-    summary = "过滤普通视频后，播放结束推荐和推荐连播也会失效",
+    summary = "过滤普通视频后，推荐连播也会失效",
     category = Category.PLAYER,
     defaultOn = false,
     setting = relateFilterTypes,

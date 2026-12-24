@@ -209,13 +209,20 @@ class RelateFilterTest : ViewuniteTest() {
 
     @Test
     fun theFiltersAndRelateAdGiveTheSameReplyInAnyOrder() {
-        select(types = "video", keywords = "王子")
-        val page = fixture(viewFixtures, "plain-1.bin")
+        select(types = "bangumi", keywords = "眼镜")
+        val page = fixture(viewFixtures, "plain-2.bin")
         val edits = listOf(relateAd, relateFilter, relateKeyword).map { edit(it, "View") }
         val (ad, type, title) = edits
         val expected = title(type(ad(page)))
         for (order in listOf(listOf(ad, title, type), listOf(type, ad, title), listOf(type, title, ad), listOf(title, ad, type), listOf(title, type, ad))) {
             assertArrayEquals(expected, order.fold(page) { reply, edit -> edit(reply) })
         }
+    }
+
+    /** A page [relateAd] empties gets no stub, so a filter has to see what it left. */
+    @Test
+    fun relateAdRunsBeforeTheFilters() {
+        val features = listOf(relateAd, relateFilter, relateKeyword)
+        assertEquals(features, Features.all.filter { it in features })
     }
 }

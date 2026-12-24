@@ -26,6 +26,10 @@ internal class RelateCards(
 ) {
     fun drop(unwanted: (ProtoMessage) -> Boolean) = Blocked.add(owner.removeIf(field) { entry -> relateOf(entry)?.let(unwanted) == true })
 
+    fun isEmpty(): Boolean = !owner.has(field)
+
+    fun add(card: ByteArray) = owner.addMessage(field, card)
+
     fun forEach(action: (ProtoMessage) -> Unit) = owner.messages(field).mapNotNull(relateOf).forEach(action)
 }
 

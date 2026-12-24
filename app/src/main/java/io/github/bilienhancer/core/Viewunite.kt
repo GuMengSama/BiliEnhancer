@@ -38,6 +38,7 @@ internal object Viewunite {
     }
 
     object BizType {
+        const val UGC = 1L
         const val PGC = 2L
     }
 
