@@ -17,6 +17,7 @@ import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.STARTUP_APP_LIST_PROBE
 import io.github.bilienhancer.core.STORED_EVENT_CTOR
+import io.github.bilienhancer.core.WIDGET_SHOWN
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.UsingType
@@ -64,6 +65,17 @@ object Fingerprints {
                 paramTypes("boolean", flow, flow, "kotlin.jvm.internal.Ref\$BooleanRef", "kotlin.jvm.internal.Ref\$ObjectRef",
                     null, null, null, "float", "boolean", "boolean")
                 modifiers(Modifier.STATIC)
+                returnType("void")
+            }
+        }
+        put(WIDGET_SHOWN.id) {
+            matcher {
+                declaredClass {
+                    modifiers(Modifier.ABSTRACT)
+                    interfaces { add("androidx.lifecycle.LifecycleOwner") }
+                }
+                name("onWidgetShow")
+                paramCount(1)
                 returnType("void")
             }
         }

@@ -25,6 +25,7 @@ object Features {
     const val COMMENT_GIF = "comment_gif"
     const val DYNAMIC_AD = "dynamic_ad"
     const val PAUSE_AD = "pause_ad"
+    const val END_PAGE = "end_page"
     const val REWARD_AD = "reward_ad"
     const val PLAYER_CARD = "player_card"
     const val YST_PASTER = "yst_paster"
@@ -90,6 +91,7 @@ object Features {
         commentGif,
         dynamicAd,
         pauseAd,
+        endPage,
         rewardAd,
         playerCard,
         ystPaster,

@@ -75,6 +75,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.REPLY_AD -> SettingsIcons.MessageSquare
     Features.DYNAMIC_AD -> SettingsIcons.Rss
     Features.PAUSE_AD -> SettingsIcons.PauseCircle
+    Features.END_PAGE -> SettingsIcons.PlaySquare
     Features.REWARD_AD -> SettingsIcons.Gift
     Features.PLAYER_CARD -> SettingsIcons.Layers
     Features.YST_PASTER -> SettingsIcons.TvOff

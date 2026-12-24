@@ -1,0 +1,67 @@
+package io.github.bilienhancer.core
+
+private const val HALF_ONLY = 0
+private const val ALL = 1
+
+private val scope = IntSetting("end_page_scope", "去除范围", HALF_ONLY..ALL, HALF_ONLY) { if (it == ALL) "全部" else "仅半屏" }
+
+private const val WIDGET = "tv.danmaku.biliplayerv2.widget.AbsFunctionWidget"
+internal val WIDGET_SHOWN = MethodRef(WIDGET, "onWidgetShow", listOf("$WIDGET\$Configuration"))
+
+private const val INVISIBLE = 4
+private const val GONE = 8
+
+/** The recommendations of a page. [hidden] views keep their room, as the buttons are laid out from them. */
+private class Page(val half: Boolean, val hidden: List<String> = emptyList(), val gone: List<String> = emptyList(), val list: String? = null)
+
+private val fullscreen = Page(half = false, gone = listOf("recommend_txt", "related_countdown_cancel"), list = "recycler")
+
+private val pages = mapOf(
+    "com.bilibili.ship.theseus.ugc.endpage.UGCHalfScreenEndPageWidget" to Page(half = true, hidden = listOf("video_center_container")),
+    "com.bilibili.ship.theseus.ugc.endpage.UGCHorizontalFullScreenEndPageWidget" to fullscreen,
+    "com.bilibili.ship.theseus.ugc.endpage.UGCVerticalFullScreenEndPageWidget" to fullscreen,
+    "com.bilibili.ship.theseus.ogv.endpage.OgvPlayerEndPageHalfFunctionWidget" to
+        Page(half = true, hidden = listOf("headTV", "cover", "play_IV", "title", "recommend_text", "video_stats", "charge")),
+    "com.bilibili.ship.theseus.ogv.endpage.OgvPlayerEndPageFullScreenFunctionWidget" to fullscreen,
+    "com.bilibili.ship.theseus.ogv.endpage.OgvPlayerEndPageVerticalFullScreenFunctionWidget" to fullscreen,
+)
+
+private fun hide(widget: Any, page: Page) {
+    fun Any.read(getter: String): Any = javaClass.getMethod(getter).invoke(this)!!
+    val int = Int::class.javaPrimitiveType!!
+    val string = String::class.java
+    val root = widget.read("getView")
+    val resources = root.read("getResources")
+    val app = root.read("getContext").read("getPackageName")
+    val idOf = resources.javaClass.getMethod("getIdentifier", string, string, string)
+    fun find(name: String): Any? =
+        root.javaClass.getMethod("findViewById", int).invoke(root, idOf.invoke(resources, name, "id", app))
+    fun Any.show(visibility: Int) = javaClass.getMethod("setVisibility", int).invoke(this, visibility)
+    page.hidden.forEach { find(it)?.show(INVISIBLE) }
+    page.gone.forEach { find(it)?.show(GONE) }
+    // The portrait page shows its list again whenever cards arrive. Without an adapter the list stays empty, and binds no
+    // first card, whose countdown opens that video.
+    page.list?.let(::find)?.let { list ->
+        list.show(GONE)
+        list.javaClass.methods.single { it.name == "setAdapter" && it.parameterCount == 1 }.invoke(list, null)
+    }
+}
+
+internal val endPage = Feature(
+    key = Features.END_PAGE,
+    tally = Tally.BLOCKS,
+    title = "去除播放结束推荐",
+    summary = "保留重播、分享等按钮，不影响自动连播",
+    category = Category.PLAYER,
+    defaultOn = false,
+    setting = scope,
+    rules = listOf(
+        // The player's one call that shows a widget. The pages set their own views visible inside it.
+        Rule.Method(WIDGET_SHOWN) { call ->
+            val widget = call.receiver ?: return@Method Outcome.Proceed
+            val page = pages[widget.javaClass.name]?.takeIf { it.half || scope.value == ALL } ?: return@Method Outcome.Proceed
+            Blocked.add(1)
+            Outcome.After { hide(widget, page) }
+        },
+    ),
+)
