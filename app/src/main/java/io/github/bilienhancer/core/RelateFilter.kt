@@ -93,28 +93,37 @@ private fun dropFeedCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean
 }
 
 /**
- * An ordinary video whose page lists no card gets no end page, so replay and share go missing with it. A list emptied here
- * gets a [stubCard]. Bangumi pages have an end page of their own, where the stub is untested.
+ * An ordinary video whose page lists no card gets no end page, so replay and share go missing with it. Lists that are all
+ * emptied here get one [stubCard] if the reply [isUgc].
  */
-private fun dropViewCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean)?): ByteArray {
+private fun dropPageCards(
+    bytes: ByteArray,
+    unwanted: ((ProtoMessage) -> Boolean)?,
+    relatesOf: (ProtoMessage) -> List<RelateCards>,
+    isUgc: (ProtoMessage) -> Boolean,
+): ByteArray {
     if (unwanted == null) return bytes
     return ProtoMessage.edit(bytes) { reply ->
-        val lists = viewRelates(reply).filterNot(RelateCards::isEmpty)
+        val lists = relatesOf(reply).filterNot(RelateCards::isEmpty)
         lists.forEach { it.drop(unwanted) }
-        val isUgc = reply.message(Viewunite.ViewReply.VIEW_BASE)?.varint(Viewunite.ViewBase.BIZ_TYPE) == Viewunite.BizType.UGC
-        if (isUgc && lists.all(RelateCards::isEmpty)) lists.firstOrNull()?.add(stubCard)
+        if (lists.all(RelateCards::isEmpty) && isUgc(reply)) lists.firstOrNull()?.add(stubCard)
     }
 }
+
+/** Bangumi pages have an end page of their own, where the stub is untested. */
+private fun isUgcView(reply: ProtoMessage): Boolean =
+    reply.message(Viewunite.ViewReply.VIEW_BASE)?.varint(Viewunite.ViewBase.BIZ_TYPE) == Viewunite.BizType.UGC
 
 /** Drops the cards that [unwanted], read at call time, says yes to. */
 private fun dropRules(unwanted: () -> ((ProtoMessage) -> Boolean)?): List<Rule> = listOf(
     Rule.Moss("${Viewunite.SERVICE}/View") {
         StubbedPages.reset()
-        dropViewCards(it, unwanted())
+        dropPageCards(it, unwanted(), ::viewRelates, ::isUgcView)
     },
     Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { dropFeedCards(it, unwanted()) },
     Rule.Moss("${Viewunite.SERVICE}/ViewEndPage") { dropCards(it, unwanted(), ::endPageRelates) },
-    Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { dropCards(it, unwanted(), ::asyncRelates) },
+    // Only ordinary videos ask for it, and its list replaces the one from View.
+    Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { dropPageCards(it, unwanted(), ::asyncRelates) { true } },
 )
 
 private val relateFilterTypes = MultiChoiceSetting(

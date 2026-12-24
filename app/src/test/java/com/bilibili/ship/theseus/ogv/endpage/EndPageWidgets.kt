@@ -2,6 +2,7 @@ package com.bilibili.ship.theseus.ogv.endpage
 
 import com.bilibili.ship.theseus.ugc.endpage.Child
 import com.bilibili.ship.theseus.ugc.endpage.FakeView
+import com.bilibili.ship.theseus.ugc.endpage.FullScreenWidget
 
 class OgvPlayerEndPageHalfFunctionWidget {
     val view = FakeView(
@@ -9,3 +10,7 @@ class OgvPlayerEndPageHalfFunctionWidget {
             .associateWith { Child() },
     )
 }
+
+class OgvPlayerEndPageFullScreenFunctionWidget : FullScreenWidget()
+
+class OgvPlayerEndPageVerticalFullScreenFunctionWidget : FullScreenWidget()

@@ -609,7 +609,7 @@ class RelateFilterContractTest : ViewuniteTest() {
     }
 
     @Test
-    fun repliesOfNoKnownKindNeverGetAStub() {
+    fun ofTheOtherRepliesOnlyAnEmptiedAsyncOneGetsAStub() {
         fun replies(cards: List<ByteArray>): Map<String, ByteArray> {
             val next = proto { message(RELATES_FEED_PAGINATION) { string(PAGINATION_NEXT, "next page") } }
             return mapOf(
@@ -625,7 +625,9 @@ class RelateFilterContractTest : ViewuniteTest() {
                 },
             )
         }
-        val emptied = replies(emptyList())
+        // Only ordinary videos ask for the async reply.
+        val stub = proto { raw(0x08, 0, 0x62, 0) }
+        val emptied = replies(emptyList()) + ("AIRelateAsync" to replies(listOf(stub)).getValue("AIRelateAsync"))
         for (feature in filters) for ((method, reply) in replies(listOf(spam, spam))) {
             assertArrayEquals("${feature.key} $method", emptied.getValue(method), edit(feature, method)(reply))
         }

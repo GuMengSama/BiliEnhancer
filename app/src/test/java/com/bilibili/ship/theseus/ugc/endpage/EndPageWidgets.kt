@@ -40,7 +40,16 @@ class UGCHalfScreenEndPageWidget {
     val view = FakeView(listOf("video_center_container", "replay", "share").associateWith { Child() })
 }
 
-class UGCVerticalFullScreenEndPageWidget {
+open class FullScreenWidget {
     val list = CardList()
-    val view = FakeView(mapOf("recommend_txt" to Child(), "recycler" to list, "replay" to Child(), "share" to Child()))
+    val view = FakeView(
+        mapOf(
+            "recommend_txt" to Child(), "related_countdown_cancel" to Child(), "recycler" to list,
+            "replay" to Child(), "share" to Child(),
+        ),
+    )
 }
+
+class UGCHorizontalFullScreenEndPageWidget : FullScreenWidget()
+
+class UGCVerticalFullScreenEndPageWidget : FullScreenWidget()
