@@ -5,18 +5,13 @@ import android.os.SystemClock
 import android.util.Log
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.core.BlockCounts
-import io.github.bilienhancer.core.CdnNodes
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
-import io.github.bilienhancer.core.RegionCdn
-import io.github.bilienhancer.core.RegionUnlock
 import io.github.bilienhancer.core.Router
 import io.github.bilienhancer.core.SponsorSkip
 import io.github.bilienhancer.core.VideoTools
-import io.github.bilienhancer.net.CdnHttp
-import io.github.bilienhancer.net.RegionHttp
 import io.github.libxposed.api.XposedModule
 import java.io.File
 import java.util.concurrent.Executors
@@ -193,12 +188,7 @@ class HostRuntime(
             VideoTools.observer = videoToolsTracker
             videoDescLinks.ensureInstalled()
         }
-        step("region unlock") {
-            val account = HostAccount(classLoader, ReportSender.Companion::currentApplication)
-            RegionUnlock.build = hostVersionCode
-            RegionUnlock.servers = RegionHttp(account::sign, account::accessKey)
-            RegionCdn.nodes = CdnNodes(CdnHttp())
-        }
+        step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
     }
 

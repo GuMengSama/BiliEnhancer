@@ -16,14 +16,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Web and download use their declared rules. The push service only needs the alternate queue constructor
+ * Web and download use their declared rules. Download fetches the streams of offline videos itself, so it also has the
+ * points that edit replies. The push service only needs the alternate queue constructor
  * and push and crash hooks. Diagnostics stay in the main process.
  */
 class SubprocessRuntime(
     private val module: XposedModule,
     private val process: String,
     hostApk: String,
-    hostVersionCode: Long?,
+    private val hostVersionCode: Long?,
     private val classLoader: ClassLoader,
     dataDir: String,
 ) {
@@ -45,7 +46,8 @@ class SubprocessRuntime(
         !push || target == STORED_EVENT_CTOR || (target != NEURON_EVENT_CTOR && features.any { feature ->
             process in feature.subprocesses && feature.rules.any { it is Rule.Method && it.target == target }
         })
-    }.map { MethodPoint(it, module, router, log) }
+    }.map { MethodPoint(it, module, router, log) } +
+        if (process == Contract.DOWNLOAD_PROCESS) listOf(MossAdapter(module, router, log), KxAdapter(module, router, log)) else emptyList()
     private val remoteConfig: RemoteConfig = RemoteConfig(module, config, log) { scanner.onChange(null) }
     private val scanner: HookScanner = HookScanner(
         points = points,
@@ -64,6 +66,7 @@ class SubprocessRuntime(
             blockFile.start()
             remoteConfig.start()
             watchCrashPrivacy(config, classLoader, log)
+            if (process == Contract.DOWNLOAD_PROCESS) startRegionUnlock(classLoader, hostVersionCode)
             scanner.start(null)
             log.info("start process=$process points=${points.size} config=${config.source}")
         } catch (t: Throwable) {

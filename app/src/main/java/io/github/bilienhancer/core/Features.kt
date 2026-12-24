@@ -36,6 +36,7 @@ object Features {
     const val BACKGROUND_PLAY = "background_play"
     const val SMALL_WINDOW = "small_window"
     const val SCREEN_CAST = "screen_cast"
+    const val BANGUMI_CACHE = "bangumi_cache"
     const val BLOCK_P2P = "block_p2p"
     const val MINE_PURIFY = "mine_purify"
     const val MINE_PURIFY_HIDDEN = "mine_purify_hidden"
@@ -100,6 +101,7 @@ object Features {
         backgroundPlay,
         smallWindow,
         screenCast,
+        bangumiCache,
         blockP2p,
         minePurify,
         fullNumber,

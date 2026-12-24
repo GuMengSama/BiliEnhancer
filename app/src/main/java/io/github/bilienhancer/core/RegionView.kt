@@ -21,6 +21,8 @@ import io.github.bilienhancer.core.Viewunite.SeasonType
 import io.github.bilienhancer.core.Viewunite.SectionData
 import io.github.bilienhancer.core.Viewunite.SectionStyle
 import io.github.bilienhancer.core.Viewunite.SectionType
+import io.github.bilienhancer.core.Viewunite.SectionsReply
+import io.github.bilienhancer.core.Viewunite.SectionsReq
 import io.github.bilienhancer.core.Viewunite.SerialSeason
 import io.github.bilienhancer.core.Viewunite.StatInfo
 import io.github.bilienhancer.core.Viewunite.Tab
@@ -117,12 +119,46 @@ internal object RegionView {
     private const val MEMBERS_ONLY = 13
 
     fun prepare(request: ByteArray): Exchange? =
-        Exchange(request, edit = { ProtoMessage.edit(it, ::clearAreaLimits) }, recover = { code -> if (code in REGION_REFUSALS) recover(request) else null })
+        Exchange(request, edit = { bytes -> ProtoMessage.edit(bytes) { listEpisodes(it); clearAreaLimits(it) } }, recover = { code -> if (code in REGION_REFUSALS) recover(request) else null })
 
     private fun recover(request: ByteArray): ByteArray? {
         val extra = ProtoMessage.parse(request).messages(ViewReq.EXTRA_CONTENT)
             .associate { it.string(ExtraContentEntry.KEY) to it.string(ExtraContentEntry.VALUE)?.toLongOrNull() }
-        return RegionSeason.ask(extra["season_id"] ?: 0, extra["ep_id"] ?: 0)?.let(::page)
+        val season = RegionSeason.ask(extra["season_id"] ?: 0, extra["ep_id"] ?: 0) ?: return null
+        RegionUnlock.restrict(season.id)
+        return page(season)
+    }
+
+    /** The 缓存 sheet lists episodes through a call of its own, which Bilibili refuses for the same seasons. */
+    fun prepareSections(request: ByteArray): Exchange {
+        val seasonId = ProtoMessage.parse(request).varint(SectionsReq.SEASON_ID) ?: 0
+        return Exchange(
+            request,
+            edit = { bytes -> bytes.also { RegionUnlock.list(ProtoMessage.parse(it).messages(SectionsReply.SECTIONS).episodes(seasonId)) } },
+            recover = { code -> if (code in REGION_REFUSALS) RegionSeason.ask(seasonId, episodeId = 0)?.let(::sections) else null },
+        )
+    }
+
+    private fun listEpisodes(page: ProtoMessage) {
+        val supplement = page.message(ViewReply.SUPPLEMENT)?.takeIf { it.string(AnyMessage.TYPE_URL) == PGC_TYPE_URL } ?: return
+        val season = supplement.message(AnyMessage.VALUE)?.message(ViewPgcAny.OGV_DATA) ?: return
+        val sections = introductionTabs(page).flatMap { it.messages(IntroductionTab.MODULES) }.mapNotNull { it.message(Module.SECTION_DATA) }
+        val seasonId = season.varint(OgvData.SEASON_ID) ?: 0
+        RegionUnlock.list(sections.episodes(seasonId))
+        val (limited, open) = sections.flatMap { it.messages(SectionData.EPISODES) }
+            .partition { it.message(ViewEpisode.RIGHTS)?.bool(Rights.AREA_LIMIT) == true }
+        if (limited.isNotEmpty() && open.all { it.varint(ViewEpisode.STATUS) == EpisodeStatus.FREE }) RegionUnlock.restrict(seasonId)
+    }
+
+    private fun List<ProtoMessage>.episodes(seasonId: Long): List<EpisodeIds> =
+        flatMap { it.messages(SectionData.EPISODES) }.mapNotNull {
+            val id = it.varint(ViewEpisode.EP_ID) ?: return@mapNotNull null
+            val cid = it.varint(ViewEpisode.CID) ?: return@mapNotNull null
+            EpisodeIds(id, seasonId, it.varint(ViewEpisode.AID) ?: 0, cid)
+        }
+
+    private fun sections(found: RegionSeason): ByteArray = ProtoMessage.build { reply ->
+        found.sections.forEachIndexed { index, section -> reply.addMessage(SectionsReply.SECTIONS, section(found, section, index + 1L)) }
     }
 
     private fun page(found: RegionSeason): ByteArray {

@@ -3,6 +3,18 @@ package io.github.bilienhancer.core
 internal object Viewunite {
     const val SERVICE = "bilibili.app.viewunite.v1.View"
 
+    /** The episodes the 缓存 sheet offers. */
+    const val SECTIONS_FOR_CACHE = "bilibili.pgc.gateway.view.v1.View/SeasonSectionsForCache"
+
+    object SectionsReq {
+        const val SEASON_ID = 2
+    }
+
+    /** Its sections are laid out as [SectionData]. */
+    object SectionsReply {
+        const val SECTIONS = 1
+    }
+
     object ViewReq {
         const val EXTRA_CONTENT = 9
     }
@@ -178,6 +190,7 @@ internal object Viewunite {
         const val SEASON_TYPE = 3
         const val SHOW_SEASON_TYPE = 4
         const val RIGHTS = 5
+        const val USER_STATUS = 6
         const val STAT = 8
         const val MODE = 9
         const val PUBLISH = 10
@@ -188,6 +201,7 @@ internal object Viewunite {
         const val SHARE_URL = 22
         const val TITLE = 24
         const val HORIZONTAL_COVER = 25
+        const val CACHE_AUTH_CONFIG = 29
     }
 
     object SeasonType {
@@ -199,7 +213,13 @@ internal object Viewunite {
     }
 
     object OgvRights {
+        const val ALLOW_DOWNLOAD = 1
         const val CAN_WATCH = 3
+        const val ONLY_VIP_DOWNLOAD = 15
+    }
+
+    object OgvUserStatus {
+        const val PAY = 4
     }
 
     object OgvStat {
@@ -208,6 +228,7 @@ internal object Viewunite {
     }
 
     object Rights {
+        const val ALLOW_DOWNLOAD = 1
         const val AREA_LIMIT = 7
     }
 

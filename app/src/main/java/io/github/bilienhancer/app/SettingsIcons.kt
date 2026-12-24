@@ -90,6 +90,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.BACKGROUND_PLAY -> SettingsIcons.Headphones
     Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
     Features.SCREEN_CAST -> SettingsIcons.Cast
+    Features.BANGUMI_CACHE -> SettingsIcons.Download
     Features.BLOCK_P2P -> SettingsIcons.ShareOff
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX

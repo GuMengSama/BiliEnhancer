@@ -1,6 +1,11 @@
 package io.github.bilienhancer.hook
 
 import android.content.Context
+import io.github.bilienhancer.core.CdnNodes
+import io.github.bilienhancer.core.RegionCdn
+import io.github.bilienhancer.core.RegionUnlock
+import io.github.bilienhancer.net.CdnHttp
+import io.github.bilienhancer.net.RegionHttp
 
 /** The host's signed-in account and its request signer, looked up on each use. */
 internal class HostAccount(private val classLoader: ClassLoader, private val context: () -> Context?) {
@@ -17,4 +22,12 @@ internal class HostAccount(private val classLoader: ClassLoader, private val con
         val account = accounts.getMethod("get", Context::class.java).invoke(null, context())
         accounts.getMethod("getAccessKey").invoke(account) as? String
     }.getOrNull()
+}
+
+/** Lets the rules of this process ask parse servers in the name of the host's account. */
+internal fun startRegionUnlock(classLoader: ClassLoader, hostVersionCode: Long?) {
+    val account = HostAccount(classLoader, ReportSender.Companion::currentApplication)
+    RegionUnlock.build = hostVersionCode
+    RegionUnlock.servers = RegionHttp(account::sign, account::accessKey)
+    RegionCdn.nodes = CdnNodes(CdnHttp())
 }

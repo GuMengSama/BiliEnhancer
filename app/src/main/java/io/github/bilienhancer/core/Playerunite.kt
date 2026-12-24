@@ -290,6 +290,13 @@ internal object Playerunite {
     }
 }
 
+/** Marks a StreamInfo as available once its quality has a usable video URL. */
+internal fun ProtoMessage.markStreamAvailable() {
+    if (bool(Playerunite.StreamInfo.NEED_VIP) != true) return
+    remove(Playerunite.StreamInfo.NEED_VIP)
+    setVarint(Playerunite.StreamInfo.VIP_FREE, 1)
+}
+
 /** The `play_arc_conf` entry for [type] that the client reads as playable and not disabled. */
 internal fun supportedConf(type: Long): ByteArray = ProtoMessage.build { entry ->
     entry.setVarint(Playerunite.ArcConfsEntry.KEY, type)

@@ -115,7 +115,7 @@ class RegionUnlockTest : RegionTest() {
     }
 
     @Test
-    fun aReplyThatIsNotRestrictedAndADownloadStayAsTheyAreAndAskNobody() {
+    fun aReplyThatIsNotRestrictedStaysAsItIsAndAsksNobody() {
         val servers = serve(Region.HK to ok())
         val router = router(Region.HK)
         val plain = fixture(playViewDir, "plain.bin")
@@ -123,6 +123,7 @@ class RegionUnlockTest : RegionTest() {
 
         assertSame(plain, router.play(reply = plain))
         assertSame(paywalled, router.play(reply = paywalled))
+        assertNull(router.prepareMoss(PLAY, playRequest(download = 1))!!.recover(6002003))
         assertSame(restricted, router.play(playRequest(download = 1)))
         assertEquals(0, servers.asked.size)
     }
@@ -347,6 +348,26 @@ class RegionUnlockTest : RegionTest() {
 
         assertEquals("番剧地区解锁失败\n台湾：未设置解析服务器", edited.failure())
         assertEquals(0, servers.asked.size)
+    }
+
+    @Test
+    fun aMemberQualityWithAStreamIsAvailableForPlaybackAndDownload() {
+        val body = playurl()
+        body.getJSONObject("dash").getJSONArray("video").put(
+            JSONObject().put("id", 112).put("codecid", 7).put("base_url", "https://v/112"),
+        )
+        serve(Region.HK to ok(body))
+        val router = router(Region.HK, booleans = mapOf(Features.BANGUMI_CACHE to true, Features.VIDEO_QUALITY to false))
+
+        for (download in 0..2) {
+            val edited = router.play(playRequest(qn = 112, download = download))
+            assertEquals(112L, edited.vod().varint(1))
+            val stream = edited.streams().getValue(112)
+            assertEquals("https://v/112", stream.message(2)!!.string(1))
+            assertNull(stream.message(1)!!.bool(6))
+            assertEquals(true, stream.message(1)!!.bool(14))
+            assertEquals(true, edited.streams().getValue(125).message(1)!!.bool(6))
+        }
     }
 
     @Test

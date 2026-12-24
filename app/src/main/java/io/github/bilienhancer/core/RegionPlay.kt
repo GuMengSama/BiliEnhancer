@@ -105,8 +105,8 @@ internal object RegionPlay {
     /** `Stream.segment_video`, which is MP4 rather than DASH. */
     private const val SEGMENT_VIDEO = 3
 
-    /** What the player asked for. [codec] is a `codecid`. */
-    private class Wanted(val qn: Int, val codec: Long?)
+    /** What the player, or a [download], asked for. [codec] is a `codecid`. */
+    private class Wanted(val qn: Int, val codec: Long?, val download: Boolean)
 
     /** A reply with video to play. [formats] has each quality once, and [videos] maps those with a URL to their entries. */
     private class Playable(
@@ -161,20 +161,26 @@ internal object RegionPlay {
     /** What the asked regions said, and the first of them with video. */
     private class Answers(val replies: Map<Region, RegionReply>, val found: Pair<Region, Playable>? = null)
 
-    fun prepare(request: ByteArray): Exchange? {
+    /** For the player. */
+    fun prepare(request: ByteArray): Exchange? = prepare(request, download = false)
+
+    /** For the 缓存 sheet, which asks for the qualities of an episode, and for the download itself. */
+    fun prepareDownload(request: ByteArray): Exchange? = prepare(request, download = true)
+
+    private fun prepare(request: ByteArray, download: Boolean): Exchange? {
         val servers = RegionUnlock.configured()
         val client = RegionUnlock.servers
         if (servers.isEmpty() || client == null) return null
         val message = ProtoMessage.parse(request)
         val vod = message.message(PlayViewUniteReq.VOD) ?: return null
-        if ((vod.varint(VideoVod.DOWNLOAD) ?: 0) > 0) return null
+        if ((vod.varint(VideoVod.DOWNLOAD) ?: 0) > 0 != download) return null
         val codec = when (vod.varint(VideoVod.PREFER_CODEC_TYPE)) {
             1L -> 7L
             2L -> 12L
             3L -> 13L
             else -> null
         }
-        val wanted = Wanted(vod.varint(VideoVod.QN)?.toInt() ?: 0, codec)
+        val wanted = Wanted(vod.varint(VideoVod.QN)?.toInt() ?: 0, codec, download)
         val aid = vod.varint(VideoVod.AID) ?: 0
         val cid = vod.varint(VideoVod.CID) ?: 0
         // What [recover] builds comes to [edit] too, and is not Bilibili's.
@@ -184,7 +190,7 @@ internal object RegionPlay {
             if (unlock(reply, cid, wanted, servers, client)) {
                 reply.toByteArray()
             } else {
-                if (!rebuilt && plays(reply)) {
+                if (!rebuilt && !download && plays(reply)) {
                     RegionUnlock.playedByBilibili(cid)
                     reply.message(PlayViewUniteReply.PLAY_ARC)?.varint(PlayArc.CID)?.let(RegionUnlock::playedByBilibili)
                 }
@@ -192,21 +198,23 @@ internal object RegionPlay {
             }
         }
 
-        // Only Southeast Asia has episodes Bilibili knows nothing of. The others get a reply, without streams.
-        val overseas = servers.filterKeys { it == Region.TH }
-        val seasonId = message.extraId("season_id")
-        val episodeId = message.extraId("ep_id").takeIf { it > 0 } ?: StandInId.episodeOf(cid) ?: 0
-        if (overseas.isEmpty() || episodeId == 0L && seasonId == 0L) return Exchange(request, edit)
+        // Only Southeast Asia has episodes Bilibili knows nothing of. The others get a reply, without streams, unless it is for a download.
+        val able = if (download) servers else servers.filterKeys { it == Region.TH }
+        // The 缓存 sheet asks for the qualities of an episode by its video alone.
+        val listed = if (download) RegionUnlock.listed(cid)?.takeIf { aid == 0L || it.aid == aid } else null
+        val seasonId = message.extraId("season_id").takeIf { it > 0 } ?: listed?.seasonId ?: 0
+        val episodeId = message.extraId("ep_id").takeIf { it > 0 } ?: listed?.id ?: StandInId.episodeOf(cid) ?: 0
+        if (able.isEmpty() || episodeId == 0L && seasonId == 0L) return Exchange(request, edit)
         if (StandInId.isOne(cid)) {
             vod.remove(VideoVod.AID)
             vod.remove(VideoVod.CID)
         }
         fun recover(code: Int): ByteArray? {
-            if (code !in REGION_REFUSALS) return null
+            if (code !in if (download) DOWNLOAD_REFUSALS else REGION_REFUSALS) return null
             val episode = if (episodeId > 0) EpisodeIds.of(episodeId, seasonId, aid, cid)
             else RegionSeason.ask(seasonId, episodeId = 0)?.episodeOf(aid, cid) ?: return null
             rebuilt = true
-            return rebuild(episode, wanted, overseas, client)
+            return rebuild(episode, wanted, able, client)
         }
         return Exchange(message.toByteArray(), edit, ::recover)
     }
@@ -343,7 +351,8 @@ internal object RegionPlay {
 
     /** Puts [found] in [reply] and lets the calls that follow know which region has the episode. */
     private fun play(reply: ProtoMessage, episode: EpisodeIds, region: Region, found: Playable, wanted: Wanted) {
-        RegionUnlock.remember(episode.cid, Unlocked(region, episode.id, episode.seasonId))
+        val unlocked = Unlocked(region, episode.id, episode.seasonId)
+        if (wanted.download) RegionUnlock.rememberDownload(episode.cid, unlocked) else RegionUnlock.remember(episode.cid, unlocked)
         RegionCdn.apply(region, found.videos.values.flatten() + found.audios)
         if (!reply.has(PlayViewUniteReply.VOD_INFO)) reply.addMessage(PlayViewUniteReply.VOD_INFO, ByteArray(0))
         fill(checkNotNull(reply.message(PlayViewUniteReply.VOD_INFO)), found, wanted)
@@ -421,7 +430,10 @@ internal object RegionPlay {
             val video = videos[format.optInt("quality")]
             val info = ProtoMessage.build {
                 it.writeJson(format, STREAM_INFO_FIELDS)
-                if (video != null) it.setVarint(StreamInfo.INTACT, 1)
+                if (video != null) {
+                    it.setVarint(StreamInfo.INTACT, 1)
+                    it.markStreamAvailable()
+                }
             }
             vod.addMessage(
                 VodInfo.STREAM_LIST,

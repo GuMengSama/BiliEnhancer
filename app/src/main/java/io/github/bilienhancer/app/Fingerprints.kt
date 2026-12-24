@@ -7,6 +7,7 @@ import io.github.bilienhancer.core.UI_REPORT_BODY
 import io.github.bilienhancer.core.INFO_EYES_UPLOAD
 import io.github.bilienhancer.core.SharePrivacy
 import io.github.bilienhancer.core.FakeWifi
+import io.github.bilienhancer.core.MEMBER_CHECK
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.NEURON_LOGGER_INFO
 import io.github.bilienhancer.core.STORY_SHOWN_IDS
@@ -64,6 +65,13 @@ object Fingerprints {
                     null, null, null, "float", "boolean", "boolean")
                 modifiers(Modifier.STATIC)
                 returnType("void")
+            }
+        }
+        put(MEMBER_CHECK.id) {
+            matcher {
+                usingStrings("check vip user info: ")
+                modifiers(Modifier.STATIC)
+                paramCount(1)
             }
         }
         put(FakeWifi.reachabilityCurrent.id) {

@@ -94,7 +94,7 @@ internal object VideoQuality {
                 val codec = entry.value.varint(DashVideo.CODECID)?.takeIf { it > 0 } ?: continue
                 codecs.getOrPut(qn) { linkedSetOf() }.add(codec)
             }
-            if (trial.value && syncUi.value) info.markAvailable()
+            if (trial.value && syncUi.value) info.markStreamAvailable()
             if (!highest.value) continue
             if (multi != null) {
                 multi.prioritize(MultiDashVideo.DASH_VIDEOS, videos, valid.map { Representation(it.index, qn, it.value) })
@@ -123,20 +123,14 @@ internal object VideoQuality {
 
     private fun ProtoMessage.hasUrl() = !string(DashVideo.BASE_URL).isNullOrBlank() || strings(DashVideo.BACKUP_URL).any { it.isNotBlank() }
 
-    private fun ProtoMessage.markAvailable() {
-        if (bool(StreamInfo.NEED_VIP) != true) return
-        remove(StreamInfo.NEED_VIP)
-        setVarint(StreamInfo.VIP_FREE, 1)
-    }
-
     private fun ProtoMessage.syncPanel(playable: Set<Int>) {
         fun available(info: ProtoMessage) = info.varint(StreamInfo.QUALITY)?.toInt() in playable
         for (item in messages(QnPanel.ITEMS)) {
-            item.message(QnPanel.STREAM_INFO)?.takeIf(::available)?.markAvailable()
+            item.message(QnPanel.STREAM_INFO)?.takeIf(::available)?.markStreamAvailable()
             val group = item.message(QnPanel.GROUP) ?: continue
             val infos = group.messages(QnGroup.STREAM_INFOS).filter(::available)
             if (infos.isEmpty()) continue
-            infos.forEach { it.markAvailable() }
+            infos.forEach { it.markStreamAvailable() }
             if (group.bool(QnGroup.NEED_VIP) == true) {
                 group.remove(QnGroup.NEED_VIP)
                 group.setVarint(QnGroup.VIP_FREE, 1)

@@ -241,10 +241,9 @@ class RegionPlayTest : RegionTest() {
     }
 
     @Test
-    fun theRefusalStandsForADownloadAVideoAndWithoutASoutheastAsiaServer() {
+    fun theRefusalStandsForAVideoAndWithoutASoutheastAsiaServer() {
         val servers = serve(Region.TH to ok(), Region.HK to ok())
 
-        assertNull(router(Region.TH).prepareMoss(PLAY, request(download = 1))!!.recover(-404))
         assertNull(router(Region.TH).refused(request(aid = 5, cid = 99, extra = emptyArray())))
         assertNull(router(Region.TH).refused(request(extra = arrayOf("ep_id" to ""))))
         assertNull(router(Region.HK, Region.TW).refused())
@@ -256,7 +255,7 @@ class RegionPlayTest : RegionTest() {
         val servers = serve(Region.TH to ok())
         val call = router(Region.TH).prepareMoss(PLAY, request())!!
 
-        for (code in listOf(-352, -412, -101, -500, -509, -400)) assertNull("$code", call.recover(code))
+        for (code in listOf(6002003, -352, -412, -101, -500, -509, -400)) assertNull("$code", call.recover(code))
         assertEquals(0, servers.asked.size)
         assertNotNull(call.recover(-10403))
     }

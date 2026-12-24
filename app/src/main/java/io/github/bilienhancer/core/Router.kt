@@ -288,7 +288,8 @@ class Router(
         }
     }
 
-    private fun usable(entry: Entry<*>): Boolean = live(entry.feature.key)
+    private fun usable(entry: Entry<*>): Boolean =
+        live(entry.feature.key) && entry.rule.needs?.let(::live) != false
 
     private fun hit(entry: Entry<*>, counted: Long) {
         val key = entry.feature.key

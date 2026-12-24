@@ -1,5 +1,7 @@
 package io.github.bilienhancer.core
 
+import java.util.concurrent.ConcurrentHashMap
+
 internal val regionDefault = IntSetting(
     "region_default", "默认解析地区", 0..Region.entries.size, 0,
     needs = { Region.entries.getOrNull(it - 1)?.server },
@@ -17,6 +19,9 @@ internal val regionCdnAuto = BoolSetting("region_cdn_auto", "自动选择最快�
 
 /** The codes Bilibili refuses a season or an episode of another region with: that it does not exist, or that the region is wrong. */
 internal val REGION_REFUSALS = setOf(-404, -10403)
+
+/** A download also gets the player's own code, in place of a reply without streams. */
+internal val DOWNLOAD_REFUSALS = REGION_REFUSALS + 6002003
 
 /** An episode that a parse server played. [current] until Bilibili plays it itself. */
 data class Unlocked(val region: Region, val episodeId: Long, val seasonId: Long, val current: Boolean = true)
@@ -37,6 +42,7 @@ internal object StandInId {
 
 object RegionUnlock {
     private const val REMEMBERED = 200
+    private const val LISTED = 5000
     private const val OVERSEAS_BUILD = "1080003"
 
     /** Set by the host runtime before the hooks install. Without it no parse server is asked. */
@@ -57,6 +63,11 @@ object RegionUnlock {
         }
     }
 
+    /** Like [remember], but what is known from playing stands: the 缓存 sheet asks about the episode on screen too. */
+    fun rememberDownload(cid: Long, unlocked: Unlocked) {
+        synchronized(played) { if (cid !in played) played[cid] = unlocked }
+    }
+
     /** Notes that Bilibili now plays [cid] itself. Its region is still the first to ask, should Bilibili refuse it again. */
     fun playedByBilibili(cid: Long) {
         synchronized(played) { played[cid]?.let { played[cid] = it.copy(current = false) } }
@@ -73,7 +84,34 @@ object RegionUnlock {
         return known?.region ?: Region.entries.getOrNull(regionDefault.value - 1)
     }
 
-    internal fun forget() = synchronized(played) { played.clear() }
+    /** By cid, the episodes of the pages opened last. */
+    private val listed = object : LinkedHashMap<Long, EpisodeIds>() {
+        override fun removeEldestEntry(eldest: Map.Entry<Long, EpisodeIds>) = size > LISTED
+    }
+
+    internal fun list(episodes: List<EpisodeIds>) = synchronized(listed) {
+        for (episode in episodes) {
+            listed.remove(episode.cid)
+            listed[episode.cid] = episode
+        }
+    }
+
+    internal fun listed(cid: Long): EpisodeIds? = synchronized(listed) { listed[cid] }
+
+    /** The seasons opened so far whose paid episodes are all of another region. */
+    private val restricted: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    internal fun restrict(seasonId: Long) {
+        restricted.add(seasonId)
+    }
+
+    internal fun isRestricted(seasonId: Long): Boolean = seasonId in restricted
+
+    internal fun forget() {
+        restricted.clear()
+        synchronized(played) { played.clear() }
+        synchronized(listed) { listed.clear() }
+    }
 
     /** The regions with a server address, in [Region] order. */
     fun configured(): Map<Region, String> = Region.entries.filter { it.server.value.isNotEmpty() }.associateWith { it.server.value }
@@ -90,6 +128,7 @@ internal val regionUnlock = Feature(
     summary = "需填写解析服务器",
     category = Category.REGION,
     defaultOn = false,
+    subprocesses = setOf(Contract.DOWNLOAD_PROCESS),
     extraSettings = Region.entries.map { it.server } + ServerCheckItem("region_check", "测试连接") + regionDefault + regionCredential +
         Region.entries.map { it.cdn } + regionCdnAuto + CdnTestItem("region_cdn_test", "番剧 CDN 测速", "每次最多用 22 MB 流量"),
     rules = listOf(

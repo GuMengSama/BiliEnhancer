@@ -16,7 +16,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "画质与码率 · 恰饭 · 下载与数据 · 后台、小窗与投屏", CategoryGroup.PAGE),
+    PLAYER("视频播放", "画质与码率 · 恰饭 · 下载与数据 · 后台、小窗、投屏与番剧缓存", CategoryGroup.PAGE),
     REGION("番剧解锁", "解析服务器 · 账号密钥 · CDN", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
@@ -108,6 +108,9 @@ sealed interface Rule {
 
     val versions: Versions
 
+    /** Another feature, by key, that must be on too for the rule to run. */
+    val needs: String? get() = null
+
     /**
      * [rpc] is `"bilibili.app.dynamic.v2.Dynamic/DynAll"`. [edit] rewrites the protobuf wire bytes of the reply. A rule
      * whose [prepare] returns null sits out that call.
@@ -116,6 +119,7 @@ sealed interface Rule {
         val rpc: String,
         override val optional: Boolean = false,
         override val versions: Versions = Versions.ALL,
+        override val needs: String? = null,
         val prepare: ((ByteArray) -> Exchange?)? = null,
         val edit: (ByteArray) -> ByteArray,
     ) : Rule {
@@ -142,7 +146,13 @@ sealed interface Rule {
         override val point get() = kind.id
     }
 
-    data class Method(val target: MethodRef, override val optional: Boolean = false, override val versions: Versions = Versions.ALL, val decide: (Call) -> Outcome) : Rule {
+    data class Method(
+        val target: MethodRef,
+        override val optional: Boolean = false,
+        override val versions: Versions = Versions.ALL,
+        override val needs: String? = null,
+        val decide: (Call) -> Outcome,
+    ) : Rule {
         override val kind get() = AdapterKind.METHOD
         override val route get() = "${target.className}.${target.name}"
         override val point get() = target.id
@@ -347,7 +357,7 @@ class Feature(
     val extraSettings: List<FeatureItem> = emptyList(),
     /** Active with no switch: whatever the stored flag says, the feature is on, and its [setting] decides what it does. */
     val alwaysOn: Boolean = false,
-    /** The [Contract.SUPPORTED_SUBPROCESSES] its method rules also hook. */
+    /** The [Contract.SUPPORTED_SUBPROCESSES] its rules also run in. */
     val subprocesses: Set<String> = emptySet(),
     /** Bilibili reads it only while starting, so a change shows from its next cold start. Settings pages say so. */
     val needsRestart: Boolean = false,
