@@ -10,7 +10,6 @@ import org.json.JSONObject
 data class CategorySpec(
     val key: String,
     val label: String,
-    val summary: String,
     val color: Int,
     val brightColor: Int,
     val actions: List<String>,
@@ -114,7 +113,6 @@ object SponsorContributor {
         CategorySpec(
             key = c.key,
             label = c.label,
-            summary = categorySummary(c),
             color = c.solidColor,
             brightColor = c.color or 0xFF000000.toInt(),
             actions = c.actions,
@@ -123,7 +121,6 @@ object SponsorContributor {
     } + CategorySpec(
         key = FullLabel.EXCLUSIVE_ACCESS.key,
         label = FullLabel.EXCLUSIVE_ACCESS.label,
-        summary = "用于整段视频标签，例如仅限会员或抢先看的内容。",
         color = 0xFF00543A.toInt(),
         brightColor = 0xFF00C48C.toInt(),
         actions = listOf(SponsorBlock.ACTION_FULL),
@@ -357,19 +354,5 @@ object SponsorContributor {
         }
     } catch (_: Exception) {
         CapabilityRole.UNKNOWN
-    }
-
-    private fun categorySummary(category: SegmentCategory): String = when (category) {
-        SegmentCategory.SPONSOR -> "付费推广、推荐和直接广告。"
-        SegmentCategory.SELFPROMO -> "UP 主引流、关注提醒、推广其他内容。"
-        SegmentCategory.INTERACTION -> "点赞、投币、评论等互动号召。"
-        SegmentCategory.INTRO -> "与正文关系不大的固定开场。"
-        SegmentCategory.OUTRO -> "结束卡、鸣谢和结尾引导。"
-        SegmentCategory.PREVIEW -> "下集预告、前情提要和重复回顾。"
-        SegmentCategory.FILLER -> "与主线关系较弱的灌水片段。"
-        SegmentCategory.MUSIC_OFFTOPIC -> "与内容无关的纯音乐或演奏片段。"
-        SegmentCategory.PADDING -> "视频开头或结尾的黑屏、静止画面等无内容部分。"
-        SegmentCategory.JUMPSCARE -> "突然的巨响、跳吓画面等。服务端标记为静音，本模块按跳过处理。"
-        SegmentCategory.POI_HIGHLIGHT -> "值得直接空降或重点标记的内容。"
     }
 }
