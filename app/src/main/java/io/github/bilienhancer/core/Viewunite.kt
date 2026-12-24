@@ -292,6 +292,7 @@ internal object Viewunite {
     }
 
     object RelateCardType {
+        const val UNKNOWN = 0L
         const val AV = 1L
         const val BANGUMI = 2L
         const val RESOURCE = 3L
@@ -315,6 +316,11 @@ internal object Viewunite {
 
     object RelatesFeedReply {
         const val RELATES = 1
+        const val PAGINATION = 2
+    }
+
+    object Pagination {
+        const val NEXT = 2
     }
 
     object ViewEndPageReply {

@@ -18,19 +18,90 @@ private enum class RelateCardKind(val key: String, val label: String, vararg val
     HISTORY("history", "历史视频", Viewunite.RelateCardType.HISTORY),
 }
 
-/** Drops the cards that [unwanted], read at call time, says yes to. When it is null the bytes pass through unparsed. */
-private fun dropRules(unwanted: () -> ((ProtoMessage) -> Boolean)?): List<Rule> {
-    fun rule(method: String, relatesOf: (ProtoMessage) -> List<RelateCards>) = Rule.Moss("${Viewunite.SERVICE}/$method") { bytes ->
-        val drop = unwanted()
-        if (drop == null) bytes else ProtoMessage.edit(bytes) { reply -> relatesOf(reply).forEach { it.drop(drop) } }
+/** The queue that background play and the mini player go on with. */
+private object ContinuousPlay {
+    const val RPC = "bilibili.app.view.v1.View/ContinuousPlay"
+
+    object Reply {
+        const val RELATES = 1
     }
-    return listOf(
-        rule("View", ::viewRelates),
-        rule("RelatesFeed", ::feedRelates),
-        rule("ViewEndPage", ::endPageRelates),
-        rule("AIRelateAsync", ::asyncRelates),
-    )
+
+    object Relate {
+        const val TITLE = 3
+    }
 }
+
+/** The host shows nothing for a card of this type. */
+private val stubCard = ProtoMessage.build {
+    it.setVarint(Viewunite.RelateCard.RELATE_CARD_TYPE, Viewunite.RelateCardType.UNKNOWN)
+    it.addMessage(Viewunite.RelateCard.BASIC_INFO, ByteArray(0))
+}
+
+/** Each stubbed page makes the host load the next one, which would never end when a filter matches every card. */
+private const val MAX_STUBBED_IN_A_ROW = 5
+
+/**
+ * How many RelatesFeed pages in a row got a [stubCard], over both features. They edit the same page one after the other,
+ * so a page that keeps a card ends the row only when another page arrives: until then the other feature may still empty it.
+ */
+private object StubbedPages {
+    private var inARow = 0
+    private var kept: ByteArray? = null
+
+    @Synchronized
+    fun begin(page: ByteArray) {
+        if (kept != null && kept !== page) inARow = 0
+        kept = null
+    }
+
+    @Synchronized
+    fun keep(page: ByteArray) {
+        kept = page
+    }
+
+    /** False when the row is as long as it may get. */
+    @Synchronized
+    fun add(): Boolean {
+        if (inARow == MAX_STUBBED_IN_A_ROW) return false
+        inARow++
+        return true
+    }
+
+    @Synchronized
+    fun reset() {
+        inARow = 0
+        kept = null
+    }
+}
+
+/** Null [unwanted] passes the bytes through unparsed. */
+private fun dropCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean)?, relatesOf: (ProtoMessage) -> List<RelateCards>): ByteArray =
+    if (unwanted == null) bytes else ProtoMessage.edit(bytes) { reply -> relatesOf(reply).forEach { it.drop(unwanted) } }
+
+/** The host stops loading more after a page without cards, so a page emptied here gets a [stubCard]. */
+private fun dropFeedCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean)?): ByteArray {
+    if (unwanted == null) return bytes
+    StubbedPages.begin(bytes)
+    val reply = ProtoMessage.parse(bytes)
+    fun cards() = reply.messages(Viewunite.RelatesFeedReply.RELATES)
+    if (cards().all { it.toByteArray().contentEquals(stubCard) }) return bytes
+    feedRelates(reply).forEach { it.drop(unwanted) }
+    if (cards().isNotEmpty()) return reply.toByteArray().also(StubbedPages::keep)
+    val next = reply.message(Viewunite.RelatesFeedReply.PAGINATION)?.string(Viewunite.Pagination.NEXT)
+    if (!next.isNullOrEmpty() && StubbedPages.add()) reply.addMessage(Viewunite.RelatesFeedReply.RELATES, stubCard)
+    return reply.toByteArray()
+}
+
+/** Drops the cards that [unwanted], read at call time, says yes to. */
+private fun dropRules(unwanted: () -> ((ProtoMessage) -> Boolean)?): List<Rule> = listOf(
+    Rule.Moss("${Viewunite.SERVICE}/View") {
+        StubbedPages.reset()
+        dropCards(it, unwanted(), ::viewRelates)
+    },
+    Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { dropFeedCards(it, unwanted()) },
+    Rule.Moss("${Viewunite.SERVICE}/ViewEndPage") { dropCards(it, unwanted(), ::endPageRelates) },
+    Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { dropCards(it, unwanted(), ::asyncRelates) },
+)
 
 private val relateFilterTypes = MultiChoiceSetting(
     "relate_filter_types",
@@ -64,15 +135,20 @@ private val relateKeywordsSetting = LinesSetting(
 
 private val compiledRelateKeywords = CompiledMatchers(relateKeywordsSetting)
 
-private fun withBlockedTitle(): ((ProtoMessage) -> Boolean)? {
+private fun withBlockedTitle(titlesOf: (ProtoMessage) -> List<String>): ((ProtoMessage) -> Boolean)? {
     val matchers = compiledRelateKeywords.matchers()
-    return if (matchers.isEmpty()) null else { card ->
-        val info = card.message(Viewunite.RelateCard.BASIC_INFO)
-        // The page can show either one.
-        listOfNotNull(info?.string(Viewunite.CardBasicInfo.TITLE), info?.string(Viewunite.CardBasicInfo.TRANSLATED_TITLE))
-            .any { title -> matchers.any { it.matches(title) } }
-    }
+    return if (matchers.isEmpty()) null else { card -> titlesOf(card).any { title -> matchers.any { it.matches(title) } } }
 }
+
+private fun cardTitles(card: ProtoMessage): List<String> {
+    val info = card.message(Viewunite.RelateCard.BASIC_INFO)
+    // The page can show either one.
+    return listOfNotNull(info?.string(Viewunite.CardBasicInfo.TITLE), info?.string(Viewunite.CardBasicInfo.TRANSLATED_TITLE))
+}
+
+private fun queueTitles(relate: ProtoMessage): List<String> = listOfNotNull(relate.string(ContinuousPlay.Relate.TITLE))
+
+private fun queueRelates(reply: ProtoMessage): List<RelateCards> = listOf(RelateCards(reply, ContinuousPlay.Reply.RELATES))
 
 internal val relateKeyword = Feature(
     key = Features.RELATE_KEYWORD,
@@ -82,5 +158,6 @@ internal val relateKeyword = Feature(
     category = Category.PLAYER,
     defaultOn = false,
     setting = relateKeywordsSetting,
-    rules = dropRules(::withBlockedTitle),
+    rules = dropRules { withBlockedTitle(::cardTitles) } +
+        Rule.Moss(ContinuousPlay.RPC) { dropCards(it, withBlockedTitle(::queueTitles), ::queueRelates) },
 )

@@ -32,6 +32,15 @@ class RelateFilterTest : ViewuniteTest() {
     private fun titlesOf(cards: List<ProtoMessage>) =
         cards.map { it.message(Viewunite.RelateCard.BASIC_INFO)?.string(Viewunite.CardBasicInfo.TITLE) }
 
+    /** A page the host would load another one after. */
+    private fun pageOf(vararg cards: ByteArray) = feedOf(cards.toList()) + proto {
+        message(Viewunite.RelatesFeedReply.PAGINATION) { string(Viewunite.Pagination.NEXT, "next") }
+    }
+
+    private fun startVideo() = edit(relateFilter, "View")(viewReply())
+
+    private fun isStubbed(reply: ByteArray) = typesOf(feedCards(reply)) == listOf(0L)
+
     private fun capturedCards(reply: ByteArray) = relatesIn(moduleOf(reply, relatedRecommend))
 
     @Test
@@ -98,6 +107,96 @@ class RelateFilterTest : ViewuniteTest() {
             assertArrayEquals(feature.key, endPage(wanted), edit(feature, "ViewEndPage")(endPage(unwanted, wanted)))
             assertArrayEquals(feature.key, async(wanted), edit(feature, "AIRelateAsync")(async(unwanted, wanted)))
         }
+    }
+
+    @Test
+    fun aCapturedPageLeftEmptyKeepsItsPaginationAndGetsAStub() {
+        startVideo()
+        select(types = "video")
+        val page = edit(relateAd, "RelatesFeed")(fixture("bilibili.app.viewunite.v1.View_RelatesFeed", "ad-video-2.bin"))
+        val (after, count) = Blocked.tally { edit(relateFilter, "RelatesFeed")(page) }
+        assertEquals(feedCards(page).size.toLong(), count)
+        assertArrayEquals(byteArrayOf(0x08, 0, 0x62, 0), feedCards(after).single().toByteArray())
+        val withoutCards = { reply: ByteArray -> ProtoMessage.edit(reply) { it.remove(Viewunite.RelatesFeedReply.RELATES) } }
+        assertArrayEquals(withoutCards(page), withoutCards(after))
+    }
+
+    @Test
+    fun onlyAPageTheFeatureEmptiedAndThatHasANextGetsAStub() {
+        startVideo()
+        select(types = "live", keywords = "不想看")
+        val unwanted = card(Viewunite.RelateCardType.LIVE, "不想看")
+        for (feature in listOf(relateFilter, relateKeyword)) {
+            val feed = edit(feature, "RelatesFeed")
+            assertEquals(feature.key, 0, feed(feedOf(listOf(unwanted))).size)
+            val noNext = proto { message(Viewunite.RelatesFeedReply.PAGINATION) { varint(1, 20).string(Viewunite.Pagination.NEXT, "") } }
+            assertArrayEquals(feature.key, noNext, feed(feedOf(listOf(unwanted)) + noNext))
+            assertArrayEquals(feature.key, pageOf(), feed(pageOf()))
+            assertEquals(feature.key, listOf(1L), typesOf(feedCards(feed(pageOf(unwanted, card(1))))))
+        }
+    }
+
+    @Test
+    fun aStubIsLeftAloneByTheOtherFeatureAndByRelateAd() {
+        startVideo()
+        select(types = "live", keywords = "不想看\n/.*/")
+        val page = pageOf(card(Viewunite.RelateCardType.LIVE, "不想看"))
+        for ((first, second) in listOf(relateFilter to relateKeyword, relateKeyword to relateFilter)) {
+            val stubbed = edit(first, "RelatesFeed")(page)
+            for (feature in listOf(second, relateAd)) assertSame(feature.key, stubbed, edit(feature, "RelatesFeed")(stubbed))
+        }
+    }
+
+    @Test
+    fun fivePagesInARowGetAStubOverBothFeaturesUntilAPageKeepsACardOrAnotherVideoStarts() {
+        startVideo()
+        select(types = "live", keywords = "不想看")
+        val type = edit(relateFilter, "RelatesFeed")
+        val title = edit(relateKeyword, "RelatesFeed")
+        val unwanted = card(Viewunite.RelateCardType.LIVE, "不想看")
+        fun stubbedOf(pages: Int) = (1..pages).count { isStubbed((if (it % 2 == 0) type else title)(pageOf(unwanted))) }
+
+        assertEquals(5, stubbedOf(7))
+        type(pageOf())
+        type(feedOf(listOf(unwanted)))
+        assertEquals("pages that change nothing", 0, stubbedOf(1))
+        type(pageOf(unwanted, card(1)))
+        assertEquals("a kept card", 5, stubbedOf(7))
+        select(types = "live")
+        edit(relateKeyword, "View")(captured)
+        select(types = "live", keywords = "不想看")
+        assertEquals("another video", 5, stubbedOf(7))
+    }
+
+    @Test
+    fun aPageThatOneFeatureKeepsAndTheOtherEmptiesCountsAsEmptied() {
+        startVideo()
+        select(types = "live", keywords = "不想看")
+        val type = edit(relateFilter, "RelatesFeed")
+        val title = edit(relateKeyword, "RelatesFeed")
+        val emptiedTogether = { title(type(pageOf(card(Viewunite.RelateCardType.LIVE), card(1, "不想看")))) }
+        assertEquals(5, (1..7).count { isStubbed(emptiedTogether()) })
+        title(type(pageOf(card(1, "想看"))))
+        assertEquals(5, (1..7).count { isStubbed(emptiedTogether()) })
+    }
+
+    @Test
+    fun aKeywordDropsQueuedVideosByTitleAndTheTypeFilterLeavesTheQueueAlone() {
+        fun queued(title: String) = proto { varint(1, 7).string(3, title).string(7, "av").string(14, "不想看") }
+        fun queue(vararg videos: ByteArray) = proto { videos.forEach { message(1, it) } }
+        fun edit(feature: Feature) = feature.rules.filterIsInstance<Rule.Moss>().singleOrNull { it.rpc == "bilibili.app.view.v1.View/ContinuousPlay" }?.edit
+        val kept = queued("想看")
+        val untitled = proto { varint(1, 8) }
+        val byTitle = edit(relateKeyword)!!
+
+        select(types = "video", keywords = "不想看")
+        val (after, count) = Blocked.tally { byTitle(queue(queued("不想看这个"), kept, untitled)) }
+        assertArrayEquals(queue(kept, untitled), after)
+        assertEquals(1L, count)
+        assertEquals(0, byTitle(queue(queued("不想看"))).size)
+        val unmatched = queue(kept)
+        assertSame(unmatched, byTitle(unmatched))
+        assertEquals(null, edit(relateFilter))
     }
 
     @Test
