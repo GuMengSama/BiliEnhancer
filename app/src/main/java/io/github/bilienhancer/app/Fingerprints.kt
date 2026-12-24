@@ -267,6 +267,30 @@ object Fingerprints {
                 returnType("void")
             }
         }
+        put(point("com.bilibili.video.story.action.service.StorySeasonIaaCoordinator", "onEvent", "com.bilibili.gripper.api.ad.reward.RewardAdEpisodeSessionEvent")) {
+            matcher {
+                usingStrings("placement.access_ready", " action=await_user_navigation")
+                name("onEvent")
+                paramCount(1)
+                returnType("void")
+            }
+        }
+        // The view model's only other void methods with one parameter start no coroutine.
+        put(point("kntr.app.ad.func.reward.vm.q", "g", "kntr.app.ad.func.reward.vm.h")) {
+            matcher {
+                declaredClass { usingStrings("display reporting failed: ", "effectiveSource is null when calculating source string") }
+                paramCount(1)
+                returnType("void")
+                invokeMethods { add { name("launch\$default") } }
+            }
+        }
+        put(point("kntr.app.ad.biz.story.season.StorySeasonIaaCoordinator\$recover\$1", "invokeSuspend", "java.lang.Object")) {
+            matcher {
+                usingStrings("story_stream_check", "stream_missing", "reload_returned")
+                name("invokeSuspend")
+                paramCount(1)
+            }
+        }
         // MallPlayerSeekWidget3 is a copy of this class with the same logs, but not the stretch message.
         put(point(SEEK_WIDGET, "bindPlayerContainer", PLAYER_CONTAINER)) {
             matcher {

@@ -332,6 +332,15 @@ class RouterTest {
     }
 
     @Test
+    fun whatATransformCountsIsKeptEvenWhenItLeavesTheResult() {
+        val r = routerOf(listOf(Rule.Method(plainRef) { Outcome.Transform { value -> Blocked.add(1); value } }))
+        val outcome = r.decide(plainRef, Call(emptyList(), String::class.java)) as Outcome.Transform
+
+        assertEquals("v", outcome.result("v"))
+        assertEquals(HookStatus.Active(1), r.featureStatuses(installedPoints(plainRef)).single().status)
+    }
+
+    @Test
     fun failureOfOneFeatureDoesNotStopTheOthersOnTheSameRoute() {
         val bad = Feature("bad", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { error("x") }))
         val good = Feature("good", "t", "s", Category.HOME, true, listOf(Rule.Moss("r") { it + 9 }))

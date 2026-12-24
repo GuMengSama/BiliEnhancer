@@ -146,8 +146,8 @@ class Router(
      * to arguments it cannot take fails its feature, preserving any earlier rewrite while letting later rules decide.
      * Besides the rules that watched or rewrote, only the rule that wins counts as a hit, and only a hit keeps what its rule
      * counted. What an [Outcome.After] action counts is kept once it ran. [Outcome.Transform]s of several rules chain in
-     * order on the result, each counting a hit when it changes the value; once one transformed, later rules may only
-     * watch or transform too.
+     * order on the result, each counting a hit when it changes the value or counts something itself; once one transformed,
+     * later rules may only watch or transform too.
      */
     fun decide(ref: MethodRef, call: Call): Outcome {
         val entries = method[ref] ?: return Outcome.Proceed
@@ -208,9 +208,9 @@ class Router(
 
     private fun transformed(entry: Entry<Rule.Method>, transform: Pair<Outcome.Transform, Long>, returnType: Class<*>, value: Any?): Any? =
         try {
-            val result = transform.first.result(value)
+            val (result, counted) = Blocked.tally { transform.first.result(value) }
             check(fits(result, returnType)) { "invalid transformed return type" }
-            if (result !== value) hit(entry, transform.second)
+            if (result !== value) hit(entry, transform.second + counted) else if (counted > 0) hit(entry, counted)
             result
         } catch (failure: Throwable) {
             fail(entry.feature.key, failure)

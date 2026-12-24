@@ -64,7 +64,7 @@ internal fun downloadsEpisode(taskGroup: Any, video: String = VIDEO): Boolean = 
     .flatMap { it.fieldValues() }
     .any { it is Enum<*> && it.declaringJavaClass.name == "$video\$BizType" && it.name == "OGV" }
 
-private fun Any.fieldValues(): List<Any> = javaClass.declaredFields.filterNot { Modifier.isStatic(it.modifiers) || it.type.isPrimitive }
+internal fun Any.fieldValues(): List<Any> = javaClass.declaredFields.filterNot { Modifier.isStatic(it.modifiers) || it.type.isPrimitive }
     .mapNotNull { it.isAccessible = true; it.get(this) }
 
 private fun allowSections(bytes: ByteArray): ByteArray =
