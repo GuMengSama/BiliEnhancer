@@ -21,7 +21,9 @@ private fun editView(reply: ProtoMessage) {
 }
 
 // The async relate reply carries goods and video mention modules too, and the host adds them to the introduction.
+// Its CM replaces the one of the view reply, which is the ad under the player and not a related card.
 private fun editAsync(reply: ProtoMessage) {
+    Blocked.add(reply.remove(Viewunite.AIRelateAsyncReply.CM))
     Blocked.add(reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.removeIf(Viewunite.AsyncModule.MODULES, ::isPromotion) ?: 0)
 }
 

@@ -418,7 +418,7 @@ class RelateFilterContractTest : ViewuniteTest() {
     }
 
     @Test
-    fun endPageHalfAndAsyncCmAreLeftToRelateAd() {
+    fun endPageHalfAndAsyncCmAreLeftToTheAdFeatures() {
         configure(types = everyOption, keywords = "/.*/")
         val adFields = mapOf("ViewEndPage" to Viewunite.ViewEndPageReply.HALF, "AIRelateAsync" to Viewunite.AIRelateAsyncReply.CM)
         for ((method, field) in adFields) {

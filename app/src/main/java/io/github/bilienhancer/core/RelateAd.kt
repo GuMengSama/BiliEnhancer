@@ -61,10 +61,7 @@ private fun editEndPage(reply: ProtoMessage) {
     Blocked.add(reply.remove(Viewunite.ViewEndPageReply.HALF))
 }
 
-private fun editAsync(reply: ProtoMessage) {
-    Blocked.add(reply.remove(Viewunite.AIRelateAsyncReply.CM))
-    asyncRelates(reply).forEach(::filterCards)
-}
+private fun editAsync(reply: ProtoMessage) = asyncRelates(reply).forEach(::filterCards)
 
 internal val relateAd = Feature(
     key = Features.RELATE_AD,

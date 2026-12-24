@@ -103,4 +103,32 @@ class RelateAdTest : ViewuniteTest() {
         assertEquals(10, cardsOf(viewThenRelate).size)
         assertFalse(63L in moduleTypes(viewThenRelate))
     }
+
+    @Test
+    fun theAsyncReplysUnderPlayerAdIsLeftToViewAd() {
+        val cm = proto { string(1, "ad") }
+        fun async(cm: ByteArray?, vararg modules: ByteArray) = proto {
+            cm?.let { message(Viewunite.AIRelateAsyncReply.CM, it) }
+            message(Viewunite.AIRelateAsyncReply.MODULE) { modules.forEach { message(Viewunite.AsyncModule.MODULES, it) } }
+        }
+        fun relates(vararg cards: ByteArray) = module(relatedRecommend) {
+            message(Viewunite.Module.RELATES) { cards.forEach { message(Viewunite.Relates.CARDS, it) } }
+        }
+        val goods = module(Viewunite.ModuleType.MERCHANDISE)
+        val ad = relateCard(CM, 1)
+        val video = relateCard(AV, 2)
+        val before = async(cm, goods, relates(ad, video))
+        val viewAdEdit = edit(viewAd, "AIRelateAsync")
+        val relateAdEdit = edit(relateAd, "AIRelateAsync")
+
+        val (viewAdOnly, viewAdCount) = Blocked.tally { viewAdEdit(before) }
+        val (relateAdOnly, relateAdCount) = Blocked.tally { relateAdEdit(before) }
+
+        assertArrayEquals(async(null, relates(ad, video)), viewAdOnly)
+        assertEquals(2L, viewAdCount)
+        assertArrayEquals(async(cm, goods, relates(video)), relateAdOnly)
+        assertEquals(1L, relateAdCount)
+        assertArrayEquals(async(null, relates(video)), relateAdEdit(viewAdOnly))
+        assertArrayEquals(async(null, relates(video)), viewAdEdit(relateAdOnly))
+    }
 }
