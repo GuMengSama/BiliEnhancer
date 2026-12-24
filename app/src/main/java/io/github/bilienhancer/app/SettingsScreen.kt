@@ -219,6 +219,7 @@ fun SettingsScreen(
     link: Link,
     report: StoredReport?,
     rescan: Rescan,
+    backup: ConfigBackup,
     onToggle: (Feature, Boolean) -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
     onLinesSetting: (LinesSetting, String) -> Unit,
@@ -285,6 +286,7 @@ fun SettingsScreen(
                         diagnostics = diagnostics,
                         state = state,
                         list = homeList,
+                        backup = backup,
                         onOpenStatus = { page = Page.Status(Page.Home) },
                         onIntSetting = onIntSetting,
                     )

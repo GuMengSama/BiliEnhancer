@@ -10,6 +10,7 @@ import android.os.Binder
 import android.os.Bundle
 import android.util.Log
 import androidx.core.content.edit
+import io.github.bilienhancer.core.ConfigImport
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
@@ -71,6 +72,19 @@ internal val configWriteLock = Any()
 /** Shown when a conditional put finds a value already stored. [PutResult.kept] carries that value. */
 internal const val ALREADY_SET_REASON = "已有设置"
 
+internal fun SharedPreferences.Editor.put(write: Write) {
+    when (write) {
+        is Write.Flag -> putBoolean(write.key, write.on)
+        is Write.Number -> putInt(write.key, write.value)
+        is Write.Text -> putString(write.key, write.text)
+    }
+}
+
+/** Stores every entry of [import], clearing the ones it resets. */
+internal fun SharedPreferences.Editor.put(import: ConfigImport) {
+    for ((key, write) in import.entries) if (write == null) remove(key) else put(write)
+}
+
 /** Saves [value] under [key] when [Write.parse] accepts it. [prefs] is asked for only then, and null means no framework link. */
 internal fun put(
     features: List<Feature>,
@@ -88,13 +102,7 @@ internal fun put(
                 if (!existing.isNullOrBlank()) return@synchronized PutResult(false, ALREADY_SET_REASON, existing)
             }
             // commit when the write is conditional so the next reader, still waiting on [configWriteLock], sees it.
-            target.edit(commit = onlyIfUnset) {
-                when (write) {
-                    is Write.Flag -> putBoolean(write.key, write.on)
-                    is Write.Number -> putInt(write.key, write.value)
-                    is Write.Text -> putString(write.key, write.text)
-                }
-            }
+            target.edit(commit = onlyIfUnset) { put(write) }
             PutResult(true)
         }
     } catch (t: Throwable) {

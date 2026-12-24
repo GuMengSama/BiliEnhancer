@@ -170,7 +170,7 @@ sealed interface Write {
     data class Text(override val key: String, val text: String, val onlyIfUnset: Boolean = false) : Write
 
     companion object {
-        /** Null for a key no feature or [Appearance] setting owns, for a [value] of the wrong type, and for an int outside [IntSetting.values]. */
+        /** Null for a key no feature or [Appearance] setting owns, for a [value] of the wrong type, for an int outside [IntSetting.values], and for a choice or modes text that names nothing the setting has. */
         fun parse(features: List<Feature>, key: String, value: Any?): Write? {
             if (features.any { it.key == key }) return (value as? Boolean)?.let { Flag(key, it) }
             val setting = features.firstNotNullOfOrNull { f -> f.allSettings.firstOrNull { it.key == key } }
@@ -181,8 +181,8 @@ sealed interface Write {
                 is BoolSetting -> (value as? Boolean)?.let { Flag(key, it) }
                 is LinesSetting -> (value as? String)?.let { Text(key, it) }
                 is TextSetting -> (value as? String)?.let(setting::accept)?.let { Text(key, it) }
-                is MultiChoiceSetting -> (value as? String)?.let { Text(key, it) }
-                is ModesSetting -> (value as? String)?.let { Text(key, it) }
+                is MultiChoiceSetting -> (value as? String)?.takeIf { it.isBlank() || setting.parse(it).isNotEmpty() }?.let { Text(key, it) }
+                is ModesSetting -> (value as? String)?.takeIf { it.isBlank() || setting.stored(it).isNotEmpty() }?.let { Text(key, it) }
                 is VisualSetting -> (value as? String)?.let { Text(key, it) }
                 is AccountSetting -> (value as? String)?.trim()?.takeIf(SponsorContributor::isStorableUserId)?.let { Text(key, it) }
             }

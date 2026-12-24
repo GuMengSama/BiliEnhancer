@@ -121,6 +121,23 @@
     <string name="guide_broken_title">状态异常</string>
     <string name="guide_broken_body">点状态卡查看原因，先重新扫描或重启哔哩哔哩，仍未生效就复制报告提 Issue</string>
 
+    <string name="backup_title">配置备份</string>
+    <string name="export_title">导出配置</string>
+    <string name="export_summary">不含空降助手私人 ID</string>
+    <string name="export_done">已导出配置</string>
+    <string name="export_failed">导出失败：%s</string>
+    <string name="import_title">导入配置</string>
+    <string name="import_action">导入</string>
+    <string name="import_done">已导入，部分功能需重启哔哩哔哩生效</string>
+    <string name="import_same">与当前配置相同，无需导入</string>
+    <string name="import_nothing">没有可导入的更改，%d 项无法识别</string>
+    <string name="import_failed">导入失败：%s</string>
+    <string name="import_confirm_title">导入配置？</string>
+    <string name="import_confirm_changes">将更改 %d 项设置，当前的值会被覆盖。</string>
+    <string name="import_confirm_skipped">%d 项无法识别，将忽略。</string>
+    <string name="import_confirm_credential">注意：导入后，你的账号密钥可能发送给以下解析服务器。密钥可操作你的账号，只在信任它们时继续。\n%s</string>
+    <string name="no_file_picker">没有找到文件选择器</string>
+
     <string name="about_title">关于</string>
     <string name="about_project_title">项目主页</string>
     <string name="about_feedback_title">反馈问题</string>

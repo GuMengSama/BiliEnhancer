@@ -299,11 +299,15 @@ class ModesSetting(
 
     /** Every item with a mode, in item order. */
     fun parse(text: String?): Map<String, String> {
-        val stored = text.orEmpty().split(',').mapNotNull { pair ->
-            pair.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() }
-        }.toMap()
-        return items.associate { item -> item.key to (stored[item.key]?.takeIf(::isMode) ?: defaults.getValue(item.key)) }
+        val stored = stored(text)
+        return items.associate { item -> item.key to (stored[item.key] ?: defaults.getValue(item.key)) }
     }
+
+    /** Only the items [text] gives a known mode. */
+    fun stored(text: String?): Map<String, String> =
+        text.orEmpty().split(',').mapNotNull { pair ->
+            pair.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() }
+        }.toMap().filter { (item, mode) -> isMode(mode) && items.any { it.key == item } }
 
     fun encode(chosen: Map<String, String>): String =
         items.joinToString(",") { item -> "${item.key}=${chosen[item.key]?.takeIf(::isMode) ?: defaults.getValue(item.key)}" }

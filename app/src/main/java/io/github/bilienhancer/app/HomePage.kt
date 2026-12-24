@@ -65,13 +65,14 @@ private const val PROJECT_URL = "https://github.com/GuMengSama/BiliEnhancer"
 private const val ISSUES_URL = "$PROJECT_URL/issues"
 
 
-/** What the launcher icon opens: the module's status, versions, a way into the settings, how to use it, and where it lives. Its one control flips the status card's look. */
+/** What the launcher icon opens: the module's status, versions, a way into the settings, how to use it, and where it lives. Its controls flip the status card's look and export or import the settings. */
 @Composable
 internal fun HomePage(
     link: Link,
     diagnostics: Diagnostics?,
     state: ModuleState,
     list: LazyListState,
+    backup: ConfigBackup,
     onOpenStatus: () -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
 ) {
@@ -108,6 +109,8 @@ internal fun HomePage(
                     GuideRow(SettingsIcons.TriangleAlert, guide, R.string.guide_broken_title, R.string.guide_broken_body)
                 }
             }
+            item("backup-title") { SectionTitle(stringResource(R.string.backup_title), textColor = titleColor) }
+            item("backup") { BackupCard(backup, enabled = link is Link.Connected) }
             item("about-title") { SectionTitle(stringResource(R.string.about_title), textColor = titleColor) }
             item("about") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {

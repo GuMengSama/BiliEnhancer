@@ -49,6 +49,11 @@ class SettingsActivity : ComponentActivity() {
     private var requested = false
     private var debugCommands = emptyList<String>()
 
+    private val backup = ConfigBackup(this) {
+        link = readLink()
+        requestReport()
+    }
+
     private val onChannelChanged = {
         link = readLink()
         runDebugCommands()
@@ -76,6 +81,7 @@ class SettingsActivity : ComponentActivity() {
                 link = link,
                 report = report,
                 rescan = rescan,
+                backup = backup,
                 entry = entry,
                 entrySeq = entrySeq,
                 mineSnapshot = mineSnapshot,
