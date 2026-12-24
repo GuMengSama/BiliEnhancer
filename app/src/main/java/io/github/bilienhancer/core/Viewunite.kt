@@ -293,17 +293,24 @@ internal object Viewunite {
 
     object RelateCardType {
         const val AV = 1L
+        const val BANGUMI = 2L
         const val RESOURCE = 3L
         const val GAME = 4L
         const val CM = 5L
         const val LIVE = 6L
+        const val AI_RECOMMEND = 7L
+        const val BANGUMI_AV = 8L
+        const val BANGUMI_UGC = 9L
         const val SPECIAL = 10L
         const val COURSE = 11L
         const val MINI_PROGRAM = 12L
+        const val HISTORY = 13L
     }
 
     object CardBasicInfo {
+        const val TITLE = 1
         const val FROM = 13
+        const val TRANSLATED_TITLE = 18
     }
 
     object RelatesFeedReply {

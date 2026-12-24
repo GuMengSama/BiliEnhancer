@@ -18,6 +18,8 @@ object Features {
     const val VIEW_AD = "view_ad"
     const val STORY_AD = "story_ad"
     const val RELATE_AD = "relate_ad"
+    const val RELATE_FILTER = "relate_filter"
+    const val RELATE_KEYWORD = "relate_keyword"
     const val REPLY_AD = "reply_ad"
     const val REPLY_LEVEL = "reply_level"
     const val REPLY_BLOCK = "reply_block"
@@ -83,6 +85,8 @@ object Features {
         viewAd,
         storyAd,
         relateAd,
+        relateFilter,
+        relateKeyword,
         replyAd,
         replyLevel,
         replyBlock,
