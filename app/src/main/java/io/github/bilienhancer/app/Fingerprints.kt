@@ -401,8 +401,8 @@ object Fingerprints {
         put(SharePrivacy.kmpCopy.id) {
             matcher {
                 usingStrings("copyToClipBoard: 复制成功, content=")
-                paramTypes("java.lang.String")
-                modifiers(Modifier.STATIC)
+                // The text, and since 9.25 a continuation.
+                paramCount(1..2)
             }
         }
         for (report in listOf(NEURONS_REPORT, NEURONS_REPORT_FULL)) put(report.id) {

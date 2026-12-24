@@ -6,7 +6,7 @@
 
 [![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![libxposed API 101+](https://img.shields.io/badge/libxposed%20API-101%2B-F57C00)](https://github.com/libxposed/api)
-[![哔哩哔哩 9.24.0](https://img.shields.io/badge/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9-9.24.0-FB7299?logo=bilibili&logoColor=white)](#兼容性)
+[![哔哩哔哩 9.25.0](https://img.shields.io/badge/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9-9.25.0-FB7299?logo=bilibili&logoColor=white)](#兼容性)
 
 ## 功能
 
@@ -41,7 +41,7 @@
 
 ## 兼容性
 
-- **哔哩哔哩**：只支持包名 `tv.danmaku.bili`，不支持 HD 版和国际版。已在 9.24.0 上实测。其他版本上可能有部分功能不生效，其余照常工作。
+- **哔哩哔哩**：只支持包名 `tv.danmaku.bili`，不支持 HD 版和国际版。已在 9.25.0 上实测，9.24.0 的 hook 点也都能定位到。其他版本上可能有部分功能不生效，其余照常工作。
 - **设备**：Android 9 及以上，arm64-v8a。
 - **框架**：须支持 libxposed API 101 及以上。已验证的框架：
 

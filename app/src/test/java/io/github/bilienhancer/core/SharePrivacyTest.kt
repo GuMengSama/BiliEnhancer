@@ -117,6 +117,11 @@ class SharePrivacyTest {
             Outcome.Rewrite(listOf("https://www.bilibili.com/video/BV1?t=30")) to 1L,
             copy.run("https://www.bilibili.com/video/BV1?t=30&unique_k=K&share_tag=s_i"),
         )
+        val continuation = Any()
+        assertEquals(
+            Outcome.Rewrite(listOf("https://www.bilibili.com/video/BV1", continuation)) to 1L,
+            copy.run("https://www.bilibili.com/video/BV1?unique_k=K", continuation),
+        )
         assertEquals(Outcome.Proceed to 0L, copy.run("plain text"))
         assertEquals(Outcome.Proceed to 0L, copy.run(null))
     }

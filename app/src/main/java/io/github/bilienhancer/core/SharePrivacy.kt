@@ -109,7 +109,10 @@ internal object SharePrivacy {
     /** `ShareTrackHelper.appendTrackParams(String, String)`: callers that build their own share text, the KMP copy among them. */
     val linkTrack = MethodRef(SHARE_TRACK_HELPER, "appendTrackParams", listOf("java.lang.String", "java.lang.String"))
 
-    /** The KMP share's copy action: the one static method that puts a share's text on the clipboard. `vt30.a` in 9.23. */
+    /**
+     * The KMP share's copy action: the one method that puts a share's text on the clipboard. The static `a(String)` of `vt30`
+     * in 9.23 and `sg30` in 9.24; since 9.25 (`dc40`) a suspend member, `a(String, ContinuationImpl)`. The text comes first in both.
+     */
     val kmpCopy = MethodRef("vt30", "a", listOf("java.lang.String"))
 
     /** The KMP share's `/x/share/click` reply, decoded by kotlinx. */
@@ -152,7 +155,7 @@ internal val sharePrivacy = Feature(
             val clean = cleanShareText(text)
             if (clean == text) return@Method Outcome.Proceed
             Blocked.add(1)
-            Outcome.Rewrite(listOf(clean))
+            Outcome.Rewrite(listOf(clean) + call.args.drop(1))
         },
         Rule.Kx(SharePrivacy.KMP_CLICK_RESULT, optional = true, edit = ::cleanShareClickJson),
     ),
