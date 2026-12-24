@@ -18,29 +18,52 @@ private fun isAd(card: ProtoMessage): Boolean = when (card.varint(Viewunite.Rela
     else -> false
 }
 
-private fun filterCards(owner: ProtoMessage, field: Int, relateOf: (ProtoMessage) -> ProtoMessage? = { it }) {
-    Blocked.add(owner.removeIf(field) { entry -> relateOf(entry)?.let(::isAd) == true })
-    owner.messages(field).forEach { entry -> Blocked.add(relateOf(entry)?.remove(Viewunite.RelateCard.CM_STOCK) ?: 0) }
+/** One list of related cards: [field] of [owner]. [relateOf] finds the card in an entry that wraps it. */
+internal class RelateCards(
+    private val owner: ProtoMessage,
+    private val field: Int,
+    private val relateOf: (ProtoMessage) -> ProtoMessage? = { it },
+) {
+    fun drop(unwanted: (ProtoMessage) -> Boolean) = Blocked.add(owner.removeIf(field) { entry -> relateOf(entry)?.let(unwanted) == true })
+
+    fun isEmpty(): Boolean = !owner.has(field)
+
+    fun add(card: ByteArray) = owner.addMessage(field, card)
+
+    fun forEach(action: (ProtoMessage) -> Unit) = owner.messages(field).mapNotNull(relateOf).forEach(action)
 }
 
-private fun filterRelates(module: ProtoMessage) {
-    module.message(Viewunite.Module.RELATES)?.let { filterCards(it, Viewunite.Relates.CARDS) }
+private fun moduleRelates(module: ProtoMessage): RelateCards? =
+    module.message(Viewunite.Module.RELATES)?.let { RelateCards(it, Viewunite.Relates.CARDS) }
+
+internal fun viewRelates(reply: ProtoMessage): List<RelateCards> =
+    introductionTabs(reply).flatMap { it.messages(Viewunite.IntroductionTab.MODULES) }.mapNotNull(::moduleRelates)
+
+internal fun feedRelates(reply: ProtoMessage): List<RelateCards> = listOf(RelateCards(reply, Viewunite.RelatesFeedReply.RELATES))
+
+internal fun endPageRelates(reply: ProtoMessage): List<RelateCards> =
+    listOf(RelateCards(reply, Viewunite.ViewEndPageReply.RELATES) { it.message(Viewunite.ViewEndPageCard.RELATE) })
+
+internal fun asyncRelates(reply: ProtoMessage): List<RelateCards> =
+    reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.messages(Viewunite.AsyncModule.MODULES).orEmpty().mapNotNull(::moduleRelates)
+
+private fun filterCards(cards: RelateCards) {
+    cards.drop(::isAd)
+    cards.forEach { Blocked.add(it.remove(Viewunite.RelateCard.CM_STOCK)) }
 }
 
-private fun editView(reply: ProtoMessage) {
-    introductionTabs(reply).flatMap { it.messages(Viewunite.IntroductionTab.MODULES) }.forEach(::filterRelates)
-}
+private fun editView(reply: ProtoMessage) = viewRelates(reply).forEach(::filterCards)
 
-private fun editFeed(reply: ProtoMessage) = filterCards(reply, Viewunite.RelatesFeedReply.RELATES)
+private fun editFeed(reply: ProtoMessage) = feedRelates(reply).forEach(::filterCards)
 
 private fun editEndPage(reply: ProtoMessage) {
-    filterCards(reply, Viewunite.ViewEndPageReply.RELATES) { it.message(Viewunite.ViewEndPageCard.RELATE) }
+    endPageRelates(reply).forEach(::filterCards)
     Blocked.add(reply.remove(Viewunite.ViewEndPageReply.HALF))
 }
 
 private fun editAsync(reply: ProtoMessage) {
     Blocked.add(reply.remove(Viewunite.AIRelateAsyncReply.CM))
-    reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.messages(Viewunite.AsyncModule.MODULES)?.forEach(::filterRelates)
+    asyncRelates(reply).forEach(::filterCards)
 }
 
 internal val relateAd = Feature(
