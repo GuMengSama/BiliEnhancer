@@ -16,7 +16,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
     HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "画质与码率 · 恰饭 · 相关推荐过滤 · 下载与数据 · 后台、小窗、投屏与番剧缓存", CategoryGroup.PAGE),
+    PLAYER("视频播放", "画质与码率 · 倍速 · 恰饭 · 相关推荐过滤 · 下载与数据 · 后台、小窗、投屏与番剧缓存", CategoryGroup.PAGE),
     REGION("番剧解锁", "解析服务器 · 账号密钥 · CDN", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),

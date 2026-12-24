@@ -3,6 +3,7 @@ package io.github.bilienhancer.hook
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.core.BlockCounts
 import io.github.bilienhancer.core.Config
@@ -10,6 +11,7 @@ import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Router
+import io.github.bilienhancer.core.SpeedLockHost
 import io.github.bilienhancer.core.SponsorSkip
 import io.github.bilienhancer.core.VideoTools
 import io.github.libxposed.api.XposedModule
@@ -184,6 +186,7 @@ class HostRuntime(
         }
         step("sponsor players") {
             SponsorSkip.players = sponsorPlayers
+            SpeedLockHost.tell = { text -> ReportSender.currentApplication()?.let { Toast.makeText(it, text, Toast.LENGTH_SHORT).show() } }
             config.subscribe(sponsorPlayers::refreshTitleBadges)
             VideoTools.observer = videoToolsTracker
             videoDescLinks.ensureInstalled()

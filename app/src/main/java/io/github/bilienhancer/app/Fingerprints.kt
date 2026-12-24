@@ -13,6 +13,7 @@ import io.github.bilienhancer.core.NEURON_LOGGER_INFO
 import io.github.bilienhancer.core.STORY_SHOWN_IDS
 import io.github.bilienhancer.core.NEURONS_REPORT
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
+import io.github.bilienhancer.core.PlaySpeed
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.STARTUP_APP_LIST_PROBE
@@ -66,6 +67,54 @@ object Fingerprints {
                     null, null, null, "float", "boolean", "boolean")
                 modifiers(Modifier.STATIC)
                 returnType("void")
+            }
+        }
+        put(PlaySpeed.pressSpeed.id) { matcher { androidPressSpeed() } }
+        put(PlaySpeed.kmpPressSpeed.id) { matcher { kmpPressSpeed() } }
+        // The two config classes are twins, told apart by who reads the group.
+        put(PlaySpeed.group.id) { speedGroup { androidPressSpeed() } }
+        put(PlaySpeed.kmpGroup.id) { speedGroup { invokeMethods { add { name("getScriptPace") } } } }
+        put(PlaySpeed.frameRate.id) {
+            matcher {
+                declaredClass { usingStrings("united_player_archive_info", "script_pace") }
+                paramTypes("float")
+                returnType("boolean")
+            }
+        }
+        put(PlaySpeed.kmpFrameRate.id) {
+            matcher {
+                paramTypes("float")
+                returnType("boolean")
+                modifiers(Modifier.STATIC)
+                callerMethods { add { usingStrings("reset 3x speed for target quality=") } }
+            }
+        }
+        put(PlaySpeed.press.id) {
+            matcher {
+                usingStrings("do vibrate caused some exceptions", "TripleSpeedService")
+                name("onLongPress")
+                paramCount(1)
+            }
+        }
+        put(PlaySpeed.kmpPress.id) {
+            matcher {
+                paramCount(0)
+                returnType("java.lang.Float")
+                invokeMethods { add { kmpPressSpeed() } }
+            }
+        }
+        put(PlaySpeed.touch.id) {
+            matcher {
+                usingStrings("mGestureDetector")
+                name("dispatchTouchEvent")
+                paramTypes("android.view.MotionEvent")
+            }
+        }
+        put(PlaySpeed.kmpTouch.id) {
+            matcher {
+                usingStrings("TheseusPlayerGesture", "Down listener failed")
+                paramTypes(null, "long", "long", "int", "long")
+                returnType("boolean")
             }
         }
         put(WIDGET_SHOWN.id) {
@@ -833,6 +882,29 @@ object Fingerprints {
                 }
             }
             callerMethods { add(MethodMatcher()) }
+        }
+    }
+
+    private fun MethodMatcher.androidPressSpeed() {
+        usingStrings("united_player_archive_info", "script_pace")
+        paramCount(1)
+        returnType("float")
+    }
+
+    private fun MethodMatcher.kmpPressSpeed() {
+        paramTypes(null, "java.lang.Float")
+        returnType("float")
+        invokeMethods { add { name("getScriptPace") } }
+    }
+
+    private fun FindMethod.speedGroup(reader: MethodMatcher.() -> Unit) {
+        matcher {
+            declaredClass {
+                usingStrings("LongPressSpeedConfig(group=")
+                fields { add { readMethods { add(reader) } } }
+            }
+            name("<init>")
+            paramCount(1)
         }
     }
 

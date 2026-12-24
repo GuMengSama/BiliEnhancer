@@ -35,6 +35,9 @@ object Features {
     const val SPONSOR_SKIP = "sponsor_skip"
     const val VIDEO_TOOLS = "video_tools"
     const val VIDEO_QUALITY = "video_quality"
+    const val LONG_PRESS_SPEED = "long_press_speed"
+    const val SPEED_LOCK = "speed_lock"
+    const val TRIPLE_SPEED = "triple_speed"
     const val FAKE_WIFI = "fake_wifi"
     const val BACKGROUND_PLAY = "background_play"
     const val SMALL_WINDOW = "small_window"
@@ -102,6 +105,10 @@ object Features {
         dmCommand,
         sponsorSkip,
         videoQuality,
+        // Before tripleSpeed, whose own long press speed is only the fallback.
+        longPressSpeed,
+        speedLock,
+        tripleSpeed,
         fakeWifi,
         videoTools,
         backgroundPlay,
