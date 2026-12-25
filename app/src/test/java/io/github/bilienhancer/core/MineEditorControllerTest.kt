@@ -39,4 +39,29 @@ class MineEditorControllerTest {
         assertEquals(setOf(history, offline, "item:bilibili://podcast"), c.saved)
         assertEquals(c.saved, c.hidden)
     }
+
+    @Test
+    fun togglingReReadsCurrentHiddenSetAndChangesOnlyTheTappedToken() {
+        var external = emptySet<String>()
+        val c = MineEditorController(snapshot, external, readCurrent = { external })
+
+        // Module app hides vip while the editor stays open.
+        external = setOf(MineBlock.VIP_BANNER.token)
+        val hideOffline = c.toggle(offline)!!
+        assertEquals(setOf(MineBlock.VIP_BANNER.token, offline), hideOffline.after)
+        assertEquals(setOf(MineBlock.VIP_BANNER.token), c.saved)
+
+        // Rapid second tap before the first write settles keeps both edits.
+        val hideHistory = c.toggle(history)!!
+        assertEquals(setOf(MineBlock.VIP_BANNER.token, offline, history), hideHistory.after)
+        c.textSaved(hideOffline)
+        c.textSaved(hideHistory)
+
+        // Module app unhides offline; tapping history (shown hidden) removes only history.
+        external = setOf(MineBlock.VIP_BANNER.token, history)
+        val unhideHistory = c.toggle(history)!!
+        assertEquals(setOf(MineBlock.VIP_BANNER.token), unhideHistory.after)
+        assertTrue(c.textRefused(unhideHistory))
+        assertEquals("refusal rolls back to the refreshed set", setOf(MineBlock.VIP_BANNER.token, history), c.hidden)
+    }
 }

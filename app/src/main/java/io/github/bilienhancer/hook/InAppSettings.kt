@@ -425,6 +425,7 @@ class InAppSettings(
                 editors[row.feature.key] = MineEditorController(
                     source.snapshot() ?: MineSnapshot.defaultTemplate(),
                     MineTargets.parse(texts.getValue(setting.key)),
+                    readCurrent = { MineTargets.parse(text(setting.key)) },
                 )
             }
             w.onClick(node) { guarded(Unit) { editVisual(row, node) } }
@@ -444,11 +445,23 @@ class InAppSettings(
             }
             if (liveEditor != null) return
             source.snapshot()?.let(controller::useSnapshot)
+            if (controller.refresh()) {
+                val shown = MineTargets.encode(controller.saved)
+                texts[row.setting.key] = shown
+                w.summary(node, row.setting.summary(shown))
+            }
             lateinit var session: MineEditorSession
             session = MineEditorSession(
                 controller, source,
                 save = { change -> saveEdit(row, controller, node, change) },
-                closed = { if (liveEditor === session) liveEditor = null },
+                closed = {
+                    if (liveEditor === session) liveEditor = null
+                    val shown = MineTargets.encode(controller.saved)
+                    if (texts[row.setting.key] != shown) {
+                        texts[row.setting.key] = shown
+                        guarded(Unit) { w.summary(node, row.setting.summary(shown)) }
+                    }
+                },
             )
             liveEditor = session
             session.loadStored()

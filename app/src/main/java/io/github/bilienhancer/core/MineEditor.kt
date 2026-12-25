@@ -14,7 +14,11 @@ class MineEditorChange(val before: Set<String>, val after: Set<String>, val seq:
  * The controller keeps [saved], the set the config is known to hold. The caller reports each result in send order with
  * [textSaved] or [textRefused].
  */
-class MineEditorController(snapshot: MineSnapshot, initial: Set<String>) {
+class MineEditorController(
+    snapshot: MineSnapshot,
+    initial: Set<String>,
+    private val readCurrent: (() -> Set<String>)? = null,
+) {
     /** The page the editor draws. It changes only through [useSnapshot], never the hidden set. */
     var snapshot: MineSnapshot = snapshot
         private set
@@ -32,25 +36,54 @@ class MineEditorController(snapshot: MineSnapshot, initial: Set<String>) {
 
     private var sent = 0
     private var savedSeq = 0
+    private var settledSeq = 0
 
     /** Draws [next] from now on. A page captured later replaces the built-in one the editor started with. */
     fun useSnapshot(next: MineSnapshot) {
         snapshot = next
     }
 
+    /** Refreshes [hidden] and [saved] from [readCurrent] when no edit is in flight. True when the state changed. */
+    fun refresh(): Boolean {
+        if (sent > settledSeq) return false
+        val reader = readCurrent ?: return false
+        val live = MineTargets.parse(MineTargets.encode(reader()))
+        if (live == hidden && live == saved) return false
+        saved = live
+        hidden = live
+        return true
+    }
+
     fun blocks(): List<MineCanvasBlock> = MineLayout.of(snapshot, hidden, preview)
 
     /** Flips [token]. Null for a token that cannot be hidden. */
-    fun toggle(token: String): MineEditorChange? =
-        change(if (token in hidden) hidden - token else hidden + token)
+    fun toggle(token: String): MineEditorChange? {
+        val hide = token !in hidden
+        val base = sync()
+        return change(if (hide) base + token else base - token)
+    }
 
     /** The one-tap minimal preset. */
-    fun minimal(): MineEditorChange? = change(MinePurifyPreset.minimalTokens(snapshot))
+    fun minimal(): MineEditorChange? {
+        sync()
+        return change(MinePurifyPreset.minimalTokens(snapshot))
+    }
 
-    fun restoreAll(): MineEditorChange? = change(emptySet())
+    fun restoreAll(): MineEditorChange? {
+        sync()
+        return change(emptySet())
+    }
 
     /** A section heading's 全藏 or 全显. */
-    fun bulk(title: MineSectionTitle): MineEditorChange? = change(title.toggled(hidden))
+    fun bulk(title: MineSectionTitle): MineEditorChange? {
+        val base = sync()
+        return change(title.toggled(base))
+    }
+
+    private fun sync(): Set<String> {
+        refresh()
+        return hidden
+    }
 
     private fun change(next: Set<String>): MineEditorChange? {
         val clean = MineTargets.parse(MineTargets.encode(next))
@@ -62,6 +95,7 @@ class MineEditorController(snapshot: MineSnapshot, initial: Set<String>) {
 
     /** The config now holds [change]'s set. */
     fun textSaved(change: MineEditorChange) {
+        if (change.seq > settledSeq) settledSeq = change.seq
         if (change.seq <= savedSeq) return
         savedSeq = change.seq
         saved = change.after
@@ -72,6 +106,7 @@ class MineEditorController(snapshot: MineSnapshot, initial: Set<String>) {
      * decides the config on its own. True when the view changed.
      */
     fun textRefused(change: MineEditorChange): Boolean {
+        if (change.seq > settledSeq) settledSeq = change.seq
         if (change.seq != sent || hidden == saved) return false
         hidden = saved
         return true

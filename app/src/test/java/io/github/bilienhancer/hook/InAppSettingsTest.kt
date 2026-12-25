@@ -770,4 +770,36 @@ class InAppSettingsTest {
         assertEquals("未隐藏任何模块", visual.summary)
         assertEquals("the sheet that is open redraws, the closed one does not", listOf(0, 1), listOf(firstRedraws, secondRedraws))
     }
+
+    @Test
+    fun anInAppEditMergesExternalHiddenSetChangesMadeWhileThePageOrSheetWasOpen() {
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(FakeEditorSource(null), opened))
+        assertEquals("未隐藏任何模块", visual.summary)
+
+        // External edit before opening the sheet is picked up on open.
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip"
+        visual.performClick()
+        assertEquals(setOf("block:vip"), opened[0].controller.hidden)
+        assertEquals("已隐藏 1 项", visual.summary)
+
+        // Another external edit while the sheet is open is preserved when toggling a single token.
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip\nblock:cast"
+        opened[0].toggle(podcast)
+        assertEquals(
+            listOf<Write>(Write.Text(Features.MINE_PURIFY_HIDDEN, "block:vip\nblock:cast\n$podcast")),
+            sent,
+        )
+        flush()
+        assertEquals("已隐藏 3 项", visual.summary)
+
+        // Refusing an edit after another external change rolls back to the external set, not stale state.
+        reply = PutResult(false, "被拒绝")
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:cast"
+        opened[0].toggle(podcast)
+        flush()
+        assertEquals(setOf("block:cast"), opened[0].controller.hidden)
+        opened[0].close()
+        assertEquals("已隐藏 1 项", visual.summary)
+    }
 }
