@@ -84,6 +84,10 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.DM_COMMAND -> SettingsIcons.ListChecks
     Features.SPONSOR_SKIP -> SettingsIcons.FastForward
     Features.VIDEO_QUALITY -> SettingsIcons.Sliders
+    Features.LONG_PRESS_SPEED -> SettingsIcons.Gauge
+    Features.SPEED_LOCK -> SettingsIcons.Lock
+    Features.TRIPLE_SPEED -> SettingsIcons.FastForward
+    Features.VIDEO_TOOLS -> SettingsIcons.ChartBar
     Features.FAKE_WIFI -> SettingsIcons.Cast
     Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
     Features.HIDE_BOTTOM_BAR -> SettingsIcons.LayoutDashboard
@@ -425,6 +429,19 @@ object SettingsIcons {
         lineTo(21f, 12f)
         lineTo(13f, 18f)
         close()
+    }
+
+    val Gauge: ImageVector = outlineIcon("Gauge") {
+        moveTo(4.2f, 18f)
+        arcTo(9f, 9f, 0f, true, true, 19.8f, 18f)
+        moveTo(12f, 13.5f); lineTo(16f, 9.5f)
+    }
+
+    val ChartBar: ImageVector = outlineIcon("ChartBar") {
+        moveTo(4f, 3f); lineTo(4f, 20f); lineTo(21f, 20f)
+        moveTo(9f, 16f); lineTo(9f, 11f)
+        moveTo(13.5f, 16f); lineTo(13.5f, 6f)
+        moveTo(18f, 16f); lineTo(18f, 9f)
     }
 
     val Gamepad: ImageVector = outlineIcon("Gamepad") {
