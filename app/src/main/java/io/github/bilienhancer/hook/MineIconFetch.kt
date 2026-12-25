@@ -1,6 +1,7 @@
 package io.github.bilienhancer.hook
 
 import io.github.bilienhancer.core.MineIcons
+import io.github.bilienhancer.net.BiliWebHttp
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,7 +17,7 @@ internal object MineIconFetch {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.instanceFollowRedirects = true
-            connection.setRequestProperty("User-Agent", "BiliEnhancer")
+            connection.setRequestProperty("User-Agent", BiliWebHttp.USER_AGENT)
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
             if (connection.contentLength > MineIcons.MAX_BYTES) return null
             val out = ByteArrayOutputStream()

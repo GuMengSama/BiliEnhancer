@@ -10,8 +10,8 @@ import io.github.bilienhancer.core.MineSnapshotCodec
 
 /**
  * Publishes the host's live Mine page to the module app. Consecutive captures that describe the same page
- * (ignoring [MineSnapshot.capturedAt]) are dropped so a refresh does not spam IPC. A capture is compared with the newest
- * one on its way, else with the last one delivered, so the page delivered last is always the one captured last.
+ * (ignoring [MineSnapshot.capturedAt]) are dropped so a refresh does not spam IPC. A capture is compared with the one before
+ * it, on its way or delivered, so the page delivered last is always the one captured last.
  */
 open class MineSnapshotSender(
     private val log: Logger,
@@ -19,8 +19,9 @@ open class MineSnapshotSender(
     private val dispatch: (() -> Unit) -> Unit = { it() },
 ) {
     private val gate = Any()
-    private var lastFingerprint: String? = null
-    private var pendingFingerprint: String? = null
+
+    /** The newest capture sent on its way. Null when it failed, so the next capture goes out whatever it shows. */
+    private var newest: String? = null
 
     open fun send(snapshot: MineSnapshot) {
         val payload = try {
@@ -36,21 +37,16 @@ open class MineSnapshotSender(
             return
         }
         synchronized(gate) {
-            if (fingerprint == (pendingFingerprint ?: lastFingerprint)) return
-            pendingFingerprint = fingerprint
+            if (fingerprint == newest) return
+            newest = fingerprint
+        }
+        fun failed() = synchronized(gate) {
+            if (newest === fingerprint) newest = null
         }
         try {
-            dispatch {
-                val sent = publish(payload)
-                synchronized(gate) {
-                    if (sent) lastFingerprint = fingerprint
-                    if (pendingFingerprint == fingerprint) pendingFingerprint = null
-                }
-            }
+            dispatch { if (!publish(payload)) failed() }
         } catch (t: Throwable) {
-            synchronized(gate) {
-                if (pendingFingerprint == fingerprint) pendingFingerprint = null
-            }
+            failed()
             log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
         }
     }
