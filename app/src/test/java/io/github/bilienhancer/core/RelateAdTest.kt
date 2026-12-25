@@ -131,4 +131,28 @@ class RelateAdTest : ViewuniteTest() {
         assertArrayEquals(async(null, relates(video)), relateAdEdit(viewAdOnly))
         assertArrayEquals(async(null, relates(video)), viewAdEdit(relateAdOnly))
     }
+
+    @Test
+    fun emptyCmStockOnKeptCardIsRemovedWithoutBeingCounted() {
+        fun cardWithCmStock(hasAdContent: Boolean) = proto {
+            varint(Viewunite.RelateCard.RELATE_CARD_TYPE, AV)
+            message(Viewunite.RelateCard.CM_STOCK) {
+                string(1, "type.googleapis.com/bilibili.ad.v1.SourceContentDto")
+                message(Viewunite.ProtoAny.VALUE) {
+                    string(1, "req")
+                    if (hasAdContent) message(Viewunite.SourceContentDto.AD_CONTENT) { varint(1, 99L) }
+                }
+            }
+        }
+        val emptyOnly = proto { message(Viewunite.RelatesFeedReply.RELATES, cardWithCmStock(false)) }
+        val withAd = proto { message(Viewunite.RelatesFeedReply.RELATES, cardWithCmStock(true)) }
+
+        val (emptyAfter, emptyCount) = Blocked.tally { feed(emptyOnly) }
+        val (adAfter, adCount) = Blocked.tally { feed(withAd) }
+
+        assertFalse(feedCards(emptyAfter).single().has(Viewunite.RelateCard.CM_STOCK))
+        assertEquals(0L, emptyCount)
+        assertFalse(feedCards(adAfter).single().has(Viewunite.RelateCard.CM_STOCK))
+        assertEquals(1L, adCount)
+    }
 }

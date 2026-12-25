@@ -68,6 +68,39 @@ class ViewAdTest : ViewuniteTest() {
     }
 
     @Test
+    fun emptyCmSlotsAreRemovedWithoutBeingCountedAsBlocked() {
+        val (plain1, plain1Blocked) = Blocked.tally { view(fixture(viewFixtures, "plain-1.bin")) }
+        val (plain2, plain2Blocked) = Blocked.tally { view(fixture(viewFixtures, "plain-2.bin")) }
+        val (adVideo, adVideoBlocked) = Blocked.tally { view(fixture(viewFixtures, "ad-video.bin")) }
+
+        assertFalse(ProtoMessage.parse(plain1).has(Viewunite.ViewReply.CM))
+        assertFalse(ProtoMessage.parse(plain2).has(Viewunite.ViewReply.CM))
+        assertFalse(ProtoMessage.parse(adVideo).has(Viewunite.ViewReply.CM))
+        val plain1Promos = introductionModules(fixture(viewFixtures, "plain-1.bin")).count { it.varint(Viewunite.Module.TYPE) in promotionTypes }.toLong()
+        val plain2Promos = introductionModules(fixture(viewFixtures, "plain-2.bin")).count { it.varint(Viewunite.Module.TYPE) in promotionTypes }.toLong()
+        val adVideoPromos = introductionModules(fixture(viewFixtures, "ad-video.bin")).count { it.varint(Viewunite.Module.TYPE) in promotionTypes }.toLong()
+        assertEquals(plain1Promos + 1L, plain1Blocked)
+        assertEquals(plain2Promos, plain2Blocked)
+        assertEquals(adVideoPromos, adVideoBlocked)
+
+        val asyncEdit = edit(viewAd, "AIRelateAsync")
+        val emptyAsyncCm = proto {
+            message(Viewunite.AIRelateAsyncReply.CM) {
+                message(2) { string(1, "type.googleapis.com/bilibili.ad.v1.AdsControlDto") }
+                message(Viewunite.CM.SOURCE_CONTENT_ITEM) {
+                    message(Viewunite.SourceContentItem.SOURCE_CONTENT) {
+                        string(1, "type.googleapis.com/bilibili.ad.v1.SourceContentDto")
+                        message(Viewunite.ProtoAny.VALUE) { string(1, "req-id"); varint(4, 1L) }
+                    }
+                }
+            }
+        }
+        val (asyncAfter, asyncBlocked) = Blocked.tally { asyncEdit(emptyAsyncCm) }
+        assertFalse(ProtoMessage.parse(asyncAfter).has(Viewunite.AIRelateAsyncReply.CM))
+        assertEquals(0L, asyncBlocked)
+    }
+
+    @Test
     fun aResponseWithoutAnActivityIsLeftAlone() {
         for (body in listOf(Success(null), Success(Popup()))) assertSame(body, clear(body))
     }

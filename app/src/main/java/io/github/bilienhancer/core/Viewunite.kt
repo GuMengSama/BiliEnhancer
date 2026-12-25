@@ -338,6 +338,40 @@ internal object Viewunite {
         const val MODULE = 2
     }
 
+    object ProtoAny {
+        const val VALUE = 2
+    }
+
+    object SourceContentDto {
+        const val AD_CONTENT = 9
+    }
+
+    object CM {
+        const val CM_UNDER_PLAYER = 1
+        const val SOURCE_CONTENT = 3
+        const val PAD_RELATE_CM = 4
+        const val SOURCE_CONTENT_ITEM = 5
+        const val CM_HALF_PANEL = 6
+        const val OVERSEAS_AD_INFO = 7
+    }
+
+    object SourceContentItem {
+        const val SOURCE_CONTENT = 1
+    }
+
+    object PadRelateCM {
+        const val CM = 1
+        const val LIVE = 2
+    }
+
+    object RelateCM {
+        const val SOURCE_CONTENT = 2
+    }
+
+    object OverseasAdInfo {
+        const val SLOTS = 1
+    }
+
     object AsyncModule {
         const val MODULES = 1
     }

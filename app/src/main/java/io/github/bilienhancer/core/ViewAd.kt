@@ -15,15 +15,38 @@ private val PROMOTION = setOf(
 
 private fun isPromotion(module: ProtoMessage) = module.varint(Viewunite.Module.TYPE) in PROMOTION
 
+/** True when a `google.protobuf.Any` wrapping `SourceContentDto` carries an actual `ad_content`. */
+internal fun hasSourceAd(any: ProtoMessage): Boolean =
+    any.message(Viewunite.ProtoAny.VALUE)?.has(Viewunite.SourceContentDto.AD_CONTENT) == true
+
+private fun hasAd(cm: ProtoMessage): Boolean =
+    cm.has(Viewunite.CM.CM_UNDER_PLAYER) ||
+        cm.has(Viewunite.CM.CM_HALF_PANEL) ||
+        cm.messages(Viewunite.CM.SOURCE_CONTENT).any(::hasSourceAd) ||
+        cm.messages(Viewunite.CM.SOURCE_CONTENT_ITEM).any { item ->
+            item.message(Viewunite.SourceContentItem.SOURCE_CONTENT)?.let(::hasSourceAd) == true
+        } ||
+        cm.message(Viewunite.CM.PAD_RELATE_CM)?.let { pad ->
+            pad.has(Viewunite.PadRelateCM.LIVE) ||
+                pad.message(Viewunite.PadRelateCM.CM)?.message(Viewunite.RelateCM.SOURCE_CONTENT)?.let(::hasSourceAd) == true
+        } == true ||
+        cm.message(Viewunite.CM.OVERSEAS_AD_INFO)?.has(Viewunite.OverseasAdInfo.SLOTS) == true
+
+/** Always drops the CM envelope, but only counts a block when it actually carried an ad. */
+private fun removeCm(reply: ProtoMessage, field: Int) {
+    val counted = reply.messages(field).any(::hasAd)
+    if (reply.remove(field) > 0 && counted) Blocked.add(1)
+}
+
 private fun editView(reply: ProtoMessage) {
-    Blocked.add(reply.remove(Viewunite.ViewReply.CM))
+    removeCm(reply, Viewunite.ViewReply.CM)
     introductionTabs(reply).forEach { Blocked.add(it.removeIf(Viewunite.IntroductionTab.MODULES, ::isPromotion)) }
 }
 
 // The async relate reply carries goods and video mention modules too, and the host adds them to the introduction.
 // Its CM replaces the one of the view reply, which is the ad under the player and not a related card.
 private fun editAsync(reply: ProtoMessage) {
-    Blocked.add(reply.remove(Viewunite.AIRelateAsyncReply.CM))
+    removeCm(reply, Viewunite.AIRelateAsyncReply.CM)
     Blocked.add(reply.message(Viewunite.AIRelateAsyncReply.MODULE)?.removeIf(Viewunite.AsyncModule.MODULES, ::isPromotion) ?: 0)
 }
 

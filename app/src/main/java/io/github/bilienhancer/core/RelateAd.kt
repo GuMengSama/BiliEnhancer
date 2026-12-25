@@ -49,7 +49,10 @@ internal fun asyncRelates(reply: ProtoMessage): List<RelateCards> =
 
 private fun filterCards(cards: RelateCards) {
     cards.drop(::isAd)
-    cards.forEach { Blocked.add(it.remove(Viewunite.RelateCard.CM_STOCK)) }
+    cards.forEach { card ->
+        val counted = card.messages(Viewunite.RelateCard.CM_STOCK).any(::hasSourceAd)
+        if (card.remove(Viewunite.RelateCard.CM_STOCK) > 0 && counted) Blocked.add(1)
+    }
 }
 
 private fun editView(reply: ProtoMessage) = viewRelates(reply).forEach(::filterCards)
