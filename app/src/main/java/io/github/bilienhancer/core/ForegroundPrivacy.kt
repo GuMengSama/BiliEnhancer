@@ -6,52 +6,84 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val INFO_EYES_MANAGER = "com.bilibili.lib.infoeyes.InfoEyesManager"
 private const val INFO_EYES_EVENT = "com.bilibili.lib.infoeyes.v2.InfoEyesEventV2"
-private const val FOREGROUND_LOG_TAG = "reportForeground"
 
 /** Every InfoEyes task is reported here: (force, task, fields). */
 internal val INFO_EYES_REPORT = MethodRef(INFO_EYES_MANAGER, "report2", listOf("boolean", "java.lang.String", Array<String>::class.java.name))
 
-/** The Neurons events the foreground activity report goes out as, chosen by `dausdk.exchange.enable`. */
-private val FOREGROUND_EVENTS = setOf("app.active.startup-infra.sys", "app.active.startup-copy.sys")
+/**
+ * What the public fields of every event come from: the KMP engine reads them here, the old engine from
+ * `NeuronRuntimeHelper`. They hold the OAID as `pub_oaid`.
+ */
+internal val KMP_PUBLIC_FIELDS = MethodRef("n032\$a", "c")
+internal val NEURON_PUBLIC_FIELDS = MethodRef("com.bilibili.lib.neuron.util.NeuronRuntimeHelper", "publicExtendFiled")
 
-/** The device identifiers in a foreground event: Android ID, IMEI, Wi-Fi MAC, OAID, DRM ID and the local buvid. */
-private val FOREGROUND_KEYS = setOf("openudid", "idfa", "mac", "oaid", "drmid", "local_buvid", "is_open_vpn")
-
-/** The InfoEyes task of the foreground report and its fields: (event, "show", androidId, imei, sessionId, oaid). */
-private const val FOREGROUND_TASK = "000225"
-private const val FOREGROUND_INFO_EYES_EVENT = "app.active.startup-copy.sys"
-private val FOREGROUND_TASK_ID_INDEXES = listOf(2, 3, 5)
-
-/** Where the fields follow the public query string in a [FOREGROUND_TASK] event's `|`-joined query string. */
-private const val FOREGROUND_QUERY_MARKER = "|$FOREGROUND_INFO_EYES_EVENT|show|"
-
-/** Keep session and timing information. Never change the host map or report a fabricated VPN state. */
-internal fun withoutForegroundIds(event: Any?, extras: Any?): Map<*, *>? {
-    if (event !in FOREGROUND_EVENTS || extras !is Map<*, *> || extras.keys.none { it in FOREGROUND_KEYS }) return null
-    return LinkedHashMap(extras).apply { keys.removeAll(FOREGROUND_KEYS) }
-}
-
-/** [FOREGROUND_TASK]'s fields with the Android ID, IMEI and OAID blank. Null when it is another task or already blank. */
-internal fun withoutForegroundTaskIds(task: Any?, fields: Any?): Array<String?>? {
-    if (task != FOREGROUND_TASK || fields !is Array<*> || fields.size < 6 || fields[0] != FOREGROUND_INFO_EYES_EVENT) return null
-    if (FOREGROUND_TASK_ID_INDEXES.all { fields[it].isNullOrBlankString() }) return null
-    return Array(fields.size) { i -> if (i in FOREGROUND_TASK_ID_INDEXES) "" else fields[i] as String? }
-}
+/** The copy every event of the old engine takes of its fields, new or stored. `neuron.use_core` decides whether it runs. */
+internal val NEURON_EVENT_FIELDS = MethodRef("com.bilibili.lib.neuron.internal.model.NeuronEvent", "a", listOf("java.util.Map"))
 
 /**
- * A stored [FOREGROUND_TASK] query string, `public|event|show|androidId|imei|sessionId|oaid`, with the Android ID, IMEI
- * and OAID blank. Null when it is not one or has nothing to blank.
+ * The names a device identifier goes by in the statistics: Android ID (`openudid` too), IMEI (`idfa` too), the advertising
+ * IDs, SIM, network addresses, DRM ID and the Buvids. Each was looked up in the dex and means the same in every event
+ * that has it. `ssid` (a course), `device_id` (the TV cast to), `deviceId`, `did`, `sn`, `adid` (an ad) and `guid`
+ * (a play or live session) do not, so they are left alone or listed in [EVENT_ID_KEYS].
  */
-internal fun withoutForegroundQueryIds(query: String): String? {
-    val start = query.indexOf(FOREGROUND_QUERY_MARKER)
-    if (start < 0) return null
-    val head = query.substring(0, start + FOREGROUND_QUERY_MARKER.length)
-    val parts = query.substring(head.length).split('|', limit = 5).toMutableList()
-    if (parts.size < 4) return null
-    val ids = listOf(0, 1, 3)
-    if (ids.all { parts[it].isEmpty() }) return null
-    ids.forEach { parts[it] = "" }
-    return head + parts.joinToString("|")
+private val STATISTICS_ID_KEYS = listOf(
+    "android_id", "androidId", "androidid", "openudid", "udid",
+    "imei", "imei_md5", "idfa", "idfv", "imsi", "iccid",
+    "oaid", "oaid_direct", "pub_oaid", "vaid", "aaid", "gadid",
+    "mac", "wifimac", "btmac", "bssid",
+    "drmid", "drmId", "wp_drmId",
+    "local_buvid", "buvid_local", "buvid3", "buvid_fp", "deviceid_fp",
+)
+
+/** The keys that tell the device, or whether it uses a VPN, only in these events. */
+private val EVENT_ID_KEYS = mapOf(
+    "app.active.startup-infra.sys" to listOf("is_open_vpn"),
+    "app.active.startup-copy.sys" to listOf("is_open_vpn"),
+    "infra.ids" to listOf("guest_id"),
+    "app.active.devicefingerprint.sys" to listOf("serial", "guid"),
+)
+
+/** A copy of [extras] without device identifiers, or null when it has none. The host map is never changed. */
+internal fun withoutStatisticsIds(event: Any?, extras: Any?): Map<*, *>? {
+    if (extras !is Map<*, *>) return null
+    val own = EVENT_ID_KEYS[event].orEmpty()
+    if (STATISTICS_ID_KEYS.none(extras::containsKey) && own.none(extras::containsKey)) return null
+    return LinkedHashMap(extras).apply {
+        keys.removeAll(STATISTICS_ID_KEYS)
+        keys.removeAll(own)
+    }
+}
+
+/** An InfoEyes task has no key names: how many fields it has, and which are device identifiers. */
+private class TaskIds(val size: Int, vararg val ids: Int)
+
+/** The InfoEyes twins of the foreground, startup, use time and fingerprint events. */
+private val TASK_IDS = mapOf(
+    // event, "show", Android ID, IMEI, session, OAID
+    "000225" to TaskIds(6, 2, 3, 5),
+    // "1", time since the last run, Android ID, IMEI, MAC, "", "", "", OAID, "", DRM ID, Buvid
+    "000586" to TaskIds(12, 2, 3, 4, 8, 10, 11),
+    // session, start, end, duration, …, OAID, DRM ID
+    "000093" to TaskIds(14, 12, 13),
+    // Android ID, serial, GUID
+    "000773" to TaskIds(3, 0, 1, 2),
+)
+
+/** The fields of an InfoEyes task with its identifiers blank. Null when it is another task or already blank. */
+internal fun withoutTaskIds(task: Any?, fields: Any?): Array<String?>? {
+    val known = TASK_IDS[task] ?: return null
+    if (fields !is Array<*> || fields.size != known.size || known.ids.all { fields[it].isNullOrBlankString() }) return null
+    return Array(fields.size) { i -> if (i in known.ids) "" else fields[i] as String? }
+}
+
+/** A stored query string, the public fields and then the task's own joined by `|`, with the task's identifiers blank. */
+internal fun withoutQueryIds(task: String, query: String): String? {
+    val known = TASK_IDS[task] ?: return null
+    val parts = query.split('|').toMutableList()
+    val start = parts.size - known.size
+    if (start <= 0 || known.ids.all { parts[start + it].isEmpty() }) return null
+    known.ids.forEach { parts[start + it] = "" }
+    return parts.joinToString("|")
 }
 
 private fun Any?.isNullOrBlankString() = this == null || this == ""
@@ -69,57 +101,74 @@ internal fun infoEyesFields(type: Class<*>): List<Field> = stringFields.getOrPut
         .toList()
 }
 
-/** Blanks the identifiers of a stored or new [FOREGROUND_TASK] event before InfoEyes serializes it. */
-internal fun scrubForegroundEvent(event: Any) {
+/** Blanks the identifiers of a stored or new [TASK_IDS] event before InfoEyes serializes it. */
+internal fun scrubInfoEyesIds(event: Any) {
     val fields = infoEyesFields(event.javaClass)
-    if (fields.none { it.get(event) == FOREGROUND_TASK }) return
+    val task = fields.firstNotNullOfOrNull { field -> (field.get(event) as? String)?.takeIf(TASK_IDS::containsKey) } ?: return
     for (field in fields) {
         val query = field.get(event) as? String ?: continue
-        withoutForegroundQueryIds(query)?.let { field.set(event, it) }
+        withoutQueryIds(task, query)?.let { field.set(event, it) }
     }
 }
 
+/** The log lines that write a whole map of identifiers to BLog, whose files the app can upload: tag and how the text starts. */
+private fun logsDeviceIds(tag: Any?, text: Any?): Boolean = when (tag) {
+    "reportForeground", "report start up" -> true
+    "APP-TRACER" -> text is String && text.startsWith("report duration is")
+    else -> false
+}
+
 /**
- * Each time the app comes to the foreground, the main process's launch task and the DAU SDK report the Android ID, IMEI, Wi-Fi MAC,
- * OAID, DRM ID, local buvid and whether a VPN is on: to Neurons under [FOREGROUND_EVENTS], to InfoEyes as task
- * [FOREGROUND_TASK], and to BLog under [FOREGROUND_LOG_TAG], whose files the app can upload.
+ * Many statistics events carry device identifiers: the player, page views, startup, use time, install source, and
+ * `infra.ids`, which has them all. On top of that the engine adds the OAID to every event as `pub_oaid`.
  *
- * The Neurons report gets a copy of its map without device identifiers or the VPN flag; the session ID, event and
- * timing still go, so the visit is still counted. The InfoEyes task gets the Android ID, IMEI and OAID blank. The log
- * line is dropped. Neurons events queued before the switch was on lose the identifiers when they are replayed. InfoEyes
- * events lose them when `InfoEyesEventV2.c` serializes them for the database, and rows saved earlier when
- * [INFO_EYES_UPLOAD] sends them, since it puts their query string in the body as it is. Request headers,
- * login, risk control and the push registration's own foreground report are left as they are.
+ * Every event is still sent, from a copy of its map without [STATISTICS_ID_KEYS]; the two foreground events also lose the
+ * VPN flag. `Neurons.report` is caught where all its overloads end, everything else (clicks, page views, exposures, the
+ * player, `KNeuron`) in the constructor of the event it becomes, and the public fields where the engine reads them. The
+ * constructors also clean rows queued before the switch was on. A block counts a new event that had identifiers of its
+ * own, not the public OAID, which is on all of them.
+ *
+ * InfoEyes sends some of the same events as tasks without key names ([TASK_IDS]). They lose the identifiers when they are
+ * reported, when `InfoEyesEventV2.c` serializes them for the database, and when [INFO_EYES_UPLOAD] sends saved rows. The
+ * log lines with the same maps are dropped. The public header (account and Buvid), other request headers, login, risk
+ * control and the push registration's own foreground report are left as they are.
  */
 internal val foregroundPrivacy = Feature(
     key = Features.FOREGROUND_PRIVACY,
     tally = Tally.BLOCKS,
-    title = "隐藏前台活跃统计的设备标识",
+    title = "隐藏统计里的设备标识",
     category = Category.PRIVACY,
     topic = Topic.PRIVACY_STATISTICS,
+    subprocesses = Contract.SUPPORTED_SUBPROCESSES,
     rules = listOf(
-        // The launch task and the DAU SDK report through different overloads, which all end in this one.
         Rule.Method(NEURONS_REPORT_FULL) { call ->
-            val extras = withoutForegroundIds(call.args[2], call.args[3]) ?: return@Method Outcome.Proceed
+            val extras = withoutStatisticsIds(call.args[2], call.args[3]) ?: return@Method Outcome.Proceed
             Blocked.add(1)
             Outcome.Rewrite(call.args.toMutableList().also { it[3] = extras })
         },
+        replayRule(KMP_EVENT_CTOR) { event, extras -> withoutStatisticsIds(event, extras)?.also { Blocked.add(1) } },
+        Rule.Method(NEURON_EVENT_FIELDS, optional = true) { call ->
+            withoutStatisticsIds(null, call.args[0])?.let { Outcome.Rewrite(listOf(it)) } ?: Outcome.Proceed
+        },
+        Rule.Method(KMP_PUBLIC_FIELDS) { Outcome.Transform { withoutStatisticsIds(null, it) ?: it } },
+        Rule.Method(NEURON_PUBLIC_FIELDS, optional = true) { Outcome.Transform { withoutStatisticsIds(null, it) ?: it } },
+        replayRule(NEURON_EVENT_CTOR, ::withoutStatisticsIds),
+        replayRule(STORED_EVENT_CTOR, ::withoutStatisticsIds),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutStatisticsIds),
         Rule.Method(INFO_EYES_REPORT, optional = true) { call ->
-            val fields = withoutForegroundTaskIds(call.args[1], call.args[2]) ?: return@Method Outcome.Proceed
+            val fields = withoutTaskIds(call.args[1], call.args[2]) ?: return@Method Outcome.Proceed
             Outcome.Rewrite(call.args.toMutableList().also { it[2] = fields })
         },
         Rule.Method(MethodRef(INFO_EYES_EVENT, "c"), optional = true) { call ->
-            call.receiver?.let(::scrubForegroundEvent)
+            call.receiver?.let(::scrubInfoEyesIds)
             Outcome.Watched
         },
         Rule.Method(INFO_EYES_UPLOAD, optional = true) { call ->
-            (call.args[0] as? List<*>)?.forEach { event -> event?.let(::scrubForegroundEvent) }
+            (call.args[0] as? List<*>)?.forEach { event -> event?.let(::scrubInfoEyesIds) }
             Outcome.Watched
         },
-        replayRule(NEURON_EVENT_CTOR, ::withoutForegroundIds),
-        replayRule(STORED_EVENT_CTOR, ::withoutForegroundIds),
         Rule.Method(MethodRef("tv.danmaku.android.log.BLog", "i", listOf("java.lang.String", "java.lang.String")), optional = true) { call ->
-            if (call.args[0] == FOREGROUND_LOG_TAG) Outcome.Return(null) else Outcome.Proceed
+            if (logsDeviceIds(call.args[0], call.args[1])) Outcome.Return(null) else Outcome.Proceed
         },
     ),
 )

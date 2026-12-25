@@ -81,8 +81,8 @@ class StatisticsPrivacyTest {
         val query = "12345|9.23.0|1|46001|app.active.startup-copy.sys|show|android-id|imei|session|oaid"
         val both = "|9.23.0|1||app.active.startup-copy.sys|show|||session|"
 
-        assertEquals(both, withoutForegroundQueryIds(withoutInfoEyesPublicIds(query)!!))
-        assertEquals(both, withoutInfoEyesPublicIds(withoutForegroundQueryIds(query)!!))
+        assertEquals(both, withoutQueryIds("000225", withoutInfoEyesPublicIds(query)!!))
+        assertEquals(both, withoutInfoEyesPublicIds(withoutQueryIds("000225", query)!!))
     }
 
     @Test

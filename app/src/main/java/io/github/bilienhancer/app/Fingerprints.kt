@@ -16,11 +16,16 @@ import io.github.bilienhancer.core.FINGERPRINT_DATA
 import io.github.bilienhancer.core.FINGERPRINT_UPLOAD
 import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.KMP_DEVICE_META
+import io.github.bilienhancer.core.KMP_EVENT_CTOR
+import io.github.bilienhancer.core.KMP_PUBLIC_FIELDS
+import io.github.bilienhancer.core.KMP_STORED_EVENT_CTOR
 import io.github.bilienhancer.core.RISK_COLLECT
 import io.github.bilienhancer.core.SHUMENG_SWITCH
 import io.github.bilienhancer.core.MEMBER_CHECK
 import io.github.bilienhancer.core.MethodRef
+import io.github.bilienhancer.core.NEURON_EVENT_FIELDS
 import io.github.bilienhancer.core.NEURON_LOGGER_INFO
+import io.github.bilienhancer.core.NEURON_PUBLIC_FIELDS
 import io.github.bilienhancer.core.STORY_SHOWN_IDS
 import io.github.bilienhancer.core.NEURONS_PAGE_VIEWS
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
@@ -900,6 +905,40 @@ object Fingerprints {
                 name("<init>")
                 usingStrings("dd.fingerprint2.enable")
                 paramCount(1)
+            }
+        }
+        for ((target, params) in listOf(
+            KMP_EVENT_CTOR to arrayOf("int", "int", "java.lang.String", "java.lang.String", "java.util.Map"),
+            KMP_STORED_EVENT_CTOR to arrayOf("int", "java.lang.String", "java.lang.String", "java.util.Map", "long", "int", null, "int", "java.util.Map"),
+        )) {
+            put(target.id) {
+                matcher {
+                    declaredClass { usingStrings("NeuronEvent{mSn=") }
+                    name("<init>")
+                    paramTypes(*params)
+                }
+            }
+        }
+        put(KMP_PUBLIC_FIELDS.id) {
+            matcher {
+                usingStrings("public extend fields provider threw; falling back to empty map")
+                paramCount(0)
+                returnType("java.util.Map")
+            }
+        }
+        put(NEURON_PUBLIC_FIELDS.id) {
+            matcher {
+                name("publicExtendFiled")
+                paramCount(0)
+                returnType("java.util.Map")
+            }
+        }
+        put(NEURON_EVENT_FIELDS.id) {
+            matcher {
+                declaredClass { methods { add { name("getSnGenTime") } } }
+                modifiers(Modifier.STATIC)
+                paramTypes("java.util.Map")
+                returnType("java.util.Map")
             }
         }
         put(APP_LIST_UPLOAD.id) {

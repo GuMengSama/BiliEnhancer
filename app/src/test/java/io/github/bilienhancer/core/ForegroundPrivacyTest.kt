@@ -3,10 +3,15 @@ package io.github.bilienhancer.core
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ForegroundPrivacyTest {
-    private fun rule(name: String) = foregroundPrivacy.rules.filterIsInstance<Rule.Method>().single { it.target.name == name }
+    private val rules = foregroundPrivacy.rules.filterIsInstance<Rule.Method>()
+
+    private fun rule(name: String) = rules.single { it.target.name == name }
+
+    private fun rule(target: MethodRef) = rules.single { it.target == target }
 
     private fun Rule.Method.run(call: Call): Pair<Outcome, Long> = Blocked.tally { decide(call) }
 
@@ -33,12 +38,85 @@ class ForegroundPrivacyTest {
         }
     }
 
+    /** What each event of 9.25.0 was seen to hold in the queue, or puts together in the dex. */
+    private val eventIds = mapOf(
+        "player.player.start.all.player" to setOf("android_id"),
+        "united.player-video-detail.0.0.pv" to setOf("android_id", "pub_oaid"),
+        "main.ugc-video-detail-vertical.0.0.show" to setOf("android_id"),
+        "app.active.startup.sys" to setOf("openudid", "idfa", "mac", "oaid", "drmid", "buvid3", "local_buvid"),
+        "app.active.duration.sys" to setOf("openudid", "idfa", "mac", "oaid", "drmid", "buvid3", "local_buvid", "buvid_fp"),
+        "app.active.duration-infra.sys" to setOf("openudid", "idfa", "mac", "oaid", "drmid", "buvid3", "local_buvid", "buvid_fp", "deviceid_fp"),
+        "app.active.growth.sys" to setOf("imei", "oaid"),
+        "app.active.growth_test3.sys" to setOf("imei", "oaid", "androidid"),
+        "infra.ids" to setOf("guest_id", "oaid", "imei", "mac", "androidId", "drmId", "wp_drmId", "oaid_direct"),
+        "app.active.devicefingerprint.sys" to setOf("android_id", "serial", "guid"),
+    )
+
+    private val shared = mapOf("session_id" to "session", "duration" to "12", "avid" to "")
+
     @Test
-    fun otherReportsAndScrubbedOnesPassUntouched() {
-        val report = rule("report")
-        assertEquals(Outcome.Proceed to 0L, report.run(Call(report("app.active.access-status.sys", foregroundMap()), Void.TYPE)))
-        assertEquals(Outcome.Proceed to 0L, report.run(Call(report("app.active.startup-infra.sys", scrubbed), Void.TYPE)))
-        assertEquals(Outcome.Proceed to 0L, report.run(Call(report("app.active.startup-infra.sys", null), Void.TYPE)))
+    fun everyReportIsStillSentWithoutItsDeviceIds() {
+        for ((event, ids) in eventIds) {
+            val host = HashMap(shared + ids.associateWith { "id" })
+            val before = HashMap(host)
+
+            assertEquals(event, Outcome.Rewrite(report(event, shared)) to 1L, rule("report").run(Call(report(event, host), Void.TYPE)))
+            assertEquals(event, before, host)
+        }
+    }
+
+    /** Clicks, page views and the player do not pass `Neurons.report`; the event they become is built from (category, page, logId, event, fields). */
+    @Test
+    fun newEventsOfTheKmpEngineLoseTheirDeviceIds() {
+        fun row(event: String, fields: Map<String, String>) = listOf(9, 1, "001538", event, fields)
+        for ((event, ids) in eventIds) {
+            val host = HashMap(shared + ids.associateWith { "id" })
+
+            assertEquals(event, Outcome.Rewrite(row(event, shared)) to 1L, rule(KMP_EVENT_CTOR).run(Call(row(event, host), Void.TYPE)))
+            assertEquals(event, shared.keys + ids, host.keys)
+        }
+    }
+
+    @Test
+    fun newEventsOfTheOldEngineLoseTheirDeviceIds() {
+        val fields = rule(NEURON_EVENT_FIELDS)
+        assertEquals(Outcome.Rewrite(listOf(shared)) to 0L, fields.run(Call(listOf(shared + ("android_id" to "id")), Map::class.java)))
+        assertEquals(Outcome.Proceed to 0L, fields.run(Call(listOf(shared), Map::class.java)))
+    }
+
+    @Test
+    fun theOaidIsNotAddedToEveryEvent() {
+        for (target in listOf(KMP_PUBLIC_FIELDS, NEURON_PUBLIC_FIELDS)) {
+            val (outcome, blocked) = rule(target).run(Call(emptyList(), Map::class.java))
+            val read = (outcome as Outcome.Transform).result
+            val host = mutableMapOf("pub_oaid" to "id", "pub_other" to "1")
+
+            assertEquals(mapOf("pub_other" to "1"), read(host))
+            assertEquals("id", host["pub_oaid"])
+            assertEquals(0L, blocked)
+            val without = mapOf("pub_other" to "1")
+            assertSame(without, read(without))
+            assertNull(read(null))
+        }
+    }
+
+    /** Each of these is a session, a course, a TV or an ad in 9.25.0, or a flag another event has for itself. */
+    @Test
+    fun keysThatMeanSomethingElseStay() {
+        val others = mapOf(
+            "live.room.player.first-frame" to mapOf("guid" to "play", "serial" to "1"),
+            "track.live.old-heartbeat.sys" to mapOf("guid" to "live"),
+            "pugv.detail.0.0.pv" to mapOf("ssid" to "course"),
+            "player.player.devices.0.click" to mapOf("device_id" to "tv", "deviceId" to "tv"),
+            "ad.show" to mapOf("adid" to "ad", "did" to "1", "sn" to "2"),
+            "live.guest" to mapOf("guest_id" to "guest"),
+            "app.active.other.sys" to mapOf("is_open_vpn" to "1"),
+        )
+        for ((event, fields) in others) {
+            assertEquals(event, Outcome.Proceed to 0L, rule("report").run(Call(report(event, fields), Void.TYPE)))
+            assertEquals(event, Outcome.Proceed to 0L, rule(KMP_EVENT_CTOR).run(Call(listOf(9, 1, "log", event, fields), Void.TYPE)))
+        }
+        assertEquals(Outcome.Proceed to 0L, rule("report").run(Call(report("app.active.startup-infra.sys", null), Void.TYPE)))
     }
 
     @Test
@@ -56,17 +134,33 @@ class ForegroundPrivacyTest {
     }
 
     @Test
+    fun startupDurationAndFingerprintTasksLoseTheirIds() {
+        val tasks = mapOf(
+            "000586" to (listOf("1", "60", "aid", "imei", "mac", "", "", "", "oaid", "", "drm", "buvid") to listOf("1", "60", "", "", "", "", "", "", "", "", "", "")),
+            "000093" to (listOf("s", "1", "2", "3", "a", "b", "c", "0", "", "", "", "", "oaid", "drm") to listOf("s", "1", "2", "3", "a", "b", "c", "0", "", "", "", "", "", "")),
+            "000773" to (listOf("aid", "serial", "guid") to listOf("", "", "")),
+        )
+        for ((task, fields) in tasks) {
+            val (host, clean) = fields
+            val outcome = rule("report2").run(Call(listOf(true, task, host.toTypedArray()), Void.TYPE)).first
+            assertEquals(task, clean, ((outcome as Outcome.Rewrite).args[2] as Array<*>).toList())
+            assertEquals(Outcome.Proceed, rule("report2").run(Call(listOf(true, task, clean.toTypedArray()), Void.TYPE)).first)
+            assertEquals(task, PUBLIC + clean.joinToString("|"), withoutQueryIds(task, PUBLIC + host.joinToString("|")))
+            assertNull(task, withoutQueryIds(task, PUBLIC + clean.joinToString("|")))
+            // Another version's task has other fields in other places.
+            assertEquals(Outcome.Proceed, rule("report2").run(Call(listOf(true, task, (host + "x").toTypedArray()), Void.TYPE)).first)
+        }
+    }
+
+    @Test
     fun storedQueryStringLosesIdsAndKeepsEverythingElse() {
         assertEquals(
-            "pub|1|ch|app.active.startup-copy.sys|show|||session|",
-            withoutForegroundQueryIds("pub|1|ch|app.active.startup-copy.sys|show|android-id|imei|session|oaid"),
+            "${PUBLIC}app.active.startup-copy.sys|show|||session|",
+            withoutQueryIds("000225", "${PUBLIC}app.active.startup-copy.sys|show|android-id|imei|session|oaid"),
         )
-        assertEquals(
-            "pub|app.active.startup-copy.sys|show|||session||tail",
-            withoutForegroundQueryIds("pub|app.active.startup-copy.sys|show|a|b|session|c|tail"),
-        )
-        assertNull(withoutForegroundQueryIds("pub|app.active.startup-copy.sys|show|||session|"))
-        assertNull(withoutForegroundQueryIds("pub|main.other.event|show|a|b|c|d"))
+        assertNull(withoutQueryIds("000225", "${PUBLIC}app.active.startup-copy.sys|show|||session|"))
+        assertNull(withoutQueryIds("000226", "${PUBLIC}main.other.event|show|a|b|c|d"))
+        assertNull(withoutQueryIds("000225", "20261216120000"))
     }
 
     /** Stands in for `InfoEyesEventV2`: the task and query string sit in renamed String fields of its superclass. */
@@ -80,7 +174,7 @@ class ForegroundPrivacyTest {
     fun serializingAStoredEventBlanksItsIdsInPlace() {
         val event = StoredEventV2("000225", "pub|app.active.startup-copy.sys|show|a|b|session|c")
         val other = StoredEventV2("000226", "pub|app.active.startup-copy.sys|show|a|b|session|c")
-        val serialize = rule("c")
+        val serialize = rule(MethodRef("com.bilibili.lib.infoeyes.v2.InfoEyesEventV2", "c"))
 
         assertEquals(Outcome.Watched, serialize.decide(Call(emptyList(), String::class.java, receiver = event)))
         serialize.decide(Call(emptyList(), String::class.java, receiver = other))
@@ -94,7 +188,7 @@ class ForegroundPrivacyTest {
     fun rowsSavedBeforeTheSwitchWasOnUploadWithoutTheirIds() {
         val saved = StoredEventV2("000225", "42|9.25.0|1|46000|app.active.startup-copy.sys|show|a|b|session|c")
         val other = StoredEventV2("000226", "42|9.25.0|1|46000|main.other.event|show|a|b|session|c")
-        val upload = foregroundPrivacy.rules.filterIsInstance<Rule.Method>().single { it.target == INFO_EYES_UPLOAD }
+        val upload = rule(INFO_EYES_UPLOAD)
 
         assertEquals(Outcome.Watched to 0L, upload.run(Call(listOf(listOf(saved, null, other)), Void.TYPE)))
 
@@ -104,7 +198,7 @@ class ForegroundPrivacyTest {
 
     @Test
     fun queuedForegroundEventsLoseIdsWhenReplayed() {
-        val ctor = foregroundPrivacy.rules.filterIsInstance<Rule.Method>().single { it.target == NEURON_EVENT_CTOR }
+        val ctor = rule(NEURON_EVENT_CTOR)
         val stored = foregroundMap()
 
         val outcome = ctor.decide(Call(listOf("log", "app.active.startup-infra.sys", 0, 4, null, stored, null), Void.TYPE))
@@ -114,9 +208,27 @@ class ForegroundPrivacyTest {
     }
 
     @Test
-    fun onlyTheForegroundLogLineIsDropped() {
+    fun storedKmpEventsLoseIdsWhenReplayed() {
+        fun row(fields: Any?, extra: Any?) = listOf(1, "log", "app.active.startup.sys", fields, 2L, 4, null, 1, extra)
+        val dirty = shared + ("openudid" to "id")
+
+        assertEquals(Outcome.Rewrite(row(shared, shared)) to 0L, rule(KMP_STORED_EVENT_CTOR).run(Call(row(dirty, dirty), Void.TYPE)))
+        assertEquals(Outcome.Rewrite(row(shared, shared)) to 0L, rule(KMP_STORED_EVENT_CTOR).run(Call(row(shared, dirty), Void.TYPE)))
+        assertEquals(Outcome.Proceed to 0L, rule(KMP_STORED_EVENT_CTOR).run(Call(row(shared, null), Void.TYPE)))
+    }
+
+    @Test
+    fun onlyTheLogLinesWithTheIdsAreDropped() {
         val log = rule("i")
         assertEquals(Outcome.Return(null), log.decide(Call(listOf("reportForeground", "{openudid=a}"), Void.TYPE)))
+        assertEquals(Outcome.Return(null), log.decide(Call(listOf("report start up", "{openudid=a}"), Void.TYPE)))
+        assertEquals(Outcome.Return(null), log.decide(Call(listOf("APP-TRACER", "report duration is{openudid=a}"), Void.TYPE)))
+        assertEquals(Outcome.Proceed, log.decide(Call(listOf("APP-TRACER", "start session first"), Void.TYPE)))
         assertEquals(Outcome.Proceed, log.decide(Call(listOf("other", "{openudid=a}"), Void.TYPE)))
+    }
+
+    private companion object {
+        /** The fields every V2 event starts with: account, version, network, operator. */
+        const val PUBLIC = "42|9.25.0|1|46000|"
     }
 }
