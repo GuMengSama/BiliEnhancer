@@ -5,12 +5,15 @@ import com.sun.net.httpserver.HttpServer
 import io.github.bilienhancer.core.Bvid
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.SponsorApi
+import io.github.bilienhancer.core.SponsorBlock
 import io.github.bilienhancer.core.VideoPage
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SponsorFetchTest {
@@ -53,9 +56,64 @@ class SponsorFetchTest {
             paths += requestURI.path
             reply(404, "")
         }
-        val fetcher = SponsorFetcher(servers = listOf(url))
+        val fetcher = SponsorFetcher(servers = listOf(url), primary = url)
         assertEquals("[]", fetcher.get(bvid, page, RecordingLogger()))
         assertEquals(listOf(SponsorApi.DEFAULT_USER_AGENT), userAgents)
         assertEquals(listOf("/api/skipSegments/f0f6"), paths)
+    }
+
+    @Test
+    fun afterSubmissionReadsGoToPrimaryEvenWhenAMirrorWasPreferredAndFaster() {
+        val oldBody = """[{"videoID":"$bvid","segments":[{"cid":"${page.cid}","category":"sponsor","actionType":"skip","segment":[10,20],"UUID":"old"}]}]"""
+        val newBody = """[{"videoID":"$bvid","segments":[{"cid":"${page.cid}","category":"sponsor","actionType":"skip","segment":[10,20],"UUID":"old"},{"cid":"${page.cid}","category":"intro","actionType":"skip","segment":[0,5],"UUID":"new"}]}]"""
+
+        var now = 1_000L
+        val primaryMode = AtomicInteger(0) // 0 = failing, 1 = slow fresh, 2 = failing again
+        val primaryHits = AtomicInteger()
+        val mirrorHits = AtomicInteger()
+
+        val primaryUrl = serve {
+            primaryHits.incrementAndGet()
+            when (primaryMode.get()) {
+                0, 2 -> reply(503, "down")
+                1 -> {
+                    Thread.sleep(100)
+                    reply(200, newBody)
+                }
+            }
+        }
+        val mirrorUrl = serve {
+            mirrorHits.incrementAndGet()
+            reply(200, oldBody)
+        }
+
+        val fetcher = SponsorFetcher(
+            servers = listOf(primaryUrl, mirrorUrl),
+            primary = primaryUrl,
+            clock = { now },
+            hedgeMs = 25L,
+        )
+
+        // Initial read: primary fails (enters backoff), mirror wins and becomes preferred.
+        val first = SponsorBlock.parseAll(fetcher.get(bvid, page, RecordingLogger()), bvid, page.cid.toString())
+        assertEquals(listOf("old"), first.map { it.uuid })
+        assertEquals(1, primaryHits.get())
+        assertEquals(1, mirrorHits.get())
+
+        // After submission: primary is slow (> hedgeMs), mirror is instant with stale data.
+        // Read must wait for primary and never query the mirror.
+        primaryMode.set(1)
+        fetcher.usePrimary(bvid)
+        val refreshed = SponsorBlock.parseAll(fetcher.get(bvid, page, RecordingLogger()), bvid, page.cid.toString())
+        assertEquals(listOf("new", "old"), refreshed.map { it.uuid })
+        assertEquals(2, primaryHits.get())
+        assertEquals("must not read stale mirror after submission", 1, mirrorHits.get())
+
+        // Once the sync window expires, normal rotation resumes and falls back to mirrors on primary failure.
+        now += SponsorFetcher.PRIMARY_ONLY_MS
+        primaryMode.set(2)
+        val afterExpiry = SponsorBlock.parseAll(fetcher.get(bvid, page, RecordingLogger()), bvid, page.cid.toString())
+        assertEquals(listOf("old"), afterExpiry.map { it.uuid })
+        assertTrue(mirrorHits.get() >= 2)
     }
 }

@@ -119,9 +119,10 @@ class SponsorPlayers(
         main.post { sessions.values.forEach { it.updateTitleBadge() } }
     }
 
-    /** Clears cached marks for [page] and triggers a fresh fetch (called after submitting a new segment). */
+    /** Clears cached marks for [page] and triggers a fresh fetch from the primary server (called after submitting a new segment). */
     internal fun refreshPage(page: VideoPage) {
         main.post {
+            SponsorFetch.usePrimary(Bvid.of(page.aid))
             lookups.invalidate(page)
             sessions.values.forEach { it.refetchIfShowing(page) }
         }

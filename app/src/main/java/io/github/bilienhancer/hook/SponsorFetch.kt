@@ -25,14 +25,34 @@ internal object SponsorFetch {
     private val default = SponsorFetcher()
 
     fun get(bvid: String, page: VideoPage, log: Logger): String = default.get(bvid, page, log)
+
+    fun usePrimary(bvid: String) = default.usePrimary(bvid)
 }
 
 internal class SponsorFetcher(
     servers: List<String> = SponsorBlock.SERVERS,
+    private val primary: String = SponsorBlock.PRIMARY_HINT,
     private val clock: () -> Long = System::currentTimeMillis,
     private val hedgeMs: Long = HEDGE_MS,
 ) {
     private val rotation = ServerRotation(servers)
+    private val primaryUntil = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>) = size > MAX_PRIMARY_ENTRIES
+    }
+
+    /** Routes reads of [bvid] directly to [primary] during the mirror sync window after a submission. */
+    fun usePrimary(bvid: String) {
+        synchronized(primaryUntil) {
+            primaryUntil[bvid] = clock() + PRIMARY_ONLY_MS
+        }
+    }
+
+    private fun needsPrimary(bvid: String, now: Long): Boolean = synchronized(primaryUntil) {
+        val until = primaryUntil[bvid] ?: return false
+        if (now < until) return true
+        primaryUntil.remove(bvid)
+        false
+    }
 
     /**
      * The bucket entries for the requested video, or `[]` when the video is absent. Starts with the healthiest preferred server and hedges up to
@@ -41,7 +61,12 @@ internal class SponsorFetcher(
      * all attempted servers fail.
      */
     fun get(bvid: String, page: VideoPage, log: Logger): String {
-        val candidates = rotation.order(clock()).take(MAX_ATTEMPTS)
+        val now = clock()
+        val candidates = if (needsPrimary(bvid, now)) {
+            listOf(primary)
+        } else {
+            rotation.order(now).take(MAX_ATTEMPTS)
+        }
         val hedge = Hedge(candidates, maxInFlight = MAX_IN_FLIGHT)
         val replies = LinkedBlockingQueue<Pair<String, Reply>>()
         val active = HashMap<String, Attempt>()
@@ -137,17 +162,19 @@ internal class SponsorFetcher(
         }
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 5_000
-        const val MAX_BYTES = 1 shl 20
-        const val MAX_DRAIN_BYTES = 4 * 1024
-        const val MAX_IN_FLIGHT = 3
-        const val MAX_ATTEMPTS = 6
-        const val HEDGE_MS = 1_500L
+    internal companion object {
+        const val PRIMARY_ONLY_MS = 300_000L
+        private const val MAX_PRIMARY_ENTRIES = 32
+        private const val TIMEOUT_MS = 5_000
+        private const val MAX_BYTES = 1 shl 20
+        private const val MAX_DRAIN_BYTES = 4 * 1024
+        private const val MAX_IN_FLIGHT = 3
+        private const val MAX_ATTEMPTS = 6
+        private const val HEDGE_MS = 1_500L
 
-        val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
+        private val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
 
-        fun read(input: InputStream): String {
+        private fun read(input: InputStream): String {
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             while (true) {
@@ -159,7 +186,7 @@ internal class SponsorFetcher(
             return out.toString(Charsets.UTF_8.name())
         }
 
-        fun drainSmall(stream: InputStream?): Boolean {
+        private fun drainSmall(stream: InputStream?): Boolean {
             if (stream == null) return true
             return try {
                 stream.use { input ->
