@@ -18,11 +18,14 @@ private val hiddenTabs = MultiChoiceSetting(
     ),
 )
 
+/** The chosen entries, none when all are: the server may send an entry that is not an option, and only that one would be left. */
+private fun chosenTabs(): Set<String> = hiddenTabs.value.takeIf { it.size < hiddenTabs.options.size }.orEmpty()
+
 /** Whether to drop [dropped] of [total] tabs: never all of them, so the bar is not left empty. */
 private fun worthDropping(dropped: Int, total: Int) = dropped in 1 until total
 
 private fun dropBottomJson(data: JSONObject) {
-    val hidden = hiddenTabs.value
+    val hidden = chosenTabs()
     if (hidden.isEmpty()) return
     val bottom = data.optJSONArray("bottom") ?: return
     val isHidden = { i: Int -> bottom.optJSONObject(i)?.optString("tab_id") in hidden }
@@ -31,7 +34,7 @@ private fun dropBottomJson(data: JSONObject) {
 }
 
 private fun dropBottomTabs(call: Call): Outcome {
-    val hidden = hiddenTabs.value
+    val hidden = chosenTabs()
     if (hidden.isEmpty()) return Outcome.Proceed
     val tabs = call.args[1] as? List<*> ?: return Outcome.Proceed
     val tabId = tabs.firstOrNull()?.javaClass?.getMethod("getReporterId") ?: return Outcome.Proceed

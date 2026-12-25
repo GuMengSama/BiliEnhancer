@@ -54,8 +54,10 @@ class BottomBarTest {
     fun nothingChosenEverythingChosenOrSwitchedOffLeavesTheBarAlone() {
         for ((hidden, enabled) in listOf("" to true, all.joinToString(",") to true, "publish" to false)) {
             val router = router(hidden, enabled)
-            assertEquals(all, router.json())
-            assertEquals(Outcome.Proceed, router.legacy(all.map(::FakeTab)))
+            for (tabs in listOf(all, all + "activity")) {
+                assertEquals(tabs, router.json(tabs))
+                assertEquals(Outcome.Proceed, router.legacy(tabs.map(::FakeTab)))
+            }
         }
     }
 
