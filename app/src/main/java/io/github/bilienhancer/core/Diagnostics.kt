@@ -54,7 +54,7 @@ object DiagnosticsCodec {
         for (p in points) {
             val (state, reason, by) = when (val s = p.status) {
                 PointStatus.Pending -> Triple("pending", "", "")
-                is PointStatus.NotFound -> Triple("notfound", s.reason, "")
+                is PointStatus.NotFound -> Triple("notfound", s.reason, if (s.scanned) Locator.FINGERPRINT.name else "")
                 is PointStatus.InstallFailed -> Triple("installfailed", s.reason, s.by.name)
                 is PointStatus.Installed -> Triple("installed", "", s.by.name)
             }
@@ -109,7 +109,7 @@ object DiagnosticsCodec {
                     val by = Locator.entries.firstOrNull { it.name == p[5] }
                     val status = when (p[2]) {
                         "pending" -> PointStatus.Pending
-                        "notfound" -> PointStatus.NotFound(p[3])
+                        "notfound" -> PointStatus.NotFound(p[3], scanned = by == Locator.FINGERPRINT)
                         "installfailed" -> PointStatus.InstallFailed(p[3], by ?: continue)
                         "installed" -> PointStatus.Installed(by ?: continue)
                         else -> continue

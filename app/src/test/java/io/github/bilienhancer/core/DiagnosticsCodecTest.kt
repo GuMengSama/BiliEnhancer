@@ -32,7 +32,7 @@ class DiagnosticsCodecTest {
             ProcessFaults("tv.danmaku.bili:web", emptyList(), listOf(FeatureReport("pop", HookStatus.Failed("IllegalStateException: web")))),
             ProcessFaults(
                 "tv.danmaku.bili:download",
-                listOf(PointReport("a.B.n()", PointStatus.NotFound("gone"), 0)),
+                listOf(PointReport("a.B.n()", PointStatus.NotFound("gone", scanned = true), 0)),
                 listOf(FeatureReport("hooks", HookStatus.Unhooked(listOf("a.B.n()")))),
             ),
         ),

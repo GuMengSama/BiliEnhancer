@@ -123,7 +123,7 @@ class MethodPointTest {
         val wrong = Locations("/host/base.apk", "/module/base.apk", mapOf(basketRef.id to foundAt("Lio/github/bilienhancer/fakehost/Greeter;->ping()V")))
         val other = MethodPoint(basketRef, rig.xposed, rig.router, rig.log)
         other.scan(MissesOnce(basketClass), wrong)
-        assertEquals(PointStatus.NotFound("$greeter.ping() is not a constructor"), other.status)
+        assertEquals(PointStatus.NotFound("$greeter.ping() is not a constructor", scanned = true), other.status)
         assertEquals(PointStatus.Installed(Locator.NAME), points.single().status)
     }
 }

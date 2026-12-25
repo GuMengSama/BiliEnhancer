@@ -8,9 +8,9 @@ class BrokenTest {
     private val point = PointReport("a.B.n()", PointStatus.NotFound("gone"), 0)
     private val unhooked = HookStatus.Unhooked(listOf(point.id))
 
-    private fun broken(own: HookStatus, there: HookStatus, here: PointReport = point) = Diagnostics(
+    private fun broken(own: HookStatus, there: HookStatus, here: PointReport = point, missing: PointReport = point) = Diagnostics(
         "tv.danmaku.bili", null, null, "remote", null, listOf(here), listOf(FeatureReport(Features.REWARD_AD, own)),
-        elsewhere = listOf(ProcessFaults(web, listOf(point), listOf(FeatureReport(Features.REWARD_AD, there)))),
+        elsewhere = listOf(ProcessFaults(web, listOf(missing), listOf(FeatureReport(Features.REWARD_AD, there)))),
     ).broken().map { it.feature.key to it.faults }
 
     @Test
@@ -27,6 +27,8 @@ class BrokenTest {
     fun aPointTheScanFoundIsNotMissingForAProcessThatDiedBeforeTheScanEnded() {
         val found = point.copy(status = PointStatus.Installed(Locator.FINGERPRINT))
         assertEquals(emptyList<Any>(), broken(HookStatus.Active(1), unhooked, here = found))
+        assertEquals("found by its name, so no scan was needed", 1, broken(HookStatus.Active(1), unhooked, here = point.copy(status = PointStatus.Installed(Locator.NAME))).size)
+        assertEquals("missed after the scan too", 1, broken(HookStatus.Active(1), unhooked, here = found, missing = point.copy(status = PointStatus.NotFound("gone", scanned = true))).size)
         assertEquals("nothing says it was found", listOf(Features.REWARD_AD to listOf(Fault(Cause.Unhooked(listOf(point)), web))), broken(HookStatus.Active(1), unhooked))
     }
 }

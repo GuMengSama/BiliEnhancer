@@ -35,10 +35,10 @@ abstract class HookPoint(val id: String, protected val xposed: XposedInterface, 
         try {
             bind(located.target, classLoader)
         } catch (e: HookMissing) {
-            notFound(e.what, null)
+            notFound(e.what, null, located.by == Locator.FINGERPRINT)
             return
         } catch (t: Throwable) {
-            notFound(describe(t), t)
+            notFound(describe(t), t, located.by == Locator.FINGERPRINT)
             return
         }
         try {
@@ -105,12 +105,12 @@ abstract class HookPoint(val id: String, protected val xposed: XposedInterface, 
     }
 
     private fun notFound(miss: Miss, fingerprint: String? = null): Located? {
-        notFound(if (fingerprint == null) miss.reason else "${miss.reason}; $fingerprint", miss.cause)
+        notFound(if (fingerprint == null) miss.reason else "${miss.reason}; $fingerprint", miss.cause, scanned = fingerprint != null)
         return null
     }
 
-    private fun notFound(reason: String, cause: Throwable?) {
-        status = PointStatus.NotFound(reason)
+    private fun notFound(reason: String, cause: Throwable?, scanned: Boolean) {
+        status = PointStatus.NotFound(reason, scanned)
         log.warn("point $id: not found: $reason", cause)
     }
 

@@ -123,7 +123,7 @@ class HookPointTest {
     fun aMissedFingerprintAppendsItsReasonToTheNameReasonAndNoLocationLeavesTheNameReason() {
         point.failure = HookMissing("class a.B")
         point.scan(testLoader, locations(Location.Missed("2 matches: La/B;->x()V")))
-        assertEquals(PointStatus.NotFound("class a.B; fingerprint: 2 matches: La/B;->x()V"), point.status)
+        assertEquals(PointStatus.NotFound("class a.B; fingerprint: 2 matches: La/B;->x()V", scanned = true), point.status)
         point.scan(testLoader, locations(null))
         assertEquals(PointStatus.NotFound("class a.B"), point.status)
         point.scan(testLoader, null)
@@ -137,7 +137,7 @@ class HookPointTest {
         point.failure = HookMissing("class a.B")
         point.bindFails = HookMissing("callback is not an interface")
         point.scan(testLoader, locations(found("other")))
-        assertEquals(PointStatus.NotFound("callback is not an interface"), point.status)
+        assertEquals(PointStatus.NotFound("callback is not an interface", scanned = true), point.status)
         assertTrue(xposed.hooks.isEmpty())
     }
 

@@ -183,7 +183,7 @@ class MossAdapterTest {
     fun aScanThatFoundAMethodOfTheWrongShapeIsNotFoundAndNothingIsHooked() {
         adapter.scan(MissesOnce("kntr.base.moss.ignet.impl.grpc.GrpcEngine"), engineLocations(shape("b")))
         assertEquals(
-            PointStatus.NotFound("kntr.base.moss.ignet.impl.grpc.GrpcEngine.b(io.github.bilienhancer.fakehost.Ctx,io.github.bilienhancer.fakehost.Descriptor,[B,io.github.bilienhancer.fakehost.MossCallback,io.github.bilienhancer.fakehost.RestSpec) is not a public non-static method with 5 parameters and byte[] third"),
+            PointStatus.NotFound("kntr.base.moss.ignet.impl.grpc.GrpcEngine.b(io.github.bilienhancer.fakehost.Ctx,io.github.bilienhancer.fakehost.Descriptor,[B,io.github.bilienhancer.fakehost.MossCallback,io.github.bilienhancer.fakehost.RestSpec) is not a public non-static method with 5 parameters and byte[] third", scanned = true),
             adapter.status,
         )
         assertTrue(rig.xposed.hooks.isEmpty())

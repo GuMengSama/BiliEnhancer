@@ -404,7 +404,8 @@ enum class Locator { NAME, FINGERPRINT }
 sealed interface PointStatus {
     data object Pending : PointStatus
 
-    data class NotFound(val reason: String) : PointStatus
+    /** [scanned] says that a finished fingerprint scan did not help either. */
+    data class NotFound(val reason: String, val scanned: Boolean = false) : PointStatus
 
     data class InstallFailed(val reason: String, val by: Locator) : PointStatus
 
