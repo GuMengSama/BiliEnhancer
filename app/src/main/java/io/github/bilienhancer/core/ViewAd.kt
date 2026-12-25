@@ -1,6 +1,7 @@
 package io.github.bilienhancer.core
 
 import java.lang.reflect.Modifier
+import org.json.JSONObject
 
 private val PROMOTION = setOf(
     Viewunite.ModuleType.ACTIVITY,
@@ -52,6 +53,8 @@ private fun editAsync(reply: ProtoMessage) {
 
 internal const val OGV_ACTIVITY_PATH = "/pgc/activity/deliver/material/receive"
 private const val OGV_ACTIVITY = "com.bilibili.ship.theseus.ogv.activity"
+private const val OGV_ACTIVITY_V2 = "com.bilibili.ship.theseus2.ogv.activity.OgvActivityVo"
+private val OGV_PROMOTION_KEYS = listOf("independent_win", "pp_float_layer", "play_half_container", "float_ball")
 
 /** The anime page's promotions: the bottom coupon bar, the pop-up, the half-screen pop-up and the floating ball. */
 private val OGV_PROMOTION = setOf(
@@ -60,6 +63,15 @@ private val OGV_PROMOTION = setOf(
     "$OGV_ACTIVITY.OgvActivityHalfScreenPopup",
     "$OGV_ACTIVITY.OgvIntroFloatingBall",
 )
+
+private fun clearOgvPromotionJson(data: JSONObject) {
+    for (key in OGV_PROMOTION_KEYS) {
+        if (!data.isNull(key)) {
+            data.remove(key)
+            Blocked.add(1)
+        }
+    }
+}
 
 private fun instanceFields(target: Any) =
     target.javaClass.declaredFields.filter { !Modifier.isStatic(it.modifiers) && !it.type.isPrimitive }.onEach { it.isAccessible = true }
@@ -86,5 +98,6 @@ internal val viewAd = Feature(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },
         Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { ProtoMessage.edit(it, ::editAsync) },
         Rule.Rest(OGV_ACTIVITY_PATH, optional = true) { clearOgvPromotion(it) },
+        Rule.Kx(OGV_ACTIVITY_V2, optional = true, edit = ::clearOgvPromotionJson),
     ),
 )

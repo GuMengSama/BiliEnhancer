@@ -1,9 +1,11 @@
 package io.github.bilienhancer.core
 
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewAdTest : ViewuniteTest() {
@@ -103,5 +105,36 @@ class ViewAdTest : ViewuniteTest() {
     @Test
     fun aResponseWithoutAnActivityIsLeftAlone() {
         for (body in listOf(Success(null), Success(Popup()))) assertSame(body, clear(body))
+    }
+
+    @Test
+    fun newAnimePageActivityLosesPromotionsAndCountsOnlyPresentOnes() {
+        val rule = viewAd.rules.filterIsInstance<Rule.Kx>()
+            .single { it.serialName == "com.bilibili.ship.theseus2.ogv.activity.OgvActivityVo" }
+        val data = JSONObject(
+            """
+            {
+              "activity_id": 42,
+              "container": [{"id": 1}],
+              "watch_count_down_cfg": {"seconds": 30},
+              "independent_win": {"win_id": "a"},
+              "pp_float_layer": null,
+              "play_half_container": {"url": "https://example.com"},
+              "float_ball": {"icon": "ball"}
+            }
+            """.trimIndent(),
+        )
+
+        val (_, blocked) = Blocked.tally { rule.edit(data) }
+
+        assertEquals(3L, blocked)
+        assertFalse(data.has("independent_win"))
+        assertTrue(data.isNull("pp_float_layer"))
+        assertFalse(data.has("play_half_container"))
+        assertFalse(data.has("float_ball"))
+        assertEquals(42, data.getInt("activity_id"))
+        assertTrue(data.has("container"))
+        assertTrue(data.has("watch_count_down_cfg"))
+        assertEquals(0L, Blocked.tally { rule.edit(data) }.second)
     }
 }
