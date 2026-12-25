@@ -14,20 +14,22 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The new page's player behind its seek service, of which the page builds one for every video it plays. R8 renames the
  * members of both, so they are found by their types.
  */
-internal class NewPlayer(service: Any) : VideoPlayer {
+internal class NewPlayer(service: Any, private val reader: NewPageReader) : VideoPlayer {
     private val service = WeakReference(service)
     private val shape = Shape(service.javaClass)
 
     /** Null once the page moved on to another video or closed. */
     private val live: Any? get() = service.get()?.takeIf(shape::isActive)
 
-    /** A player of another shape fails here, not while it plays. */
+    /** A player of another shape fails here, not while it plays. Only [seekTo] cannot be tried out. */
     init {
+        context
         page()
         position()
         speed()
@@ -49,10 +51,12 @@ internal class NewPlayer(service: Any) : VideoPlayer {
 
     override fun speed(): Float? = live?.let(shape::speed)
 
-    override fun seekTo(ms: Int): Boolean {
-        shape.seekTo(live ?: return false, ms)
-        return true
-    }
+    override fun seekTo(ms: Int): Boolean = reader.read {
+        live?.let { service ->
+            shape.seekTo(service, ms)
+            true
+        }
+    } ?: false
 
     private class Shape(type: Class<*>) {
         private val fields = type.instanceFields()
@@ -132,15 +136,14 @@ internal class NewPlayer(service: Any) : VideoPlayer {
  * goes without: a feature that failed as a whole would stop on the old page too.
  */
 internal class NewPageReader(private val log: Logger) {
-    @Volatile private var failed = false
+    private val failed = AtomicBoolean(false)
 
     fun <T : Any> read(block: () -> T?): T? {
-        if (failed) return null
+        if (failed.get()) return null
         return try {
             block()
         } catch (t: Throwable) {
-            failed = true
-            log.warn("new page: built differently, so it goes without", t)
+            if (failed.compareAndSet(false, true)) log.warn("new page: built differently, so it goes without", t)
             null
         }
     }

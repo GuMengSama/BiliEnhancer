@@ -36,7 +36,7 @@ internal fun guardLiveLinks(xposed: XposedInterface, log: Logger, isOn: () -> Bo
  * that takes another app's extras has not set their class loader yet.
  */
 private fun Intent.dropSearchedWord(page: Class<*>) {
-    val live = data?.host.orEmpty().contains("live") || page.name.contains("live", ignoreCase = true)
+    val live = data?.host.orEmpty().contains("live", ignoreCase = true) || page.name.contains("live", ignoreCase = true)
     if (!live) return
     data?.withoutSearchedWord()?.let { setDataAndType(it, type) }
     if (isSearchedWord(getStringExtra(LAUNCH_ID))) removeExtra(LAUNCH_ID)

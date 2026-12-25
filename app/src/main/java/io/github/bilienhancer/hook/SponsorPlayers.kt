@@ -92,7 +92,7 @@ class SponsorPlayers(
         val (service, length) = newPlayers.read { NewPlayer.serviceOf(step) to NewPlayer.duration(state) } ?: return
         onMain {
             val session = sessions[service] ?: run {
-                val player = newPlayers.read { NewPlayer(service) } ?: return@onMain
+                val player = newPlayers.read { NewPlayer(service, newPlayers) } ?: return@onMain
                 sessions.values.removeAll { it.endIfClosed() }
                 Session(player).also { sessions[service] = it }
             }
@@ -408,7 +408,7 @@ class SponsorPlayers(
             promptedSegment = null
             prompt.dismiss()
             undoPrompt.dismiss()
-            player.seekTo(to)
+            if (!player.seekTo(to)) return
             val distance = (to - from).toLong()
             val report = SponsorSkip.reportViews
             val commit = Runnable {

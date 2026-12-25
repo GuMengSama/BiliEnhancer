@@ -75,7 +75,7 @@ internal class VideoToolsTracker(
         newPlayers.read {
             val service = NewPlayer.serviceOf(step)
             if (synchronized(lock) { service in boundServices }) return@read
-            val player = NewPlayer(service)
+            val player = NewPlayer(service, newPlayers)
             val activity = player.activity ?: return@read
             bind(activity, player)
             synchronized(lock) { boundServices[service] = Unit }
