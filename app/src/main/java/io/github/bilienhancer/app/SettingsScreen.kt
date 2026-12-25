@@ -975,7 +975,7 @@ internal fun CategoryDetailPage(
                                 is SettingRow.Visual -> ArrowPreference(
                                     title = row.setting.title,
                                     summary = if (row.setting === minePurifySetting) {
-                                        minePurifySummary(link.text(row.setting), mineSnapshot ?: MineSnapshot.defaultTemplate())
+                                        minePurifySummary(link.text(row.setting), mineSnapshot)
                                     } else {
                                         row.setting.summary(link.text(row.setting))
                                     },

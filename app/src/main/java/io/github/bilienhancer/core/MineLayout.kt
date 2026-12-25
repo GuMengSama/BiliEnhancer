@@ -14,19 +14,14 @@ data class MineCanvasItem(
     fun clickable(connected: Boolean): Boolean = connected && tappable
 }
 
-/** A section heading with its bulk toggle: [tokens] are the group's hideable items, [clearTokens] also drops any whole-group token on 全显. */
-data class MineSectionTitle(
-    val text: String,
-    val tokens: Set<String>,
-    val allHidden: Boolean,
-    val clearTokens: Set<String> = tokens,
-) {
+/** A section heading with its bulk toggle: [tokens] hide the whole group, [allHidden] says which way the toggle goes. */
+data class MineSectionTitle(val text: String, val tokens: Set<String>, val allHidden: Boolean) {
     /** Whether the heading offers 全藏/全显 at all. */
     val bulk: Boolean get() = tokens.isNotEmpty()
 
-    /** [hidden] after the toggle: every token shown when all were hidden, else every item hidden. */
+    /** [hidden] after the toggle: every token shown when all were hidden, else every token hidden. */
     fun toggled(hidden: Set<String>): Set<String> =
-        if (allHidden) hidden - clearTokens else hidden + tokens
+        if (allHidden) hidden - tokens else hidden + tokens
 }
 
 /** One drawn piece of the Mine page, top to bottom. A block's [marked] is true only in the edit view for a hidden block. */
@@ -188,8 +183,8 @@ object MineLayout {
         if (group.title.isBlank()) return null
         val items = hideableTokens(group)
         val allHidden = MinePurifier.hidesAllItems(group.moduleType, hidden) || items.all { it in hidden }
-        val clear = if (group.moduleType == MinePurifier.MODULE_CREATOR && items.isNotEmpty()) items + MineBlock.CREATOR.token else items
-        return MineSectionTitle(group.title, items, allHidden = items.isNotEmpty() && allHidden, clearTokens = clear)
+        val tokens = if (group.moduleType == MinePurifier.MODULE_CREATOR && items.isNotEmpty()) items + MineBlock.CREATOR.token else items
+        return MineSectionTitle(group.title, tokens, allHidden = tokens.isNotEmpty() && allHidden)
     }
 
     private fun items(group: MineSnapshotGroup, hidden: Set<String>, preview: Boolean): List<MineCanvasItem> =

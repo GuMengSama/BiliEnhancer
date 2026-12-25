@@ -218,11 +218,11 @@ class MineLayoutTest {
             capturedAt = 1L,
         )
 
-        // Bulk-hiding creator grid stores only item tokens and reports 2, not 3.
+        // Bulk-hiding the creator grid also stores the token of the whole, which is not an item of its own.
         val controller = MineEditorController(page, emptySet())
         val creatorTitle = controller.blocks().filterIsInstance<MineCanvasBlock.Grid>().first { it.title?.text == "创作中心" }.title!!
         val hiddenAll = controller.bulk(creatorTitle)!!
-        assertEquals(setOf(c1.token!!, c2.token!!), hiddenAll.after)
+        assertEquals(setOf(c1.token!!, c2.token!!, MineBlock.CREATOR.token), hiddenAll.after)
         assertEquals("已隐藏 2 项", minePurifySummary(MineTargets.encode(hiddenAll.after), page))
 
         // Mixed or block-only legacy sets for creator grid still count the 2 marked items.
@@ -249,5 +249,26 @@ class MineLayoutTest {
             "已隐藏 1 项",
             minePurifySummary("${MineBlock.VIP_BANNER.token}\nitem:bilibili://gone\n${keptItem.token}", page),
         )
+    }
+
+    @Test
+    fun aCreatorCentreHiddenAsAWholeStaysHiddenWhenBilibiliChangesWhatItHolds() {
+        val archive = MineSnapshotItem(1L, "稿件管理", "bilibili://creator/archive")
+        val added = MineSnapshotItem(2L, "新工具", "bilibili://creator/new")
+        fun page(vararg items: MineSnapshotItem) = MineSnapshot(
+            emptyList(), hasVipBanner = false, hasLiveTip = false,
+            groups = listOf(
+                MineSnapshotGroup("创作中心", style = 1, moduleType = 1, gwType = 0, items = items.toList()),
+                MineSnapshotGroup("更多服务", style = 2, moduleType = 0, gwType = 0, items = listOf(MineSnapshotItem(10L, "设置", SettingsPoints.MINE_PREFERENCE_URI, protected = true))),
+            ),
+            capturedAt = 1L,
+        )
+        val editor = MineEditorController(page(archive), emptySet())
+        val hidden = editor.bulk(editor.blocks().filterIsInstance<MineCanvasBlock.Grid>().single().title!!)!!.after
+
+        for ((label, next) in listOf("banner" to page(), "new tool" to page(archive, added))) {
+            val shown = MineLayout.of(next, hidden, preview = true).filter { it is MineCanvasBlock.CreatorBanner || it is MineCanvasBlock.Grid }
+            assertEquals(label, emptyList<MineCanvasBlock>(), shown)
+        }
     }
 }

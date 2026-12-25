@@ -428,13 +428,21 @@ class InAppSettings(
                     readCurrent = { MineTargets.parse(text(setting.key)) },
                 ).also { editors[row.feature.key] = it }
             }
-            val node = w.plain(screen, key(setting.key), setting.title, visualSummary(setting, texts.getValue(setting.key), controller?.snapshot))
+            val live = mineEditor?.snapshot()
+            val node = w.plain(screen, key(setting.key), setting.title, visualSummary(setting, texts.getValue(setting.key), live))
             w.onClick(node) { guarded(Unit) { editVisual(row, node) } }
+            // Before 「我的」 was opened in this run, only the module app knows the page.
+            if (controller != null && live == null) mineEditor?.stored { page ->
+                if (page != null && mineEditor.snapshot() == null) guarded(Unit) {
+                    controller.useSnapshot(page)
+                    w.summary(node, visualSummary(setting, MineTargets.encode(controller.saved), page))
+                }
+            }
             return node
         }
 
         private fun visualSummary(setting: VisualSetting, raw: String, snapshot: MineSnapshot?): String =
-            if (setting === minePurifySetting) minePurifySummary(raw, snapshot ?: MineSnapshot.defaultTemplate()) else setting.summary(raw)
+            if (setting === minePurifySetting) minePurifySummary(raw, snapshot) else setting.summary(raw)
 
         /**
          * The row's controller keeps the edit state, so a sheet only attaches to it: it opens on what the controller holds now,

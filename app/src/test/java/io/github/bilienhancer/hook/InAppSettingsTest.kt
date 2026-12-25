@@ -735,10 +735,11 @@ class InAppSettingsTest {
         val visual = visualRow(editorInApp(source, opened))
         visual.performClick()
         opened[0].close()
-        source.storedAsks.single()(storedPage)
+        val asks = source.storedAsks.toList()
+        asks.last()(storedPage)
         visual.performClick()
         assertEquals(storedPage, opened[1].controller.snapshot)
-        assertEquals(1, source.storedAsks.size)
+        assertEquals(asks, source.storedAsks)
     }
 
     private val podcast = "item:bilibili://podcast"
@@ -825,14 +826,12 @@ class InAppSettingsTest {
     }
 
     @Test
-    fun visualRowSummaryUpdatesWhenTheStoredSnapshotArrives() {
-        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip\nblock:cast\nitem:bilibili://removed"
+    fun visualRowCountsWhatIsStoredUntilThePageTheModuleAppKeptArrives() {
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:answer\nblock:cast\nitem:bilibili://removed"
         val source = FakeEditorSource(null)
-        val opened = ArrayList<MineEditorSession>()
-        val visual = visualRow(editorInApp(source, opened))
-        assertEquals("已隐藏 2 项", visual.summary)
+        val visual = visualRow(editorInApp(source, ArrayList()))
+        assertEquals("已隐藏 3 项", visual.summary)
 
-        visual.performClick()
         source.storedAsks.single()(storedPage)
         assertEquals("已隐藏 1 项", visual.summary)
     }
