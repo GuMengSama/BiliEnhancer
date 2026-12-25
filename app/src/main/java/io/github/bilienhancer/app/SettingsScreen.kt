@@ -77,6 +77,7 @@ import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.MultiChoiceSetting
+import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Region
 import io.github.bilienhancer.core.Row as SettingRow
 import io.github.bilienhancer.core.MineSnapshot
@@ -198,6 +199,9 @@ sealed interface Link {
     }
 }
 
+/** Saves an [AccountSetting] in the background, over a stored one only without `onlyIfUnset`, and hands the answer to the main thread. */
+internal typealias SaveAccount = (setting: AccountSetting, privateId: String, onlyIfUnset: Boolean, done: (PutResult) -> Unit) -> Unit
+
 private fun compactTextStyles(): TextStyles {
     val base = defaultTextStyles()
     return base.copy(
@@ -231,7 +235,7 @@ fun SettingsScreen(
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit = { _, _ -> },
     onModesSetting: (ModesSetting, String) -> Unit = { _, _ -> },
     onBoolSetting: (BoolSetting, Boolean) -> Unit = { _, _ -> },
-    onAccountSetting: (AccountSetting, String) -> Boolean = { _, _ -> false },
+    onAccountSetting: SaveAccount = { _, _, _, _ -> },
     onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
     onTextSetting: (TextSetting, String) -> Unit = { _, _ -> },
     onExit: () -> Unit = {},
@@ -845,7 +849,7 @@ internal fun CategoryDetailPage(
     onMultiChoiceSetting: (MultiChoiceSetting, String) -> Unit,
     onModesSetting: (ModesSetting, String) -> Unit,
     onBoolSetting: (BoolSetting, Boolean) -> Unit,
-    onAccountSetting: (AccountSetting, String) -> Boolean,
+    onAccountSetting: SaveAccount,
     onOpenMineEditor: () -> Unit,
 ) {
     Scaffold(topBar = { PageBar(section.title, onBack) }) { padding ->
@@ -942,7 +946,7 @@ internal fun CategoryDetailPage(
                                     setting = row.setting,
                                     storedPrivateId = link.text(row.setting),
                                     enabled = link is Link.Connected && link.isOn(row.feature),
-                                    onSavePrivateId = { onAccountSetting(row.setting, it) },
+                                    onSavePrivateId = { id, onlyIfUnset, done -> onAccountSetting(row.setting, id, onlyIfUnset, done) },
                                     startAction = { FeatureLeadingIcon(SettingsIcons.User, enabled = link is Link.Connected && link.isOn(row.feature)) },
                                 )
                                 is SettingRow.Visual -> ArrowPreference(

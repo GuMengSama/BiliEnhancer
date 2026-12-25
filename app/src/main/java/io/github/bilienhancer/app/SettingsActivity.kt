@@ -29,13 +29,14 @@ import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.MultiChoiceSetting
+import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.SettingsStyle
-import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.isInstalled
 import java.util.UUID
+import java.util.concurrent.Executors
 
 class SettingsActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
@@ -184,34 +185,30 @@ class SettingsActivity : ComponentActivity() {
         val commands = debugCommands
         if (commands.isEmpty() || link !is Link.Connected) return
         debugCommands = emptyList()
-        val written = edit { prefs ->
+        edit({ Log.i(Contract.LOG_TAG, "debug: ${commands.joinToString(",")} done") }) {
             for (command in commands) when (command) {
-                "simulate-all" -> prefs.putStringSet(Contract.KEY_SIMULATE_RENAME, Fingerprints.all.keys.toSet())
-                "simulate-none" -> prefs.remove(Contract.KEY_SIMULATE_RENAME)
-                "forget-locations" -> prefs.remove(Contract.KEY_LOCATIONS)
+                "simulate-all" -> putStringSet(Contract.KEY_SIMULATE_RENAME, Fingerprints.all.keys.toSet())
+                "simulate-none" -> remove(Contract.KEY_SIMULATE_RENAME)
+                "forget-locations" -> remove(Contract.KEY_LOCATIONS)
                 else -> Log.w(Contract.LOG_TAG, "debug: unknown command $command")
             }
         }
-        if (written) Log.i(Contract.LOG_TAG, "debug: ${commands.joinToString(",")} done")
-        link = readLink()
     }
 
     private fun saveAndRequestReport(feature: Feature, on: Boolean) {
         val nonce = newNonce()
-        val written = edit {
-            it.putBoolean(feature.key, on)
-            it.putString(Contract.KEY_REPORT_REQUEST, nonce)
+        edit({ awaitReport(nonce) }) {
+            putBoolean(feature.key, on)
+            putString(Contract.KEY_REPORT_REQUEST, nonce)
         }
-        if (written) awaitReport(nonce)
-        link = readLink()
     }
 
     private fun saveIntSetting(setting: IntSetting, value: Int) {
-        val saved = edit { it.putInt(setting.key, value) }
-        link = readLink()
-        if (saved && setting === Appearance.SETTINGS_STYLE && SettingsStyle.of(value) == SettingsStyle.HOST && !openHostSettings()) {
-            Toast.makeText(this, R.string.settings_style_host_applies, Toast.LENGTH_SHORT).show()
-        }
+        edit({
+            if (setting === Appearance.SETTINGS_STYLE && SettingsStyle.of(value) == SettingsStyle.HOST && !openHostSettings()) {
+                Toast.makeText(this, R.string.settings_style_host_applies, Toast.LENGTH_SHORT).show()
+            }
+        }) { putInt(setting.key, value) }
     }
 
     /** Swaps this page for the in-host one when Bilibili opened it and the in-host page is live. */
@@ -229,58 +226,58 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun saveLinesSetting(setting: LinesSetting, text: String) {
-        edit { it.putString(setting.key, text) }
-        link = readLink()
+        edit { putString(setting.key, text) }
     }
 
     private fun saveTextSetting(setting: TextSetting, text: String) {
-        edit { it.putString(setting.key, text) }
-        link = readLink()
+        edit { putString(setting.key, text) }
     }
 
     private fun saveMultiChoiceSetting(setting: MultiChoiceSetting, text: String) {
-        edit { it.putString(setting.key, text) }
-        link = readLink()
+        edit { putString(setting.key, text) }
     }
 
     private fun saveModesSetting(setting: ModesSetting, text: String) {
-        edit { it.putString(setting.key, text) }
-        link = readLink()
+        edit { putString(setting.key, text) }
     }
 
     private fun saveBoolSetting(setting: BoolSetting, on: Boolean) {
-        edit { it.putBoolean(setting.key, on) }
-        link = readLink()
+        edit { putBoolean(setting.key, on) }
     }
 
-    private fun saveAccountSetting(setting: AccountSetting, privateId: String): Boolean {
-        val trimmed = privateId.trim()
-        if (!SponsorContributor.isStorableUserId(trimmed)) return false
-        val saved = edit { it.putString(setting.key, trimmed) }
-        link = readLink()
-        return saved
-    }
+    private fun saveAccountSetting(setting: AccountSetting, privateId: String, onlyIfUnset: Boolean, done: (PutResult) -> Unit) =
+        inBackground({ put(Features.all, setting.key, privateId, onlyIfUnset, ConfigChannel::prefs) }) { result ->
+            if (!result.saved && result.kept == null) saveFailed(result)
+            link = readLink()
+            done(result)
+        }
 
     private fun saveVisualSetting(setting: VisualSetting, text: String) {
-        edit { it.putString(setting.key, text) }
-        link = readLink()
+        edit { putString(setting.key, text) }
     }
 
     private fun setSimulatedRename(pointId: String, on: Boolean) {
         val current = (link as? Link.Connected)?.simulatedRename.orEmpty()
-        edit { it.putStringSet(Contract.KEY_SIMULATE_RENAME, if (on) current + pointId else current - pointId) }
-        link = readLink()
+        edit { putStringSet(Contract.KEY_SIMULATE_RENAME, if (on) current + pointId else current - pointId) }
     }
 
-    private fun edit(change: (SharedPreferences.Editor) -> Unit): Boolean {
-        try {
-            val prefs = checkNotNull(ConfigChannel.prefs()) { getString(R.string.framework_disconnected) }
-            prefs.edit().also(change).apply()
-            return true
-        } catch (t: Throwable) {
-            Toast.makeText(this, getString(R.string.save_failed, t.message ?: t.javaClass.simpleName), Toast.LENGTH_LONG).show()
-            return false
+    /** Saves [change], shows what is stored now, then runs [saved] or says why the framework refused. */
+    private fun edit(saved: () -> Unit = {}, change: SharedPreferences.Editor.() -> Unit) =
+        inBackground({ store(change) }) { result ->
+            link = readLink()
+            if (result.saved) saved() else saveFailed(result)
         }
+
+    private fun store(change: SharedPreferences.Editor.() -> Unit): PutResult =
+        ConfigChannel.prefs()?.save(change) ?: PutResult(false, getString(R.string.framework_disconnected))
+
+    private fun saveFailed(result: PutResult) =
+        Toast.makeText(applicationContext, getString(R.string.save_failed, result.reason), Toast.LENGTH_LONG).show()
+
+    /** Runs [work] after the writes before it, even if this activity is gone by then, and hands its result to the main thread. */
+    private fun <T> inBackground(work: () -> T, done: (T) -> Unit) = writer.execute {
+        val result = work()
+        main.post { done(result) }
     }
 
     private fun requestIfReady() {
@@ -288,15 +285,11 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun requestReport() {
-        val prefs = ConfigChannel.prefs() ?: return
         val nonce = newNonce()
-        try {
-            prefs.edit().putString(Contract.KEY_REPORT_REQUEST, nonce).apply()
-        } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "report request not written", t)
-            return
-        }
         awaitReport(nonce)
+        inBackground({ store { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result ->
+            if (!result.saved) Log.w(Contract.LOG_TAG, "report request not written: ${result.reason}")
+        }
     }
 
     private fun newNonce() = UUID.randomUUID().toString()
@@ -308,15 +301,15 @@ class SettingsActivity : ComponentActivity() {
         main.postDelayed(onTimeout, Rescan.TIMEOUT_MS)
     }
 
-    private fun withdrawRequest() {
-        try {
-            ConfigChannel.prefs()?.edit()?.remove(Contract.KEY_REPORT_REQUEST)?.apply()
-        } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "report request not withdrawn", t)
+    private fun withdrawRequest() =
+        inBackground({ store { remove(Contract.KEY_REPORT_REQUEST) } }) { result ->
+            if (!result.saved) Log.w(Contract.LOG_TAG, "report request not withdrawn: ${result.reason}")
         }
-    }
 
     companion object {
         const val EXTRA_DEBUG = "bilienhancer.debug"
+
+        /** One thread, so writes reach the framework in the order they were made. */
+        private val writer = Executors.newSingleThreadExecutor { task -> Thread(task, "BiliEnhancer-config").apply { isDaemon = true } }
     }
 }

@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.util.Log
-import androidx.core.content.edit
+import androidx.annotation.WorkerThread
 import io.github.bilienhancer.core.ConfigImport
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
@@ -64,10 +64,42 @@ class ConfigProvider : ContentProvider() {
 }
 
 /**
- * Serializes conditional text writes with the account sheet so a generated id and an import cannot pass each other.
- * Held only around the read-and-write, never across the framework wait.
+ * Held by every write, so a generated id and an import cannot pass each other and a refused write takes back only its own
+ * change. Never held across the framework wait.
  */
-internal val configWriteLock = Any()
+private val configWriteLock = Any()
+
+/**
+ * Commits [change] and says whether the framework took it. The remote preferences change their local copy before they ask
+ * the framework, so a refused change is taken back there.
+ */
+@WorkerThread
+internal fun SharedPreferences.save(change: SharedPreferences.Editor.() -> Unit): PutResult = synchronized(configWriteLock) {
+    val before = all
+    val reason = try {
+        if (edit().apply(change).commit()) return PutResult(true)
+        "框架拒绝写入"
+    } catch (t: Throwable) {
+        t.message ?: t.javaClass.simpleName
+    }
+    try {
+        val now = all
+        edit().apply { for (key in before.keys + now.keys) if (before[key] != now[key]) putRaw(key, before[key]) }.commit()
+    } catch (t: Throwable) {
+        Log.w(Contract.LOG_TAG, "refused change not taken back", t)
+    }
+    PutResult(false, reason)
+}
+
+private fun SharedPreferences.Editor.putRaw(key: String, value: Any?) {
+    when (value) {
+        null -> remove(key)
+        is Boolean -> putBoolean(key, value)
+        is Int -> putInt(key, value)
+        is String -> putString(key, value)
+        is Set<*> -> putStringSet(key, value.filterIsInstanceTo(HashSet()))
+    }
+}
 
 /** Shown when a conditional put finds a value already stored. [PutResult.kept] carries that value. */
 internal const val ALREADY_SET_REASON = "已有设置"
@@ -101,9 +133,7 @@ internal fun put(
                 val existing = target.getString(write.key, null)
                 if (!existing.isNullOrBlank()) return@synchronized PutResult(false, ALREADY_SET_REASON, existing)
             }
-            // commit when the write is conditional so the next reader, still waiting on [configWriteLock], sees it.
-            target.edit(commit = onlyIfUnset) { put(write) }
-            PutResult(true)
+            target.save { put(write) }
         }
     } catch (t: Throwable) {
         PutResult(false, t.message ?: t.javaClass.simpleName)

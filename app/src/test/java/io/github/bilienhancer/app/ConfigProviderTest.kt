@@ -33,20 +33,20 @@ class ConfigProviderTest {
 
     private class RecordingPrefs : SharedPreferences {
         val written = LinkedHashMap<String, Any>()
-        var applied = 0
+        var committed = 0
 
         override fun edit(): SharedPreferences.Editor {
             return object : SharedPreferences.Editor {
                 override fun putString(key: String, value: String?) = also { written[key] = value!! }
                 override fun putInt(key: String, value: Int) = also { written[key] = value }
                 override fun putBoolean(key: String, value: Boolean) = also { written[key] = value }
-                override fun apply() { applied++ }
+                override fun apply() = error("a refusal would go unnoticed")
                 override fun putStringSet(key: String, values: MutableSet<String>?) = this
                 override fun putLong(key: String, value: Long) = this
                 override fun putFloat(key: String, value: Float) = this
                 override fun remove(key: String) = this
                 override fun clear() = this
-                override fun commit() = true
+                override fun commit() = true.also { committed++ }
             }
         }
 
@@ -86,7 +86,7 @@ class ConfigProviderTest {
             ),
             prefs.written,
         )
-        assertEquals(8, prefs.applied)
+        assertEquals(8, prefs.committed)
     }
 
     @Test

@@ -20,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HttpReply
+import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Row
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.presetLabels
@@ -111,7 +112,7 @@ class CategoryDetailPageTest {
                         section, link, broken = emptySet(), pending = emptySet(), onBack = {},
                         onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onTextSetting = { _, _ -> },
                         onMultiChoiceSetting = { _, _ -> }, onModesSetting = { _, _ -> }, onBoolSetting = { _, _ -> },
-                        onAccountSetting = { _, _ -> true }, onOpenMineEditor = {},
+                        onAccountSetting = { _, _, _, done -> done(PutResult(true)) }, onOpenMineEditor = {},
                     )
                 }
             }

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.AccountSetting
 import io.github.bilienhancer.core.IdChangeCheck
+import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.SponsorUserInfo
@@ -67,7 +68,7 @@ internal fun SponsorAccountPreference(
     setting: AccountSetting,
     storedPrivateId: String,
     enabled: Boolean,
-    onSavePrivateId: (String) -> Boolean,
+    onSavePrivateId: (id: String, onlyIfUnset: Boolean, done: (PutResult) -> Unit) -> Unit,
     startAction: (@Composable () -> Unit)? = null,
 ) {
     val appContext = LocalContext.current.applicationContext
@@ -84,24 +85,13 @@ internal fun SponsorAccountPreference(
         startAction = startAction,
         enabled = enabled,
         onClick = {
-            // Read the live preference under the same lock ConfigProvider uses, so a stale empty
-            // `activeId` cannot generate over an id imported while this composition was showing.
-            val chosen = synchronized(configWriteLock) {
-                val live = ConfigChannel.prefs()?.getString(setting.key, null)?.trim().orEmpty()
-                when {
-                    live.isNotEmpty() -> live
-                    storedPrivateId.trim().isNotEmpty() -> storedPrivateId.trim()
-                    activeId.trim().isNotEmpty() -> activeId.trim()
-                    else -> {
-                        val generated = SponsorContributor.generateUserId()
-                        if (onSavePrivateId(generated)) generated else null
-                    }
-                }
+            // Conditional, so neither a generated id nor a stale one replaces an id imported while this page was showing.
+            val id = storedPrivateId.trim().ifEmpty { activeId.trim() }.ifEmpty { SponsorContributor.generateUserId() }
+            onSavePrivateId(id, true) { result ->
+                activeId = result.kept?.trim() ?: if (result.saved) id else return@onSavePrivateId
+                reloadSeq++
+                showMain = true
             }
-            if (chosen == null) return@ArrowPreference
-            activeId = chosen
-            reloadSeq++
-            showMain = true
         },
     )
 
@@ -217,12 +207,13 @@ internal fun SponsorAccountPreference(
         warning = confirm?.warning,
         onDismiss = { subDialog = AccountSubDialog.None },
         onApply = { newId ->
-            val saved = synchronized(configWriteLock) { onSavePrivateId(newId) }
-            if (!saved) return@ConfirmChangeSubDialog
-            activeId = newId
-            subDialog = AccountSubDialog.None
-            reloadSeq++
-            Toast.makeText(appContext, "私人 ID 已更换", Toast.LENGTH_SHORT).show()
+            onSavePrivateId(newId, false) { result ->
+                if (!result.saved) return@onSavePrivateId
+                activeId = newId
+                subDialog = AccountSubDialog.None
+                reloadSeq++
+                Toast.makeText(appContext, "私人 ID 已更换", Toast.LENGTH_SHORT).show()
+            }
         },
     )
 }

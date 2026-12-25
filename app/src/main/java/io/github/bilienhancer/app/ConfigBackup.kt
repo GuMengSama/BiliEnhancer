@@ -73,7 +73,8 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
                 // Bilibili may have changed the settings while the dialog was up.
                 val now = PendingImport(shown.import, prefs.all)
                 if (!shown.credentialServers.containsAll(now.credentialServers)) return@withContext now
-                if (!prefs.edit().apply { put(shown.import) }.commit()) throw IOException("框架拒绝写入")
+                val result = prefs.save { put(shown.import) }
+                if (!result.saved) throw IOException(result.reason)
                 null
             }
             if (changed != null) {
