@@ -203,7 +203,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun saveAndRequestReport(feature: Feature, on: Boolean) {
         val nonce = newNonce()
-        edit({ awaitReport(nonce) }) {
+        edit({ if (started) awaitReport(nonce) }) {
             putBoolean(feature.key, on)
             putString(Contract.KEY_REPORT_REQUEST, nonce)
         }
