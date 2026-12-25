@@ -68,7 +68,7 @@ internal object VideoQuality {
         return request.toByteArray()
     }
 
-    private val storyToken = Regex("""(?i)(?:^|[^a-z0-9])story(?:[^a-z0-9]|$)""")
+    private val storyToken = Regex("""(?i)(?:^|[^a-z0-9])story""")
     private val verticalSpmid = Regex("""(?i)(?:^|\.)ugc-video-detail-vertical(?:space)?(?:\.|$)""")
 
     private fun isStorySpmid(value: String?): Boolean =
