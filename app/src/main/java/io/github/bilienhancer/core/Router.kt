@@ -235,7 +235,8 @@ class Router(
         failures[feature.key]?.let { return HookStatus.Failed(it) }
         val rules = applicable.getValue(feature.key)
         if (rules.isEmpty() && feature.rules.isNotEmpty()) return HookStatus.NotApplicable
-        val all = rules.map { it.point }.distinct()
+        // Trace has no rules: it logs what the route adapters see, so it works while one of them does.
+        val all = if (feature.key == Features.TRACE) ROUTE_ADAPTERS else rules.map { it.point }.distinct()
         val missing = all.filter { points[it]?.isInstalled != true }
         val required = rules.filterNot { it.optional }.mapTo(HashSet()) { it.point }
         val unhooked = if (missing.size == all.size) missing else missing.filter { it in required }
@@ -312,6 +313,8 @@ class Router(
     }
 
     private companion object {
+        val ROUTE_ADAPTERS = AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id }
+
         inline fun <reified R : Rule, K> index(
             features: List<Feature>,
             applicable: Map<String, List<Rule>>,

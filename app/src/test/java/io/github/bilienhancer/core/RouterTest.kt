@@ -77,6 +77,15 @@ class RouterTest {
     }
 
     @Test
+    fun traceIsBrokenOnlyWhenNoRouteAdapterIsInstalled() {
+        enable(Features.TRACE)
+        fun status(points: Map<String, PointStatus>) = router.featureStatuses(points).first { it.key == Features.TRACE }.status
+        assertEquals(HookStatus.Active(0), status(mapOf(AdapterKind.REST.id to PointStatus.Installed(Locator.NAME))))
+        val gone = listOf(AdapterKind.MOSS.id, AdapterKind.REST.id, AdapterKind.KX.id)
+        assertEquals(HookStatus.Unhooked(gone), status(gone.associateWith { PointStatus.NotFound("gone") }))
+    }
+
+    @Test
     fun rulesRunOnlyForEnabledFeaturesAndOnlyOnTheirRoute() {
         val input = byteArrayOf(0)
         assertSame(input, router.applyMoss("pkg.Svc/Rpc", input))
