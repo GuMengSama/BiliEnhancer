@@ -1,10 +1,13 @@
 package io.github.bilienhancer.app
 
+import io.github.bilienhancer.core.ADD_HEADER
+import io.github.bilienhancer.core.APP_LIST_UPLOAD
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.BUGLY_USER_DATA
 import io.github.bilienhancer.core.KMP_CARRIER
 import io.github.bilienhancer.core.UI_REPORT_BODY
 import io.github.bilienhancer.core.INFO_EYES_UPLOAD
+import io.github.bilienhancer.core.INSTALLED_APPS
 import io.github.bilienhancer.core.SharePrivacy
 import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MEMBER_CHECK
@@ -755,6 +758,28 @@ object Fingerprints {
                 name("isTodayFirstAppCoexist")
                 paramCount(0)
                 returnType("boolean")
+            }
+        }
+        put(INSTALLED_APPS.id) {
+            matcher {
+                declaredClass { usingStrings("Get installed apps.") }
+                name("getInstalledApps")
+                paramCount(0)
+                returnType("java.util.List")
+            }
+        }
+        put(APP_LIST_UPLOAD.id) {
+            matcher {
+                name("executeExClimbAppleTrees")
+                paramCount(1)
+            }
+        }
+        put(ADD_HEADER.id) {
+            matcher {
+                // Tencent's bundled copy of okhttp has no per-request call timeout.
+                declaredClass { methods { add { name("cacheControl") }; add { name("callTimeout") } } }
+                name("addHeader")
+                paramTypes("java.lang.String", "java.lang.String")
             }
         }
         put(point(APP_LIST_HELPER, "install","android.content.Context", "com.bilibili.lib.dd.GDeviceDecision", "boolean")) {

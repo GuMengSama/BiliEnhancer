@@ -52,9 +52,39 @@ class AppListPrivacyTest {
 
     @Test
     fun previouslyScheduledReportsStopWithoutInterceptingOtherStatistics() {
-        fun report(event: String) = rule("report").run(Call(listOf(false, 4, event, mapOf("applist" to "secret")), Void.TYPE))
+        fun report(event: String) = rule("report").run(Call(listOf(false, 4, event, mapOf("applist" to "secret"), "", 1, false), Void.TYPE))
         assertEquals(Outcome.Return(null) to 1L, report("main.startup.applist.sys"))
         assertEquals(Outcome.Proceed to 0L, report("app.active.startup-infra.sys"))
+    }
+
+    @Test
+    fun theSignInReportStopsAndItsQueuedRowsLoseThePackages() {
+        val extras = mapOf("applist" to "U2FsdGVkX1%2Bencrypted")
+
+        assertEquals(Outcome.Return(null) to 1L, rule("report").run(Call(listOf(true, 4, "main.login.applist.sys", extras, "", 1, false), Void.TYPE)))
+        assertEquals(
+            Outcome.Rewrite(listOf("log", "main.login.applist.sys", 0, 4, null, emptyMap<String, String>(), null)),
+            rule("<init>").run(queued("main.login.applist.sys", null, extras)).first,
+        )
+    }
+
+    @Test
+    fun theHostNeverGetsTheInstalledPackages() {
+        assertEquals(Outcome.Return(emptyList<Any>()) to 0L, rule("getInstalledApps").run(Call(emptyList(), List::class.java)))
+    }
+
+    @Test
+    fun theStartupUploadIsNeverSentAndCounts() {
+        assertEquals(Outcome.Return(null) to 1L, rule("executeExClimbAppleTrees").run(Call(listOf("request"), Any::class.java)))
+    }
+
+    @Test
+    fun onlyTheAppListHeaderIsLeftOffARequest() {
+        val builder = Any()
+        fun header(name: String) = rule("addHeader").run(Call(listOf(name, "value"), Any::class.java, receiver = builder)).first
+
+        assertEquals(Outcome.Return(builder), header("AppList"))
+        assertEquals(Outcome.Proceed, header("Buvid"))
     }
 
     @Test

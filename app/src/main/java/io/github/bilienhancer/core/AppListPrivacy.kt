@@ -6,6 +6,12 @@ private const val AD_APP_LIST_EVENT = "ad.startup.applist.sys"
 /** The Neurons event the main startup probe sends every user-installed package under, encrypted, as `applist`. */
 private const val STARTUP_APP_LIST_EVENT = "main.startup.applist.sys"
 
+/** The Neurons event each sign-in sends every user-installed package under, encrypted, as `applist`. */
+private const val LOGIN_APP_LIST_EVENT = "main.login.applist.sys"
+
+/** The header that carries up to 100 encrypted packages on the first feed request after an install or an update. */
+private const val APP_LIST_HEADER = "AppList"
+
 /** The tag of every BLog line `AppListHelper` writes, among them the matched packages before and after encryption. */
 private const val APP_LIST_LOG_TAG = "ad-applist"
 
@@ -14,10 +20,26 @@ internal val STARTUP_APP_LIST_PROBE = MethodRef(
     "com.bilibili.lib.biliid.internal.storage.prefs.EnvironmentPrefHelper", "isTodayFirstAppCoexist",
 )
 
+/**
+ * The host's shared list of installed packages. In 9.25 its only callers are reports: the startup and sign-in events,
+ * the [APP_LIST_HEADER] of both feed APIs and [APP_LIST_UPLOAD].
+ */
+internal val INSTALLED_APPS = MethodRef("tv.danmaku.android.util.InstalledAppsUtils\$Companion", "getInstalledApps")
+
+/** The blocking stub of `bilibili.gaia.gw.Gaia/ExClimbAppleTrees`, which uploads every package at startup, once a day. */
+internal val APP_LIST_UPLOAD = MethodRef(
+    "com.bapis.bilibili.gaia.gw.GaiaMoss", "executeExClimbAppleTrees", listOf("com.bapis.bilibili.gaia.gw.GaiaEncryptMsgReq"),
+)
+
+internal val ADD_HEADER = MethodRef("okhttp3.Request\$Builder", "addHeader", listOf("java.lang.String", "java.lang.String"))
+
 private val APP_LIST_KEYS = mapOf(
     AD_APP_LIST_EVENT to setOf("applist", "cnt", "count"),
     STARTUP_APP_LIST_EVENT to setOf("applist"),
+    LOGIN_APP_LIST_EVENT to setOf("applist"),
 )
+
+private val APP_LIST_REPORTS = setOf(STARTUP_APP_LIST_EVENT, LOGIN_APP_LIST_EVENT)
 
 internal fun withoutAppList(event: Any?, extras: Any?): Map<*, *>? {
     val keys = APP_LIST_KEYS[event] ?: return null
@@ -25,16 +47,29 @@ internal fun withoutAppList(event: Any?, extras: Any?): Map<*, *>? {
     return LinkedHashMap(extras).apply { this.keys.removeAll(keys) }
 }
 
-/** Stop scheduling without changing the day mark. Filter both queues for probes already scheduled or persisted. */
+/**
+ * [INSTALLED_APPS] answers an empty list, so no report has a package to send. The reports would still go out and say
+ * the device has no apps, so each is also stopped: the startup probe is never scheduled and its day mark stays, both
+ * events are dropped, the header is left off, and [APP_LIST_UPLOAD] answers null, which its caller takes for a reply
+ * without a trace ID: it saves its day mark and does not retry. Both queues are filtered for rows saved earlier.
+ */
 internal val appListPrivacyRules = listOf(
+    Rule.Method(INSTALLED_APPS) { Outcome.Return(emptyList<Any>()) },
+    Rule.Method(APP_LIST_UPLOAD, optional = true) {
+        Blocked.add(1)
+        Outcome.Return(null)
+    },
+    Rule.Method(ADD_HEADER, optional = true) { call ->
+        if (call.args[0] == APP_LIST_HEADER) Outcome.Return(call.receiver) else Outcome.Proceed
+    },
     Rule.Method(STARTUP_APP_LIST_PROBE) {
         Blocked.add(1)
         // Router counts a transform only when it changes the original result.
         Outcome.Transform { false }
     },
-    // A launch task scheduled before the switch was enabled may still fire.
-    Rule.Method(NEURONS_REPORT, optional = true) { call ->
-        if (call.args[2] != STARTUP_APP_LIST_EVENT) return@Method Outcome.Proceed
+    // Every shorter `report` ends here. A launch task scheduled before the switch was enabled may still fire.
+    Rule.Method(NEURONS_REPORT_FULL, optional = true) { call ->
+        if (call.args[2] !in APP_LIST_REPORTS) return@Method Outcome.Proceed
         Blocked.add(1)
         Outcome.Return(null)
     },
