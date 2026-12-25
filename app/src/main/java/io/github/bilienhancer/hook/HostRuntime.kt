@@ -1,5 +1,6 @@
 package io.github.bilienhancer.hook
 
+import android.app.Activity
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -10,6 +11,7 @@ import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Router
 import io.github.bilienhancer.core.SpeedLockHost
 import io.github.bilienhancer.core.SponsorSkip
@@ -21,6 +23,17 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 private const val SPONSOR_SKIPPED_MS = "sponsor_skipped_ms"
+
+/** An entry whose [open] says so when it fails, because a tap without any response looks like a missed one. */
+internal fun descLinkEntry(label: String, log: Logger, isEnabled: () -> Boolean, open: (Activity) -> Unit) =
+    DescLinkEntry(label, isEnabled) { activity ->
+        try {
+            open(activity)
+        } catch (t: Throwable) {
+            log.warn("video desc: failed to open $label", t)
+            Toast.makeText(activity, "「$label」打开失败", Toast.LENGTH_SHORT).show()
+        }
+    }
 
 /** [dataDir] is the host's data dir, where the counts are kept across restarts; null keeps them for this process only. */
 class HostRuntime(
@@ -89,66 +102,33 @@ class HostRuntime(
             titleBadge = sponsorPlayers.titleBadge,
             log = log,
             entries = listOf(
-                DescLinkEntry(
-                    label = "视频数据",
-                    isEnabled = { router.live(Features.VIDEO_TOOLS) },
-                    onClick = { activity ->
-                        try {
-                            VideoToolsDialogs.showVideoStats(
-                                activity = activity,
-                                tracker = videoToolsTracker,
-                                aiSummaryEnabled = VideoTools.aiSummaryEnabled,
-                                log = log,
-                            )
-                        } catch (t: Throwable) {
-                            log.warn("video tools: failed to open stats dialog", t)
-                        }
-                    },
-                ),
-                DescLinkEntry(
-                    label = "下载视频",
-                    isEnabled = { router.live(Features.VIDEO_TOOLS) },
-                    onClick = { activity ->
-                        try {
-                            VideoToolsDialogs.showDownload(activity, videoToolsTracker, log)
-                        } catch (t: Throwable) {
-                            log.warn("video tools: failed to open download dialog", t)
-                        }
-                    },
-                ),
-                DescLinkEntry(
-                    label = "AI 总结",
-                    isEnabled = { router.live(Features.VIDEO_TOOLS) && VideoTools.aiSummaryEnabled },
-                    onClick = { activity ->
-                        try {
-                            VideoToolsDialogs.showAiSummary(activity, videoToolsTracker, log)
-                        } catch (t: Throwable) {
-                            log.warn("video tools: failed to open ai summary dialog", t)
-                        }
-                    },
-                ),
-                DescLinkEntry(
-                    label = "空降助手",
-                    isEnabled = { router.live(Features.SPONSOR_SKIP) },
-                    onClick = { activity ->
-                        try {
-                            val snapshot = sponsorPlayers.currentSnapshot(activity)
-                            SponsorDialogs.showSegmentList(
-                                activity = activity,
-                                snapshot = snapshot,
-                                skippedMs = counts[SPONSOR_SKIPPED_MS],
-                                seekTo = { page, position -> sponsorPlayers.seekTo(activity, page, position) },
-                                fetchSegments = sponsorPlayers::fetchSegments,
-                                livePositionFor = { page -> sponsorPlayers.livePositionFor(activity, page) },
-                                userIdStore = sponsorUserIdStore,
-                                onSubmitted = { sponsorPlayers.refreshPage(it.page) },
-                                log = log,
-                            )
-                        } catch (t: Throwable) {
-                            log.warn("sponsor: failed to open segment panel", t)
-                        }
-                    },
-                ),
+                descLinkEntry("视频数据", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
+                    VideoToolsDialogs.showVideoStats(
+                        activity = activity,
+                        tracker = videoToolsTracker,
+                        aiSummaryEnabled = VideoTools.aiSummaryEnabled,
+                        log = log,
+                    )
+                },
+                descLinkEntry("下载视频", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
+                    VideoToolsDialogs.showDownload(activity, videoToolsTracker, log)
+                },
+                descLinkEntry("AI 总结", log, { router.live(Features.VIDEO_TOOLS) && VideoTools.aiSummaryEnabled }) { activity ->
+                    VideoToolsDialogs.showAiSummary(activity, videoToolsTracker, log)
+                },
+                descLinkEntry("空降助手", log, { router.live(Features.SPONSOR_SKIP) }) { activity ->
+                    SponsorDialogs.showSegmentList(
+                        activity = activity,
+                        snapshot = sponsorPlayers.currentSnapshot(activity),
+                        skippedMs = counts[SPONSOR_SKIPPED_MS],
+                        seekTo = { page, position -> sponsorPlayers.seekTo(activity, page, position) },
+                        fetchSegments = sponsorPlayers::fetchSegments,
+                        livePositionFor = { page -> sponsorPlayers.livePositionFor(activity, page) },
+                        userIdStore = sponsorUserIdStore,
+                        onSubmitted = { sponsorPlayers.refreshPage(it.page) },
+                        log = log,
+                    )
+                },
             ),
         )
     }
