@@ -76,6 +76,7 @@ class InAppSettings(
     private val testCdn: (stopped: () -> Boolean, show: (CdnReport) -> Unit) -> Unit = ::testCdnInBackground,
 ) {
     val point: HookPoint = CarrierPoint()
+    private val restartKeys = features.filter { it.needsRestart }.flatMapTo(HashSet()) { feature -> feature.allSettings.map { it.key } + feature.key }
     private val indexPages = ArrayList<WeakReference<IndexPage>>()
 
     /** Starts the host's settings activity on BiliEnhancer's index or a [category] sub-page. False when the host refuses. */
@@ -261,10 +262,7 @@ class InAppSettings(
                 notifyFlagChanged(feature, shown)
             }
             follow(on)
-            submit(
-                Write.Flag(feature.key, on), !on, on,
-                onSaved = { if (feature.needsRestart) prompts.toast(activity, RESTART_TOAST) },
-            ) { saved ->
+            submit(Write.Flag(feature.key, on), !on, on) { saved ->
                 w.checked(node, saved)
                 follow(saved)
             }
@@ -562,6 +560,7 @@ class InAppSettings(
                 if (result.saved) {
                     state.saved = value
                     guarded(Unit) { onSaved() }
+                    if (write.key in restartKeys) guarded(Unit) { prompts.toast(activity, RESTART_TOAST) }
                 }
                 if (state.writes > 0) return@send
                 unsettled.remove(write.key)

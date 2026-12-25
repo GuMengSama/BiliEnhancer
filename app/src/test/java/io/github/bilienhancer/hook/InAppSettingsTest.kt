@@ -381,6 +381,17 @@ class InAppSettingsTest {
     }
 
     @Test
+    fun aSettingOfAFeatureThatNeedsARestartAsksForOneOnceSaved() {
+        config.reload(flags(Features.HIDE_BOTTOM_BAR to true))
+        val tabs = row(page(inApp = true, category = Category.HOME.name), "hide_bottom_tabs")
+        answers.add(booleanArrayOf(false, false, true, false, false))
+        tabs.performClick()
+        assertTrue(toasts.isEmpty())
+        flush()
+        assertEquals(listOf("重启哔哩哔哩后生效"), toasts)
+    }
+
+    @Test
     fun aServerRowSavesTheNormalizedAddressAndRefusesOneThatIsNot() {
         val page = page(inApp = true, category = Category.REGION.name)
         val server = row(page, "region_server_hk")

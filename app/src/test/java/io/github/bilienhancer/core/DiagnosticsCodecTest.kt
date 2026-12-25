@@ -27,6 +27,7 @@ class DiagnosticsCodecTest {
             FeatureReport("later", HookStatus.NotApplicable),
         ),
         started = 1_796_891_962_124,
+        startedWith = mapOf("splash" to "on", "bar" to "on 1f"),
     )
 
     @Test

@@ -28,6 +28,10 @@ class Config(private val features: List<Feature>) {
     @Volatile var source: String = "defaults"
         private set
 
+    /** The [restartStamps] of the first values read, which Bilibili started with. Null while none were, as without a channel. */
+    @Volatile var startedWith: Map<String, String>? = null
+        private set
+
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
     fun isEnabled(key: String): Boolean = key in enabled
@@ -45,6 +49,7 @@ class Config(private val features: List<Feature>) {
         val next = features.filter { it.alwaysOn || flags.getBoolean(it.key, it.defaultOn) }.mapTo(HashSet()) { it.key }
         val reads = settings.map { read(it, flags) }
         source = origin
+        if (startedWith == null) startedWith = restartStamps(features, flags)
         if (next == enabled && reads.none { it.changed }) return false
         reads.forEach { it.apply() }
         enabled = next

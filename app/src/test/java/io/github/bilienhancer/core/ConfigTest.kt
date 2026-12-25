@@ -156,4 +156,18 @@ class ConfigTest {
         assertEquals(emptyList<String>(), LinesSetting.parse(""))
         assertEquals(emptyList<String>(), LinesSetting.parse(" \n\t\n"))
     }
+
+    @Test
+    fun whatBilibiliStartedWithCoversSettingsAndIsNotMovedByLaterChanges() {
+        fun stamps(on: Boolean, tabs: String) =
+            restartStamps(Features.all, flags(mapOf(Features.HIDE_BOTTOM_BAR to on), strings = mapOf("hide_bottom_tabs" to tabs)))[Features.HIDE_BOTTOM_BAR]
+        assertTrue(setOf(stamps(true, "home"), stamps(true, "publish"), stamps(false, "home")).size == 3)
+        assertEquals("a setting of a feature that is off changes nothing", stamps(false, "home"), stamps(false, "publish"))
+
+        val config = Config(Features.all)
+        assertEquals(null, config.startedWith)
+        config.reload(flags(Features.SPLASH_AD to true))
+        config.reload(flags(Features.SPLASH_AD to false))
+        assertEquals("on", config.startedWith!![Features.SPLASH_AD])
+    }
 }

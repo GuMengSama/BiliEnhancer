@@ -46,6 +46,7 @@ class HostRuntime(
     private val blockFile = dataDir?.let {
         BlockFile(File(it, BlockFile.DIR), processName, counts, log) { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) }
     }
+    private val restartNews = dataDir?.let { RestartNews(File(it, "${BlockFile.DIR}/started-with"), config::startedWith, log) }
     private val mineSnapshotSender = MineSnapshotSender(log, ReportSender.Companion::currentApplication) { task ->
         worker.execute { task() }
     }
@@ -193,6 +194,10 @@ class HostRuntime(
         }
         step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) } }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
+        // Queued behind the scanner's own report, which makes this one unnecessary.
+        step("restart report") {
+            worker.schedule({ if (restartNews?.pending() == true) report(null) }, HookScanner.STARTUP_DELAY_MS, TimeUnit.MILLISECONDS)
+        }
     }
 
     /** Nothing a part does may stop the next part or reach the host. */
@@ -214,7 +219,7 @@ class HostRuntime(
 
     private fun report(answers: String?) {
         try {
-            sender.send(diagnostics(answers))
+            if (sender.send(diagnostics(answers))) restartNews?.told()
         } catch (t: Throwable) {
             log.warn("report: could not build it", t)
         }
@@ -229,5 +234,6 @@ class HostRuntime(
         points = points.map { it.report() },
         features = router.featureStatuses(points.associate { it.id to it.status }, blockFile?.others().orEmpty()),
         started = started,
+        startedWith = config.startedWith,
     )
 }

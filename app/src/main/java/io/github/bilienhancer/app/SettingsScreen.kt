@@ -73,6 +73,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.FlagSource
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
 import io.github.bilienhancer.core.ModesSetting
@@ -94,6 +95,7 @@ import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.presetIndex
 import io.github.bilienhancer.core.presetLabels
+import io.github.bilienhancer.core.restartStamps
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
 import io.github.bilienhancer.core.serversIn
@@ -196,6 +198,15 @@ sealed interface Link {
         override fun bool(setting: BoolSetting) = bools[setting.key] ?: setting.default
 
         override fun text(setting: AccountSetting) = texts[setting.key].orEmpty()
+
+        /** What is stored, as the host's config reads it. */
+        fun flags() = object : FlagSource {
+            override fun getBoolean(key: String, default: Boolean) = on[key] ?: bools[key] ?: default
+
+            override fun getInt(key: String, default: Int) = values[key] ?: default
+
+            override fun getString(key: String, default: String?) = texts[key] ?: default
+        }
     }
 }
 
@@ -249,12 +260,13 @@ fun SettingsScreen(
     val settingsList = rememberLazyListState()
     val diagnostics = report?.diagnostics
     val state = ModuleState.of(link, diagnostics)
-    var baseline by rememberSaveable(stateSaver = BaselineSaver) { mutableStateOf<Map<String, Boolean>?>(null) }
-    val connected = link is Link.Connected
-    LaunchedEffect(connected) {
-        if (connected && baseline == null) baseline = restartBaseline(Features.all, link::isOn)
+    val stamps = (link as? Link.Connected)?.let { restartStamps(Features.all, it.flags()) }
+    // Stands in for the report where the system keeps Bilibili from sending one.
+    var firstStamps by rememberSaveable(stateSaver = StampsSaver) { mutableStateOf<Map<String, String>?>(null) }
+    LaunchedEffect(stamps != null) {
+        if (firstStamps == null) firstStamps = stamps
     }
-    val pending = pendingRestart(Features.all, baseline, link::isOn)
+    val pending = pendingRestart(diagnostics?.startedWith ?: firstStamps, stamps)
     var dismissed by rememberSaveable(stateSaver = KeysSaver) { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(pending) {
         if (pending.isEmpty()) dismissed = emptySet()
@@ -975,16 +987,13 @@ private fun BrokenLine() {
     WarnLine(stringResource(R.string.status_broken))
 }
 
-/** The features that need a restart of the host and whose switch differs from [baseline], the state when the module connected. */
-internal fun pendingRestart(features: List<Feature>, baseline: Map<String, Boolean>?, isOn: (Feature) -> Boolean): Set<String> =
-    if (baseline == null) emptySet() else features.filter { it.needsRestart && baseline[it.key]?.let { was -> was != isOn(it) } == true }.map { it.key }.toSet()
+/** The features that need a restart of the host and are set to something else than it [started] with. Both hold [restartStamps]. */
+internal fun pendingRestart(started: Map<String, String>?, now: Map<String, String>?): Set<String> =
+    now.orEmpty().filter { (key, stamp) -> started?.get(key)?.let { it != stamp } == true }.keys
 
-internal fun restartBaseline(features: List<Feature>, isOn: (Feature) -> Boolean): Map<String, Boolean> =
-    features.filter { it.needsRestart }.associate { it.key to isOn(it) }
-
-private val BaselineSaver = Saver<Map<String, Boolean>?, ArrayList<String>>(
-    save = { map -> map?.let { ArrayList(it.map { (key, on) -> "$key=$on" }) } },
-    restore = { saved -> saved.associate { it.substringBeforeLast('=') to it.substringAfterLast('=').toBoolean() } },
+private val StampsSaver = Saver<Map<String, String>?, ArrayList<String>>(
+    save = { map -> map?.let { ArrayList(it.map { (key, stamp) -> "$key=$stamp" }) } },
+    restore = { saved -> saved.associate { it.substringBefore('=') to it.substringAfter('=') } },
 )
 
 private val KeysSaver = Saver<Set<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toSet() })

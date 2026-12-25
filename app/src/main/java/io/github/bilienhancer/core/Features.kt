@@ -139,3 +139,23 @@ object Features {
 
     fun byKey(key: String): Feature? = all.firstOrNull { it.key == key }
 }
+
+/**
+ * What [flags] sets each feature that needs a restart to, by key, for comparing what Bilibili started with to what is
+ * stored now. The settings of a feature are a digest, because a report cuts long fields and gets shared.
+ */
+fun restartStamps(features: List<Feature>, flags: FlagSource): Map<String, String> =
+    features.filter { it.needsRestart && !it.alwaysOn }.associate { feature ->
+        val settings = feature.allSettings.map { setting ->
+            when (setting) {
+                is IntSetting -> flags.getInt(setting.key, setting.default)
+                is BoolSetting -> flags.getBoolean(setting.key, setting.default)
+                else -> flags.getString(setting.key, null).orEmpty()
+            }
+        }
+        feature.key to when {
+            !flags.getBoolean(feature.key, feature.defaultOn) -> "off"
+            settings.isEmpty() -> "on"
+            else -> "on ${Integer.toHexString(settings.hashCode())}"
+        }
+    }

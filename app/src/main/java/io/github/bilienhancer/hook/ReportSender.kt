@@ -12,17 +12,20 @@ import io.github.bilienhancer.core.Logger
 class ReportSender(private val log: Logger, private val context: () -> Context?) {
     @Volatile private var host: String? = null
 
-    fun send(diagnostics: Diagnostics) {
+    /** Whether the module app got it. */
+    fun send(diagnostics: Diagnostics): Boolean {
         val app = context()
         if (app == null) {
             log.warn("report: the host has no application yet")
-            return
+            return false
         }
-        try {
+        return try {
             val extras = Bundle().apply { putStringArrayList(Contract.EXTRA_LINES, ArrayList(DiagnosticsCodec.encode(diagnostics))) }
             app.contentResolver.call("content://${Contract.REPORT_AUTHORITY}".toUri(), Contract.METHOD_PUBLISH, null, extras)
+            true
         } catch (t: Throwable) {
             log.warn("report: could not reach ${Contract.MODULE_PACKAGE}", t)
+            false
         }
     }
 

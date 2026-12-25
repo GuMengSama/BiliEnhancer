@@ -18,6 +18,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import io.github.bilienhancer.core.AppEntry
+import io.github.bilienhancer.core.Diagnostics
+import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.restartStamps
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -39,7 +43,10 @@ class SettingsScreenTest {
     @Before
     fun registerScreen() {
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ScreenActivity::class.java))
-        shownLink = Link.Connected(FrameworkInfo("test", "1", 1), emptyMap())
+        shownLink = linkTo()
+        shownReport = null
+        shownRescan = Rescan.Idle
+        shownEntry = AppEntry.HOME
     }
 
     @Test
@@ -54,6 +61,33 @@ class SettingsScreenTest {
         }
     }
 
+    @Test
+    fun aChangedSettingWaitsForARestartAcrossPagesUntilBilibiliStartedWithIt() {
+        shownEntry = AppEntry.SETTINGS
+        val bar = mapOf(Features.HIDE_BOTTOM_BAR to true)
+        val before = linkTo(bar, mapOf("hide_bottom_tabs" to "home"))
+        shownLink = before
+        shownReport = reportOf(startedWith = restartStamps(Features.all, before.flags()))
+        val hint = "1 项改动需重启哔哩哔哩生效"
+        val after = linkTo(bar, mapOf("hide_bottom_tabs" to "publish"))
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            assertEquals(0, shown(hint))
+            shownLink = after
+            assertEquals(1, shown(hint))
+        }
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            assertEquals("a page opened later still knows", 1, shown(hint))
+            shownReport = reportOf(startedWith = restartStamps(Features.all, after.flags()))
+            assertEquals("Bilibili started with it", 0, shown(hint))
+        }
+    }
+
+    private fun linkTo(on: Map<String, Boolean> = emptyMap(), texts: Map<String, String> = emptyMap()) =
+        Link.Connected(FrameworkInfo("test", "1", 1), on, texts = texts)
+
+    private fun reportOf(startedWith: Map<String, String>? = null) =
+        StoredReport(Diagnostics("tv.danmaku.bili", "9.25.0 (1)", null, "remote", null, emptyList(), emptyList(), startedWith = startedWith), System.currentTimeMillis())
+
     private fun shown(text: String): Int = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
 
     class ScreenActivity : ComponentActivity() {
@@ -63,7 +97,7 @@ class SettingsScreenTest {
             super.onCreate(savedInstanceState)
             setContent {
                 SettingsScreen(
-                    link = shownLink, report = null, rescan = Rescan.Idle, backup = backup,
+                    link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, backup = backup,
                     onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onRescan = {}, onSimulateRename = { _, _ -> },
                 )
             }
@@ -72,5 +106,8 @@ class SettingsScreenTest {
 
     private companion object {
         var shownLink by mutableStateOf<Link>(Link.Disconnected)
+        var shownReport by mutableStateOf<StoredReport?>(null)
+        var shownRescan by mutableStateOf<Rescan>(Rescan.Idle)
+        var shownEntry by mutableStateOf(AppEntry.HOME)
     }
 }
