@@ -155,16 +155,23 @@ internal class ListEditor(private val context: Context, entries: List<String>, p
             addView(toggle)
         }
         redraw()
-        AlertDialog.Builder(context)
+        val dialog = AlertDialog.Builder(context)
             .setTitle(title)
             .setMessage(hint)
             .setView(box)
-            .setPositiveButton("保存") { _, _ ->
-                val typed = field.text.toString()
-                onSave(if (rejects(typed)) entries else LinesSetting.added(entries, typed))
-            }
+            .setPositiveButton("保存", null)
             .setNegativeButton("取消", null)
             .show()
+        // Set after show(): the builder's own listener would close the dialog on a rejected entry.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val typed = field.text.toString()
+            if (typed.isNotBlank() && rejects(typed)) {
+                refusal.visibility = View.VISIBLE
+            } else {
+                dialog.dismiss()
+                onSave(LinesSetting.added(entries, typed))
+            }
+        }
     }
 
     private companion object {

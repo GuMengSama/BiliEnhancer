@@ -431,8 +431,12 @@ private fun LinesPreference(
             TextButton(
                 stringResource(R.string.save),
                 {
-                    editing = false
-                    onSave(LinesSetting.text(LinesSetting.added(entries, typed).takeUnless { setting.rejects(typed) } ?: entries))
+                    if (typed.isNotBlank() && setting.rejects(typed)) {
+                        refused = true
+                    } else {
+                        editing = false
+                        onSave(LinesSetting.text(LinesSetting.added(entries, typed)))
+                    }
                 },
                 Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
