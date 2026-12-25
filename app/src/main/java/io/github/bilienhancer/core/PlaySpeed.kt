@@ -17,7 +17,7 @@ internal object PlaySpeed {
     val group = MethodRef("e2k1", "<init>", listOf("com.bilibili.playerbizcommonv2.$EXPERIMENT"))
     val kmpGroup = MethodRef("f2k1", "<init>", listOf("com.bilibili.playerbizcommon3.$EXPERIMENT"))
 
-    /** Whether a stream of that many frames a second may play at 3x. */
+    /** Whether a stream of that many frames a second may play at 3x, 0 when the caller does not know. */
     val frameRate = MethodRef("twf2", "c", listOf("float"))
     val kmpFrameRate = MethodRef("uwf2", "a", listOf("float"))
 
@@ -40,11 +40,13 @@ internal object PlaySpeed {
 
 private const val STEPS = 4
 
-private val customSpeed = IntSetting("long_press_speed_value", "长按倍速", 2..4 * STEPS, 3 * STEPS) { PlaySpeed.label(it / STEPS.toFloat()) }
+/** Up to 3x: the native players play anything faster at 3x, and at 2x from 50 frames a second up. */
+private val customSpeed = IntSetting("long_press_speed_value", "长按倍速", 2..3 * STEPS, 3 * STEPS) { PlaySpeed.label(it / STEPS.toFloat()) }
 
 internal val longPressSpeed = Feature(
     key = Features.LONG_PRESS_SPEED,
     title = "自定义长按倍速",
+    summary = "50 帧以上的视频最高 2x",
     category = Category.PLAYER,
     setting = customSpeed,
     rules = listOf(PlaySpeed.pressSpeed, PlaySpeed.kmpPressSpeed).map { point ->
@@ -82,19 +84,20 @@ private class GroupMove(config: MethodRef, pressSpeed: MethodRef) {
     }
 }
 
-/** From this frame rate up Bilibili grays 3x out, and drops back to 1x when the quality changes to one. */
-private const val HIGH_FRAME_RATE = 50f
-
+/**
+ * Bilibili refuses 3x for an unknown frame rate too: streams that are not DASH have none, and the KMP vertical page's
+ * menu never passes one. Its refusal from 50 frames a second up stays: letting it through would show 3x and play at 2x.
+ */
 internal val tripleSpeed = Feature(
     key = Features.TRIPLE_SPEED,
     title = "解锁 3 倍速",
-    summary = "高帧率视频也可用，不含已缓存的视频",
+    summary = "不含 50 帧以上和已缓存的视频",
     category = Category.PLAYER,
     needsRestart = true,
     rules = GroupMove(PlaySpeed.group, PlaySpeed.pressSpeed).rules +
         GroupMove(PlaySpeed.kmpGroup, PlaySpeed.kmpPressSpeed).rules +
         listOf(PlaySpeed.frameRate, PlaySpeed.kmpFrameRate).map { point ->
-            Rule.Method(point) { call -> if (call.args[0] as Float >= HIGH_FRAME_RATE) Outcome.Return(true) else Outcome.Proceed }
+            Rule.Method(point) { call -> if (call.args[0] == 0f) Outcome.Return(true) else Outcome.Proceed }
         },
 )
 
@@ -161,7 +164,8 @@ internal class SpeedLock(private val tell: (String) -> Unit) {
         this.press = null
         press.control.setNormal(speed)
         locks[press.control.player] = Locked(speed, press.normal)
-        tell("已锁定 ${PlaySpeed.label(speed)}，再次长按恢复")
+        // Without the number: from 50 frames a second up a set 3x plays at 2x.
+        tell("已锁定倍速，再次长按恢复")
     }
 
     private companion object {
@@ -247,7 +251,7 @@ private fun kmpTouch(call: Call): Outcome {
 internal val speedLock = Feature(
     key = Features.SPEED_LOCK,
     title = "长按下滑锁定倍速",
-    summary = "长按加速时向下滑动，松手后保持倍速。再次长按恢复",
+    summary = "长按加速时向下滑动，松手后保持倍速。再次长按恢复。不含竖屏视频",
     category = Category.PLAYER,
     rules = listOf(
         pressRule(PlaySpeed.press, handled = true) { it == true },

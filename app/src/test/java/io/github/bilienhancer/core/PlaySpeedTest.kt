@@ -50,7 +50,7 @@ class PlaySpeedTest {
         assertEquals(3f, player.current())
         assertTrue(lock.unlock(player))
         assertEquals(1.25f, player.current())
-        assertEquals(listOf("已锁定 3x，再次长按恢复", "已恢复 1.25x"), told)
+        assertEquals(listOf("已锁定倍速，再次长按恢复", "已恢复 1.25x"), told)
         assertFalse(lock.unlock(player))
     }
 
@@ -102,7 +102,8 @@ class PlaySpeedTest {
     @Test
     fun theCustomSpeedIsWhatALongPressPlaysAt() {
         val setting = longPressSpeed.setting as IntSetting
-        assertEquals(listOf("0.5x", "1.25x", "3x", "4x"), listOf(2, 5, 12, 16).map(setting.label))
+        assertEquals(listOf("0.5x", "3x"), listOf(setting.values.first, setting.values.last).map(setting.label))
+        assertEquals("1.25x", setting.label(5))
         for (point in listOf(PlaySpeed.pressSpeed, PlaySpeed.kmpPressSpeed)) assertEquals(Outcome.Return(3f), decide(longPressSpeed, point, null))
     }
 
@@ -141,9 +142,10 @@ class PlaySpeedTest {
     }
 
     @Test
-    fun highFrameRatesAllow3x() {
-        assertEquals(Outcome.Return(true), decide(tripleSpeed, PlaySpeed.frameRate, 60f))
-        assertEquals(Outcome.Proceed, decide(tripleSpeed, PlaySpeed.kmpFrameRate, 30f))
-        assertEquals(Outcome.Proceed, decide(tripleSpeed, PlaySpeed.kmpFrameRate, 0f))
+    fun anUnknownFrameRateAllows3xAndAHighOneDoesNot() {
+        for (point in listOf(PlaySpeed.frameRate, PlaySpeed.kmpFrameRate)) {
+            assertEquals(Outcome.Return(true), decide(tripleSpeed, point, 0f))
+            for (fps in listOf(30f, 60f)) assertEquals(Outcome.Proceed, decide(tripleSpeed, point, fps))
+        }
     }
 }
