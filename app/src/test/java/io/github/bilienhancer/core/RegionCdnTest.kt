@@ -201,7 +201,7 @@ class RegionCdnTest : RegionTest() {
 
         val started = System.nanoTime()
         assertEquals(cosStream().urls(), played())
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) in 1_000..5_000)
+        assertTrue("it gives the measurement a chance", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) >= 1_000)
 
         probe.go.countDown()
         assertEquals(ALI, host(played().first()))

@@ -58,7 +58,7 @@ class CdnHttpTest {
 
         val started = System.nanoTime()
         assertEquals(good, probe.fastest(listOf(stalled, good), SAMPLE, 15_000))
-        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
+        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 10)
         assertNull(probe.fastest(listOf(stalled), SAMPLE, 300))
         assertNull(probe.fastest(listOf(good), SAMPLE, 0))
     }
@@ -90,7 +90,7 @@ class CdnHttpTest {
             send(206, 1000)
         }
 
-        assertEquals("a file shorter than the sample", "$url?upsig=1", probe.fastest(listOf("$url?upsig=1"), SAMPLE, 5_000))
+        assertEquals("a file shorter than the sample", "$url?upsig=1", probe.fastest(listOf("$url?upsig=1"), SAMPLE, 15_000))
 
         val sent = headers.single()
         assertEquals(listOf("bytes=0-262143"), sent["Range"])

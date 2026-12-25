@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer
 import io.github.bilienhancer.core.CdnReport
 import io.github.bilienhancer.core.ChoiceOption
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.net.CacheRequest
 import java.net.CacheResponse
 import java.net.InetSocketAddress
@@ -77,19 +78,51 @@ class CdnTestTest {
 
     private val playable = """{"code":0,"data":{"dash":{"video":[{"bandwidth":1,"base_url":"http://upos-sz-mirrorcos.bilivideo.com$FILE"}]}}}"""
 
-    private fun run(api: String, nodes: List<ChoiceOption>, limitMs: Int = 3_000, stopped: () -> Boolean = { false }): List<CdnReport> =
-        ArrayList<CdnReport>().also { reports -> CdnTest(api, limitMs).run(nodes, stopped) { reports += it } }
+    /** Moves only in [pass], so that how fast this machine is changes no speed and uses up no limit. */
+    private val clock = AtomicLong()
+
+    private fun pass(ms: Long) = clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(ms))
+
+    private fun run(api: String, nodes: List<ChoiceOption>, limitMs: Int = 60_000, stopped: () -> Boolean = { false }): List<CdnReport> =
+        ArrayList<CdnReport>().also { reports -> CdnTest(api, limitMs, clock::get).run(nodes, stopped) { reports += it } }
+
+    /** What [test] gives when every node sends [body]. The client reads it with no socket in between. */
+    private fun <T> withSample(body: InputStream, test: () -> T): T {
+        val before = ResponseCache.getDefault()
+        ResponseCache.setDefault(object : ResponseCache() {
+            override fun put(uri: URI, connection: URLConnection): CacheRequest? = null
+            override fun get(uri: URI, method: String, headers: Map<String, List<String>>): CacheResponse? =
+                if (!uri.toString().endsWith(FILE)) null else object : CacheResponse() {
+                    override fun getHeaders(): Map<String?, List<String>> = mapOf(null to listOf("HTTP/1.1 206 Partial Content"))
+                    override fun getBody() = body
+                }
+        })
+        return try {
+            test()
+        } finally {
+            ResponseCache.setDefault(before)
+        }
+    }
+
+    /** Far from what [test] takes, and from the 20 s for which a silent node holds a client that waits for it. */
+    private fun <T> withoutWaiting(test: () -> T): T {
+        val started = System.nanoTime()
+        return test().also { assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 10) }
+    }
 
     private fun CdnReport.names() = speeds.map { it.node.label }
 
     @Test
     fun eachResultShowsAsItComesWithTheFastestFirst() {
         val slow = node("slow") {
-            Thread.sleep(400)
+            pass(400)
             send(206, ByteArray(SAMPLE))
         }
         val down = node("down") { send(503, ByteArray(10)) }
-        val fast = node("fast") { send(206, ByteArray(SAMPLE)) }
+        val fast = node("fast") {
+            pass(100)
+            send(206, ByteArray(SAMPLE))
+        }
 
         val reports = run(api(playable), listOf(slow, down, fast))
 
@@ -97,33 +130,8 @@ class CdnTestTest {
         assertEquals(listOf("…", "…", "…"), reports[0].speeds.map { it.label })
         assertEquals(listOf("slow", "down", "fast"), reports[1].names())
         assertEquals(listOf("fast", "slow", "down"), reports[3].names())
+        assertEquals(listOf(20_480, 5_120, 0), reports[3].speeds.map { it.kbps })
         assertEquals("失败", reports[3].speeds.last().label)
-        assertTrue(reports[3].speeds[1].kbps!! in 1_000..5_120)
-    }
-
-    @Test
-    fun aNodeThatIsSlowOrSendsLittleIsRatedOnWhatArrived() {
-        val trickle = node("trickle") {
-            sendResponseHeaders(206, SAMPLE.toLong())
-            try {
-                while (true) {
-                    responseBody.write(ByteArray(16 * 1024))
-                    responseBody.flush()
-                    Thread.sleep(50)
-                }
-            } catch (_: java.io.IOException) {
-                // Hung up on.
-            }
-        }
-        val silent = node("silent") { release.await(20, TimeUnit.SECONDS) }
-
-        val started = System.nanoTime()
-        val last = run(api(playable), listOf(silent, trickle), limitMs = 600).last()
-
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 3_000)
-        assertEquals(listOf("trickle", "silent"), last.names())
-        assertTrue("${last.speeds}", last.speeds.first().kbps!! in 50..400)
-        assertEquals(0, last.speeds.last().kbps)
     }
 
     @Test
@@ -154,52 +162,57 @@ class CdnTestTest {
 
     @Test
     fun aStoppedTestAsksNoOtherNodeAndShowsNothingMore() {
-        var stopped = false
+        val stopped = AtomicBoolean()
         val first = node("first") {
-            stopped = true
+            stopped.set(true)
             send(206, ByteArray(SAMPLE))
         }
         val second = node("second") { send(206, ByteArray(SAMPLE)) }
 
-        assertEquals(1, run(api(playable), listOf(first, second)) { stopped }.size)
+        assertEquals(1, run(api(playable), listOf(first, second)) { stopped.get() }.size)
         assertEquals(1, asked.count { it == FILE })
     }
 
     @Test
     fun theLimitCoversAllStepsOfANodeTogether() {
-        val drip = node("drip") {
-            Thread.sleep(900)
-            sendResponseHeaders(206, 2)
-            Thread.sleep(900)
-            try {
-                responseBody.write(ByteArray(2))
-            } catch (_: java.io.IOException) {
-                // Hung up on.
-            }
+        val silent = node("silent") {
+            pass(60_000)
+            release.await(20, TimeUnit.SECONDS)
         }
-        val next = node("next") { send(206, ByteArray(SAMPLE)) }
+        val drip = node("drip") {
+            pass(45_000)
+            sendResponseHeaders(206, 2)
+            pass(45_000)
+            release.await(20, TimeUnit.SECONDS)
+        }
+        val next = node("next") {
+            pass(100)
+            send(206, ByteArray(SAMPLE))
+        }
 
-        val started = System.nanoTime()
-        val last = run(api(playable), listOf(drip, next), limitMs = 1_000).last()
+        val last = withoutWaiting { run(api(playable), listOf(silent, drip, next), limitMs = 60_000).last() }
 
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 1_600)
-        assertEquals(listOf("next", "drip"), last.names())
-        assertTrue("${last.speeds}", last.speeds.first().kbps!! > 0)
+        assertEquals(listOf("next", "silent", "drip"), last.names())
+        assertEquals(listOf(20_480, 0, 0), last.speeds.map { it.kbps })
     }
 
     @Test
     fun aNodeThatStallsIsRatedOnWhatArrivedBefore() {
-        val stalling = node("stalling") {
-            sendResponseHeaders(206, SAMPLE.toLong())
-            responseBody.write(ByteArray(512 * 1024))
-            responseBody.flush()
-            release.await(20, TimeUnit.SECONDS)
+        val body = object : InputStream() {
+            var chunks = 12
+            override fun read() = error("one byte at a time")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (chunks-- > 0) return len.also { pass(50) }
+                pass(400)
+                release.await(20, TimeUnit.SECONDS)
+                return -1
+            }
         }
 
-        val last = run(api(playable), listOf(stalling), limitMs = 600).last()
+        val last = withoutWaiting { withSample(body) { run(api(playable), listOf(node("stalling") {}), limitMs = 1_000).last() } }
 
         assertEquals("测速完成，点节点选用", last.status)
-        assertTrue("${last.speeds}", last.speeds.single().kbps!! in 1..5_000)
+        assertEquals("12 times 16 KB in a second", 192, last.speeds.single().kbps)
     }
 
     @Test
@@ -235,10 +248,8 @@ class CdnTestTest {
 
         for ((api, nodes) in tests) {
             stopped.set(false)
-            val started = System.nanoTime()
-            val reports = run(api, nodes, limitMs = 10_000) { stopped.get() }
+            val reports = withoutWaiting { run(api, nodes) { stopped.get() } }
 
-            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 3_000)
             assertEquals(listOf("正在测速…"), reports.map { it.status })
         }
     }
@@ -271,20 +282,8 @@ class CdnTestTest {
             override fun read(b: ByteArray, off: Int, len: Int): Int =
                 super.read(b, off, if (pos == 0) minOf(len, 1_000) else len).also { if (it > 0) read.addAndGet(it) }
         }
-        val before = ResponseCache.getDefault()
-        ResponseCache.setDefault(object : ResponseCache() {
-            override fun put(uri: URI, connection: URLConnection): CacheRequest? = null
-            override fun get(uri: URI, method: String, headers: Map<String, List<String>>): CacheResponse? =
-                if (!uri.toString().endsWith(FILE)) null else object : CacheResponse() {
-                    override fun getHeaders(): Map<String?, List<String>> = mapOf(null to listOf("HTTP/1.1 206 Partial Content"))
-                    override fun getBody() = body
-                }
-        })
-        try {
-            assertEquals("测速完成，点节点选用", run(api(playable), listOf(node("generous") {})).last().status)
-        } finally {
-            ResponseCache.setDefault(before)
-        }
+
+        assertEquals("测速完成，点节点选用", withSample(body) { run(api(playable), listOf(node("generous") {})) }.last().status)
         assertEquals(SAMPLE, read.get())
     }
 

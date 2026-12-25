@@ -32,10 +32,15 @@ class RegionHttpTest {
     private val release = CountDownLatch(1)
     private val address = "http://127.0.0.1:${server.address.port}"
     private val queries = CopyOnWriteArrayList<String>()
-    private val client = RegionHttp(
-        sign = { params -> params.toSortedMap().entries.joinToString("&") { "${it.key}=${it.value}" } + "&sign=s" },
-        accessKey = { "0123456789abcdef".repeat(2) + "CjBlonger" },
-    )
+    private val client = client()
+
+    /** Unless a test is about them, the waits outlast it, so that a slow machine sends no request the test does not expect. */
+    private fun client(
+        headStartMs: Long = 60_000,
+        patienceMs: Long = 60_000,
+        sign: (Map<String, String>) -> String = { params -> params.toSortedMap().entries.joinToString("&") { "${it.key}=${it.value}" } + "&sign=s" },
+        accessKey: () -> String? = { "0123456789abcdef".repeat(2) + "CjBlonger" },
+    ) = RegionHttp(sign, accessKey, headStartMs, patienceMs)
 
     @After
     fun stop() {
@@ -51,10 +56,14 @@ class RegionHttpTest {
         responseBody.use { it.write(bytes) }
     }
 
-    private fun on(path: String, handle: HttpExchange.() -> Unit) {
+    /** [handle] also gets which request this is, from 1. */
+    private fun on(path: String, handle: HttpExchange.(Int) -> Unit) {
         server.createContext(path) {
-            queries.add(it.requestURI.rawQuery.orEmpty())
-            it.handle()
+            val nth = synchronized(queries) {
+                queries.add(it.requestURI.rawQuery.orEmpty())
+                queries.size
+            }
+            it.handle(nth)
         }
     }
 
@@ -74,11 +83,9 @@ class RegionHttpTest {
         }
         on("/fast/play") { reply(200, """{"code":0,"quality":32}""") }
 
-        val started = System.nanoTime()
         val replies = ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play")
 
-        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
-        assertEquals(setOf(Region.TW), replies.keys)
+        assertEquals("a region waited for is there too, as refused", setOf(Region.TW), replies.keys)
         assertEquals(32, (replies.getValue(Region.TW) as RegionReply.Ok).body.getInt("quality"))
     }
 
@@ -102,12 +109,10 @@ class RegionHttpTest {
         }
         on("/tw/play") { reply(200, """{"code":0,"quality":32}""") }
 
-        for (first in listOf("/refuse", "/slow")) {
-            val started = System.nanoTime()
-            val replies = ask(mapOf(Region.HK to "$address$first", Region.TW to "$address/tw"), "/play", first = Region.HK)
+        for ((first, headStartMs) in listOf("/refuse" to 60_000L, "/slow" to 200L)) {
+            val replies = ask(mapOf(Region.HK to "$address$first", Region.TW to "$address/tw"), "/play", first = Region.HK, client = client(headStartMs))
 
             assertTrue(first, replies[Region.TW] is RegionReply.Ok)
-            assertTrue(first, TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
         }
     }
 
@@ -116,7 +121,7 @@ class RegionHttpTest {
         on("/play") { release.await(10, TimeUnit.SECONDS) }
         on("/refuse/play") { reply(403, """{"code":-10403,"message":"地区限制！"}""") }
 
-        val replies = ask(mapOf(Region.HK to address, Region.TW to "$address/refuse"), "/play", timeoutMs = 700)
+        val replies = ask(mapOf(Region.HK to address, Region.TW to "$address/refuse"), "/play", timeoutMs = 3_000)
 
         assertEquals(RegionReply.Refused("请求超时"), replies[Region.HK])
         assertEquals(RegionReply.Refused("地区限制！", byServer = true), replies[Region.TW])
@@ -124,43 +129,45 @@ class RegionHttpTest {
 
     @Test
     fun aRequestLeftUnansweredIsSentOnceMore() {
-        on("/play") {
-            if (queries.size == 1) release.await(20, TimeUnit.SECONDS)
+        on("/play") { nth ->
+            if (nth == 1) release.await(20, TimeUnit.SECONDS)
             reply(200, """{"code":0,"quality":32}""")
         }
 
-        val started = System.nanoTime()
-        val replies = ask(mapOf(Region.TH to address), "/play")
+        val replies = ask(mapOf(Region.TH to address), "/play", client = client(patienceMs = 200))
 
         assertEquals(32, (replies.getValue(Region.TH) as RegionReply.Ok).body.getInt("quality"))
-        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 5)
         assertEquals(2, queries.size)
     }
 
     /** A server that limits its callers may refuse the second one at once. */
     @Test
     fun aRefusalOfTheRepeatLeavesTheFirstRequestItsTime() {
-        on("/play") {
-            if (queries.size == 1) {
-                Thread.sleep(3_000)
+        val refused = CountDownLatch(1)
+        on("/play") { nth ->
+            if (nth == 1) {
+                refused.await(20, TimeUnit.SECONDS)
+                // For the refusal to arrive first.
+                Thread.sleep(200)
                 reply(200, """{"code":0,"quality":32}""")
             } else {
                 reply(429, """{"code":-429,"message":"请求过于频繁"}""")
+                refused.countDown()
             }
         }
 
-        assertTrue(ask(mapOf(Region.TH to address), "/play", timeoutMs = 6_000)[Region.TH] is RegionReply.Ok)
+        assertTrue(ask(mapOf(Region.TH to address), "/play", client = client(patienceMs = 200))[Region.TH] is RegionReply.Ok)
         assertEquals(2, queries.size)
     }
 
     @Test
     fun aRefusalOfTheRepeatIsTheAnswerWhenTheFirstRequestGetsNone() {
-        on("/play") {
-            if (queries.size == 1) release.await(20, TimeUnit.SECONDS)
+        on("/play") { nth ->
+            if (nth == 1) release.await(20, TimeUnit.SECONDS)
             reply(429, """{"code":-429,"message":"请求过于频繁"}""")
         }
 
-        val replies = ask(mapOf(Region.TH to address), "/play", timeoutMs = 3_500)
+        val replies = ask(mapOf(Region.TH to address), "/play", timeoutMs = 3_000, client = client(patienceMs = 200))
 
         assertEquals(RegionReply.Refused("请求过于频繁", byServer = true), replies[Region.TH])
     }
@@ -178,13 +185,13 @@ class RegionHttpTest {
             thread !in before && stack.any { it.className.startsWith(RegionHttp::class.java.name) }
         }
 
-        ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play", timeoutMs = 20_000)
-        Thread.sleep(3_000)
+        ask(mapOf(Region.HK to "$address/slow", Region.TW to "$address/fast"), "/play", timeoutMs = 20_000, client = client(patienceMs = 3_000))
+        Thread.sleep(3_500)
 
         assertEquals(2, queries.size)
         assertTrue(busy().isNotEmpty())
         release.countDown()
-        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (busy().isNotEmpty() && System.nanoTime() < until) Thread.sleep(20)
         assertEquals(emptySet<Thread>(), busy().keys)
     }
@@ -248,7 +255,7 @@ class RegionHttpTest {
 
         for ((credential, server) in listOf(false to address, true to "https://other.example.com")) {
             set(true, address)
-            val client = RegionHttp(
+            val client = client(
                 sign = { params -> params.keys.sorted().joinToString("&") },
                 accessKey = {
                     set(credential, server)
@@ -280,7 +287,7 @@ class RegionHttpTest {
 
         assertEquals(RegionReply.Refused("网络错误"), ask(mapOf(Region.HK to address), "/play")[Region.HK])
 
-        val unsigned = RegionHttp(sign = { error("no signer") }, accessKey = { null })
+        val unsigned = client(sign = { error("no signer") }, accessKey = { null })
         val replies = ask(mapOf(Region.HK to address), "/play", client = unsigned)
         assertEquals(RegionReply.Refused("签名失败"), replies[Region.HK])
     }

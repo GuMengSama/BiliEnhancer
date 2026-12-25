@@ -17,9 +17,13 @@ import org.json.JSONObject
 
 /**
  * Measures how fast CDN nodes deliver a public video. The requests name no account. Each may take [limitMs], from the name
- * lookup to the last byte.
+ * lookup to the last byte. [now] is in nanoseconds.
  */
-class CdnTest(private val api: String = "https://api.bilibili.com/x/player/playurl", private val limitMs: Int = 3_000) {
+class CdnTest(
+    private val api: String = "https://api.bilibili.com/x/player/playurl",
+    private val limitMs: Int = 3_000,
+    private val now: () -> Long = System::nanoTime,
+) {
     /**
      * Tests [nodes] one at a time, so that none takes bandwidth from another. Blocks until all are, or until just after
      * [stopped]. [show] gets the state at the start and after each step, on the calling thread, and nothing once [stopped].
@@ -76,7 +80,7 @@ class CdnTest(private val api: String = "https://api.bilibili.com/x/player/playu
      * the limit.
      */
     private fun get(url: String, status: Int, max: Int, stopped: () -> Boolean, take: (ByteArray, Int) -> Unit): Long {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limitMs.toLong())
+        val deadline = now() + TimeUnit.MILLISECONDS.toNanos(limitMs.toLong())
         val connection = open(url)
         if (status == HttpURLConnection.HTTP_PARTIAL) connection.setRequestProperty("Range", "bytes=0-${max - 1}")
         val connected = AtomicLong()
@@ -84,7 +88,7 @@ class CdnTest(private val api: String = "https://api.bilibili.com/x/player/playu
         val request = thread(isDaemon = true, name = "BiliEnhancer-cdn-request") {
             try {
                 connection.connect()
-                connected.set(System.nanoTime())
+                connected.set(now())
                 // Hanging up does nothing before there is a connection, so a late one has to end here.
                 if (over.get() || connection.responseCode != status) return@thread
                 connection.inputStream.use { input ->
@@ -106,11 +110,11 @@ class CdnTest(private val api: String = "https://api.bilibili.com/x/player/playu
             }
         }
         while (request.isAlive && !stopped()) {
-            val left = deadline - System.nanoTime()
+            val left = deadline - now()
             if (left <= 0) break
             request.join(TimeUnit.NANOSECONDS.toMillis(left).coerceIn(1, POLL_MS))
         }
-        val end = System.nanoTime()
+        val end = now()
         if (request.isAlive) {
             over.set(true)
             // On a thread of its own, as some implementations wait for a read under way.

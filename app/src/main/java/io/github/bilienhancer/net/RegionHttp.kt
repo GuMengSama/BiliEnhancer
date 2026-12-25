@@ -18,8 +18,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLException
 
-/** [RegionServers] over [HttpURLConnection]. Nothing here logs, since the URL may carry the credential. */
-class RegionHttp(private val sign: (Map<String, String>) -> String, private val accessKey: () -> String?) : RegionServers {
+/**
+ * [RegionServers] over [HttpURLConnection]. Nothing here logs, since the URL may carry the credential. The first region has
+ * [headStartMs] to answer before the others are asked, and a request [patienceMs] before it is sent once more.
+ */
+class RegionHttp(
+    private val sign: (Map<String, String>) -> String,
+    private val accessKey: () -> String?,
+    private val headStartMs: Long = HEAD_START_MS,
+    private val patienceMs: Long = PATIENCE_MS,
+) : RegionServers {
     init {
         StrictTls.capture()
     }
@@ -42,7 +50,7 @@ class RegionHttp(private val sign: (Map<String, String>) -> String, private val 
         val replies = LinkedHashMap<Region, RegionReply>()
         try {
             while (replies.size < calls.size) {
-                val until = if (held.isEmpty()) deadline else minOf(deadline, start + TimeUnit.MILLISECONDS.toNanos(HEAD_START_MS))
+                val until = if (held.isEmpty()) deadline else minOf(deadline, start + TimeUnit.MILLISECONDS.toNanos(headStartMs))
                 val answer = answers.poll(until - System.nanoTime(), TimeUnit.NANOSECONDS)
                 if (answer == null && until == deadline) break
                 if (answer != null) {
@@ -61,14 +69,14 @@ class RegionHttp(private val sign: (Map<String, String>) -> String, private val 
         return replies
     }
 
-    /** The answer to [call]. Without one for [PATIENCE_MS] it is sent once more, unless [finished]. If it was, a refusal of one waits for the other. */
+    /** The answer to [call]. Without one for [patienceMs] it is sent once more, unless [finished]. If it was, a refusal of one waits for the other. */
     private fun get(call: RegionCall, timeoutMs: Long, deadline: Long, finished: AtomicBoolean): RegionReply {
         val answers = LinkedBlockingQueue<RegionReply>()
         val until = deadline - TimeUnit.MILLISECONDS.toNanos(HANDOVER_MS)
         fun send() = workers.execute { answers.add(fetch(call, timeoutMs, deadline)) }
         fun next(): RegionReply? = answers.poll(until - System.nanoTime(), TimeUnit.NANOSECONDS)
         send()
-        answers.poll(PATIENCE_MS, TimeUnit.MILLISECONDS)?.let { return it }
+        answers.poll(patienceMs, TimeUnit.MILLISECONDS)?.let { return it }
         val repeated = !finished.get()
         if (repeated) send()
         val answer = next() ?: return RegionReply.Refused(TIMED_OUT)

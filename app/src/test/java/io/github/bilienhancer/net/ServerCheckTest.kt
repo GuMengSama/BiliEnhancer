@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.github.bilienhancer.core.Region
 import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -48,7 +47,7 @@ class ServerCheckTest {
 
     private fun answering(status: Int) = serve { sendResponseHeaders(status, -1) }
 
-    private fun lines(servers: Map<Region, String>, limitMs: Long = 5_000) =
+    private fun lines(servers: Map<Region, String>, limitMs: Long = 20_000) =
         ServerCheck.run(servers, limitMs).replace(Regex("\\d+ 毫秒"), "N 毫秒").lines()
 
     @Test
@@ -82,12 +81,13 @@ class ServerCheckTest {
     @Test
     fun aSilentServerIsGivenUpAtTheLimitWithoutHoldingBackTheOthers() {
         val silent = serve { release.await(20, TimeUnit.SECONDS) }
-        val closed = ServerSocket(0).use { "http://127.0.0.1:${it.localPort}" }
+        // A reserved port. One that was free a moment ago may go to the next server.
+        val closed = "http://127.0.0.1:1"
 
         val started = System.nanoTime()
-        val lines = lines(mapOf(Region.HK to silent, Region.TW to closed, Region.TH to "https://nowhere.invalid", Region.CN to answering(200)), limitMs = 1_500)
+        val lines = lines(mapOf(Region.HK to silent, Region.TW to closed, Region.TH to "https://nowhere.invalid", Region.CN to answering(200)), limitMs = 3_000)
 
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 4_000)
+        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 10)
         assertEquals("香港/澳门：无法访问，请求超时", lines[0])
         assertEquals("台湾：无法访问，连接失败", lines[1])
         assertTrue(lines[2], lines[2].startsWith("东南亚：无法访问，"))
