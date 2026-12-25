@@ -165,6 +165,8 @@ class StoryAdTest {
             itemJson("charge_web", "vertical_av", cartGoto = "charge", cartUri = "https://www.bilibili.com/bangumi/play/ss45678?from_spmid=1"),
             itemJson("short_ep", "vertical_av", cartGoto = "youku_program", cartUri = "https://b23.tv/ep999"),
             itemJson("shop", "vertical_av", cartGoto = "cart", cartUri = "https://mall.bilibili.com/detail.html?itemsId=1"),
+            itemJson("shop_of_a_season", "vertical_av", cartGoto = "cart", cartUri = "bilibili://pgc/season/1"),
+            itemJson("ad_of_a_season", "vertical_av", cartGoto = "anchor_ad", cartUri = "bilibili://pgc/season/1"),
             itemJson("music", "vertical_av", cartGoto = "music_new", cartUri = "bilibili://music/detail/1"),
             itemJson("topic", "vertical_av", cartGoto = "topic_new", cartUri = "bilibili://pegasus/channel/v2/1"),
             itemJson("cheese", "vertical_av", cartGoto = "charge", cartUri = "https://www.bilibili.com/cheese/play/ss123"),

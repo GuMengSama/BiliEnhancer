@@ -15,6 +15,10 @@ private object MainListReply {
     val CLEARED = intArrayOf(CM, NOTICE, OPERATION, OPERATION_V2)
 }
 
+private object FoldListReply {
+    const val REPLIES = 1
+}
+
 private object DetailListReply {
     const val ROOT = 3
 }
@@ -82,6 +86,12 @@ private fun clearRecommendComponent(comment: ProtoMessage, seen: MutableSet<Long
     if (seen == null) Blocked.add(removed) else countOnce(comment, seen)
 }
 
+/** Drops the paid comments in [field], and the product cards of the rest. */
+private fun dropAds(reply: ProtoMessage, field: Int, seen: MutableSet<Long>) {
+    reply.removeIf(field) { comment -> carriesAdLink(comment).also { if (it) countOnce(comment, seen) } }
+    reply.messages(field).forEach { clearRecommendComponent(it, seen) }
+}
+
 internal val replyAd = Feature(
     key = Features.REPLY_AD,
     tally = Tally.ITEMS,
@@ -94,13 +104,11 @@ internal val replyAd = Feature(
                 MainListReply.CLEARED.forEach { Blocked.add(reply.remove(it)) }
                 Blocked.add(reply.removeIf(MainListReply.SUBJECT_TOP_CARDS, ::isAdTopCard))
                 val seen = HashSet<Long>()
-                for (field in MainListReply.COMMENTS) {
-                    reply.removeIf(field) { comment ->
-                        carriesAdLink(comment).also { if (it) countOnce(comment, seen) }
-                    }
-                    reply.messages(field).forEach { clearRecommendComponent(it, seen) }
-                }
+                for (field in MainListReply.COMMENTS) dropAds(reply, field, seen)
             }
+        },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/FoldList") { bytes ->
+            ProtoMessage.edit(bytes) { dropAds(it, FoldListReply.REPLIES, HashSet()) }
         },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { bytes ->
             ProtoMessage.edit(bytes) { reply ->

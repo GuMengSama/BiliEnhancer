@@ -9,6 +9,8 @@ import org.junit.Test
 
 private const val RPC = "bilibili.main.community.reply.v1.Reply/MainList"
 private const val DETAIL_RPC = "bilibili.main.community.reply.v1.Reply/DetailList"
+private const val FOLD_RPC = "bilibili.main.community.reply.v1.Reply/FoldList"
+private const val FOLD_REPLIES = 1
 private const val REPLIES = 2
 private const val DETAIL_ROOT = 3
 private const val UP_TOP = 4
@@ -97,6 +99,21 @@ class ReplyAdTest {
         assertFalse(parsed.message(UP_TOP)!!.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
         assertFalse(parsed.message(TOP_REPLIES)!!.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
         assertEquals(1L, blocked)
+    }
+
+    @Test
+    fun foldedCommentsLoseThePaidOnesAndTheProductCards() {
+        val paid = comment(1L, link("goods") { varint(GOODS_CM_CONTROL, 1) })
+        val card = comment(2L, control = { string(CM_RECOMMEND_COMPONENT, "{}") })
+        val plain = comment(3L, link("plain", null))
+        val page = proto { listOf(paid, card, plain).forEach { message(FOLD_REPLIES, it) } }
+
+        val (after, blocked) = Blocked.tally { replyAd.mossEdit(FOLD_RPC, page) }
+        val reply = ProtoMessage.parse(after)
+
+        assertEquals(listOf(2L, 3L), ids(reply, FOLD_REPLIES))
+        assertFalse(reply.messages(FOLD_REPLIES).first().message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertEquals(2L, blocked)
     }
 
     @Test

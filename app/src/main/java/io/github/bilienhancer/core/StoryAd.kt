@@ -12,6 +12,9 @@ private const val SPACE_AD_DATA = "com.bilibili.story.feed.api.SpaceAdData"
 
 private val AD_GOTOS = setOf("vertical_ad_av", "vertical_ad_live", "vertical_ad_picture")
 private val KEPT_CART_GOTOS = setOf("ogv")
+
+/** The host opens the shopping panel or its own ad for these, whatever their link says. */
+private val AD_CART_GOTOS = setOf("cart", "ad", "anchor_ad")
 private val WEB_HOSTS = setOf("www.bilibili.com", "m.bilibili.com", "bilibili.com")
 private val SHORT_HOSTS = setOf("b23.tv", "bili2233.cn", "bili23.cn", "bili33.cn", "bili22.cn")
 private val SHORT_OGV_PATH = Regex("""^/(?:ss|ep)\d+/?$""")
@@ -44,7 +47,7 @@ private fun isOgvUrl(raw: String?): Boolean {
     }
 }
 
-private fun isKeptCart(goto: String?, uri: String?): Boolean = goto in KEPT_CART_GOTOS || isOgvUrl(uri)
+private fun isKeptCart(goto: String?, uri: String?): Boolean = goto in KEPT_CART_GOTOS || goto !in AD_CART_GOTOS && isOgvUrl(uri)
 
 /**
  * What a story card shows of itself that decides whether it stays: the two goto fields, its bottom-left cart entry,
