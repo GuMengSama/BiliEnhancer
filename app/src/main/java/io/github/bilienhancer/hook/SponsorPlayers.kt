@@ -269,12 +269,7 @@ class SponsorPlayers(
             override fun onViewAttachedToWindow(v: View) = Unit
 
             override fun onViewDetachedFromWindow(v: View) {
-                main.post {
-                    guarded {
-                        prompt.dismiss()
-                        undoPrompt.dismiss()
-                    }
-                }
+                main.post { guarded { dismissButtons() } }
             }
         }
 
@@ -345,6 +340,12 @@ class SponsorPlayers(
             if (!bars.removeAll { it.get() === view }) return
             view.overlay.clear()
             view.removeOnAttachStateChangeListener(closing)
+            dismissButtons()
+        }
+
+        private fun dismissButtons() {
+            prompt.dismiss()
+            undoPrompt.dismiss()
         }
 
         fun hasActivity(activity: Activity): Boolean =

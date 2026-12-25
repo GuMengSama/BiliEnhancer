@@ -124,6 +124,15 @@ class OldWindowTest {
     }
 
     @Test
+    fun theNextVideoTakesTheLastOnesButtonAway() {
+        val page = page()
+        play(FakeOldWindow.Player(first), 11_000)
+        assertNotNull(page.button("撤销"))
+        play(FakeOldWindow.Player(plain), 500)
+        assertNull(page.button("撤销"))
+    }
+
+    @Test
     fun overAnotherAppItSkipsWithoutAButton() {
         val page = page(shown = false)
         val player = FakeOldWindow.Player(first)
