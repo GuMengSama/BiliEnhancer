@@ -1,5 +1,7 @@
 package io.github.bilienhancer.core
 
+import java.util.Collections
+
 private object MainListFields {
     const val REPLIES = 2
     const val SUBJECT_CONTROL = 3
@@ -31,6 +33,8 @@ private object HotspotPageFields {
 
 internal object CommentFields {
     const val REPLIES = 1
+    const val OID = 3
+    const val TYPE = 4
     const val MID = 5
     const val CONTENT = 12
     const val MEMBER = 13
@@ -58,6 +62,14 @@ internal fun interface CommentFilter {
 
 private fun ProtoMessage.upMid(subjectControl: Int): Long? = message(subjectControl)?.varint(SubjectControlFields.UP_MID)
 
+/** The UP of each comment section opened lately, by what the section belongs to: a hotspot page does not say who the UP is. */
+private val sectionUps = Collections.synchronizedMap(object : LinkedHashMap<Pair<Long?, Long>, Long>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: Map.Entry<Pair<Long?, Long>, Long>) = size > 64
+})
+
+private fun ProtoMessage.section(replies: Int): Pair<Long?, Long>? =
+    messages(replies).firstOrNull()?.let { first -> first.varint(CommentFields.OID)?.let { first.varint(CommentFields.TYPE) to it } }
+
 private fun dropSubReplies(comment: ProtoMessage, filter: CommentFilter, upMid: Long?) {
     Blocked.add(comment.removeIf(CommentFields.REPLIES) { !filter.keeps(it, upMid) })
 }
@@ -69,6 +81,7 @@ private fun dropSubReplies(comment: ProtoMessage, filter: CommentFilter, upMid: 
 internal fun filterMainList(bytes: ByteArray, filter: CommentFilter, pinnedRoots: Boolean): ByteArray =
     ProtoMessage.edit(bytes) { reply ->
         val upMid = reply.upMid(MainListFields.SUBJECT_CONTROL)
+        if (upMid != null) reply.section(MainListFields.REPLIES)?.let { sectionUps[it] = upMid }
         val rootLists = if (pinnedRoots) intArrayOf(MainListFields.REPLIES, *MainListFields.PINNED) else intArrayOf(MainListFields.REPLIES)
         for (field in rootLists) Blocked.add(reply.removeIf(field) { !filter.keeps(it, upMid) })
         for (field in intArrayOf(MainListFields.REPLIES, *MainListFields.PINNED)) {
@@ -98,11 +111,16 @@ internal fun filterFoldList(bytes: ByteArray, filter: CommentFilter): ByteArray 
         reply.messages(FoldListFields.REPLIES).forEach { dropSubReplies(it, filter, upMid) }
     }
 
-/** Drops the hotspot comments [filter] refuses, and from every kept one the 楼中楼 previews it refuses. */
-internal fun filterHotspotPage(bytes: ByteArray, filter: CommentFilter): ByteArray =
+/**
+ * Drops the hotspot comments [filter] refuses, and from every kept one the 楼中楼 previews it refuses. A filter that
+ * [sparesUp] drops nothing while the UP is unknown.
+ */
+internal fun filterHotspotPage(bytes: ByteArray, filter: CommentFilter, sparesUp: Boolean): ByteArray =
     ProtoMessage.edit(bytes) { reply ->
-        Blocked.add(reply.removeIf(HotspotPageFields.REPLIES) { !filter.keeps(it, null) })
-        reply.messages(HotspotPageFields.REPLIES).forEach { dropSubReplies(it, filter, null) }
+        val upMid = reply.section(HotspotPageFields.REPLIES)?.let(sectionUps::get)
+        if (sparesUp && upMid == null) return@edit
+        Blocked.add(reply.removeIf(HotspotPageFields.REPLIES) { !filter.keeps(it, upMid) })
+        reply.messages(HotspotPageFields.REPLIES).forEach { dropSubReplies(it, filter, upMid) }
     }
 
 private fun editThread(comment: ProtoMessage, edit: (ProtoMessage) -> Unit) {

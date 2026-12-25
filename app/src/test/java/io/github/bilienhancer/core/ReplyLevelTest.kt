@@ -105,11 +105,17 @@ class ReplyLevelTest {
     }
 
     @Test
-    fun hotspotPageDropsLowLevelCommentsAndSubRepliesWhileKeepingCommentsWithoutMember() {
+    fun hotspotPageDropsLowLevelCommentsAndSubRepliesButNotTheUpOrCommentsWithoutMember() {
         setting.value = 4
+        val section = proto { varint(3, 9_001L); varint(4, 1L) }
+        replyLevel.mossEdit(
+            "bilibili.main.community.reply.v1.Reply/MainList",
+            proto { message(SUBJECT_CONTROL) { varint(UP_MID, 7) }; message(REPLIES, section + comment(9, 5)) },
+        )
         val hotspot = proto {
             string(1, "热点标题")
-            message(HOTSPOT_REPLIES, comment(8, 2))
+            message(HOTSPOT_REPLIES, section + comment(8, 2))
+            message(HOTSPOT_REPLIES, comment(7, 2))
             message(HOTSPOT_REPLIES, comment(10, null, withMember = false))
             message(HOTSPOT_REPLIES, comment(9, 5, sub(11, 2), sub(12, 4)))
         }
@@ -119,7 +125,11 @@ class ReplyLevelTest {
 
         assertEquals(2L, blocked)
         assertEquals("热点标题", parsed.string(1))
-        assertEquals(listOf<Long?>(10, 9), parsed.messages(HOTSPOT_REPLIES).map { it.varint(MID) })
+        assertEquals(listOf<Long?>(7, 10, 9), parsed.messages(HOTSPOT_REPLIES).map { it.varint(MID) })
         assertEquals(listOf<Long?>(12), subReplyMids(parsed, HOTSPOT_REPLIES))
+
+        // The page does not name the UP, so while nothing else did either, nobody is dropped.
+        val unknown = proto { message(HOTSPOT_REPLIES, proto { varint(3, 9_002L); varint(4, 1L) } + comment(8, 2)) }
+        assertEquals(1, ProtoMessage.parse(replyLevel.mossEdit(HOTSPOT_PAGE, unknown)).messages(HOTSPOT_REPLIES).size)
     }
 }
