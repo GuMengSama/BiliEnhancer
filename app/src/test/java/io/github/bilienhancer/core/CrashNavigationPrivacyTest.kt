@@ -53,6 +53,22 @@ class CrashNavigationPrivacyTest {
         assertEquals("at a.b(c.java:1)", record.q)
     }
 
+    /** Stands in for Bugly's session record, with its user data in `r`. */
+    class BuglySession(@JvmField var r: Map<String, String>?)
+
+    @Test
+    fun savedBuglySessionsUploadWithoutTheAddressAndKeepTheRest() {
+        val data = mapOf("extra_webview_url" to "https://m.bilibili.com/a", "extra_player" to "ijk")
+        val session = BuglySession(data)
+
+        val outcome = rule("proguard.a", "a").run(Call(listOf(session), Any::class.java))
+
+        assertEquals(Outcome.Watched to 0L, outcome)
+        assertEquals(mapOf("extra_webview_url" to "", "extra_player" to "ijk"), session.r)
+        assertEquals("https://m.bilibili.com/a", data["extra_webview_url"])
+        assertEquals(Outcome.Watched, rule("proguard.a", "a").decide(Call(listOf(null), Any::class.java)))
+    }
+
     @Test
     fun aBuglyRecordWithoutTheMapsStillUploads() {
         val build = rule("crash.b", "a")

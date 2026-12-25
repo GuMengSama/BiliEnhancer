@@ -7,7 +7,14 @@ internal val BUGLY_USER_DATA = MethodRef(
 
 private const val CRASH_REPORT = "com.tencent.bugly.crashreport.CrashReport"
 private const val CRASH_DETAIL = "com.tencent.bugly.crashreport.crash.CrashDetailBean"
-private const val USER_INFO = "com.tencent.bugly.crashreport.biz.UserInfoBean"
+
+/** Where a Bugly session record becomes a packet, with each user data entry as `C03_<key>`. */
+internal val BUGLY_SESSION_UPLOAD = MethodRef(
+    "com.tencent.bugly.proguard.a", "a", listOf("com.tencent.bugly.crashreport.biz.UserInfoBean"),
+)
+
+/** The session record's public user data map. */
+internal const val BUGLY_SESSION_DATA = "r"
 
 /** Bugly's own user ID before anything sets one. Bugly skips a `setUserId` that names the ID it holds. */
 internal const val BUGLY_NO_USER = "unknown"
@@ -84,6 +91,6 @@ internal val crashPrivacy = Feature(
             userField = "m",
             dataField = "S",
         ),
-        uploadRule(MethodRef("com.tencent.bugly.proguard.a", "a", listOf(USER_INFO)), index = 0, userField = "d", dataField = "r"),
+        uploadRule(BUGLY_SESSION_UPLOAD, index = 0, userField = "d", dataField = BUGLY_SESSION_DATA),
     ),
 )

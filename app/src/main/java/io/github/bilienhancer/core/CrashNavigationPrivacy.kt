@@ -68,10 +68,10 @@ internal fun withoutNavigation(record: Any?): Map<*, *>? {
 /** The extras of a [CRASH_EVENTS] report [withoutNavigation]. Null for other events. */
 internal fun withoutCrashNavigation(event: Any?, extras: Any?): Map<*, *>? = if (event in CRASH_EVENTS) withoutNavigation(extras) else null
 
-/** Gives Bugly's crash [record] its [BUGLY_RECORD_MAPS] [withoutNavigation]. A record without them stays as it is. */
-internal fun forgetBuglyNavigation(record: Any?) {
+/** Gives a Bugly [record] its [maps] [withoutNavigation]. A record without them stays as it is. */
+internal fun forgetBuglyNavigation(record: Any?, maps: List<String>) {
     record ?: return
-    for (name in BUGLY_RECORD_MAPS) {
+    for (name in maps) {
         val field = runCatching { record.javaClass.getField(name) }.getOrNull()?.takeIf { it.type == Map::class.java } ?: continue
         withoutNavigation(field.get(record))?.let { field.set(record, it) }
     }
@@ -117,8 +117,8 @@ private fun webviewExtraRule(className: String, count: Boolean) = Rule.Method(Me
  * on can still carry them.
  *
  * The address is never stored and the history reads as empty. Every place a report becomes an upload blanks
- * `page_history`, `extra_webview_url` and `deeplink`, also inside `bus_extended_fields`: Bugly's packet builder,
- * the Neurons events in [CRASH_EVENTS] and the CrashReport log. Sensitive raw attachments are withheld. Stacks, threads, logcat, versions, device fields and
+ * `page_history`, `extra_webview_url` and `deeplink`, also inside `bus_extended_fields`: Bugly's crash and session
+ * packet builders (a session copies the user data, the last address with it), the Neurons events in [CRASH_EVENTS] and the CrashReport log. Sensitive raw attachments are withheld. Stacks, threads, logcat, versions, device fields and
  * the activity names `last_activity` and `top_activity` still go.
  *
  * A block counts an address kept out. The builders do not count: a record is built again on each retry.
@@ -143,7 +143,11 @@ internal val crashNavigationPrivacy = Feature(
                 listOf("android.content.Context", "com.tencent.bugly.crashreport.crash.CrashDetailBean", "com.tencent.bugly.crashreport.common.info.a"),
             ),
         ) { call ->
-            forgetBuglyNavigation(call.args[1])
+            forgetBuglyNavigation(call.args[1], BUGLY_RECORD_MAPS)
+            Outcome.Watched
+        },
+        Rule.Method(BUGLY_SESSION_UPLOAD) { call ->
+            forgetBuglyNavigation(call.args[0], listOf(BUGLY_SESSION_DATA))
             Outcome.Watched
         },
         Rule.Method(MethodRef("com.bilibili.lib.blcrash.b", "i", listOf("java.util.Map"))) { call ->
