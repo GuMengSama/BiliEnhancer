@@ -133,7 +133,7 @@ internal val regionUnlock = Feature(
     subprocesses = setOf(Contract.DOWNLOAD_PROCESS),
     extraSettings = Region.entries.map { it.server } + ServerCheckItem("region_check", "测试连接") + regionDefault + regionCredential,
     topicSettings = mapOf(
-        Topic.REGION_CDN to Region.entries.map { it.cdn } + regionCdnAuto + CdnTestItem("region_cdn_test", "番剧 CDN 测速", "每次最多用 22 MB 流量"),
+        Topic.REGION_CDN to Region.entries.map { it.cdn } + regionCdnAuto + CdnTestItem("region_cdn_test", "番剧 CDN 测速", "每次最多约 24 MB 流量"),
     ),
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View", prepare = RegionView::prepare) { it },
