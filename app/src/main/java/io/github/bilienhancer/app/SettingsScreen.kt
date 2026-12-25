@@ -96,6 +96,7 @@ import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.presetIndex
 import io.github.bilienhancer.core.presetLabels
 import io.github.bilienhancer.core.restartStamps
+import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sectionGroups
 import io.github.bilienhancer.core.serversIn
@@ -198,6 +199,13 @@ sealed interface Link {
         override fun bool(setting: BoolSetting) = bools[setting.key] ?: setting.default
 
         override fun text(setting: AccountSetting) = texts[setting.key].orEmpty()
+
+        /** What the page shows once [write] is stored. */
+        fun with(write: Write): Connected = when (write) {
+            is Write.Flag -> if (write.key in on) copy(on = on + (write.key to write.on)) else copy(bools = bools + (write.key to write.on))
+            is Write.Number -> copy(values = values + (write.key to write.value))
+            is Write.Text -> copy(texts = texts + (write.key to write.text))
+        }
 
         /** What is stored, as the host's config reads it. */
         fun flags() = object : FlagSource {

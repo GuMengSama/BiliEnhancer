@@ -21,6 +21,7 @@ import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Location
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.LocationsCodec
+import io.github.bilienhancer.core.MineTargets
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.foundAt
 import org.junit.After
@@ -84,6 +85,26 @@ class SettingsActivityTest {
             compose.onNodeWithText(switch).performClick()
             waitFor("the switch is stored") { framework.stored[Features.SPLASH_AD] == true }
             waitFor("the switch is on") { shows(switch, isOn()) }
+        }
+    }
+
+    @Test
+    fun aTapMadeWhileTheFrameworkStillTakesTheLastOneBuildsOnIt() {
+        open(AppEntry.SETTINGS).use {
+            openCategory("启动与更新")
+            val switch = compose.onNodeWithText(Features.byKey(Features.SPLASH_AD)!!.title)
+            synchronized(framework.stored) {
+                switch.performClick()
+                switch.performClick()
+            }
+            waitFor("both taps are stored") { framework.stored[Features.SPLASH_AD] == false }
+        }
+        open(AppEntry.MINE_EDITOR).use {
+            synchronized(framework.stored) {
+                compose.onNodeWithText("我的课程").performClick()
+                compose.onNodeWithText("个性装扮").performClick()
+            }
+            waitFor("both tiles are stored") { MineTargets.parse(framework.stored[Features.MINE_PURIFY_HIDDEN] as? String).size == 2 }
         }
     }
 

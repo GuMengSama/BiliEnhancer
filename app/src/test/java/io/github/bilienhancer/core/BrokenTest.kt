@@ -8,8 +8,8 @@ class BrokenTest {
     private val point = PointReport("a.B.n()", PointStatus.NotFound("gone"), 0)
     private val unhooked = HookStatus.Unhooked(listOf(point.id))
 
-    private fun broken(own: HookStatus, there: HookStatus) = Diagnostics(
-        "tv.danmaku.bili", null, null, "remote", null, listOf(point), listOf(FeatureReport(Features.REWARD_AD, own)),
+    private fun broken(own: HookStatus, there: HookStatus, here: PointReport = point) = Diagnostics(
+        "tv.danmaku.bili", null, null, "remote", null, listOf(here), listOf(FeatureReport(Features.REWARD_AD, own)),
         elsewhere = listOf(ProcessFaults(web, listOf(point), listOf(FeatureReport(Features.REWARD_AD, there)))),
     ).broken().map { it.feature.key to it.faults }
 
@@ -21,5 +21,12 @@ class BrokenTest {
         assertEquals(listOf(Features.REWARD_AD to listOf(Fault(Cause.Unhooked(listOf(point))), there)), broken(unhooked, error))
         assertEquals("the same APK misses the same point", listOf(Features.REWARD_AD to listOf(Fault(Cause.Unhooked(listOf(point))))), broken(unhooked, unhooked))
         assertEquals("switched off since", emptyList<Any>(), broken(HookStatus.Off, error))
+    }
+
+    @Test
+    fun aPointTheScanFoundIsNotMissingForAProcessThatDiedBeforeTheScanEnded() {
+        val found = point.copy(status = PointStatus.Installed(Locator.FINGERPRINT))
+        assertEquals(emptyList<Any>(), broken(HookStatus.Active(1), unhooked, here = found))
+        assertEquals("nothing says it was found", listOf(Features.REWARD_AD to listOf(Fault(Cause.Unhooked(listOf(point)), web))), broken(HookStatus.Active(1), unhooked))
     }
 }

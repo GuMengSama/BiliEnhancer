@@ -17,14 +17,17 @@ sealed interface Cause {
 /** The features that are on and do not work, in [Features.all] order. A hook point no enabled feature needs does not count. */
 fun Diagnostics.broken(): List<Broken> {
     val statuses = features.associate { it.key to it.status }
+    val found = points.filter { it.status.isInstalled }.mapTo(HashSet()) { it.id }
     return Features.all.mapNotNull { feature ->
         val status = statuses[feature.key]
         if (status == HookStatus.Off) return@mapNotNull null
         val own = cause(status, points)
         val others = elsewhere.mapNotNull { other ->
             val cause = cause(other.features.firstOrNull { it.key == feature.key }?.status, other.points)
-            // Every process loads the same APK, so a point that is missing here is missing there too and says nothing new.
-            cause?.takeUnless { it is Cause.Unhooked && own is Cause.Unhooked }?.let { Fault(it, other.process) }
+            // Every process loads the same APK, so a point that is missing here is missing there too and says nothing new,
+            // and one the scan found for this process since then is found for the other when it next starts.
+            cause?.takeUnless { it is Cause.Unhooked && (own is Cause.Unhooked || it.points.all { p -> p.status is PointStatus.NotFound && p.id in found }) }
+                ?.let { Fault(it, other.process) }
         }
         (listOfNotNull(own?.let { Fault(it) }) + others).takeIf { it.isNotEmpty() }?.let { Broken(feature, it) }
     }

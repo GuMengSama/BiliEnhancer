@@ -34,6 +34,7 @@ import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.VisualSetting
+import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.isInstalled
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -50,13 +51,16 @@ class SettingsActivity : ComponentActivity() {
     private var requested = false
     private var debugCommands = emptyList<String>()
 
+    /** The edits [link] already shows that the framework has not answered yet. */
+    private var unanswered = 0
+
     private val backup = ConfigBackup(this) {
-        link = readLink()
+        refreshLink()
         requestReport()
     }
 
     private val onChannelChanged = {
-        link = readLink()
+        refreshLink()
         runDebugCommands()
         requestIfReady()
     }
@@ -125,7 +129,7 @@ class SettingsActivity : ComponentActivity() {
         MineSnapshotStore.addListener(onMineSnapshot)
         report = ReportStore.read(this)
         mineSnapshot = MineSnapshotStore.read(this)
-        link = readLink()
+        refreshLink()
         runDebugCommands()
         requestIfReady()
     }
@@ -144,6 +148,12 @@ class SettingsActivity : ComponentActivity() {
     override fun onDestroy() {
         ConfigChannel.removeListener(onChannelChanged)
         super.onDestroy()
+    }
+
+    /** Shows what is stored. An edit on its way is not stored yet, so [link] stays ahead until the last one is answered. */
+    private fun refreshLink() {
+        val stored = readLink()
+        if (unanswered == 0 || stored is Link.Disconnected || link is Link.Disconnected) link = stored
     }
 
     private fun readLink(): Link {
@@ -191,7 +201,7 @@ class SettingsActivity : ComponentActivity() {
         val commands = debugCommands
         if (commands.isEmpty() || link !is Link.Connected) return
         debugCommands = emptyList()
-        edit({ Log.i(Contract.LOG_TAG, "debug: ${commands.joinToString(",")} done") }) {
+        edit(saved = { Log.i(Contract.LOG_TAG, "debug: ${commands.joinToString(",")} done") }) {
             for (command in commands) when (command) {
                 "simulate-all" -> putStringSet(Contract.KEY_SIMULATE_RENAME, Fingerprints.all.keys.toSet())
                 "simulate-none" -> remove(Contract.KEY_SIMULATE_RENAME)
@@ -203,18 +213,19 @@ class SettingsActivity : ComponentActivity() {
 
     private fun saveAndRequestReport(feature: Feature, on: Boolean) {
         val nonce = newNonce()
-        edit({ if (started) awaitReport(nonce) }) {
-            putBoolean(feature.key, on)
+        val write = Write.Flag(feature.key, on)
+        edit({ it.with(write) }, { if (started) awaitReport(nonce) }) {
+            put(write)
             putString(Contract.KEY_REPORT_REQUEST, nonce)
         }
     }
 
     private fun saveIntSetting(setting: IntSetting, value: Int) {
-        edit({
+        save(Write.Number(setting.key, value)) {
             if (setting === Appearance.SETTINGS_STYLE && SettingsStyle.of(value) == SettingsStyle.HOST && !openHostSettings()) {
                 Toast.makeText(this, R.string.settings_style_host_applies, Toast.LENGTH_SHORT).show()
             }
-        }) { putInt(setting.key, value) }
+        }
     }
 
     /** Swaps this page for the in-host one when Bilibili opened it and the in-host page is live. */
@@ -232,47 +243,61 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun saveLinesSetting(setting: LinesSetting, text: String) {
-        edit { putString(setting.key, text) }
+        save(Write.Text(setting.key, text))
     }
 
     private fun saveTextSetting(setting: TextSetting, text: String) {
-        edit { putString(setting.key, text) }
+        save(Write.Text(setting.key, text))
     }
 
     private fun saveMultiChoiceSetting(setting: MultiChoiceSetting, text: String) {
-        edit { putString(setting.key, text) }
+        save(Write.Text(setting.key, text))
     }
 
     private fun saveModesSetting(setting: ModesSetting, text: String) {
-        edit { putString(setting.key, text) }
+        save(Write.Text(setting.key, text))
     }
 
     private fun saveBoolSetting(setting: BoolSetting, on: Boolean) {
-        edit { putBoolean(setting.key, on) }
+        save(Write.Flag(setting.key, on))
     }
 
     private fun saveAccountSetting(setting: AccountSetting, privateId: String, onlyIfUnset: Boolean, done: (PutResult) -> Unit) =
         inBackground({ put(Features.all, setting.key, privateId, onlyIfUnset, ConfigChannel::prefs) }) { result ->
             if (!result.saved && result.kept == null) saveFailed(result)
-            link = readLink()
+            refreshLink()
             done(result)
         }
 
     private fun saveVisualSetting(setting: VisualSetting, text: String) {
-        edit { putString(setting.key, text) }
+        save(Write.Text(setting.key, text))
     }
 
     private fun setSimulatedRename(pointId: String, on: Boolean) {
         val current = (link as? Link.Connected)?.simulatedRename.orEmpty()
-        edit { putStringSet(Contract.KEY_SIMULATE_RENAME, if (on) current + pointId else current - pointId) }
+        val next = if (on) current + pointId else current - pointId
+        edit({ it.copy(simulatedRename = next) }) { putStringSet(Contract.KEY_SIMULATE_RENAME, next) }
     }
 
-    /** Saves [change], shows what is stored now, then runs [saved] or says why the framework refused. */
-    private fun edit(saved: () -> Unit = {}, change: SharedPreferences.Editor.() -> Unit) =
+    private fun save(write: Write, saved: () -> Unit = {}) = edit({ it.with(write) }, saved) { put(write) }
+
+    /**
+     * Shows [shown] at once, as the next tap builds on what the page shows, and saves [change]. Then runs [saved], or says
+     * why the framework refused and shows what is stored.
+     */
+    private fun edit(
+        shown: (Link.Connected) -> Link.Connected = { it },
+        saved: () -> Unit = {},
+        change: SharedPreferences.Editor.() -> Unit,
+    ) {
+        (link as? Link.Connected)?.let { link = shown(it) }
+        unanswered++
         inBackground({ store(change = change) }) { result ->
-            link = readLink()
+            unanswered--
+            refreshLink()
             if (result.saved) saved() else saveFailed(result)
         }
+    }
 
     private fun store(
         save: (SharedPreferences, SharedPreferences.Editor.() -> Unit) -> PutResult = SharedPreferences::save,
