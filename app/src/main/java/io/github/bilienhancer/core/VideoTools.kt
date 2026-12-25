@@ -52,9 +52,19 @@ internal val videoTools = Feature(
         Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite") { bytes ->
             observeReply(bytes, VideoToolsCodec::parsePlayViewUnite, VideoObserver::onPlayView)
         },
-        Rule.Moss("${Playerunite.PLAYURL_SERVICE}/PlayView", optional = true) { bytes ->
-            observeReply(bytes, VideoToolsCodec::parseLegacyPlayView, VideoObserver::onPlayView)
-        },
+        Rule.Moss(
+            "${Playerunite.PLAYURL_SERVICE}/PlayView",
+            optional = true,
+            prepare = { request ->
+                val page = if (VideoTools.observer == null) null else VideoToolsCodec.parseLegacyPlayViewPage(request)
+                if (page == null) null else Exchange(
+                    request = request,
+                    edit = { bytes ->
+                        observeReply(bytes, { VideoToolsCodec.parseLegacyPlayView(it, page.aid, page.cid) }, VideoObserver::onPlayView)
+                    },
+                )
+            },
+        ) { it },
         Rule.Moss("${Viewunite.SERVICE}/View", optional = true) { bytes ->
             observeReply(bytes, VideoToolsCodec::parseViewReply, VideoObserver::onViewMeta)
         },

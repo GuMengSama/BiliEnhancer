@@ -341,7 +341,11 @@ class VideoToolsTest {
     }
 
     @Test
-    fun legacyPlayViewIgnoresField6WhichIsEventNotPlayArc() {
+    fun legacyPlayViewBindsRequestAidCidAndIgnoresField6Event() {
+        val request = ProtoMessage.build { req ->
+            req.setVarint(Playerunite.VideoVod.AID, 170001L)
+            req.setVarint(Playerunite.VideoVod.CID, 279786L)
+        }
         val bytes = ProtoMessage.build { reply ->
             reply.addMessage(
                 Playerunite.PlayViewUniteReply.VOD_INFO,
@@ -370,6 +374,8 @@ class VideoToolsTest {
         assertEquals(90_000L, legacy.durationMs)
         assertEquals(999L, VideoToolsCodec.parsePlayViewUnite(bytes)?.aid)
 
+        val config = Config(listOf(videoTools)).apply { reload(flags(mapOf(Features.VIDEO_TOOLS to true))) }
+        val router = Router(listOf(videoTools), config, RecordingLogger())
         var observed: CapturedPlayInfo? = null
         withObserver(object : VideoObserver {
             override fun onPlayView(info: CapturedPlayInfo) {
@@ -379,9 +385,16 @@ class VideoToolsTest {
             override fun onViewMeta(meta: CapturedVideoMeta) = Unit
             override fun onSeekBar(bar: Any, container: Any) = Unit
         }) {
-            assertArrayEquals(bytes, mossRule("PlayURL/PlayView").edit(bytes))
+            val call = router.prepareMoss("${Playerunite.PLAYURL_SERVICE}/PlayView", request)!!
+            assertArrayEquals(request, call.request)
+            assertArrayEquals(bytes, call.reply(bytes))
         }
-        assertEquals(0L, observed?.aid)
+        assertEquals(170001L, observed?.aid)
+        assertEquals(279786L, observed?.cid)
+        assertEquals(90_000L, observed?.durationMs)
+
+        // Malformed request bytes sit out without disabling the feature.
+        assertNull(VideoToolsCodec.parseLegacyPlayViewPage(byteArrayOf(0x08, 0x80.toByte())))
     }
 
     @Test

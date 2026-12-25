@@ -68,8 +68,6 @@ data class CapturedVideoMeta(
     val title: String,
     val coverUrl: String,
     val upMid: Long,
-    val upName: String = "",
-    val durationSec: Long = 0L,
 )
 
 /** One selectable DASH video+audio download tier presented in the download dialog. */
@@ -210,24 +208,41 @@ object VideoToolsCodec {
     /** Passively parses a `playerunite.v1.PlayViewUniteReply`; null on any malformed (including nested) bytes. */
     fun parsePlayViewUnite(bytes: ByteArray): CapturedPlayInfo? = parsePlayView(bytes, hasPlayArc = true)
 
-    /**
-     * Passively parses a legacy `playurl.v1.PlayViewReply`. Its field 1 shares the `VodInfo` layout, but field 6 is
-     * `Event`, not `PlayArc`, so aid/cid stay 0.
-     */
-    fun parseLegacyPlayView(bytes: ByteArray): CapturedPlayInfo? = parsePlayView(bytes, hasPlayArc = false)
-
-    private fun parsePlayView(bytes: ByteArray, hasPlayArc: Boolean): CapturedPlayInfo? {
+    /** Extracts `(aid, cid)` from a legacy `playurl.v1.PlayViewReq`; null when missing or malformed. */
+    fun parseLegacyPlayViewPage(bytes: ByteArray): VideoPage? {
         if (bytes.isEmpty()) return null
-        // Nested messages scan lazily on access, so the whole decode must sit inside the guard.
-        return runCatching { decodePlayView(ProtoMessage.parse(bytes), hasPlayArc) }.getOrNull()
+        return runCatching {
+            val req = ProtoMessage.parse(bytes)
+            val aid = req.varint(Playerunite.VideoVod.AID) ?: 0L
+            val cid = req.varint(Playerunite.VideoVod.CID) ?: 0L
+            if (aid > 0L && cid > 0L) VideoPage(aid, cid) else null
+        }.getOrNull()
     }
 
-    private fun decodePlayView(reply: ProtoMessage, hasPlayArc: Boolean): CapturedPlayInfo? {
+    /**
+     * Passively parses a legacy `playurl.v1.PlayViewReply`. Its field 1 shares the `VodInfo` layout, while field 6 is
+     * `Event` rather than `PlayArc`, so callers supply [aid] and [cid] captured from the matching request.
+     */
+    fun parseLegacyPlayView(bytes: ByteArray, aid: Long = 0L, cid: Long = 0L): CapturedPlayInfo? =
+        parsePlayView(bytes, hasPlayArc = false, fallbackAid = aid, fallbackCid = cid)
+
+    private fun parsePlayView(bytes: ByteArray, hasPlayArc: Boolean, fallbackAid: Long = 0L, fallbackCid: Long = 0L): CapturedPlayInfo? {
+        if (bytes.isEmpty()) return null
+        // Nested messages scan lazily on access, so the whole decode must sit inside the guard.
+        return runCatching { decodePlayView(ProtoMessage.parse(bytes), hasPlayArc, fallbackAid, fallbackCid) }.getOrNull()
+    }
+
+    private fun decodePlayView(
+        reply: ProtoMessage,
+        hasPlayArc: Boolean,
+        fallbackAid: Long = 0L,
+        fallbackCid: Long = 0L,
+    ): CapturedPlayInfo? {
         val vod = reply.message(Playerunite.PlayViewUniteReply.VOD_INFO) ?: return null
         val playArc = if (hasPlayArc) reply.message(Playerunite.PlayViewUniteReply.PLAY_ARC) else null
 
-        val aid = playArc?.varint(Playerunite.PlayArc.AID) ?: 0L
-        val cid = playArc?.varint(Playerunite.PlayArc.CID) ?: 0L
+        val aid = playArc?.varint(Playerunite.PlayArc.AID) ?: fallbackAid
+        val cid = playArc?.varint(Playerunite.PlayArc.CID) ?: fallbackCid
         val selectedQuality = vod.varint(Playerunite.VodInfo.QUALITY)?.toInt() ?: 0
         val selectedCodec = vod.varint(Playerunite.VodInfo.VIDEO_CODECID)?.toInt() ?: 0
         val format = vod.string(Playerunite.VodInfo.FORMAT).orEmpty()
@@ -430,10 +445,8 @@ object VideoToolsCodec {
         if (bvid.isEmpty() && aid <= 0L) return null
         val cover = normalizeCoverUrl(arc.string(Viewunite.Arc.COVER).orEmpty())
         val title = arc.string(Viewunite.Arc.TITLE).orEmpty().trim()
-        val durationSec = arc.varint(Viewunite.Arc.DURATION) ?: 0L
         val owner = reply.message(Viewunite.ViewReply.OWNER)
         val upMid = owner?.varint(Viewunite.Owner.MID) ?: 0L
-        val upName = owner?.string(Viewunite.Owner.TITLE).orEmpty().trim()
         return CapturedVideoMeta(
             aid = aid,
             cid = cid,
@@ -441,8 +454,6 @@ object VideoToolsCodec {
             title = title,
             coverUrl = cover,
             upMid = upMid,
-            upName = upName,
-            durationSec = durationSec,
         )
     }
 
@@ -461,8 +472,6 @@ object VideoToolsCodec {
         val title = data.optString("title").trim()
         val owner = data.optJSONObject("owner")
         val upMid = owner?.optLong("mid", 0L) ?: 0L
-        val upName = owner?.optString("name").orEmpty().trim()
-        val durationSec = data.optLong("duration", 0L)
         return CapturedVideoMeta(
             aid = aid,
             cid = cid,
@@ -470,8 +479,6 @@ object VideoToolsCodec {
             title = title,
             coverUrl = cover,
             upMid = upMid,
-            upName = upName,
-            durationSec = durationSec,
         )
     }
 
