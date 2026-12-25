@@ -124,20 +124,21 @@ object MineLayout {
     private fun marked(block: MineBlock, hidden: Set<String>, preview: Boolean): Boolean = !preview && block.token in hidden
 
     private fun groupBlock(group: MineSnapshotGroup, hidden: Set<String>, preview: Boolean): MineCanvasBlock? =
-        when {
-            group.moduleType == MinePurifier.MODULE_CREATOR && group.items.isEmpty() ->
+        when (val card = MinePurifier.cardBlockOf(group.moduleType, group.gwType, group.items.isNotEmpty())) {
+            MineBlock.CREATOR ->
                 MineCanvasBlock.CreatorBanner(
                     group.bannerTitle.ifBlank { "发布你的第一个视频" },
                     group.bannerSubtitle,
                     group.buttonText.ifBlank { "有奖发布" },
                     marked(MineBlock.CREATOR, hidden, preview),
                 )
-            group.gwType == MinePurifier.GW_COMPOSE -> card(group, MineBlock.COMPOSE, hidden, preview)
-            group.moduleType == MinePurifier.MODULE_NOTICE -> card(group, MineBlock.NOTICE, hidden, preview)
-            (group.style == 1 || group.style == 3) && group.items.isNotEmpty() ->
-                MineCanvasBlock.Grid(title(group, hidden), items(group, hidden, preview).chunked(GRID_COLUMNS))
-            group.style == 2 -> MineCanvasBlock.Rows(title(group, hidden), items(group, hidden, preview))
-            else -> null
+            MineBlock.COMPOSE, MineBlock.NOTICE -> card(group, card, hidden, preview)
+            else -> when {
+                (group.style == 1 || group.style == 3) && group.items.isNotEmpty() ->
+                    MineCanvasBlock.Grid(title(group, hidden), items(group, hidden, preview).chunked(GRID_COLUMNS))
+                group.style == 2 -> MineCanvasBlock.Rows(title(group, hidden), items(group, hidden, preview))
+                else -> null
+            }
         }
 
     private fun card(group: MineSnapshotGroup, block: MineBlock, hidden: Set<String>, preview: Boolean): MineCanvasBlock {

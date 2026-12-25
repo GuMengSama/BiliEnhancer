@@ -548,7 +548,8 @@ class MinePurifyHook(
             return false
         }
         val hidden = MineTargets.parse(minePurifySetting.value)
-        val result = MinePurifier.filterGroups(adapter(raw), raw.groups.map { it.group }, hidden)
+        val creatorBanner = readIntOrNull(showCreativeField, accountMine) == 0 && readIntOrNull(showVideoupField, accountMine) == 1
+        val result = MinePurifier.filterGroups(adapter(raw, creatorBanner), raw.groups.map { it.group }, hidden)
         sectionListV2Field?.set(accountMine, ArrayList(result.groups))
         val hideTip = MineBlock.LIVE_TIP.token in hidden && raw.liveTip != null
         if (liveTipField != null) liveTipField?.set(accountMine, if (hideTip) null else raw.liveTip)
@@ -607,7 +608,7 @@ class MinePurifyHook(
         mutable.addAll(next)
     }
 
-    private fun adapter(raw: RawMineData): MineGroupAdapter<Any, Any> {
+    private fun adapter(raw: RawMineData, creatorBanner: Boolean = false): MineGroupAdapter<Any, Any> {
         val items = IdentityHashMap<Any, List<Any>?>()
         for (group in raw.groups) items[group.group] = group.items
         return object : MineGroupAdapter<Any, Any> {
@@ -622,6 +623,9 @@ class MinePurifyHook(
             override fun moduleTypeOf(group: Any): Int = readInt(moduleTypeField, group)
 
             override fun gwTypeOf(group: Any): Int = readInt(gwTypeField, group)
+
+            override fun isCreatorBanner(group: Any): Boolean =
+                moduleTypeOf(group) == MinePurifier.MODULE_CREATOR && (creatorBanner || itemsOf(group).isNullOrEmpty())
         }
     }
 

@@ -73,6 +73,27 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun creatorBannerWithServerItemsIsControlledByCreatorBlockToken() {
+        val page = Page(post = true)
+        page.hook.start()
+        page.install()
+        val fragment = page.fragment()
+        val mine = account(
+            group(item("稿件管理", "bilibili://creator/archive")).also { it.moduleType = 1; it.title = "创作中心" },
+            group(item("设置", SettingsPoints.MINE_PREFERENCE_URI)).also { it.title = "更多服务" },
+        )
+        mine.showCreative = 0
+        mine.showVideoup = 1
+        page.show(MineBlock.CREATOR.token)
+
+        page.open(mine, fragment)
+        assertEquals(listOf("更多服务"), mine.sectionListV2.map { it.title })
+
+        page.show("")
+        assertEquals(listOf("创作中心", "更多服务"), mine.sectionListV2.map { it.title })
+    }
+
+    @Test
     fun fixedViewsHideOnlyWhileRequestedAndNeverRevealANaturallyGoneView() {
         val scan = MineView(hostContext(), View.VISIBLE)
         val msg = MineView(hostContext(), View.GONE)

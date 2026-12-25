@@ -127,4 +127,30 @@ class MinePurifyTest {
         assertEquals(listOf(SettingsPoints.MINE_ENTRY_URI, SettingsPoints.MINE_PREFERENCE_URI), uris(anchor))
         assertEquals(1, result.removedItems)
     }
+
+    @Test
+    fun cardBlocksControlWholeCardsAndItemTokensControlCreatorItems() {
+        val anchor = G(items = listOf(settingsItem))
+
+        // Creator without items: controlled by block:creator.
+        val creatorBanner = G(moduleType = 1, items = emptyList())
+        assertEquals(listOf(anchor), filter(listOf(creatorBanner, anchor), MineBlock.CREATOR.token).groups)
+        assertEquals(listOf(creatorBanner, anchor), filter(listOf(creatorBanner, anchor)).groups)
+
+        // Creator with items: controlled by item tokens, not block:creator.
+        val creatorGrid = G(moduleType = 1, items = listOf(I(1, "a://c1"), I(2, "a://c2")))
+        val partial = filter(listOf(creatorGrid, anchor), MineBlock.CREATOR.token, "item:a://c2")
+        assertEquals(listOf(creatorGrid, anchor), partial.groups)
+        assertEquals(listOf("a://c1"), uris(creatorGrid))
+
+        // Recommend and notice with items: controlled by block:compose / block:notice, ignoring item tokens.
+        val composeWithItems = G(gwType = 1, items = listOf(I(3, "a://r1")))
+        val noticeWithItems = G(moduleType = 3, items = listOf(I(4, "a://n1")))
+        val keptCards = filter(listOf(composeWithItems, noticeWithItems, anchor), "item:a://r1", "item:a://n1")
+        assertEquals(listOf(composeWithItems, noticeWithItems, anchor), keptCards.groups)
+        assertEquals(listOf("a://r1"), uris(composeWithItems))
+        assertEquals(listOf("a://n1"), uris(noticeWithItems))
+        val droppedCards = filter(listOf(composeWithItems, noticeWithItems, anchor), MineBlock.COMPOSE.token, MineBlock.NOTICE.token)
+        assertEquals(listOf(anchor), droppedCards.groups)
+    }
 }

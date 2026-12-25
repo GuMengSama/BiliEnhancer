@@ -343,6 +343,7 @@ object MinePurifyPreset {
             if (isPresent(snapshot, block)) tokens += block.token
         }
         for (group in snapshot.groups) {
+            if (MinePurifier.cardBlockOf(group.moduleType, group.gwType, group.items.isNotEmpty()) != null) continue
             for (item in group.items) {
                 val token = item.token ?: continue
                 if (!isEssential(item)) tokens += token
@@ -354,9 +355,8 @@ object MinePurifyPreset {
     private fun isPresent(snapshot: MineSnapshot, block: MineBlock): Boolean = when (block) {
         MineBlock.VIP_BANNER -> snapshot.hasVipBanner
         MineBlock.LIVE_TIP -> snapshot.hasLiveTip
-        MineBlock.CREATOR -> snapshot.groups.any { it.moduleType == MinePurifier.MODULE_CREATOR }
-        MineBlock.COMPOSE -> snapshot.groups.any { it.gwType == MinePurifier.GW_COMPOSE }
-        MineBlock.NOTICE -> snapshot.groups.any { it.moduleType == MinePurifier.MODULE_NOTICE }
+        MineBlock.CREATOR, MineBlock.COMPOSE, MineBlock.NOTICE ->
+            snapshot.groups.any { MinePurifier.cardBlockOf(it.moduleType, it.gwType, it.items.isNotEmpty()) == block }
         else -> block in snapshot.topBar
     }
 }
@@ -375,6 +375,9 @@ interface MineGroupAdapter<G : Any, I : Any> {
     fun moduleTypeOf(group: G): Int
 
     fun gwTypeOf(group: G): Int
+
+    /** Whether [group] is shown as the creator promotion banner rather than an item list. */
+    fun isCreatorBanner(group: G): Boolean = moduleTypeOf(group) == MinePurifier.MODULE_CREATOR && itemsOf(group).isNullOrEmpty()
 }
 
 class MineFilterResult<G : Any>(val groups: List<G>, val removedGroups: Int, val removedItems: Int) {
@@ -385,6 +388,17 @@ object MinePurifier {
     internal const val MODULE_CREATOR = 1
     internal const val MODULE_NOTICE = 3
     internal const val GW_COMPOSE = 1
+
+    /**
+     * The whole-group card block that controls a group, or null when the group is controlled per item.
+     * Recommend and notice groups are always whole cards; creator is a card only when it has no items.
+     */
+    internal fun cardBlockOf(moduleType: Int, gwType: Int, hasItems: Boolean): MineBlock? = when {
+        moduleType == MODULE_CREATOR && !hasItems -> MineBlock.CREATOR
+        gwType == GW_COMPOSE -> MineBlock.COMPOSE
+        moduleType == MODULE_NOTICE -> MineBlock.NOTICE
+        else -> null
+    }
 
     /**
      * [rawGroups] without the hidden items and cards. The host appends its 设置 row to the last group's list and
@@ -398,11 +412,17 @@ object MinePurifier {
         var removedItems = 0
         for (group in rawGroups) {
             val isAnchor = group === anchor
-            if (!isAnchor && hidesCard(adapter, group, hidden)) {
-                removedGroups++
+            val items = adapter.itemsOf(group)
+            val card = cardBlockOf(adapter, group)
+            if (card != null) {
+                if (!isAnchor && card.token in hidden) {
+                    removedGroups++
+                    continue
+                }
+                if (items != null) adapter.setItems(group, ArrayList(items))
+                kept += group
                 continue
             }
-            val items = adapter.itemsOf(group)
             if (items == null) {
                 kept += group
                 continue
@@ -429,10 +449,12 @@ object MinePurifier {
         return MineFilterResult(kept, removedGroups, removedItems)
     }
 
-    private fun <G : Any, I : Any> hidesCard(adapter: MineGroupAdapter<G, I>, group: G, hidden: Set<String>): Boolean =
-        (adapter.moduleTypeOf(group) == MODULE_CREATOR && MineBlock.CREATOR.token in hidden) ||
-            (adapter.gwTypeOf(group) == GW_COMPOSE && MineBlock.COMPOSE.token in hidden) ||
-            (adapter.moduleTypeOf(group) == MODULE_NOTICE && MineBlock.NOTICE.token in hidden)
+    private fun <G : Any, I : Any> cardBlockOf(adapter: MineGroupAdapter<G, I>, group: G): MineBlock? = when {
+        adapter.isCreatorBanner(group) -> MineBlock.CREATOR
+        adapter.gwTypeOf(group) == GW_COMPOSE -> MineBlock.COMPOSE
+        adapter.moduleTypeOf(group) == MODULE_NOTICE -> MineBlock.NOTICE
+        else -> null
+    }
 
     private fun <G : Any, I : Any> isHidden(adapter: MineGroupAdapter<G, I>, item: I, hidden: Set<String>): Boolean =
         MineTargets.itemToken(adapter.uriOf(item), adapter.idOf(item))?.let { it in hidden } == true

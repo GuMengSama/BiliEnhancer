@@ -68,4 +68,127 @@ class MineLayoutTest {
         assertEquals(listOf(MineBlock.COMPOSE), preview.all<MineCanvasBlock.Card>().map { it.block })
         assertTrue(preview.none { it is MineCanvasBlock.LiveTip })
     }
+
+    @Test
+    fun minimalPresetAndMixedSavedSetsAreRestorableAcrossEditorPreviewAndPurifierForAllSpecialGroups() {
+        val anchor = MineSnapshotGroup(
+            "更多服务", style = 2, moduleType = 0, gwType = 0,
+            items = listOf(MineSnapshotItem(10L, "设置", SettingsPoints.MINE_PREFERENCE_URI, protected = true)),
+        )
+        val creatorItem = MineSnapshotItem(101L, "稿件管理", "bilibili://creator/archive")
+        val creatorItem2 = MineSnapshotItem(102L, "数据中心", "bilibili://creator/data")
+        val composeItem = MineSnapshotItem(201L, "推荐项", "bilibili://compose/item")
+        val noticeItem = MineSnapshotItem(301L, "通知项", "bilibili://notice/item")
+
+        data class Case(
+            val name: String,
+            val group: MineSnapshotGroup,
+            val block: MineBlock,
+            val restoreToken: String,
+            val mixedTokens: Set<String>,
+            val isCard: Boolean,
+        )
+
+        val cases = listOf(
+            Case(
+                "creator without items",
+                MineSnapshotGroup("创作中心", style = 1, moduleType = 1, gwType = 0),
+                MineBlock.CREATOR,
+                MineBlock.CREATOR.token,
+                setOf(MineBlock.CREATOR.token),
+                isCard = true,
+            ),
+            Case(
+                "creator with items",
+                MineSnapshotGroup("创作中心", style = 1, moduleType = 1, gwType = 0, items = listOf(creatorItem, creatorItem2)),
+                MineBlock.CREATOR,
+                creatorItem.token!!,
+                setOf(MineBlock.CREATOR.token, creatorItem.token!!, creatorItem2.token!!),
+                isCard = false,
+            ),
+            Case(
+                "recommend without items",
+                MineSnapshotGroup("推荐", style = 1, moduleType = 0, gwType = 1),
+                MineBlock.COMPOSE,
+                MineBlock.COMPOSE.token,
+                setOf(MineBlock.COMPOSE.token),
+                isCard = true,
+            ),
+            Case(
+                "recommend with items",
+                MineSnapshotGroup("推荐", style = 1, moduleType = 0, gwType = 1, items = listOf(composeItem)),
+                MineBlock.COMPOSE,
+                MineBlock.COMPOSE.token,
+                setOf(MineBlock.COMPOSE.token, composeItem.token!!),
+                isCard = true,
+            ),
+            Case(
+                "notice without items",
+                MineSnapshotGroup("通知", style = 1, moduleType = 3, gwType = 0),
+                MineBlock.NOTICE,
+                MineBlock.NOTICE.token,
+                setOf(MineBlock.NOTICE.token),
+                isCard = true,
+            ),
+            Case(
+                "notice with items",
+                MineSnapshotGroup("通知", style = 1, moduleType = 3, gwType = 0, items = listOf(noticeItem)),
+                MineBlock.NOTICE,
+                MineBlock.NOTICE.token,
+                setOf(MineBlock.NOTICE.token, noticeItem.token!!),
+                isCard = true,
+            ),
+        )
+
+        for (case in cases) {
+            val page = MineSnapshot(topBar = emptyList(), hasVipBanner = false, hasLiveTip = false, groups = listOf(case.group, anchor))
+            val minimal = MinePurifyPreset.minimalTokens(page)
+            if (case.isCard) {
+                assertEquals(case.name, setOf(case.block.token), minimal)
+            } else {
+                assertEquals(case.name, setOf(creatorItem.token!!, creatorItem2.token!!), minimal)
+            }
+
+            // Check both fresh minimal tokens and an existing saved set that holds both block and item tokens.
+            for (initial in listOf(minimal, case.mixedTokens)) {
+                val controller = MineEditorController(page, initial)
+                // Initially hidden in edit view, preview, and real purifier.
+                val editBefore = controller.blocks()
+                val previewBefore = MineLayout.of(page, controller.hidden, preview = true)
+                assertTrue("${case.name}: hidden in preview", previewBefore.none { it is MineCanvasBlock.CreatorBanner || it is MineCanvasBlock.Card || it is MineCanvasBlock.Grid })
+                if (case.isCard) {
+                    val cardMarked = editBefore.filterIsInstance<MineCanvasBlock.CreatorBanner>().singleOrNull()?.marked
+                        ?: editBefore.filterIsInstance<MineCanvasBlock.Card>().single().marked
+                    assertTrue("${case.name}: marked in edit view", cardMarked)
+                } else {
+                    val grid = editBefore.filterIsInstance<MineCanvasBlock.Grid>().single()
+                    assertTrue("${case.name}: all items marked", grid.rows.flatten().all { it.marked })
+                    assertTrue("${case.name}: bulk button shows 全显", grid.title!!.allHidden)
+                }
+
+                // Restore using the control exposed in edit view.
+                controller.toggle(case.restoreToken)!!
+                val editAfter = controller.blocks()
+                val previewAfter = MineLayout.of(page, controller.hidden, preview = true)
+                if (case.isCard) {
+                    val editMarked = editAfter.filterIsInstance<MineCanvasBlock.CreatorBanner>().singleOrNull()?.marked
+                        ?: editAfter.filterIsInstance<MineCanvasBlock.Card>().single().marked
+                    assertEquals("${case.name}: unmarked in edit view", false, editMarked)
+                    assertTrue("${case.name}: restored in preview", previewAfter.any { it is MineCanvasBlock.CreatorBanner || it is MineCanvasBlock.Card })
+                } else {
+                    val editGrid = editAfter.filterIsInstance<MineCanvasBlock.Grid>().single()
+                    assertEquals(listOf(false, true), editGrid.rows.flatten().map { it.marked })
+                    val previewGrid = previewAfter.filterIsInstance<MineCanvasBlock.Grid>().single()
+                    assertEquals(listOf(creatorItem.title), previewGrid.rows.flatten().map { it.title })
+
+                    // Restoring the whole section via bulk toggle also works on mixed sets.
+                    val bulkController = MineEditorController(page, initial)
+                    val title = bulkController.blocks().filterIsInstance<MineCanvasBlock.Grid>().single().title!!
+                    bulkController.bulk(title)!!
+                    val previewBulk = MineLayout.of(page, bulkController.hidden, preview = true).filterIsInstance<MineCanvasBlock.Grid>().single()
+                    assertEquals(listOf(creatorItem.title, creatorItem2.title), previewBulk.rows.flatten().map { it.title })
+                }
+            }
+        }
+    }
 }
