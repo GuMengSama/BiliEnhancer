@@ -102,9 +102,14 @@ class SponsorApi(
             if (type != null) append("&type=").append(type.code)
             if (category != null) append("&category=").append(encode(category))
         }
+        val successMessage = when {
+            category != null -> "已提交改分类"
+            type == VoteType.UNDO -> "已撤销投票"
+            else -> "已提交投票，未提交过同类片段时可能不计票"
+        }
         return write { address ->
             transport.execute("POST", "$address/api/voteOnSponsorTime?$query", null, userAgent, DEFAULT_TIMEOUT_MS)
-        }.toWriteResult(successMessage = "投票成功", duplicateMessage = "已经投过票了")
+        }.toWriteResult(successMessage = successMessage, duplicateMessage = "已经投过票了")
     }
 
     /** Updates contributor username (`POST /api/setUsername`). */

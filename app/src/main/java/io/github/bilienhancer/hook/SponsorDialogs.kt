@@ -39,6 +39,7 @@ import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.WriteResult
 import io.github.bilienhancer.core.sponsorAccountSetting
 import io.github.bilienhancer.net.SponsorHttp
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -160,12 +161,30 @@ internal class SponsorUserIdStore(
  * - Contributor account dialog with stats, username update, and private ID backup/change
  */
 internal object SponsorDialogs {
-    private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool { task -> Thread(task, "BiliEnhancer-sb-ui").apply { isDaemon = true } }
+    internal var testApi: SponsorApi? = null
+    internal var bgExecutor: Executor = io
     private val drafts = object : LinkedHashMap<String, MutableList<SegmentDraft>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableList<SegmentDraft>>) = size > MAX_DRAFT_VIDEOS
     }
     private val inFlightSubmits = HashSet<String>()
+
+    private fun onMain(block: () -> Unit) {
+        Handler(Looper.getMainLooper()).post(block)
+    }
+
+    private fun vote(uuid: String, userId: String, type: VoteType?, category: String?): WriteResult =
+        testApi?.vote(uuid, userId, type, category) ?: SponsorHttp.vote(uuid, userId, type, category)
+
+    private fun submitSegments(bvid: String, cid: String, userId: String, durationSec: Double, segments: List<NewSegment>): WriteResult =
+        testApi?.submitSegments(bvid, cid, userId, durationSec, segments)
+            ?: SponsorHttp.submitSegments(bvid, cid, userId, durationSec, segments)
+
+    private fun getUserInfo(publicUserId: String) =
+        testApi?.getUserInfo(publicUserId) ?: SponsorHttp.getUserInfo(publicUserId)
+
+    private fun setUsername(userId: String, username: String): WriteResult =
+        testApi?.setUsername(userId, username) ?: SponsorHttp.setUsername(userId, username)
 
     private sealed interface ExistingState {
         data object Loading : ExistingState
@@ -238,15 +257,15 @@ internal object SponsorDialogs {
 
         render(ExistingState.Loading)
         dialog.show()
-        io.execute {
+        bgExecutor.execute {
             val result = fetchSegments(snapshot.page)
             val loaded: ExistingState = result.fold(
                 onSuccess = { ExistingState.Loaded(it) },
                 onFailure = { ExistingState.Failed(redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) },
             )
             existing.set(loaded)
-            main.post {
-                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+            onMain {
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@onMain
                 render(loaded)
             }
         }
@@ -330,18 +349,19 @@ internal object SponsorDialogs {
             return
         }
         val appContext = activity.applicationContext
-        io.execute {
-            val result = runCatching { SponsorHttp.vote(segment.uuid, userId, type, category) }
+        bgExecutor.execute {
+            val result = runCatching { vote(segment.uuid, userId, type, category) }
                 .getOrElse { WriteResult(false, null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) }
             val detail = redactUserText(result.message, userId)
             log.info("sponsor: vote ${segment.uuid} type=$type category=$category -> ${result.httpCode} $detail")
-            main.post {
+            onMain {
                 val message = when {
-                    result.success -> if (category != null) "已提交改分类" else "投票成功"
+                    result.success -> detail
                     result.httpCode == 405 -> "已经投过票了"
                     else -> "失败（${result.httpCode ?: "网络错误"}）：$detail"
                 }
-                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                val duration = if (result.success && type != VoteType.UNDO && category == null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+                Toast.makeText(appContext, message, duration).show()
             }
         }
     }
@@ -508,9 +528,9 @@ internal object SponsorDialogs {
         onDone: (Boolean) -> Unit,
     ) {
         val appContext = activity.applicationContext
-        io.execute {
+        bgExecutor.execute {
             val result = runCatching {
-                SponsorHttp.submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
+                submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
             }.getOrElse {
                 val detail = redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }
                 log.warn("sponsor: submit failed: $detail")
@@ -518,7 +538,7 @@ internal object SponsorDialogs {
             }
             val detail = redactUserText(result.message, userId)
             log.info("sponsor: submit ${snapshot.bvid} cid=${snapshot.page.cid} n=${segments.size} -> ${result.httpCode} $detail")
-            main.post {
+            onMain {
                 val message = if (result.success) {
                     "提交成功，感谢贡献！"
                 } else {
@@ -664,9 +684,9 @@ internal object SponsorDialogs {
                 when (which) {
                     0 -> {
                         val appContext = activity.applicationContext
-                        io.execute {
+                        bgExecutor.execute {
                             val publicId = SponsorContributor.publicUserId(privateId)
-                            main.post { copyText(appContext, publicId, "已复制公开 ID", sensitive = false) }
+                            onMain { copyText(appContext, publicId, "已复制公开 ID", sensitive = false) }
                         }
                     }
                     1 -> promptUsername(activity, privateId, log)
@@ -678,11 +698,11 @@ internal object SponsorDialogs {
             .create()
         dialog.show()
 
-        io.execute {
+        bgExecutor.execute {
             val publicId = SponsorContributor.publicUserId(privateId)
-            val info = SponsorHttp.getUserInfo(publicId)
-            main.post {
-                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+            val info = getUserInfo(publicId)
+            onMain {
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@onMain
                 status.text = info.fold(
                     onSuccess = { user -> "${SponsorContributor.formatUserInfo(user)}\n\n公开 ID：$publicId" },
                     onFailure = { "获取失败：${redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }}" },
@@ -716,12 +736,12 @@ internal object SponsorDialogs {
                     else -> {
                         button.isEnabled = false
                         val appContext = activity.applicationContext
-                        io.execute {
-                            val result = runCatching { SponsorHttp.setUsername(privateId, name) }
+                        bgExecutor.execute {
+                            val result = runCatching { setUsername(privateId, name) }
                                 .getOrElse { WriteResult(false, null, redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }) }
                             val detail = redactUserText(result.message, privateId)
                             log.info("sponsor: setUsername -> ${result.httpCode} $detail")
-                            main.post {
+                            onMain {
                                 val msg = if (result.success) "用户名已更新" else "失败（${result.httpCode ?: "—"}）：$detail"
                                 Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
                                 if (result.success) {

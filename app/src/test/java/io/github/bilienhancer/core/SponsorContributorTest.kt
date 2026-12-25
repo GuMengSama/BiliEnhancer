@@ -118,6 +118,29 @@ class SponsorContributorTest {
     }
 
     @Test
+    fun voteMessagesDistinguishUndoCategoryChangeAndTentativeVote() {
+        val api = SponsorApi(
+            servers = listOf("https://p1.test"),
+            primaryHint = "https://p1.test",
+            transport = { _, url, _, _, _ ->
+                if (url.endsWith("/api/capabilities")) {
+                    HttpReply(200, """{"role":"primary","readOnly":false}""")
+                } else {
+                    HttpReply(200, "")
+                }
+            },
+        )
+        val userId = "a".repeat(36)
+        assertEquals("已撤销投票", api.vote("u1", userId, type = VoteType.UNDO).message)
+        assertEquals("已提交改分类", api.vote("u1", userId, category = "intro").message)
+        for (type in listOf(VoteType.UPVOTE, VoteType.DOWNVOTE)) {
+            val msg = api.vote("u1", userId, type = type).message
+            assertFalse(msg, msg.contains("投票成功"))
+            assertTrue(msg, msg.contains("已提交") && msg.contains("不计票"))
+        }
+    }
+
+    @Test
     fun apiRoutesWritesToPrimaryAndFallsBackOn405ReadOnlyMirror() {
         val calls = ArrayList<String>()
         val api = SponsorApi(

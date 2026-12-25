@@ -9,16 +9,18 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.HttpReply
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RawSegment
 import io.github.bilienhancer.core.RecordingLogger
+import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.VideoPage
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -26,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -33,6 +36,32 @@ class SponsorDialogsTest {
     private val validUserId = "a".repeat(36)
     private val page = VideoPage(170001L, 123456L)
     private val snapshot = PlaybackSnapshot(page, Bvid.of(page.aid), positionMs = 15_000L, durationMs = 120_000L)
+    private lateinit var originalExecutor: Executor
+
+    @Before
+    fun setUp() {
+        originalExecutor = SponsorDialogs.bgExecutor
+        SponsorDialogs.bgExecutor = Executor { it.run() }
+        SponsorDialogs.testApi = fakeApi { _, _ -> HttpReply(200, "") }
+    }
+
+    @After
+    fun tearDown() {
+        SponsorDialogs.testApi = null
+        SponsorDialogs.bgExecutor = originalExecutor
+    }
+
+    private fun fakeApi(handler: (method: String, url: String) -> HttpReply): SponsorApi = SponsorApi(
+        servers = listOf("https://fake.test"),
+        primaryHint = "https://fake.test",
+        transport = { method, url, _, _, _ ->
+            if (url.endsWith("/api/capabilities")) {
+                HttpReply(200, """{"role":"primary","readOnly":false}""")
+            } else {
+                handler(method, url)
+            }
+        },
+    )
 
     private fun store(id: String = validUserId, log: RecordingLogger = RecordingLogger()): SponsorUserIdStore {
         val writer = ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() })
@@ -44,7 +73,6 @@ class SponsorDialogsTest {
         segments: List<RawSegment>,
         log: RecordingLogger = RecordingLogger(),
     ): AlertDialog {
-        val fetched = CountDownLatch(1)
         SponsorDialogs.showSegmentList(
             activity = activity,
             snapshot = snapshot,
@@ -54,21 +82,10 @@ class SponsorDialogsTest {
             onSubmitted = {},
             log = log,
             seekTo = { _, _ -> true },
-            fetchSegments = {
-                fetched.countDown()
-                Result.success(segments)
-            },
+            fetchSegments = { Result.success(segments) },
         )
-        assertTrue(fetched.await(5, TimeUnit.SECONDS))
-        // Wait for the background thread to post render() onto the main looper.
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (textsOf(dialog.window!!.decorView).none { it.contains("正在获取片段") }) break
-            Thread.sleep(10)
-        }
-        return dialog
+        shadowOf(Looper.getMainLooper()).idle()
+        return ShadowAlertDialog.getLatestAlertDialog()
     }
 
     private fun allViews(root: View): List<View> = buildList {
@@ -107,5 +124,41 @@ class SponsorDialogsTest {
         )
         assertEquals(1, buttonsOf(skipDialog.window!!.decorView).count { it.text.toString() == "改分类" })
         skipDialog.dismiss()
+    }
+
+    @Test
+    fun undoAndVoteToastsTellTheTruthAboutTheirResult() {
+        val urls = ArrayList<String>()
+        SponsorDialogs.testApi = fakeApi { _, url ->
+            urls += url
+            HttpReply(200, "")
+        }
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val dialog = showListAndWait(
+            activity,
+            listOf(RawSegment(10.0, 20.0, page.cid.toString(), "uuid-1", "sponsor", "skip", 120.0, 0, 5)),
+        )
+        val buttons = buttonsOf(dialog.window!!.decorView)
+
+        buttons.first { it.text.toString() == "撤销投票" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("已撤销投票", ShadowToast.getTextOfLatestToast())
+        assertTrue(urls.last().contains("type=20"))
+
+        buttons.first { it.text.toString() == "👍" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val upvoteToast = ShadowToast.getTextOfLatestToast()
+        assertFalse(upvoteToast, upvoteToast.contains("投票成功"))
+        assertTrue(upvoteToast, upvoteToast.contains("已提交") && upvoteToast.contains("不计票"))
+        assertTrue(urls.last().contains("type=1"))
+
+        buttons.first { it.text.toString() == "👎" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val downvoteToast = ShadowToast.getTextOfLatestToast()
+        assertFalse(downvoteToast, downvoteToast.contains("投票成功"))
+        assertTrue(downvoteToast, downvoteToast.contains("已提交") && downvoteToast.contains("不计票"))
+        assertTrue(urls.last().contains("type=0"))
+
+        dialog.dismiss()
     }
 }
