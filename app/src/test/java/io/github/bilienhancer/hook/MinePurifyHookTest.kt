@@ -16,6 +16,7 @@ import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.core.minePurify
 import io.github.bilienhancer.core.minePurifySetting
+import java.net.UnknownHostException
 import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -496,6 +497,29 @@ class MinePurifyHookTest {
         assertNull(sender.cached("k5"))
         assertTrue(sender.cached("k69") != null)
         assertEquals(64, (0 until 70).count { sender.cached("k$it") != null })
+    }
+
+    @Test
+    fun iconsGoOutWithTheNextPageWhenTheFirstOneCameUpOffline() {
+        val log = RecordingLogger()
+        val delivered = ArrayList<String>()
+        var online = false
+        val sender = MineIconSender(
+            log,
+            { hostContext() },
+            load = { _, _ -> if (online) byteArrayOf(9) else throw UnknownHostException("i0.hdslb.com") },
+            deliver = { _, key, _ -> delivered += key },
+        )
+        val page = listOf("a", "b").map { MineIconRequest.Remote(it) }
+        sender.send(page)
+        sender.send(page)
+        assertEquals(emptyList<String>(), delivered)
+        assertEquals(emptyList<String>(), log.warns)
+        assertEquals(1, log.infos.size)
+
+        online = true
+        sender.send(page)
+        assertEquals(listOf("a", "b"), delivered)
     }
 
     @Test

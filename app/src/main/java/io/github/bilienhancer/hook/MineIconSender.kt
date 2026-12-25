@@ -10,6 +10,8 @@ import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.MineIcons
 import java.io.ByteArrayOutputStream
+import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One icon the module app should show, named by its [MineIcons] key. */
 sealed class MineIconRequest(val key: String) {
@@ -37,8 +39,8 @@ sealed class MineIconRequest(val key: String) {
 
 /**
  * Sends the icons of the host's Mine page to the module app, which has no network of its own. Each key is tried once per
- * host process, so an icon that fails (offline, 404, too big) does not refetch on every page refresh; a key is tried
- * again only when the host had no application yet. All slow work runs through [dispatch]. The bytes of the most recent
+ * host process, so an icon that fails (404, too big) does not refetch on every page refresh; a key is tried again only
+ * when the host had no application yet or was offline. All slow work runs through [dispatch]. The bytes of the most recent
  * icons that loaded stay in memory, so the in-host editor draws them without a second load.
  */
 open class MineIconSender(
@@ -52,6 +54,7 @@ open class MineIconSender(
     private val sent = HashSet<String>()
     private val pending = HashSet<String>()
     private val warned = HashSet<String>()
+    private val offlineLogged = AtomicBoolean()
 
     /** The keys of the newest page, once [retain] named them: a send that finishes for a key outside it is not recorded. */
     private var shown: Set<String>? = null
@@ -145,6 +148,9 @@ open class MineIconSender(
                     warnOnce(request.key, "mine icon: nothing to send for ${request.key}", null)
                 }
             }
+        } catch (_: UnknownHostException) {
+            tried = false
+            if (offlineLogged.compareAndSet(false, true)) log.info("mine icon: offline, tried again with the next page")
         } catch (t: Throwable) {
             warnOnce(request.key, "mine icon: could not send ${request.key}", t)
         } finally {
