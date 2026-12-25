@@ -80,6 +80,8 @@
     <string name="status_off">已关闭</string>
     <string name="status_failed">失败：%s</string>
     <string name="status_broken">未生效</string>
+    <string name="status_partly_broken">部分未生效</string>
+    <string name="fault_in_process">%1$s 进程：%2$s</string>
     <string name="restart_badge">重启生效</string>
     <string name="restart_pending_line">已修改，重启哔哩哔哩后生效</string>
     <string name="restart_bar_text">%d 项改动需重启哔哩哔哩生效</string>

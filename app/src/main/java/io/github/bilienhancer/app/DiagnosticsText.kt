@@ -5,7 +5,9 @@ import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.Cause
+import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.DiagnosticsCodec
+import io.github.bilienhancer.core.Fault
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointNames
 import io.github.bilienhancer.core.PointReport
@@ -40,7 +42,14 @@ object DiagnosticsText {
         return if (byFingerprint == 0) counts else counts + context.getString(R.string.hooks_by_fingerprint, byFingerprint)
     }
 
-    fun cause(context: Context, cause: Cause): String = when (cause) {
+    /** `:web` for `tv.danmaku.bili:web`. */
+    fun processName(process: String): String = process.removePrefix(Contract.HOST_PACKAGE)
+
+    fun faults(context: Context, faults: List<Fault>): String = faults.joinToString("\n\n") { fault ->
+        listOfNotNull(fault.process?.let(::processName), cause(context, fault.cause)).joinToString("\n")
+    }
+
+    private fun cause(context: Context, cause: Cause): String = when (cause) {
         is Cause.Unhooked -> cause.points.joinToString("\n\n") { "${pointName(context, it.id)}\n${point(context, it)}" }
         is Cause.Error -> context.getString(R.string.status_failed, cause.message)
     }

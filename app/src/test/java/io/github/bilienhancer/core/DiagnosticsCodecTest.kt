@@ -28,6 +28,14 @@ class DiagnosticsCodecTest {
         ),
         started = 1_796_891_962_124,
         startedWith = mapOf("splash" to "on", "bar" to "on 1f"),
+        elsewhere = listOf(
+            ProcessFaults("tv.danmaku.bili:web", emptyList(), listOf(FeatureReport("pop", HookStatus.Failed("IllegalStateException: web")))),
+            ProcessFaults(
+                "tv.danmaku.bili:download",
+                listOf(PointReport("a.B.n()", PointStatus.NotFound("gone"), 0)),
+                listOf(FeatureReport("hooks", HookStatus.Unhooked(listOf("a.B.n()")))),
+            ),
+        ),
     )
 
     @Test

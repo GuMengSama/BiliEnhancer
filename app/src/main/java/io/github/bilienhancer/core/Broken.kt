@@ -1,7 +1,10 @@
 package io.github.bilienhancer.core
 
-/** An enabled feature that does not work in this Bilibili. */
-data class Broken(val feature: Feature, val cause: Cause)
+/** An enabled feature that does not work in this Bilibili, or not in every process of it. */
+data class Broken(val feature: Feature, val faults: List<Fault>)
+
+/** [process] is null for the main process. */
+data class Fault(val cause: Cause, val process: String? = null)
 
 sealed interface Cause {
     /** The hook points the feature needs that are not installed, as the same report has them. */
@@ -14,13 +17,21 @@ sealed interface Cause {
 /** The features that are on and do not work, in [Features.all] order. A hook point no enabled feature needs does not count. */
 fun Diagnostics.broken(): List<Broken> {
     val statuses = features.associate { it.key to it.status }
-    val pointsById = points.associateBy { it.id }
     return Features.all.mapNotNull { feature ->
-        when (val status = statuses[feature.key]) {
-            is HookStatus.Unhooked ->
-                Broken(feature, Cause.Unhooked(status.points.map { pointsById[it] ?: PointReport(it, PointStatus.Pending, 0) }))
-            is HookStatus.Failed -> Broken(feature, Cause.Error(status.error))
-            HookStatus.Off, HookStatus.NotApplicable, is HookStatus.Active, null -> null
+        val status = statuses[feature.key]
+        if (status == HookStatus.Off) return@mapNotNull null
+        val own = cause(status, points)
+        val others = elsewhere.mapNotNull { other ->
+            val cause = cause(other.features.firstOrNull { it.key == feature.key }?.status, other.points)
+            // Every process loads the same APK, so a point that is missing here is missing there too and says nothing new.
+            cause?.takeUnless { it is Cause.Unhooked && own is Cause.Unhooked }?.let { Fault(it, other.process) }
         }
+        (listOfNotNull(own?.let { Fault(it) }) + others).takeIf { it.isNotEmpty() }?.let { Broken(feature, it) }
     }
+}
+
+private fun cause(status: HookStatus?, points: List<PointReport>): Cause? = when (status) {
+    is HookStatus.Unhooked -> Cause.Unhooked(status.points.map { id -> points.firstOrNull { it.id == id } ?: PointReport(id, PointStatus.Pending, 0) })
+    is HookStatus.Failed -> Cause.Error(status.error)
+    HookStatus.Off, HookStatus.NotApplicable, is HookStatus.Active, null -> null
 }

@@ -20,7 +20,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Diagnostics
+import io.github.bilienhancer.core.FeatureReport
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.ProcessFaults
 import io.github.bilienhancer.core.restartStamps
 import java.util.Calendar
 import java.util.GregorianCalendar
@@ -93,6 +96,23 @@ class SettingsScreenTest {
             assertEquals(0, shown("工作中"))
             assertEquals(1, shown("上次正常"))
         }
+    }
+
+    @Test
+    fun aFaultInAnotherProcessIsOnTheStatusPageAndInTheCopiedReport() {
+        val fault = ProcessFaults("tv.danmaku.bili:web", emptyList(), listOf(FeatureReport(Features.REWARD_AD, HookStatus.Failed("IllegalStateException: boom"))))
+        val report = StoredReport(
+            Diagnostics("tv.danmaku.bili", null, null, "remote", null, emptyList(), listOf(FeatureReport(Features.REWARD_AD, HookStatus.Active(0))), elsewhere = listOf(fault)),
+            System.currentTimeMillis(),
+        )
+        shownReport = StoredReport.decode(report.encode())
+        shownEntry = AppEntry.STATUS
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            assertEquals(1, shown("工作异常"))
+            assertEquals(1, shown(":web 进程：运行出错已停用，重启哔哩哔哩后重试"))
+        }
+        val copied = DiagnosticsText.report(app, shownLink, shownReport!!).lines()
+        assertEquals("tv.danmaku.bili:web", copied[copied.indexOfFirst { "boom" in it } - 1].substringAfter('\t'))
     }
 
     @Test

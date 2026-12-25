@@ -4,6 +4,9 @@ data class PointReport(val id: String, val status: PointStatus, val calls: Long)
 
 data class FeatureReport(val key: String, val status: HookStatus)
 
+/** What does not work in another [process] of the host than the one that reports: the broken features, and the points they miss. */
+data class ProcessFaults(val process: String, val points: List<PointReport>, val features: List<FeatureReport>)
+
 /**
  * [started] is when the host process started, in epoch milliseconds, and [startedWith] the [restartStamps] it started with.
  * Each is null when the report does not say.
@@ -18,10 +21,12 @@ data class Diagnostics(
     val features: List<FeatureReport>,
     val started: Long? = null,
     val startedWith: Map<String, String>? = null,
+    val elsewhere: List<ProcessFaults> = emptyList(),
 )
 
 /**
- * One line per fact, tab separated, `%`, tab, CR and LF percent-escaped. [decode] treats its input as untrusted.
+ * One line per fact, tab separated, `%`, tab, CR and LF percent-escaped. The points and features after a `process` line are
+ * the [ProcessFaults] of that process. [decode] treats its input as untrusted.
  */
 object DiagnosticsCodec {
     const val HEADER = "bilienhancer-diag/3"
@@ -38,7 +43,15 @@ object DiagnosticsCodec {
         add(Fields.line("info", "answers", diagnostics.answers.orEmpty()))
         add(Fields.line("info", "started", diagnostics.started?.toString().orEmpty()))
         for ((key, stamp) in diagnostics.startedWith.orEmpty()) add(Fields.line("startedwith", key, stamp))
-        for (p in diagnostics.points) {
+        addPointsAndFeatures(diagnostics.points, diagnostics.features)
+        for (other in diagnostics.elsewhere) {
+            add(Fields.line("process", other.process))
+            addPointsAndFeatures(other.points, other.features)
+        }
+    }
+
+    private fun MutableList<String>.addPointsAndFeatures(points: List<PointReport>, features: List<FeatureReport>) {
+        for (p in points) {
             val (state, reason, by) = when (val s = p.status) {
                 PointStatus.Pending -> Triple("pending", "", "")
                 is PointStatus.NotFound -> Triple("notfound", s.reason, "")
@@ -47,7 +60,7 @@ object DiagnosticsCodec {
             }
             add(Fields.line("point", p.id, state, reason, p.calls.toString(), by))
         }
-        for (f in diagnostics.features) {
+        for (f in features) {
             val (state, detail) = when (val s = f.status) {
                 HookStatus.Off -> "off" to ""
                 is HookStatus.Active -> "active" to s.blocked.toString()
@@ -68,8 +81,11 @@ object DiagnosticsCodec {
         var answers: String? = null
         var started: Long? = null
         val startedWith = LinkedHashMap<String, String>()
-        val points = ArrayList<PointReport>()
-        val features = ArrayList<FeatureReport>()
+        val ownPoints = ArrayList<PointReport>()
+        val ownFeatures = ArrayList<FeatureReport>()
+        var points = ownPoints
+        var features = ownFeatures
+        val elsewhere = ArrayList<ProcessFaults>()
         for (raw in lines.asSequence().drop(1).take(MAX_LINES)) {
             if (raw == null || raw.length > MAX_LINE_LENGTH) continue
             val p = Fields.split(raw, MAX_FIELD_LENGTH)
@@ -83,6 +99,11 @@ object DiagnosticsCodec {
                     "started" -> started = p[2].toLongOrNull()
                 }
                 "startedwith" -> if (p.size == 3) startedWith[p[1]] = p[2]
+                "process" -> if (p.size == 2) {
+                    points = ArrayList()
+                    features = ArrayList()
+                    elsewhere.add(ProcessFaults(p[1], points, features))
+                }
                 "point" -> if (p.size == 6) {
                     val calls = p[4].toLongOrNull() ?: continue
                     val by = Locator.entries.firstOrNull { it.name == p[5] }
@@ -108,6 +129,6 @@ object DiagnosticsCodec {
                 }
             }
         }
-        return Diagnostics(process, host, apk, config, answers, points, features, started, startedWith.ifEmpty { null })
+        return Diagnostics(process, host, apk, config, answers, ownPoints, ownFeatures, started, startedWith.ifEmpty { null }, elsewhere)
     }
 }

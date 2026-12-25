@@ -46,6 +46,7 @@ class HostRuntime(
     private val blockFile = dataDir?.let {
         BlockFile(File(it, BlockFile.DIR), processName, counts, log) { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) }
     }
+    private val faultFile = dataDir?.let { FaultFile(File(it, BlockFile.DIR), processName, log) }
     private val restartNews = dataDir?.let { RestartNews(File(it, "${BlockFile.DIR}/started-with"), config::startedWith, log) }
     private val mineSnapshotSender = MineSnapshotSender(log, ReportSender.Companion::currentApplication) { task ->
         worker.execute { task() }
@@ -235,5 +236,6 @@ class HostRuntime(
         features = router.featureStatuses(points.associate { it.id to it.status }, blockFile?.others().orEmpty()),
         started = started,
         startedWith = config.startedWith,
+        elsewhere = faultFile?.others(started).orEmpty(),
     )
 }

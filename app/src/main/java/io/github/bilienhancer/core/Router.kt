@@ -35,6 +35,9 @@ class Router(
     private val failures = ConcurrentHashMap<String, String>()
     private val traced = ConcurrentHashMap.newKeySet<String>()
 
+    /** Called once for each feature that fails, on the thread it failed on. */
+    @Volatile var onFail: () -> Unit = {}
+
     @Volatile private var traceOn = false
     @Volatile private var mossActive = false
     @Volatile private var restActive = false
@@ -286,6 +289,7 @@ class Router(
         val what = "${error.javaClass.simpleName}: ${error.message}"
         if (failures.putIfAbsent(key, what) == null) {
             log.error("feature $key failed, original value passed on: $what", error)
+            onFail()
         }
     }
 

@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Web and download use their declared rules. Download fetches the streams of offline videos itself, so it also has the
  * points that edit replies. The push service only needs the alternate queue constructor
- * and push and crash hooks. Diagnostics stay in the main process.
+ * and push and crash hooks. The main process reports for all, and reads what broke here from the [FaultFile].
  */
 class SubprocessRuntime(
     private val module: XposedModule,
@@ -48,14 +48,18 @@ class SubprocessRuntime(
         })
     }.map { MethodPoint(it, module, router, log) } +
         if (process == Contract.DOWNLOAD_PROCESS) listOf(MossAdapter(module, router, log), KxAdapter(module, router, log)) else emptyList()
-    private val remoteConfig: RemoteConfig = RemoteConfig(module, config, log) { scanner.onChange(null) }
+    private val faultFile = FaultFile(File(dataDir, BlockFile.DIR), process, log)
+    private val remoteConfig: RemoteConfig = RemoteConfig(module, config, log) {
+        scanner.onChange(null)
+        saveFaults()
+    }
     private val scanner: HookScanner = HookScanner(
         points = points,
         classLoader = classLoader,
         hostApk = hostApk,
         simulatedRename = ::emptySet,
         locationsText = { remoteConfig.string(Contract.KEY_LOCATIONS) },
-        send = {},
+        send = { saveFaults() },
         onWorker = { delayMs, task -> worker.schedule(task, delayMs, TimeUnit.MILLISECONDS) },
         wanted = router::wantedPoints,
     )
@@ -67,10 +71,16 @@ class SubprocessRuntime(
             remoteConfig.start()
             watchCrashPrivacy(config, classLoader, log)
             if (process == Contract.DOWNLOAD_PROCESS) startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) }
+            router.onFail = ::saveFaults
             scanner.start(null)
+            saveFaults()
             log.info("start process=$process points=${points.size} config=${config.source}")
         } catch (t: Throwable) {
             Log.e(AndroidLogger.TAG, "$process start failed", t)
         }
+    }
+
+    private fun saveFaults() {
+        worker.execute { faultFile.save(faultsIn(process, router, features, points.map { it.report() })) }
     }
 }

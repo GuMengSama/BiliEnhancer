@@ -84,6 +84,7 @@ internal fun StatusPage(
     val context = LocalContext.current
     val d = report?.diagnostics
     val broken = remember(report) { d?.broken().orEmpty() }
+    val brokenKeys = remember(broken) { broken.mapTo(HashSet()) { it.feature.key } }
     val statuses = remember(report) { d?.features.orEmpty().associate { it.key to it.status } }
     val enabled = remember(report) {
         Category.entries.map { c -> c to Features.all.filter { it.category == c && statuses[it.key] != HookStatus.Off } }.filter { it.second.isNotEmpty() }
@@ -113,7 +114,7 @@ internal fun StatusPage(
             }
             for ((category, features) in enabled) {
                 item("features-title-${category.name}") { SectionTitle(category.title) }
-                item("features-${category.name}") { FeaturesCard(features, statuses) }
+                item("features-${category.name}") { FeaturesCard(features, statuses, brokenKeys) }
             }
             if (points.isNotEmpty()) {
                 item("points-title") { SectionTitle(stringResource(R.string.hooks_title)) }
@@ -144,12 +145,12 @@ internal fun StatusPage(
 }
 
 @Composable
-private fun FeaturesCard(features: List<Feature>, statuses: Map<String, HookStatus>) {
+private fun FeaturesCard(features: List<Feature>, statuses: Map<String, HookStatus>, broken: Set<String>) {
     Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
         features.forEachIndexed { i, feature ->
             val status = statuses[feature.key]
-            val failing = status is HookStatus.Unhooked || status is HookStatus.Failed
-            val value = when (status) {
+            val failing = feature.key in broken
+            val value = if (failing && status is HookStatus.Active) stringResource(R.string.status_partly_broken) else when (status) {
                 HookStatus.Off -> stringResource(R.string.status_off)
                 HookStatus.NotApplicable -> stringResource(R.string.status_not_applicable)
                 is HookStatus.Active -> when (feature.tally) {
@@ -260,11 +261,19 @@ private fun BrokenCard(broken: Broken, gapAbove: Int) {
                     Text(broken.feature.category.title, fontSize = 12.sp, color = summary)
                 }
             }
-            Text(stringResource(broken.cause.reason()), Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = summary)
+            for (fault in broken.faults) {
+                val reason = stringResource(fault.cause.reason())
+                Text(
+                    fault.process?.let { stringResource(R.string.fault_in_process, DiagnosticsText.processName(it), reason) } ?: reason,
+                    Modifier.padding(top = Spacing.TIGHT.dp),
+                    fontSize = 14.sp,
+                    color = summary,
+                )
+            }
             Disclosure(stringResource(R.string.tech_details), open, Modifier.padding(top = Spacing.RELATED.dp)) { open = !open }
             AnimatedVisibility(open) {
                 Text(
-                    DiagnosticsText.cause(context, broken.cause),
+                    DiagnosticsText.faults(context, broken.faults),
                     Modifier.padding(top = Spacing.RELATED.dp).fillMaxWidth()
                         .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(10.dp)).padding(Spacing.PART.dp),
                     fontSize = 12.sp,
