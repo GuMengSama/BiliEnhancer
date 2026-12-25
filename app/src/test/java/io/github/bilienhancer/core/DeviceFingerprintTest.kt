@@ -20,6 +20,25 @@ class DeviceFingerprintTest {
     }
 
     @Test
+    fun theServerDoesNotLearnWhichOfItsAppsAreInstalled() {
+        assertEquals(Outcome.Return("0") to 0L, rule(INSTALLED_APP_BITS).run(null, "[\"com.example.app\"]"))
+    }
+
+    @Test
+    fun theRequestThatOnlyCarriesTheDeviceInfoIsStopped() {
+        assertEquals(stopped, rule(DEVICE_INFO_REPORT).run())
+    }
+
+    @Test
+    fun feedRequestsGoOutWithoutTheDeviceInfoHeader() {
+        val builder = Any()
+        val header = rule(ADD_HEADER)
+
+        assertEquals(Outcome.Return(builder) to 0L, header.run("DeviceInfo", "packed", receiver = builder))
+        for (name in listOf("AppList", "Buvid", "x-exbadbasket")) assertEquals(untouched, header.run(name, "1", receiver = builder))
+    }
+
+    @Test
     fun onlyTheRiskReportNobodyAskedForIsStopped() {
         val collect = rule(RISK_COLLECT)
 

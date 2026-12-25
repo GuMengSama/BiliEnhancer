@@ -11,10 +11,12 @@ import io.github.bilienhancer.core.INSTALLED_APPS
 import io.github.bilienhancer.core.CRASH_TRACKS
 import io.github.bilienhancer.core.KNEURON_PAGE_VIEW
 import io.github.bilienhancer.core.SharePrivacy
+import io.github.bilienhancer.core.DEVICE_INFO_REPORT
 import io.github.bilienhancer.core.DEVICE_META
 import io.github.bilienhancer.core.FINGERPRINT_DATA
 import io.github.bilienhancer.core.FINGERPRINT_UPLOAD
 import io.github.bilienhancer.core.FakeWifi
+import io.github.bilienhancer.core.INSTALLED_APP_BITS
 import io.github.bilienhancer.core.KMP_DEVICE_META
 import io.github.bilienhancer.core.KMP_EVENT_CTOR
 import io.github.bilienhancer.core.KMP_PUBLIC_FIELDS
@@ -905,6 +907,26 @@ object Fingerprints {
                 name("<init>")
                 usingStrings("dd.fingerprint2.enable")
                 paramCount(1)
+            }
+        }
+        put(DEVICE_INFO_REPORT.id) {
+            matcher {
+                declaredClass { usingStrings("sp_umeng_report_device_info_success") }
+                modifiers(Modifier.STATIC)
+                paramCount(0)
+                returnType("void")
+                invokeMethods { add { name("launch\$default") } }
+            }
+        }
+        put(INSTALLED_APP_BITS.id) {
+            matcher {
+                paramTypes("android.content.Context", "java.lang.String")
+                returnType("java.lang.String")
+                invokeMethods {
+                    add { name("checkAppInstalled") }
+                    add { name("parseArray") }
+                    add { name("bitCount") }
+                }
             }
         }
         for ((target, params) in listOf(

@@ -25,6 +25,23 @@ internal val DEVICE_META = MethodRef("e0h\$a", "a", listOf(CONTEXT))
 /** The device info the KMP sign-in sends, the fingerprint included. */
 internal val KMP_DEVICE_META = MethodRef("lc90", "k")
 
+/**
+ * `dt2` of the risk report and the ticket request: (context, package names from the server) becomes one bit per package,
+ * set when it is installed.
+ */
+internal val INSTALLED_APP_BITS = MethodRef(
+    "com.bilibili.gripper.riskcontrol.RiskCollect\$a", "b", listOf(CONTEXT, "java.lang.String"),
+)
+
+/**
+ * Requests `/x/v2/feed/coldstart` at each start until it has succeeded once. The request has nothing but
+ * [DEVICE_INFO_HEADER] to say.
+ */
+internal val DEVICE_INFO_REPORT = MethodRef("tv.danmaku.bili.report.umeng.UmengReportUtilKt", "a")
+
+/** The header of the first feed request after an update, with the IMEI, Android ID and OAID, encrypted. */
+private const val DEVICE_INFO_HEADER = "DeviceInfo"
+
 /** The switch of `fingerprint2`, the device ID of the Shumeng SDK. It reads `dd.fingerprint2.enable` once, when it is built. */
 internal val SHUMENG_SWITCH = MethodRef("puh0", "<init>", listOf("kntr.base.dd.IDeviceDecision"))
 
@@ -77,11 +94,13 @@ internal fun withoutDeviceIds(info: Map<*, *>): Map<*, *> = info.mapValues { (ke
 private fun cleaned(info: Any?): Any? = if (info is Map<*, *>) withoutDeviceIds(info) else info
 
 /**
- * Two senders exist only to report the device and stop: the upload to `/x/resource/fingerprint` and risk control's report at
- * each cold start, whose answer the host only logs. Without the upload it uses the hash it makes itself, as before a first
+ * Three senders exist only to report the device and stop: the upload to `/x/resource/fingerprint`, risk control's report at
+ * each cold start, whose answer the host only logs, and [DEVICE_INFO_REPORT]. Without the upload it uses the hash it makes itself, as before a first
  * answer, and saves nothing. The ticket request, the sign-in and the report the server asks for go out as usual, as each
  * needs its answer, and only lose the app names and device IDs. The Shumeng SDK is off the way Bilibili turns it off itself,
- * so requests leave out its header. Both queues are filtered for rows saved earlier.
+ * so requests leave out its header, and the feed request leaves out [DEVICE_INFO_HEADER]. Every queue is filtered for rows
+ * saved earlier. The headers `x-exbadbasket` and `dt1` stay: they are yes-or-no answers about root, hooks, debugging and
+ * emulators, with no ID or app name.
  */
 internal val deviceFingerprint = Feature(
     key = Features.DEVICE_FINGERPRINT,
@@ -102,9 +121,18 @@ internal val deviceFingerprint = Feature(
             Blocked.add(1)
             Outcome.Return(null)
         },
+        Rule.Method(DEVICE_INFO_REPORT) {
+            Blocked.add(1)
+            Outcome.Return(null)
+        },
         Rule.Method(FINGERPRINT_DATA) { call -> Outcome.Rewrite(call.args.map(::cleaned)) },
         Rule.Method(DEVICE_META) { Outcome.Transform(::cleaned) },
         Rule.Method(KMP_DEVICE_META) { Outcome.Transform(::cleaned) },
+        // What the host itself reports when the server names no package.
+        Rule.Method(INSTALLED_APP_BITS) { Outcome.Return("0") },
+        Rule.Method(ADD_HEADER, optional = true) { call ->
+            if (call.args[0] == DEVICE_INFO_HEADER) Outcome.Return(call.receiver) else Outcome.Proceed
+        },
         Rule.Method(SHUMENG_SWITCH) { call -> Outcome.After { switchOff(call.receiver!!) } },
         Rule.Method(NEURONS_REPORT_FULL) { call ->
             if (call.args[2] !in DEVICE_EVENT_KEYS) return@Method Outcome.Proceed
