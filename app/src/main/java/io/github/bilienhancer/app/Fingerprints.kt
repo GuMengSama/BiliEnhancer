@@ -124,6 +124,14 @@ object Fingerprints {
             }
         }
         put(NewPage.fullMenuLayout.id) { matcher { usingStrings("FullscreenSettingsPanel (") } }
+        put(NewPage.window.id) {
+            matcher {
+                declaredClass { usingStrings("player.miniplayer.destroy.0.click") }
+                paramCount(1)
+                returnType("void")
+                invokeMethods { add { declaredClass("androidx.compose.runtime.MutableState"); name("setValue") } }
+            }
+        }
         put(NewPage.title.id) { matcher { usingStrings("ugcheadline.HeadlineTitleText (") } }
         put(PlaySpeed.pressSpeed.id) { matcher { androidPressSpeed() } }
         put(PlaySpeed.kmpPressSpeed.id) { matcher { kmpPressSpeed() } }

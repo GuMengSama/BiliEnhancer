@@ -54,6 +54,7 @@ class SponsorPlayers(
     private val live: () -> Boolean,
     private val fail: (Throwable) -> Unit,
     private val skipped: (Long) -> Unit,
+    download: (String, VideoPage) -> String = { bvid, page -> SponsorFetch.get(bvid, page, log) },
 ) : Players {
     internal val titleBadge = SponsorTitleBadge()
     private val api by lazy { PlayerApi(classLoader) }
@@ -62,7 +63,8 @@ class SponsorPlayers(
     private val lookups = SponsorLookups(
         Executors.newFixedThreadPool(2) { task -> Thread(task, "BiliEnhancer-sponsor").apply { isDaemon = true } },
         SystemClock::elapsedRealtime,
-    ) { bvid, page -> SponsorFetch.get(bvid, page, log) }
+        download,
+    )
 
     // Bounded pool + bounded queue so a dead primary server can never pile up unbounded report threads.
     private val reporter by lazy {
@@ -79,6 +81,7 @@ class SponsorPlayers(
     @Volatile private var fetchErrorLogged = false
 
     private val newPlayers = NewPageReader(log)
+    private val newWindows = NewPageReader(log)
     private val newBars = NewPageReader(log)
     private val composeCanvas by lazy { ComposeCanvas(classLoader) }
     private val marks by lazy { MarkPainter(Resources.getSystem().displayMetrics.density) }
@@ -101,6 +104,26 @@ class SponsorPlayers(
             }
             session.progressed(length)
         }
+    }
+
+    /** Nothing in the window tells how the playback goes on, so it is asked while the window is open. */
+    override fun window(session: Any) {
+        main.post {
+            guarded {
+                if (session in sessions) return@guarded
+                val player = newWindows.read { NewWindow(session, newWindows) } ?: return@guarded
+                follow(player, Session(player).also { sessions[session] = it })
+            }
+        }
+    }
+
+    private fun follow(window: NewWindow, session: Session) {
+        if (session.endIfClosed()) {
+            sessions.values.remove(session)
+            return
+        }
+        session.progressed(window.length())
+        main.postDelayed({ guarded { follow(window, session) } }, WINDOW_STEP_MS)
     }
 
     /** A page lower in the stack stands still, so the bar belongs to the open player that moved last. */
@@ -257,11 +280,11 @@ class SponsorPlayers(
             private set
 
         /** Whether this is a player the new page still uses. */
-        val isOpen: Boolean get() = (player as? NewPlayer)?.isActive == true
+        val isOpen: Boolean get() = player is NewPlayer && !player.isClosed
 
         /** The new page builds a player for every video. True when it is done with this one. */
         fun endIfClosed(): Boolean {
-            if ((player as? NewPlayer)?.isActive != false) return false
+            if (!player.isClosed) return false
             resetPage(null, 0)
             return true
         }
@@ -629,6 +652,7 @@ class SponsorPlayers(
     private companion object {
         const val LINE_TAG = "SimpleProgressFunctionWidget"
         const val UNDO_MS = 5_000L
+        const val WINDOW_STEP_MS = 500L
         const val RETRY_MS = 60_000L
         const val POI_MIN_AHEAD_MS = 1_000
         const val POI_AUTO_WINDOW_MS = 2_500

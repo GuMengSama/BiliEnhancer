@@ -44,6 +44,12 @@ internal object NewPage {
         listOf("androidx.compose.ui.text.AnnotatedString", "long", "boolean", "int", "java.util.Map", "kotlin.jvm.functions.Function1", MODIFIER, COMPOSER, "int"),
     )
 
+    /** The small window's player takes up the video in its argument, null for none. */
+    val window = MethodRef(
+        "com.bilibili.ship.theseus2.miniplayer.MiniPlayerPlaybackSession", "L",
+        listOf("com.bilibili.ship.theseus2.keel.player.TheseusPlayableImpl"),
+    )
+
     /** The milliseconds of a `kotlin.time.Duration`'s raw value: nanoseconds, or milliseconds when the lowest bit is set. */
     fun millis(duration: Long): Int =
         (if (duration and 1L == 0L) (duration shr 1) / NANOS else duration shr 1).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
@@ -82,6 +88,12 @@ private fun Call.float(index: Int) = args[index] as Float
 /** [seen] gets the step that ran, which holds the page's player, and the progress bar state it answered. */
 internal fun newPlayerRule(seen: (step: Any, state: Any) -> Unit) = Rule.Method(NewPage.progress) { call ->
     Outcome.Transform { state -> state.also { seen(checkNotNull(call.receiver), checkNotNull(it)) } }
+}
+
+/** [playing] gets the session of the small window that is about to play a video. */
+internal fun newWindowRule(playing: (session: Any) -> Unit) = Rule.Method(NewPage.window, optional = true) { call ->
+    if (call.args[0] != null) playing(checkNotNull(call.receiver))
+    Outcome.Watched
 }
 
 /** [badged] gets the arguments the new page composes a title with, and answers others to put the badge in front, or null. */

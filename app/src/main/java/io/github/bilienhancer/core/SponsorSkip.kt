@@ -15,6 +15,9 @@ interface Players {
     /** The new page's player went one [step] on, to the progress bar state [state]. */
     fun progress(step: Any, state: Any)
 
+    /** The new page's small window plays through [session]. */
+    fun window(session: Any)
+
     /** The new page drew a progress bar on [scope], with its track at [track], or all over [scope] when null. */
     fun drawn(scope: Any, track: BarTrack?)
 
@@ -107,6 +110,7 @@ internal val sponsorSkip = Feature(
             if (SponsorSkip.players?.functionWidget(checkNotNull(call.receiver)) == true) Outcome.Watched else Outcome.Proceed
         },
         newPlayerRule { step, state -> SponsorSkip.players?.progress(step, state) },
+        newWindowRule { session -> SponsorSkip.players?.window(session) },
         newTitleRule { loader, args -> SponsorSkip.players?.titled(loader, args) },
     ) + newBarRules { scope, track -> SponsorSkip.players?.drawn(scope, track) } + videoEntryRules,
 )

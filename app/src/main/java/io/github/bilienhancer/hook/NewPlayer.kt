@@ -39,17 +39,17 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
 
     val activity: Activity? get() = unwrapActivity(context)
 
-    val isActive: Boolean get() = live != null
+    override val isClosed: Boolean get() = live == null
 
     override val perVideo get() = true
 
-    override val quality: Int get() = live?.let(shape::quality) ?: 0
+    override val quality: Int get() = live?.let(shape.controls::quality) ?: 0
 
     override fun page(): VideoPage? = live?.let(shape::page)
 
     override fun position(): Int? = live?.let(shape::position)
 
-    override fun speed(): Float? = live?.let(shape::speed)
+    override fun speed(): Float? = live?.let(shape.controls::speed)
 
     override fun seekTo(ms: Int): Boolean = reader.read {
         live?.let { service ->
@@ -70,15 +70,7 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
         private val machine = fields.single { it.type.positionOf() != null }
         private val readPosition = machine.type.positionOf()!!
 
-        private val controls = fields.single { it.type.speedField() != null }
-        private val speedController = controls.type.speedField()!!
-        private val speedOf = speedController.type.declaredMethods.single { it.returnType == FLOAT && it.parameterCount == 0 }.open()
-
-        /** Bilibili boxes the number of a quality in a class of its own, which sorts by it. */
-        private val qualityOf = controls.type.declaredMethods.singleOrNull {
-            it.parameterCount == 0 && Comparable::class.java.isAssignableFrom(it.returnType) && it.returnType.boxedInt() != null
-        }?.open()
-        private val qualityNumber = qualityOf?.returnType?.boxedInt()
+        val controls = PlayerControls(type)
 
         /** The other parameter says whether the controls show or hide afterwards, null for neither. */
         private val seek = type.declaredMethods.single {
@@ -96,11 +88,6 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
 
         fun position(service: Any) = NewPage.millis(readPosition.invoke(machine.get(service)) as Long)
 
-        fun speed(service: Any) = speedOf.invoke(speedController.get(controls.get(service))) as Float
-
-        /** 0 while the player has none yet. */
-        fun quality(service: Any): Int = qualityOf?.invoke(controls.get(service))?.let { qualityNumber?.getInt(it) } ?: 0
-
         fun seekTo(service: Any, ms: Int) {
             seek.invoke(service, NewPage.duration(ms), null)
         }
@@ -108,7 +95,6 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
 
     companion object {
         private val LONG = Long::class.javaPrimitiveType!!
-        private val FLOAT = Float::class.javaPrimitiveType!!
         private val VOID = Void.TYPE
 
         private val service = FieldOf { type -> type.simpleName == "PlayerSeekService" }
@@ -120,16 +106,35 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
 
         /** The length of the video in the progress bar state [state], 0 while unknown. */
         fun duration(state: Any): Int = length.get(state)?.let { NewPage.millis(lengthValue.get(it) as Long) } ?: 0
-
-        private fun Class<*>.positionOf(): Method? =
-            if (isInterface) methods.firstOrNull { it.name.startsWith("getCurrentPosition") && it.parameterCount == 0 && it.returnType == LONG } else null
-
-        private fun Class<*>.boxedInt(): Field? =
-            if (isPrimitive || isInterface) null else instanceFields().singleOrNull()?.takeIf { it.type == Int::class.javaPrimitiveType }
-
-        private fun Class<*>.speedField(): Field? = instanceFields().firstOrNull { it.type.simpleName == "PlaySpeedControllerImpl" }
     }
 }
+
+/** The controls that [owner], a player or what holds one, keeps in a field: the speed and the quality that play. */
+internal class PlayerControls(owner: Class<*>) {
+    private val controls = owner.instanceFields().single { it.type.speedField() != null }
+    private val speedController = controls.type.speedField()!!
+    private val speedOf = speedController.type.declaredMethods.single { it.returnType == Float::class.java && it.parameterCount == 0 }.open()
+
+    /** Bilibili boxes the number of a quality in a class of its own, which sorts by it. */
+    private val qualityOf = controls.type.declaredMethods.singleOrNull {
+        it.parameterCount == 0 && Comparable::class.java.isAssignableFrom(it.returnType) && it.returnType.boxedInt() != null
+    }?.open()
+    private val qualityNumber = qualityOf?.returnType?.boxedInt()
+
+    fun speed(owner: Any) = speedOf.invoke(speedController.get(controls.get(owner))) as Float
+
+    /** 0 while the player has none yet. */
+    fun quality(owner: Any): Int = qualityOf?.invoke(controls.get(owner))?.let { qualityNumber?.getInt(it) } ?: 0
+
+    private fun Class<*>.boxedInt(): Field? =
+        if (isPrimitive || isInterface) null else instanceFields().singleOrNull()?.takeIf { it.type == Int::class.javaPrimitiveType }
+
+    private fun Class<*>.speedField(): Field? = instanceFields().firstOrNull { it.type.simpleName == "PlaySpeedControllerImpl" }
+}
+
+/** What answers where playback is, as the raw value of a `kotlin.time.Duration`. Null for a type that does not play. */
+internal fun Class<*>.positionOf(): Method? =
+    if (isInterface) methods.firstOrNull { it.name.startsWith("getCurrentPosition") && it.parameterCount == 0 && it.returnType == Long::class.java } else null
 
 /**
  * Reads the new page until that fails once, because another Bilibili version built it differently. Then only the new page
