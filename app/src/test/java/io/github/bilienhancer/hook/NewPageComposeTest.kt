@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -14,8 +15,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -23,6 +28,12 @@ import androidx.compose.ui.unit.em
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.RecordingLogger
+import io.github.bilienhancer.fakehost.FakeFullMenu
+import io.github.bilienhancer.fakehost.Link
+import io.github.bilienhancer.fakehost.Panel
+import kntr.common.trio.vertex.VertexContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -107,5 +118,51 @@ class NewPageComposeTest {
             compose.onNodeWithText("视频二", substring = true).assertTextEquals("视频二")
         }
         assertEquals(emptyList<String>(), log.warns)
+    }
+
+    private val layout = Class.forName("io.github.bilienhancer.fakehost.FakeFullMenuKt")
+
+    private var downloads by mutableStateOf(true)
+    private val done = ArrayList<Any>()
+    private val fullMenu = NewPageFullMenu(
+        NewPageReader(log),
+        listOf(
+            DescLinkEntry("视频数据", "data@500", { true }) { done += it },
+            DescLinkEntry("下载视频", "down@500", { downloads }) {},
+        ),
+    )
+
+    @Composable
+    private fun FullMenu() {
+        val content: @Composable ColumnScope.() -> Unit = { Link("播放反馈", "feedback@500", {}, Modifier) }
+        val shown = fullMenu.withEntries(layout, content) ?: content
+        assertNull("the panel composes itself again with what it got", fullMenu.withEntries(layout, shown).takeIf { shown !== content })
+        @Suppress("UNCHECKED_CAST")
+        Panel(Modifier, shown as @Composable ColumnScope.() -> Unit)
+    }
+
+    @Test
+    fun theFullScreenPanelEndsWithTheEntriesWhichCloseItFirst() {
+        val close = { done += "closed" }
+        onPage({ page ->
+            fullMenu.opened(FakeFullMenu(VertexContext(CoroutineScope(Job()), contextAware(page))), close)
+            FullMenu()
+        }) { page ->
+            assertEquals(1, compose.onAllNodesWithText("播放反馈|feedback@500||true|").fetchSemanticsNodes().size)
+            assertEquals(3, compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
+            compose.onNode(hasText("视频数据|data@500||true|")).performClick()
+            assertEquals(listOf<Any>("closed", page), done)
+            downloads = false
+            compose.waitForIdle()
+            assertEquals(2, compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
+        }
+        assertEquals(emptyList<String>(), log.warns)
+    }
+
+    @Test
+    fun aPanelBuiltDifferentlyStaysAsItIs() {
+        fullMenu.opened(FakeFullMenu(VertexContext(CoroutineScope(Job()), contextAware(Activity()))), {})
+        repeat(2) { assertNull(fullMenu.withEntries(NewPageComposeTest::class.java, {})) }
+        assertEquals(1, log.warns.size)
     }
 }

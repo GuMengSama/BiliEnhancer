@@ -40,6 +40,7 @@ internal class VideoDescLinks(
     private val titleBadge: SponsorTitleBadge,
 ) : VideoEntries {
     private val menu = NewPageMenu(log, entries)
+    private val fullMenu = NewPageFullMenu(NewPageReader(log), entries)
     private val viewKinds = ConcurrentHashMap<Int, Kind>()
     private val detailClassCache = WeakHashMap<Class<*>, Boolean>()
     private val decoratedPerActivity = WeakHashMap<Activity, WeakReference<TextView>>()
@@ -47,6 +48,10 @@ internal class VideoDescLinks(
     override fun addTo(menu: Any) = this.menu.addTo(menu)
 
     override fun open(click: Any, item: Any): Boolean = menu.open(click, item)
+
+    override fun fullMenu(settings: Any, close: Any) = fullMenu.opened(settings, close)
+
+    override fun fullMenuContent(layout: Class<*>, content: Any): Any? = fullMenu.withEntries(layout, content)
 
     override fun rewrite(view: Any, text: CharSequence): CharSequence? {
         val tv = view as TextView

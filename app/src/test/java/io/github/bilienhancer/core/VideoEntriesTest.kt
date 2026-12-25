@@ -31,13 +31,30 @@ class VideoEntriesTest {
     }
 
     @Test
+    fun theFullScreenPanelGetsWhatTheEntriesPutInIt() {
+        fun layOut(content: Any) = router.decide(
+            NewPage.fullMenuLayout,
+            Call(listOf(true, "modifier", content, "composer", 0), Void.TYPE, List(5) { Any::class.java }, owner = javaClass),
+        )
+        assertEquals(Outcome.Proceed, layOut("rows"))
+        VideoEntriesHost.entries = object : FakeEntries() {
+            override fun fullMenuContent(layout: Class<*>, content: Any) = if (content == "rows") "$content + entries" else null
+        }
+        assertEquals(Outcome.Rewrite(listOf(true, "modifier", "rows + entries", "composer", 0)), layOut("rows"))
+        assertEquals(Outcome.Proceed, layOut("rows + entries"))
+    }
+
+    @Test
     fun aMissingDescriptionHookIsReportedLikeAnyOther() {
         val status = router.featureStatuses(installedPoints(*(router.methodTargets - SET_TEXT).toTypedArray())).single().status
         assertEquals(HookStatus.Unhooked(listOf(SET_TEXT.id)), status)
     }
 
     private abstract class FakeEntries : VideoEntries {
+        override fun rewrite(view: Any, text: CharSequence): CharSequence? = null
         override fun addTo(menu: Any) = Unit
         override fun open(click: Any, item: Any) = false
+        override fun fullMenu(settings: Any, close: Any) = Unit
+        override fun fullMenuContent(layout: Class<*>, content: Any): Any? = null
     }
 }

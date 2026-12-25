@@ -36,14 +36,7 @@ class NewPlayerTest {
     /** The player holds its service weakly. */
     private var kept: Any? = null
 
-    private fun page(context: Context) = object : ContextAware {
-        private val helper = ContextAwareHelper().apply { dispatchOnContextAvailable(context) }
-        override fun peekAvailableContext() = helper.peekAvailableContext()
-        override fun addOnContextAvailableListener(listener: OnContextAvailableListener) = helper.addOnContextAvailableListener(listener)
-        override fun removeOnContextAvailableListener(listener: OnContextAvailableListener) = helper.removeOnContextAvailableListener(listener)
-    }
-
-    private fun service(page: ContextAware? = page(activity), seek: (Long) -> Unit = { sought += it }) = PlayerSeekService(
+    private fun service(page: ContextAware? = contextAware(activity), seek: (Long) -> Unit = { sought += it }) = PlayerSeekService(
         VertexContext(scope, page),
         object : PlayerSeekService.Playable {
             override fun getCurrentPosition() = 5_000 * 1_000_000L shl 1
@@ -88,4 +81,11 @@ class NewPlayerTest {
         assertEquals(emptyList<Throwable>(), failures)
         assertEquals(1, log.warns.size)
     }
+}
+
+internal fun contextAware(context: Context) = object : ContextAware {
+    private val helper = ContextAwareHelper().apply { dispatchOnContextAvailable(context) }
+    override fun peekAvailableContext() = helper.peekAvailableContext()
+    override fun addOnContextAvailableListener(listener: OnContextAvailableListener) = helper.addOnContextAvailableListener(listener)
+    override fun removeOnContextAvailableListener(listener: OnContextAvailableListener) = helper.removeOnContextAvailableListener(listener)
 }

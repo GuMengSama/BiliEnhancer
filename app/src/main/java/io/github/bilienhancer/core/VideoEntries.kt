@@ -10,6 +10,12 @@ interface VideoEntries {
 
     /** Opens the entry behind [item], tapped in the panel of [click]. False when the item is the host's own. */
     fun open(click: Any, item: Any): Boolean
+
+    /** [settings] builds its 更多 panel of the landscape full screen, which [close] closes. */
+    fun fullMenu(settings: Any, close: Any)
+
+    /** What that panel, laid out by [layout], holds instead of [content]: the entries behind it. Null to leave it. */
+    fun fullMenuContent(layout: Class<*>, content: Any): Any?
 }
 
 object VideoEntriesHost {
@@ -34,5 +40,14 @@ internal val videoEntryRules = listOf(
     Rule.Method(NewPage.menuClick) { call ->
         val opened = VideoEntriesHost.entries?.open(checkNotNull(call.receiver), checkNotNull(call.args[0])) == true
         if (opened) Outcome.Return(null) else Outcome.Proceed
+    },
+    Rule.Method(NewPage.fullMenu, optional = true) { call ->
+        VideoEntriesHost.entries?.fullMenu(checkNotNull(call.receiver), checkNotNull(call.args[1]))
+        Outcome.Watched
+    },
+    Rule.Method(NewPage.fullMenuLayout, optional = true) { call ->
+        val content = VideoEntriesHost.entries?.fullMenuContent(call.owner, checkNotNull(call.args[2]))
+        if (content == null) Outcome.Proceed
+        else Outcome.Rewrite(call.args.toMutableList().also { it[2] = content })
     },
 )

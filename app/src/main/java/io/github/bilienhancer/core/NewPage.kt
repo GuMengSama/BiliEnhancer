@@ -32,6 +32,12 @@ internal object NewPage {
     /** A tap on an item of that panel. */
     val menuClick = MethodRef("$MENU\$keepPlaybackSettingsPanelShowing\$2\$1\$5\$1\$1", "invoke", listOf("ym32"))
 
+    /** Builds the 更多 panel of the landscape full screen, which its last argument closes. */
+    val fullMenu = MethodRef("com.bilibili.ship.theseus2.united.player.settings.FullscreenPlayerSettings", "a", listOf("boolean", "kotlin.jvm.functions.Function0"))
+
+    /** Lays that panel out: `(fillHeight, modifier, content, composer, changed)`. */
+    val fullMenuLayout = MethodRef("ctk0", "f", listOf("boolean", MODIFIER, "kotlin.jvm.functions.Function3", COMPOSER, "int"))
+
     /** Composes a video's title: `(text, color, expanded, overflow, inline, onTextLayout, modifier, composer, changed)`. */
     val title = MethodRef(
         "znz2", "c",
