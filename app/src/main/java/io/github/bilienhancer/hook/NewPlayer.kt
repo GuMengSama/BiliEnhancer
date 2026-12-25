@@ -25,9 +25,9 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
     private val shape = Shape(service.javaClass)
 
     /** Null once the page moved on to another video or closed. */
-    private val live: Any? get() = service.get()?.takeIf(shape::isActive)
+    private val live: Any? get() = service.get()?.takeIf { reader.read { shape.isActive(it) } == true }
 
-    /** A player of another shape fails here, not while it plays. Only [seekTo] cannot be tried out. */
+    /** What this version built differently shows here, before anything plays. Only [seekTo] cannot be tried out. */
     init {
         context
         page()
@@ -35,7 +35,7 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
         speed()
     }
 
-    override val context: Context? get() = live?.let(shape::context)
+    override val context: Context? get() = read(shape::context)
 
     val activity: Activity? get() = unwrapActivity(context)
 
@@ -43,20 +43,20 @@ internal class NewPlayer(service: Any, private val reader: NewPageReader) : Vide
 
     override val perVideo get() = true
 
-    override val quality: Int get() = live?.let(shape.controls::quality) ?: 0
+    override val quality: Int get() = read(shape.controls::quality) ?: 0
 
-    override fun page(): VideoPage? = live?.let(shape::page)
+    override fun page(): VideoPage? = read(shape::page)
 
-    override fun position(): Int? = live?.let(shape::position)
+    override fun position(): Int? = read(shape::position)
 
-    override fun speed(): Float? = live?.let(shape.controls::speed)
+    override fun speed(): Float? = read(shape.controls::speed)
 
-    override fun seekTo(ms: Int): Boolean = reader.read {
-        live?.let { service ->
-            shape.seekTo(service, ms)
-            true
-        }
+    override fun seekTo(ms: Int): Boolean = read { service ->
+        shape.seekTo(service, ms)
+        true
     } ?: false
+
+    private fun <T : Any> read(value: (Any) -> T?): T? = live?.let { service -> reader.read { value(service) } }
 
     private class Shape(type: Class<*>) {
         private val fields = type.instanceFields()
