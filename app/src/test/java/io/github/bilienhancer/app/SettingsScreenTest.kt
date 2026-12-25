@@ -22,6 +22,8 @@ import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.restartStamps
+import java.util.Calendar
+import java.util.GregorianCalendar
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -80,6 +82,24 @@ class SettingsScreenTest {
             shownReport = reportOf(startedWith = restartStamps(Features.all, after.flags()))
             assertEquals("Bilibili started with it", 0, shown(hint))
         }
+    }
+
+    @Test
+    fun anOldReportIsNotCalledWorkingOnceBilibiliDoesNotAnswer() {
+        shownReport = reportOf()
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            assertEquals(1, shown("工作中"))
+            shownRescan = Rescan.NoAnswer("n")
+            assertEquals(0, shown("工作中"))
+            assertEquals(1, shown("上次正常"))
+        }
+    }
+
+    @Test
+    fun aReportFromAnotherDaySaysWhichDay() {
+        fun at(day: Int, hour: Int) = GregorianCalendar(2026, Calendar.DECEMBER, day, hour, 5, 9).timeInMillis
+        assertEquals("更新于 08:05:09", DiagnosticsText.updated(app, at(25, 8), now = at(25, 23)))
+        assertEquals("更新于 2026-12-24 23:05", DiagnosticsText.updated(app, at(24, 23), now = at(25, 0)))
     }
 
     private fun linkTo(on: Map<String, Boolean> = emptyMap(), texts: Map<String, String> = emptyMap()) =

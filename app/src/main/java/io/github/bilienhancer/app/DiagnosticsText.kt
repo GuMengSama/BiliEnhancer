@@ -58,8 +58,12 @@ object DiagnosticsText {
         addAll(DiagnosticsCodec.encode(report.diagnostics))
     }.joinToString("\n")
 
-    fun updated(context: Context, receivedAt: Long): String =
-        context.getString(R.string.hooks_updated, SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(receivedAt)))
+    /** The time alone only says when for a report from today. */
+    fun updated(context: Context, receivedAt: Long, now: Long = System.currentTimeMillis()): String {
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val pattern = if (day.format(Date(receivedAt)) == day.format(Date(now))) "HH:mm:ss" else "yyyy-MM-dd HH:mm"
+        return context.getString(R.string.hooks_updated, SimpleDateFormat(pattern, Locale.getDefault()).format(Date(receivedAt)))
+    }
 
     fun rescan(context: Context, state: Rescan, report: StoredReport?): String? = when (state) {
         Rescan.Idle -> null

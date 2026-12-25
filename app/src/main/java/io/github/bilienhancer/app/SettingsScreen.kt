@@ -259,7 +259,7 @@ fun SettingsScreen(
     val homeList = rememberLazyListState()
     val settingsList = rememberLazyListState()
     val diagnostics = report?.diagnostics
-    val state = ModuleState.of(link, diagnostics)
+    val state = ModuleState.of(link, diagnostics, rescan)
     val stamps = (link as? Link.Connected)?.let { restartStamps(Features.all, it.flags()) }
     // Stands in for the report where the system keeps Bilibili from sending one.
     var firstStamps by rememberSaveable(stateSaver = StampsSaver) { mutableStateOf<Map<String, String>?>(null) }

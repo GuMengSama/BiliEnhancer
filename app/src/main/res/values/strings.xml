@@ -9,6 +9,8 @@
     <string name="state_waiting_hint">打开哔哩哔哩后自动上报</string>
     <string name="state_working">工作中</string>
     <string name="state_working_hint">所有功能正常</string>
+    <string name="state_unconfirmed">上次正常</string>
+    <string name="state_unconfirmed_hint">哔哩哔哩暂无回应</string>
     <string name="state_degraded">工作异常</string>
     <string name="state_degraded_summary">%d 项功能未生效</string>
 

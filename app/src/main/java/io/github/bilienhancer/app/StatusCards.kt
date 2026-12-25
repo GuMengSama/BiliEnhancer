@@ -114,6 +114,8 @@ internal fun ModuleState.look(): StatusLook = when (this) {
         stringResource(R.string.bento_waiting),
     )
     ModuleState.Working -> StatusLook(Tone.Good, stringResource(R.string.state_working), stringResource(R.string.state_working_hint), Icons.Rounded.Check)
+    ModuleState.Unconfirmed ->
+        StatusLook(Tone.Info, stringResource(R.string.state_unconfirmed), stringResource(R.string.state_unconfirmed_hint), Icons.Rounded.Refresh)
     is ModuleState.Degraded ->
         StatusLook(Tone.Warn, stringResource(R.string.state_degraded), stringResource(R.string.state_degraded_summary, broken.size), Icons.Rounded.Warning)
 }
@@ -134,7 +136,7 @@ private fun StatusCard(modifier: Modifier, onOpen: (() -> Unit)?, colors: CardCo
 
 /** The status card in the style the user picked, then the info card. The status card opens [onOpenStatus] once there is a report. */
 internal fun LazyListScope.statusCards(link: Link, diagnostics: Diagnostics?, state: ModuleState, onOpenStatus: () -> Unit) {
-    val onOpen = onOpenStatus.takeIf { state is ModuleState.Working || state is ModuleState.Degraded }
+    val onOpen = onOpenStatus.takeUnless { state is ModuleState.Inactive || state is ModuleState.Waiting }
     item("status") {
         when (StatusCardStyle.of(link.value(Appearance.STATUS_CARD))) {
             StatusCardStyle.GLOW -> GlowStatus(state, onOpen)

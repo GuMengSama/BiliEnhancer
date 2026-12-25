@@ -93,7 +93,7 @@ internal fun StatusPage(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.SECTION.dp),
         ) {
-            item("summary") { Summary(ModuleState.of(link, d), report, rescan) }
+            item("summary") { Summary(ModuleState.of(link, d, rescan), report, rescan) }
             item("actions") {
                 Row(Modifier.padding(start = Spacing.GUTTER.dp, top = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
                     PageButton(
