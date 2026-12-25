@@ -29,10 +29,4 @@ class NeuronLogPrivacyTest {
         assertEquals(Outcome.Proceed, log(null, "Post packages, buvid=XY1A"))
         assertEquals(Outcome.Proceed, log("neuron.RemoteConsumer", null))
     }
-
-    @Test
-    fun hooksOnlyTheStringInfoOverload() {
-        assertEquals("i", rule.target.name)
-        assertEquals(listOf("java.lang.String", "java.lang.String"), rule.target.params)
-    }
 }

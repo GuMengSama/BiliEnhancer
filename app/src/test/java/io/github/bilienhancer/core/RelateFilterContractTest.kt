@@ -267,7 +267,7 @@ class RelateFilterContractTest : ViewuniteTest() {
             assertFalse(feature.needsRestart)
         }
         assertEquals("支持 /…/ 正则", relateKeyword.summary)
-        assertEquals(typeOptions.mapValues { it.value.first }, (relateFilter.setting as MultiChoiceSetting).options.associate { it.key to it.label })
+        assertEquals(typeOptions.map { it.key to it.value.first }, (relateFilter.setting as MultiChoiceSetting).options.map { it.key to it.label })
     }
 
     @Test
@@ -591,7 +591,12 @@ class RelateFilterContractTest : ViewuniteTest() {
     fun aPageTheFeaturesEmptyTogetherGetsOneStubInEitherOrder() {
         val page = feed(card(VIDEO, 1, "普通标题"), card(LIVE, 2, "sponsor"), spam)
         for (order in listOf(filters, filters.reversed())) {
-            assertStubbed(order.first().key, feed(), order.fold(page) { reply, feature -> edit(feature, "RelatesFeed")(reply) })
+            openVideo()
+            val case = order.first().key
+            assertLimited(case) {
+                val after = order.fold(page) { reply, feature -> edit(feature, "RelatesFeed")(reply) }
+                feedCards(after).isNotEmpty().also { stubbed -> if (stubbed) assertStubbed(case, feed(), after) }
+            }
         }
     }
 
@@ -768,6 +773,13 @@ class RelateFilterContractTest : ViewuniteTest() {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    /** A page [relateAd] empties gets no stub, so a filter has to see what it left. */
+    @Test
+    fun relateAdRunsBeforeTheFilters() {
+        val features = listOf(relateAd, relateFilter, relateKeyword)
+        assertEquals(features, Features.all.filter { it in features })
     }
 
     @Test

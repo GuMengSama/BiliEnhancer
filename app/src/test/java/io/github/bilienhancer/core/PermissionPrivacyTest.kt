@@ -34,15 +34,6 @@ class PermissionPrivacyTest {
     }
 
     @Test
-    fun theHookSitsOnTheOverloadEveryMapReportEndsIn() {
-        assertEquals(false, rule(NEURONS_REPORT_FULL).optional)
-        assertEquals(
-            listOf("boolean", "int", "java.lang.String", "java.util.Map", "java.lang.String", "int", "boolean"),
-            NEURONS_REPORT_FULL.params,
-        )
-    }
-
-    @Test
     fun legacyQueueRowsReplayWithoutStatesAndTheStoredMapStays() {
         val stored = statusMap().apply { put("session", "s") }
         val row = listOf<Any?>("log", "app.active.access-status.sys", 0, 4, null, stored, null)

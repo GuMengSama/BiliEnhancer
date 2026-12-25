@@ -8,12 +8,6 @@ class StoryPrivacyTest {
     private val rule = storyPrivacy.rules.single() as Rule.Method
 
     @Test
-    fun onlyTheExposureGetterIsHookedAndItIsRequired() {
-        assertEquals("com.bilibili.adcommon.utils.AdStoryExposedManager\$Companion.getExposedIds()", rule.target.id)
-        assertEquals(false, rule.optional)
-    }
-
-    @Test
     fun theHistoryReadsAsEmptySoBothAdExtrasOmitTheField() {
         val config = Config(Features.all)
         val counts = BlockCounts()

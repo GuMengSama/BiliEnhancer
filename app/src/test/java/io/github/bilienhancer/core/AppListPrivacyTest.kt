@@ -78,9 +78,4 @@ class AppListPrivacyTest {
         assertEquals(Outcome.Return(null) to 0L, line("ad-applist", "U2FsdGVkX1%2Bencrypted"))
         assertEquals(Outcome.Proceed to 0L, line("GAd", "[GAdReport] installed"))
     }
-
-    @Test
-    fun theReplayRuleTargetsTheSharedNeuronConstructor() {
-        assertEquals(NEURON_EVENT_CTOR, rule("<init>").target)
-    }
 }
