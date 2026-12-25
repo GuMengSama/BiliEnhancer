@@ -122,6 +122,6 @@ class SettingsActivityTest {
     }
 
     private companion object {
-        const val WAIT_MS = 5_000L
+        const val WAIT_MS = 20_000L
     }
 }

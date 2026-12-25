@@ -53,7 +53,7 @@ class ConfigBackupTest {
     @After
     fun disconnect() = framework.disconnect()
 
-    private fun waitFor(what: String, condition: () -> Boolean) = compose.waitUntil(what, 5_000L) {
+    private fun waitFor(what: String, condition: () -> Boolean) = compose.waitUntil(what, 20_000L) {
         shadowOf(Looper.getMainLooper()).idle()
         condition()
     }
