@@ -166,6 +166,7 @@ class MinePurifyHookTest {
                 page.install()
                 val fragment = page.fragment().also { it.view = root }
                 val mine = account(group(item("历史记录", HISTORY), item("设置", SettingsPoints.MINE_PREFERENCE_URI)))
+                mine.answer = AccountMine.Answer()
                 page.show(MineBlock.ANSWER.token)
 
                 // First pass: answer is not visible yet, so it is absent from the snapshot.
@@ -189,6 +190,50 @@ class MinePurifyHookTest {
                 assertEquals(label, View.VISIBLE, answer.shown)
             }
         }
+    }
+
+    @Test
+    fun aQuizButtonWithdrawnWhileHiddenStaysGoneWhenUnhidden() {
+        fun mine(answer: AccountMine.Answer?) =
+            account(group(item("历史记录", HISTORY), item("设置", SettingsPoints.MINE_PREFERENCE_URI))).also { it.answer = answer }
+        val activityQuiz = AccountMine.Answer().also { it.activityAnswer = Any() }
+        for ((label, next, kept) in listOf(
+            Triple("still offered", mine(AccountMine.Answer()), true),
+            Triple("passed", mine(null), false),
+            Triple("moved to an activity", mine(activityQuiz), false),
+            Triple("signed out", null, false),
+        )) {
+            val scan = MineView(hostContext(), View.VISIBLE)
+            val answer = MineView(hostContext(), View.VISIBLE)
+            val views = mapOf(MineBlock.SCAN.viewIdName!! to scan, MineBlock.ANSWER.viewIdName!! to answer)
+            val page = Page(views = views, post = true)
+            page.hook.start()
+            page.install()
+            val root = MineView(hostContext(), View.VISIBLE)
+            val fragment = page.fragment().also { it.view = root }
+            page.show(MineBlock.ANSWER.token)
+            page.open(mine(AccountMine.Answer()), fragment)
+            assertEquals(label, View.GONE, answer.shown)
+
+            page.open(next, fragment)
+            if (next != null) assertEquals(label, kept, MineBlock.ANSWER in page.hook.snapshot()!!.topBar)
+            page.show("")
+            assertEquals(label, if (kept) View.VISIBLE else View.GONE, answer.shown)
+        }
+
+        // Offered again later: Bilibili shows the button, and unhiding keeps it.
+        val answer = MineView(hostContext(), View.VISIBLE)
+        val page = Page(views = mapOf(MineBlock.ANSWER.viewIdName!! to answer), post = true)
+        page.hook.start()
+        page.install()
+        val root = MineView(hostContext(), View.VISIBLE)
+        val fragment = page.fragment().also { it.view = root }
+        page.show(MineBlock.ANSWER.token)
+        page.open(mine(null), fragment)
+        answer.shown = View.VISIBLE
+        root.relayout()
+        page.show("")
+        assertEquals(View.VISIBLE, answer.shown)
     }
 
     @Test

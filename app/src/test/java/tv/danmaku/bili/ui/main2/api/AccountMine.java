@@ -8,10 +8,15 @@ public class AccountMine {
     public Object liveTip;
     public int showCreative;
     public int showVideoup;
+    public Answer answer;
 
     public AccountMine() {}
 
     public AccountMine(List<MenuGroup> sectionListV2) {
         this.sectionListV2 = sectionListV2;
+    }
+
+    public static class Answer {
+        public Object activityAnswer;
     }
 }

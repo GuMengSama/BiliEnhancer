@@ -58,6 +58,7 @@ class MinePurifyHook(
     private var liveTipField: Field? = null
     private var showCreativeField: Field? = null
     private var showVideoupField: Field? = null
+    private var answerField: Field? = null
     private var itemListField: Field? = null
     private var groupTitleField: Field? = null
     private var styleField: Field? = null
@@ -114,6 +115,7 @@ class MinePurifyHook(
             liveTipField = mine.optionalField("liveTip")
             showCreativeField = mine.optionalField("showCreative")
             showVideoupField = mine.optionalField("showVideoup")
+            answerField = mine.optionalField("answer")
             val menu = classLoader.load(SettingsPoints.MENU_GROUP)
             itemListField = menu.optionalField("itemList")
             groupTitleField = menu.optionalField("title")
@@ -139,6 +141,11 @@ class MinePurifyHook(
     /** Saves the host payload, publishes it, then hides or restores rows. False when the menu was left as the host sent it. */
     fun beforeSectionsUpdate(fragment: Any?, accountMine: Any?): Boolean {
         remember(fragment, accountMine)
+        try {
+            forgetWithdrawnQuiz(fragment, accountMine)
+        } catch (t: Throwable) {
+            log.warn("mine purify: could not read the quiz entry", t)
+        }
         if (accountMine == null) return false
         return try {
             val raw = resolveRaw(accountMine) ?: return false
@@ -646,6 +653,20 @@ class MinePurifyHook(
         val root = viewOf(fragment) ?: return FixedEffect(changed = false, holding = false)
         ensureGuard(root)
         return enforce(root, restore = true)
+    }
+
+    /**
+     * Bilibili takes the quiz button away by setting it GONE, which nothing can see while the button is already held GONE.
+     * The page data says the same: no quiz there, so unhiding must not bring the button back. A button Bilibili shows again
+     * is seen by [enforce].
+     */
+    private fun forgetWithdrawnQuiz(fragment: Any?, accountMine: Any?) {
+        val field = answerField ?: return
+        val quiz = accountMine?.let(field::get)
+        if (quiz != null && quiz.javaClass.optionalField("activityAnswer")?.get(quiz) == null) return
+        val root = fragment?.let(viewOf) ?: return
+        val view = findViewByName(root, MineBlock.ANSWER.viewIdName ?: return) ?: return
+        synchronized(naturalVisibility) { if (view in naturalVisibility) naturalVisibility[view] = View.GONE }
     }
 
     private fun rehide(root: View) {
