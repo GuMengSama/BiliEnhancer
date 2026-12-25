@@ -80,7 +80,7 @@ class LinesDialogTest {
                         onToggle = { _, _ -> }, onIntSetting = { _, _ -> },
                         onLinesSetting = { setting, value -> saves += setting.key to value },
                         onTextSetting = { _, _ -> }, onMultiChoiceSetting = { _, _ -> }, onModesSetting = { _, _ -> },
-                        onBoolSetting = { _, _ -> }, onAccountSetting = { _, _ -> true }, onOpenMineEditor = {},
+                        onBoolSetting = { _, _ -> }, onAccountSetting = { _, _, _, _ -> }, onOpenMineEditor = {},
                     )
                 }
             }
