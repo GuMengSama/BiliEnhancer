@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import io.github.bilienhancer.core.RecordingLogger
+import kntr.common.compose.launcher.RouteVertexSource
+import kntr.common.compose.launcher.VertexActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,14 +64,67 @@ class LiveLinksTest {
         }
     }
 
+    private fun packed(extras: Bundle): Bundle {
+        val parcel = Parcel.obtain()
+        parcel.writeBundle(extras)
+        parcel.setDataPosition(0)
+        return parcel.readBundle()!!
+    }
+
+    private fun Intent.arePacked() = "mParcelledData" in extras.toString()
+
     @Test
     fun theExtrasOfOtherPagesStayPacked() {
-        val parcel = Parcel.obtain()
-        parcel.writeBundle(Bundle().apply { putString("launch_id", "abc") })
-        parcel.setDataPosition(0)
-        val packed = parcel.readBundle()!!
-        val seen = opened(Intent(Intent.ACTION_SEND).replaceExtras(packed))
-        assertTrue(seen.extras.toString(), "mParcelledData" in seen.extras.toString())
+        val seen = opened(Intent(Intent.ACTION_SEND).replaceExtras(packed(Bundle().apply { putString("launch_id", "abc") })))
+        assertTrue(seen.extras.toString(), seen.arePacked())
+    }
+
+    /** The extras Bilibili starts a KMP screen with. */
+    private fun vertexExtras(link: String) = Bundle().apply {
+        putParcelable("kntr:vertex_source", RouteVertexSource(link))
+        putString("blrouter.pureurl", link)
+        putBoolean("blrouter.native.start", false)
+    }
+
+    /** The new live room's link, as Bilibili's redirect builds it from the old one. */
+    private fun newRoom(old: String): String = Uri.Builder().scheme("bilibili").authority("live").appendPath("cmp").appendPath("21")
+        .encodedQuery(Uri.parse(old).encodedQuery).appendQueryParameter("_kntr_live_origin_url", old)
+        .appendQueryParameter("-Bpt.types", "kntr-base-router").build().toString()
+
+    private fun Intent.links(): List<String?> {
+        val extras = extras!!.apply { classLoader = RouteVertexSource::class.java.classLoader }
+        @Suppress("DEPRECATION") return listOf(extras.getString("blrouter.pureurl"), extras.getParcelable<RouteVertexSource>("kntr:vertex_source")?.a)
+    }
+
+    private fun openedAsVertex(extras: Bundle): Intent {
+        val room = Robolectric.buildActivity(VertexActivity::class.java, Intent().replaceExtras(extras)).get()
+        xposed.call(create, Instrumentation(), room, null)
+        return room.intent
+    }
+
+    @Test
+    fun theNewRoomGetsBothItsLinksWithoutTheWordAndWithoutItInTheOldLinkInside() {
+        val link = newRoom("bilibili://live/21?extra=a%26b&launch_id=%E6%88%91%E6%90%9C%E7%9A%84%20%E8%AF%8D&live_from=2301")
+        val clean = newRoom("bilibili://live/21?extra=a%26b&live_from=2301")
+        assertTrue(link, Uri.encode("%E6%88%91") in link)
+
+        for (extras in listOf(vertexExtras(link), packed(vertexExtras(link)))) {
+            val seen = openedAsVertex(extras)
+            assertEquals(listOf(clean, clean), seen.links())
+            assertEquals(false, seen.getBooleanExtra("blrouter.native.start", true))
+        }
+    }
+
+    @Test
+    fun otherScreensOfTheSamePageKeepTheirExtrasPackedAndTheirLinks() {
+        for (link in listOf("bilibili://search/result?launch_id=abc", newRoom("bilibili://live/21?launch_id=1000229"))) {
+            val seen = openedAsVertex(packed(vertexExtras(link)))
+            assertTrue(seen.extras.toString(), seen.arePacked())
+            assertEquals(listOf(link, link), seen.links())
+        }
+        on = false
+        val searched = newRoom("bilibili://live/21?launch_id=abc")
+        assertEquals(listOf(searched, searched), openedAsVertex(packed(vertexExtras(searched))).links())
     }
 
     @Test
