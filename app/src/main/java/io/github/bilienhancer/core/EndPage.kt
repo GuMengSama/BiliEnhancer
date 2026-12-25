@@ -47,6 +47,60 @@ private fun hide(widget: Any, page: Page) {
     }
 }
 
+/** Whether the scope takes the recommendations off a page. */
+private fun covers(half: Boolean) = half || scope.value == ALL
+
+private const val TITLE = 3
+private const val CARDS = 5
+private const val FIRST_CARD = 8
+private const val COUNTDOWN = 15
+
+/** Whether the end screen composed last lost its cards, of a video and of a bangumi. Both run on the main thread only. */
+private var videoCovered = false
+private var bangumiCovered = false
+
+private var countedCard: Any? = null
+
+/**
+ * The end screens drawn by Compose leave out what they get no cards for. Values are read with care, as a rule that throws
+ * would turn the feature off on the other pages too.
+ */
+private val composeRules = listOf(
+    Rule.Method(NewPage.endState, optional = true) { call ->
+        val scene = call.args[0] as? Enum<*>
+        val half = scene?.name == "HALF_SCREEN"
+        videoCovered = scene != null && covers(half)
+        if (!videoCovered) return@Method Outcome.Proceed
+        // The state is built again at every change of the screen, at first without cards.
+        if (!(call.args[CARDS] as? List<*>).isNullOrEmpty()) {
+            val first = call.args[FIRST_CARD]
+            if (first != countedCard) Blocked.add(1)
+            countedCard = first
+        }
+        Outcome.Rewrite(call.args.toMutableList().also {
+            it[TITLE] = ""
+            it[CARDS] = emptyList<Any>()
+            // A half screen with one has its buttons at the top, and would show them twice without it.
+            if (!half) it[COUNTDOWN] = null
+        })
+    },
+    countdownRule(NewPage.endCountdown),
+    countdownRule(NewPage.oldEndCountdown),
+    Rule.Method(NewPage.bangumiEnd, optional = true) { call ->
+        val layout = call.args[0] as? Enum<*> ?: return@Method Outcome.Proceed
+        bangumiCovered = covers(half = layout.name == "Half")
+        if (bangumiCovered) Blocked.add(1)
+        Outcome.Watched
+    },
+    Rule.Method(NewPage.bangumiEndCards, optional = true) {
+        if (bangumiCovered) Outcome.Return(ArrayList<Any>()) else Outcome.Proceed
+    },
+)
+
+private fun countdownRule(target: MethodRef) = Rule.Method(target, optional = true) {
+    if (videoCovered) Outcome.Return(false) else Outcome.Proceed
+}
+
 internal val endPage = Feature(
     key = Features.END_PAGE,
     tally = Tally.BLOCKS,
@@ -60,9 +114,9 @@ internal val endPage = Feature(
         // The player's one call that shows a widget. The pages set their own views visible inside it.
         Rule.Method(WIDGET_SHOWN) { call ->
             val widget = call.receiver ?: return@Method Outcome.Proceed
-            val page = pages[widget.javaClass.name]?.takeIf { it.half || scope.value == ALL } ?: return@Method Outcome.Proceed
+            val page = pages[widget.javaClass.name]?.takeIf { covers(it.half) } ?: return@Method Outcome.Proceed
             Blocked.add(1)
             Outcome.After { hide(widget, page) }
         },
-    ),
+    ) + composeRules,
 )

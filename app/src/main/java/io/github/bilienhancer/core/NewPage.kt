@@ -8,6 +8,9 @@ internal object NewPage {
     private const val MODIFIER = "androidx.compose.ui.Modifier"
     private const val COMPOSER = "androidx.compose.runtime.Composer"
     private const val MINI = "com.bilibili.ship.theseus2.miniplayer"
+    private const val END_UI = "video.biz.detail.ugc.endpage"
+    private const val BANGUMI_END = "com.bilibili.ship.theseus2.ogv.endpage"
+    private const val TEXT = "java.lang.String"
     private const val FUNCTION0 = "kotlin.jvm.functions.Function0"
     private const val FUNCTION1 = "kotlin.jvm.functions.Function1"
     private const val FUNCTION2 = "kotlin.jvm.functions.Function2"
@@ -59,6 +62,28 @@ internal object NewPage {
 
     /** Composes the window's progress bar: `(changed, position, length, composer, modifier)`. */
     val windowBar = MethodRef("$MINI.MiniPlayerVertexFactoryKt", "g", listOf("int", "long", "long", COMPOSER, MODIFIER))
+
+    /**
+     * Builds what a video's end screen composes from: `(scene, windowSize, halfScreenLayout, title, back, cards,
+     * animateInsertion, animateRemoval, firstCard, actions, author, chargeRank, expanded, exposeRatio, scroll, countdown)`.
+     * The old page has the same end screen for some users.
+     */
+    val endState = MethodRef("x2z2", "<init>", listOf(
+        "$END_UI.UGCEndPageDisplayScene", "$END_UI.UGCEndPageWindowSize", "$END_UI.UGCEndPageHalfScreenLayout", TEXT, TEXT, "java.util.List",
+        "boolean", "boolean", TEXT, "rwy2", "vwy2", "exy2", "boolean", "float", "float", "y1z2",
+    ))
+
+    /** Whether that screen counts down to its first card, asked again at every second. */
+    val endCountdown = MethodRef("com.bilibili.ship.theseus2.ugc.endpage.UGCEndPageContinuousPlayService", "a")
+
+    /** The same on the old page. */
+    val oldEndCountdown = MethodRef("com.bilibili.ship.theseus.ugc.endpage.UGCEndPageExperimentService", "m")
+
+    /** Shows a bangumi's end screen in a layout. Runs again without one when the coroutine goes on. */
+    val bangumiEnd = MethodRef("$BANGUMI_END.OgvEndPageService", "c", listOf("$BANGUMI_END.OgvEndPageLayout", "kotlin.coroutines.Continuation"))
+
+    /** The cards of that screen, of which the first one's countdown opens it. An `ArrayList`, as callers cast it to one. */
+    val bangumiEndCards = MethodRef("$BANGUMI_END.OgvEndPageActionOwner", "d")
 
     /** The milliseconds of a `kotlin.time.Duration`'s raw value: nanoseconds, or milliseconds when the lowest bit is set. */
     fun millis(duration: Long): Int =

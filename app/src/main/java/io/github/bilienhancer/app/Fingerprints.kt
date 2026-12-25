@@ -154,6 +154,30 @@ object Fingerprints {
         }
         put(NewPage.windowContent.id) { matcher { usingStrings("miniplayer.MiniPlayerContent (") } }
         put(NewPage.windowBar.id) { matcher { usingStrings("theseus2.miniplayer.ProgressBar (") } }
+        put(NewPage.endState.id) {
+            matcher {
+                declaredClass { usingStrings("UGCEndPageUiState(scene=") }
+                name("<init>")
+                val text = "java.lang.String"
+                paramTypes(null, null, null, text, text, "java.util.List",
+                    "boolean", "boolean", text, null, null, null, "boolean", "float", "float", null)
+            }
+        }
+        put(NewPage.endCountdown.id) { matcher { endCountdown("host=cmp platform=", " stage=cancel currentAid=") } }
+        put(NewPage.oldEndCountdown.id) { matcher { endCountdown("host=legacy stage=cancel currentAid=") } }
+        put(NewPage.bangumiEnd.id) {
+            matcher {
+                usingStrings("pgc.player.player-endpage.0.show")
+                paramTypes(null, "kotlin.coroutines.Continuation")
+            }
+        }
+        put(NewPage.bangumiEndCards.id) {
+            matcher {
+                declaredClass { usingStrings("pgc.player.player-endpage.recommend.click", "pgc.pgc-video-detail.hookup-full-cancel.0.click") }
+                paramCount(0)
+                returnType("java.util.List")
+            }
+        }
         put(NewPage.title.id) { matcher { usingStrings("ugcheadline.HeadlineTitleText (") } }
         put(PlaySpeed.pressSpeed.id) { matcher { androidPressSpeed() } }
         put(PlaySpeed.kmpPressSpeed.id) { matcher { kmpPressSpeed() } }
@@ -1145,6 +1169,14 @@ object Fingerprints {
         modifiers(Modifier.STATIC)
         paramTypes("float", "float", "float", DRAW_SCOPE, "float", "float", "float", "float", "float", "long")
         returnType("void")
+    }
+
+    /** The one check of a video's end screen, in the class using [strings], that asks for the countdown experiment. */
+    private fun MethodMatcher.endCountdown(vararg strings: String) {
+        declaredClass { usingStrings(*strings) }
+        paramCount(0)
+        returnType("boolean")
+        invokeMethods { add { name("getUsesEndPageCountdown") } }
     }
 
     /** The two items Bilibili adds to the 更多 panel by itself. */
