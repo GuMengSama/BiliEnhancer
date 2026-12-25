@@ -72,7 +72,6 @@ enum class VoteType(val code: Int) {
 data class WriteResult(
     val success: Boolean,
     val httpCode: Int?,
-    val uuid: String?,
     val message: String,
 )
 

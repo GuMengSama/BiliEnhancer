@@ -34,8 +34,8 @@ class PreSendIOException(cause: IOException) : IOException(cause.message, cause)
 /**
  * Pure-JVM SponsorBlock API client shared across host and module-app processes.
  *
- * - Reads (`fetchAllSegments`, `getUserInfo`): follow [ServerRotation] with exponential backoff; `getUserInfo` prefers
- *   the last write primary so username updates appear immediately.
+ * - Reads (`getUserInfo`): follow [ServerRotation] with exponential backoff, preferring the last write primary so
+ *   username updates appear immediately.
  * - Writes (`reportViewed`, `submitSegments`, `vote`, `setUsername`): only ever go to [trustedWriteServers]. A
  *   capabilities probe can downgrade a trusted server to read-only; it can never authorize an untrusted mirror.
  *   Fail over ONLY on [PreSendIOException] or a pre-send connect/DNS/route error, or on `405` whose JSON `error` is
@@ -71,45 +71,6 @@ class SponsorApi(
     private val mutations = AtomicLong()
     @Volatile private var lastWritePrimary: String? = null
 
-    /** Fetches all raw segments of [bvid] (optionally filtered by [cid]) across healthy servers. */
-    fun fetchAllSegments(bvid: String, cid: String = ""): Result<List<RawSegment>> {
-        val target = bvid.trim()
-        if (target.isEmpty()) return Result.failure(IOException("缺少视频 BV 号"))
-        var lastError: Throwable? = null
-        for (address in rotation.order(clock()).take(MAX_SEGMENT_READ_ATTEMPTS)) {
-            val url = SponsorBlock.url(address, target)
-            try {
-                val reply = transport.execute("GET", url, null, userAgent, DEFAULT_TIMEOUT_MS)
-                when {
-                    reply.code == 404 || (reply.isSuccessful && reply.body.isBlank()) -> {
-                        rotation.worked(address, prefer = false)
-                        return Result.success(emptyList())
-                    }
-                    reply.code >= 500 -> {
-                        rotation.failed(address, clock())
-                        lastError = IOException("HTTP ${reply.code}")
-                    }
-                    !reply.isSuccessful -> {
-                        rotation.worked(address, prefer = false)
-                        lastError = IOException(redactCredentials(reply.body.trim().ifBlank { "HTTP ${reply.code}" }))
-                    }
-                    else -> {
-                        val parsed = SponsorBlock.parseAll(reply.body, target, cid)
-                        rotation.worked(address, prefer = parsed.isNotEmpty())
-                        return Result.success(parsed)
-                    }
-                }
-            } catch (e: IOException) {
-                rotation.failed(address, clock())
-                lastError = e
-            } catch (e: Exception) {
-                rotation.failed(address, clock())
-                lastError = e
-            }
-        }
-        return Result.failure(lastError ?: IOException("无法连接空降助手服务器"))
-    }
-
     /** Reports one skipped view (`POST /api/viewedVideoSponsorTime?UUID=...`) to a primary node. */
     fun reportViewed(uuid: String): Boolean {
         if (uuid.isBlank()) return false
@@ -129,17 +90,7 @@ class SponsorApi(
         val payload = SponsorContributor.buildSubmitPayload(bvid, cid, userId, userAgent, videoDurationSec, segments)
         return write { address ->
             transport.execute("POST", "$address/api/skipSegments", payload, userAgent, DEFAULT_TIMEOUT_MS)
-        }.fold(
-            onSuccess = { reply ->
-                if (reply.isSuccessful) {
-                    val uuid = runCatching { JSONArray(reply.body).optJSONObject(0)?.optString("UUID") }.getOrNull()
-                    WriteResult(true, reply.code, uuid?.takeIf { it.isNotBlank() }, "提交成功")
-                } else {
-                    WriteResult(false, reply.code, null, clipped(reply.body, reply.code))
-                }
-            },
-            onFailure = { WriteResult(false, null, null, redactCredentials(it.message ?: it.javaClass.simpleName)) },
-        )
+        }.toWriteResult(successMessage = "提交成功")
     }
 
     /** Votes or changes category on a segment (`POST /api/voteOnSponsorTime`). */
@@ -395,12 +346,12 @@ class SponsorApi(
     ): WriteResult = fold(
         onSuccess = { reply ->
             when {
-                reply.isSuccessful -> WriteResult(true, reply.code, null, successMessage)
-                reply.code == 405 && duplicateMessage != null -> WriteResult(false, 405, null, duplicateMessage)
-                else -> WriteResult(false, reply.code, null, clipped(reply.body, reply.code))
+                reply.isSuccessful -> WriteResult(true, reply.code, successMessage)
+                reply.code == 405 && duplicateMessage != null -> WriteResult(false, 405, duplicateMessage)
+                else -> WriteResult(false, reply.code, clipped(reply.body, reply.code))
             }
         },
-        onFailure = { WriteResult(false, null, null, redactCredentials(it.message ?: it.javaClass.simpleName)) },
+        onFailure = { WriteResult(false, null, redactCredentials(it.message ?: it.javaClass.simpleName)) },
     )
 
     private fun clipped(body: String, code: Int): String {
@@ -416,7 +367,6 @@ class SponsorApi(
         const val PROBE_TIMEOUT_MS = 4_000
         const val DEFAULT_TIMEOUT_MS = 10_000
         const val READ_ONLY_MIRROR = "read_only_mirror"
-        private const val MAX_SEGMENT_READ_ATTEMPTS = 3
         const val DEFAULT_USER_AGENT = "BiliEnhancer"
 
         private val USER_ID_QUERY = Regex("(?<![A-Za-z])userID=[^&\\s\"'<>]+")

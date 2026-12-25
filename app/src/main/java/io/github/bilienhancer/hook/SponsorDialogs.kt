@@ -330,7 +330,7 @@ internal object SponsorDialogs {
         val appContext = activity.applicationContext
         io.execute {
             val result = runCatching { SponsorHttp.vote(segment.uuid, userId, type, category) }
-                .getOrElse { WriteResult(false, null, null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) }
+                .getOrElse { WriteResult(false, null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) }
             val detail = redactUserText(result.message, userId)
             log.info("sponsor: vote ${segment.uuid} type=$type category=$category -> ${result.httpCode} $detail")
             main.post {
@@ -512,7 +512,7 @@ internal object SponsorDialogs {
             }.getOrElse {
                 val detail = redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }
                 log.warn("sponsor: submit failed: $detail")
-                WriteResult(false, null, null, detail)
+                WriteResult(false, null, detail)
             }
             val detail = redactUserText(result.message, userId)
             log.info("sponsor: submit ${snapshot.bvid} cid=${snapshot.page.cid} n=${segments.size} -> ${result.httpCode} $detail")
@@ -716,7 +716,7 @@ internal object SponsorDialogs {
                         val appContext = activity.applicationContext
                         io.execute {
                             val result = runCatching { SponsorHttp.setUsername(privateId, name) }
-                                .getOrElse { WriteResult(false, null, null, redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }) }
+                                .getOrElse { WriteResult(false, null, redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }) }
                             val detail = redactUserText(result.message, privateId)
                             log.info("sponsor: setUsername -> ${result.httpCode} $detail")
                             main.post {

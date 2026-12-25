@@ -3,7 +3,6 @@ package io.github.bilienhancer.net
 import io.github.bilienhancer.core.HttpReply
 import io.github.bilienhancer.core.NewSegment
 import io.github.bilienhancer.core.PreSendIOException
-import io.github.bilienhancer.core.RawSegment
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorTransport
 import io.github.bilienhancer.core.SponsorUserInfo
@@ -25,9 +24,6 @@ import javax.net.ssl.SSLHandshakeException
  */
 object SponsorHttp {
     private val defaultApi = SponsorApi(transport = DefaultSponsorTransport)
-
-    fun fetchAllSegments(bvid: String, cid: String = ""): Result<List<RawSegment>> =
-        defaultApi.fetchAllSegments(bvid, cid)
 
     fun reportViewed(uuid: String): Boolean = defaultApi.reportViewed(uuid)
 
