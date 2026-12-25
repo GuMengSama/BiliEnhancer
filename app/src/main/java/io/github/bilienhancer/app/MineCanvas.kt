@@ -109,6 +109,7 @@ fun MineCanvas(
     onApplyHidden: (Set<String>) -> Unit,
 ) {
     val p = hostPalette()
+    val editable = connected && !previewMode
     Column(
         Modifier
             .padding(horizontal = Spacing.GUTTER.dp)
@@ -119,14 +120,14 @@ fun MineCanvas(
     ) {
         for (block in MineLayout.of(snapshot, hidden, previewMode)) {
             when (block) {
-                is MineCanvasBlock.TopBar -> TopBar(p, block, connected, onToggleToken)
+                is MineCanvasBlock.TopBar -> TopBar(p, block, editable, onToggleToken)
                 MineCanvasBlock.Header -> HostHeader(p)
-                is MineCanvasBlock.VipBanner -> VipBanner(p, block.marked, connected) { onToggleToken(block.token) }
-                is MineCanvasBlock.LiveTip -> LiveTip(p, block.marked, connected) { onToggleToken(block.token) }
-                is MineCanvasBlock.CreatorBanner -> CreatorBanner(p, block, connected) { onToggleToken(block.token) }
-                is MineCanvasBlock.Card -> SpecialCard(p, block, connected) { onToggleToken(block.token) }
-                is MineCanvasBlock.Grid -> GridSection(p, block, hidden, previewMode, connected, onToggleToken, onApplyHidden)
-                is MineCanvasBlock.Rows -> ListSection(p, block, hidden, previewMode, connected, onToggleToken, onApplyHidden)
+                is MineCanvasBlock.VipBanner -> VipBanner(p, block.marked, editable) { onToggleToken(block.token) }
+                is MineCanvasBlock.LiveTip -> LiveTip(p, block.marked, editable) { onToggleToken(block.token) }
+                is MineCanvasBlock.CreatorBanner -> CreatorBanner(p, block, editable) { onToggleToken(block.token) }
+                is MineCanvasBlock.Card -> SpecialCard(p, block, editable) { onToggleToken(block.token) }
+                is MineCanvasBlock.Grid -> GridSection(p, block, hidden, previewMode, editable, onToggleToken, onApplyHidden)
+                is MineCanvasBlock.Rows -> ListSection(p, block, hidden, previewMode, editable, onToggleToken, onApplyHidden)
             }
         }
     }

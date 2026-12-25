@@ -51,10 +51,12 @@ fun MinePurifyPage(
     var previewMode by rememberSaveable { mutableStateOf(false) }
 
     fun applyHidden(next: Set<String>) {
+        if (previewMode) return
         onSaveHidden(MineTargets.encode(next))
     }
 
     fun toggleToken(token: String) {
+        if (previewMode) return
         val next = hiddenTokens.toMutableSet()
         if (token in next) next -= token else next += token
         applyHidden(next)
@@ -99,12 +101,12 @@ fun MinePurifyPage(
                         ActionPill(
                             "一键极简",
                             Modifier.weight(1f),
-                            enabled = isConnected,
+                            enabled = isConnected && !previewMode,
                         ) { applyHidden(MinePurifyPreset.minimalTokens(snapshot)) }
                         ActionPill(
                             "全部恢复",
                             Modifier.weight(1f),
-                            enabled = isConnected && hiddenTokens.isNotEmpty(),
+                            enabled = isConnected && !previewMode && hiddenTokens.isNotEmpty(),
                         ) { applyHidden(emptySet()) }
                     }
                 }
