@@ -42,17 +42,19 @@ class SponsorDialogsTest {
     private val page = VideoPage(170001L, 123456L)
     private val snapshot = PlaybackSnapshot(page, Bvid.of(page.aid), positionMs = 15_000L, durationMs = 120_000L)
     private lateinit var originalExecutor: Executor
+    private lateinit var originalApi: SponsorApi
 
     @Before
     fun setUp() {
         originalExecutor = SponsorDialogs.bgExecutor
+        originalApi = SponsorHttp.api
         SponsorDialogs.bgExecutor = Executor { it.run() }
-        SponsorDialogs.api = fakeApi { _, _ -> HttpReply(200, "") }
+        SponsorHttp.api = fakeApi { _, _ -> HttpReply(200, "") }
     }
 
     @After
     fun tearDown() {
-        SponsorDialogs.api = SponsorHttp.api
+        SponsorHttp.api = originalApi
         SponsorDialogs.bgExecutor = originalExecutor
     }
 
@@ -134,7 +136,7 @@ class SponsorDialogsTest {
     @Test
     fun undoAndVoteToastsTellTheTruthAboutTheirResult() {
         val urls = ArrayList<String>()
-        SponsorDialogs.api = fakeApi { _, url ->
+        SponsorHttp.api = fakeApi { _, url ->
             urls += url
             HttpReply(200, "")
         }
@@ -187,7 +189,7 @@ class SponsorDialogsTest {
     fun copyOldIdKeepsConfirmationOpenWithoutChangingIdOrLosingNewId() {
         val oldId = "a".repeat(36)
         val typedNewId = "b".repeat(36)
-        SponsorDialogs.api = fakeApi { _, _ ->
+        SponsorHttp.api = fakeApi { _, _ ->
             HttpReply(200, """{"userName":"alice","segmentCount":1,"viewCount":2,"minutesSaved":1.0,"vip":false,"warnings":0,"warningReason":"","banned":false}""")
         }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -230,7 +232,7 @@ class SponsorDialogsTest {
     fun voteAndSubmitLogsNeverContainUuidBvidOrCid() {
         val secretUuid = "seg-uuid-0123456789abcdef"
         val log = RecordingLogger()
-        SponsorDialogs.api = fakeApi { _, url ->
+        SponsorHttp.api = fakeApi { _, url ->
             when {
                 url.contains("voteOnSponsorTime") -> HttpReply(400, "rejected $secretUuid")
                 url.contains("skipSegments") -> HttpReply(400, "rejected ${snapshot.bvid} cid=${page.cid}")

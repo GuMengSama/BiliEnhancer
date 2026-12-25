@@ -19,10 +19,14 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.HttpReply
 import io.github.bilienhancer.core.Row
+import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.presetLabels
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sections
+import io.github.bilienhancer.net.SponsorHttp
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -43,10 +47,17 @@ class CategoryDetailPageTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val originalApi = SponsorHttp.api
 
     @Before
-    fun registerPage() {
+    fun setUp() {
+        SponsorHttp.api = SponsorApi(transport = { _, _, _, _, _ -> HttpReply(503, "") })
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, PageActivity::class.java))
+    }
+
+    @After
+    fun tearDown() {
+        SponsorHttp.api = originalApi
     }
 
     @Test

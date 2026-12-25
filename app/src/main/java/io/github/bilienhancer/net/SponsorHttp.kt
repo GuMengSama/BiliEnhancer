@@ -23,7 +23,9 @@ import javax.net.ssl.SSLHandshakeException
  * strictly free of blocking network I/O while both `hook/` and `app/` share one implementation.
  */
 object SponsorHttp {
-    internal val api = SponsorApi(transport = DefaultSponsorTransport)
+    /** Tests replace this so that they never reach the real server. */
+    @Volatile
+    internal var api = SponsorApi(transport = DefaultSponsorTransport)
 
     fun reportViewed(uuid: String): Boolean = api.reportViewed(uuid)
 
