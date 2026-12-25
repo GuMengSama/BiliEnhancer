@@ -2,6 +2,7 @@ package io.github.bilienhancer.app
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.os.BundleCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.ConfigFile
@@ -51,6 +53,9 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
     var pending by mutableStateOf<PendingImport?>(null)
         private set
 
+    /** The document being asked about. It outlives the activity by its address only, because its content may hold server addresses. */
+    private var source: Uri? = null
+
     private val create = activity.registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let(::write) }
     private val open = activity.registerForActivityResult(OpenDocument()) { uri -> uri?.let(::read) }
 
@@ -61,12 +66,21 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
 
     fun dismiss() {
         pending = null
+        source = null
+    }
+
+    fun save(state: Bundle) = state.putParcelable(STATE_SOURCE, source)
+
+    /** Reads the document again that was being asked about when the activity was recreated. */
+    fun restore(state: Bundle?) {
+        state?.let { BundleCompat.getParcelable(it, STATE_SOURCE, Uri::class.java) }?.let(::read)
     }
 
     /** Imports, or asks again when the account key would now reach a server the dialog did not name. */
     fun confirm() {
         val shown = pending ?: return
-        pending = null
+        val from = source
+        dismiss()
         run(R.string.import_failed) {
             val changed = withContext(Dispatchers.IO) {
                 val prefs = prefs()
@@ -79,6 +93,7 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
             }
             if (changed != null) {
                 pending = changed
+                source = from
                 return@run
             }
             onImported()
@@ -96,13 +111,20 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
     }
 
     private fun read(uri: Uri) = run(R.string.import_failed) {
-        val next = withContext(Dispatchers.IO) {
-            val input = activity.contentResolver.openInputStream(uri) ?: throw IOException("无法打开文件")
-            when (val read = ConfigFile.decode(Features.all, input.use(::readText))) {
-                is ConfigRead.Refused -> throw IOException(read.reason)
-                is ConfigRead.Read -> PendingImport(read.import, prefs().all)
+        source = uri
+        val next = try {
+            withContext(Dispatchers.IO) {
+                val input = activity.contentResolver.openInputStream(uri) ?: throw IOException("无法打开文件")
+                when (val read = ConfigFile.decode(Features.all, input.use(::readText))) {
+                    is ConfigRead.Refused -> throw IOException(read.reason)
+                    is ConfigRead.Read -> PendingImport(read.import, prefs().all)
+                }
             }
+        } catch (t: Throwable) {
+            source = null
+            throw t
         }
+        if (next.changes == 0) source = null
         when {
             next.changes > 0 -> pending = next
             next.import.skipped > 0 -> toast(activity.getString(R.string.import_nothing, next.import.skipped))
@@ -150,6 +172,7 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
 
     private companion object {
         const val FRAMEWORK_WAIT_MS = 5000L
+        const val STATE_SOURCE = "bilienhancer.import"
     }
 }
 

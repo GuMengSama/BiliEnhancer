@@ -77,6 +77,7 @@ class SettingsActivity : ComponentActivity() {
         report = ReportStore.read(this)
         mineSnapshot = MineSnapshotStore.read(this)
         ConfigChannel.addListener(onChannelChanged)
+        backup.restore(savedInstanceState)
         setContent {
             SettingsScreen(
                 link = link,
@@ -100,6 +101,11 @@ class SettingsActivity : ComponentActivity() {
                 onExit = ::finish,
             )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        backup.save(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
