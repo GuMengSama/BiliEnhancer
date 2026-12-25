@@ -18,9 +18,9 @@ class DescLinkEntryTest {
     fun anEntryWhoseDialogCannotBeBuiltSaysSoAndDoesNotReachTheHost() {
         val activity = Robolectric.buildActivity(Activity::class.java).get()
         val log = RecordingLogger()
-        descLinkEntry("下载视频", log, { true }) {}.onClick(activity)
+        descLinkEntry("下载视频", "icon", log, { true }) {}.onClick(activity)
         assertEquals(0, ShadowToast.shownToastCount())
-        descLinkEntry("下载视频", log, { true }) { error("no such view") }.onClick(activity)
+        descLinkEntry("下载视频", "icon", log, { true }) { error("no such view") }.onClick(activity)
         assertEquals("「下载视频」打开失败", ShadowToast.getTextOfLatestToast())
         assertEquals(1, log.warns.size)
     }

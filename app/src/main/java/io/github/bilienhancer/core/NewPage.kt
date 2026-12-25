@@ -1,0 +1,71 @@
+package io.github.bilienhancer.core
+
+/** The Compose video page Bilibili is moving its video pages to, with a player of its own. Names here are 9.25's. */
+internal object NewPage {
+    private const val SEEK = "com.bilibili.ship.theseus2.united.player.seek"
+    private const val MENU = "com.bilibili.ship.theseus2.united.page.menu.DefaultMenuService"
+    private const val DRAW_SCOPE = "androidx.compose.ui.graphics.drawscope.DrawScope"
+
+    /** Runs at every step of the playback and answers the progress bar's next state. */
+    val progress = MethodRef("$SEEK.PlayerSeekService\$14\$1", "invokeSuspend", listOf("java.lang.Object"))
+
+    /** Draws the progress bar, whose track it fills through [flatTrack] or [roundTrack]. */
+    val bar = MethodRef("dg42", "invoke", listOf("java.lang.Object"))
+
+    /** `(width, scope, left, top, height, filled, color)` */
+    val flatTrack = MethodRef("$SEEK.ui.PlayerSeekBarWidgetKt", "b", listOf("float", DRAW_SCOPE, "float", "float", "float", "float", "long"))
+
+    /** `(outerRight, left, width, scope, outerLeft, top, height, radius, filled, color)` */
+    val roundTrack = MethodRef(
+        "$SEEK.ui.PlayerSeekBarWidgetKt", "c",
+        listOf("float", "float", "float", DRAW_SCOPE, "float", "float", "float", "float", "float", "long"),
+    )
+
+    /** Draws the thin line under the video, shown while the controls are hidden. */
+    val line = MethodRef("wdl2", "invoke", listOf("java.lang.Object"))
+
+    /** Fills the player's 更多 panel. */
+    val menu = MethodRef(MENU, "e")
+
+    /** A tap on an item of that panel. */
+    val menuClick = MethodRef("$MENU\$keepPlaybackSettingsPanelShowing\$2\$1\$5\$1\$1", "invoke", listOf("ym32"))
+
+    /** The milliseconds of a `kotlin.time.Duration`'s raw value: nanoseconds, or milliseconds when the lowest bit is set. */
+    fun millis(duration: Long): Int =
+        (if (duration and 1L == 0L) (duration shr 1) / NANOS else duration shr 1).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+
+    /** The raw value of a `kotlin.time.Duration` of [ms]. */
+    fun duration(ms: Int): Long = ms * NANOS shl 1
+
+    private const val NANOS = 1_000_000L
+}
+
+/** Where the progress bar being drawn has its track, in pixels of its canvas. */
+data class BarTrack(val left: Float, val top: Float, val width: Float, val height: Float)
+
+/** The track of the bar being drawn, null between two bars. Drawing runs on the main thread only. */
+private var track: BarTrack? = null
+
+/** [draw] gets the scope a bar was drawn on and its track there, null for all of the scope. */
+internal fun newBarRules(draw: (scope: Any, track: BarTrack?) -> Unit): List<Rule.Method> = listOf(
+    Rule.Method(NewPage.flatTrack) { call ->
+        track = BarTrack(call.float(2), call.float(3), call.float(0), call.float(4))
+        Outcome.Proceed
+    },
+    Rule.Method(NewPage.roundTrack) { call ->
+        track = BarTrack(call.float(1), call.float(5), call.float(2), call.float(6))
+        Outcome.Proceed
+    },
+    Rule.Method(NewPage.bar) { call ->
+        track = null
+        Outcome.After { track?.let { draw(checkNotNull(call.args[0]), it) } }
+    },
+    Rule.Method(NewPage.line) { call -> Outcome.After { draw(checkNotNull(call.args[0]), null) } },
+)
+
+private fun Call.float(index: Int) = args[index] as Float
+
+/** [seen] gets the step that ran, which holds the page's player, and the progress bar state it answered. */
+internal fun newPlayerRule(seen: (step: Any, state: Any) -> Unit) = Rule.Method(NewPage.progress) { call ->
+    Outcome.Transform { state -> state.also { seen(checkNotNull(call.receiver), checkNotNull(it)) } }
+}

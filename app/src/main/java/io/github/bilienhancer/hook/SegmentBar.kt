@@ -21,12 +21,39 @@ internal data class BarSnapshot(
     val segments: List<Segment>,
     val highlights: List<Highlight>,
     val duration: Int,
-)
+) {
+    val isEmpty: Boolean get() = (segments.isEmpty() && highlights.isEmpty()) || duration <= 0
+}
 
-/**
- * Draws segments as bands and highlights as narrow markers, each in its category's color, over the track of the view
- * it is added to as an overlay.
- */
+/** Draws segments as bands and highlights as narrow markers, each in its category's color, over a track. */
+internal class MarkPainter(density: Float) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val minHighlightPx = (3f * density).coerceAtLeast(3f)
+
+    fun paint(canvas: Canvas, rect: RectF, shown: BarSnapshot) {
+        val duration = shown.duration
+        for (segment in shown.segments) {
+            paint.color = segment.category.color
+            canvas.drawRect(
+                rect.left + rect.width() * segment.start / duration,
+                rect.top,
+                rect.left + rect.width() * minOf(segment.end, duration) / duration,
+                rect.bottom,
+                paint,
+            )
+        }
+        paint.color = SegmentCategory.POI_HIGHLIGHT.color
+        val half = minHighlightPx / 2f
+        for (highlight in shown.highlights) {
+            val cx = rect.left + rect.width() * minOf(highlight.timeMs, duration) / duration
+            val left = (cx - half).coerceAtLeast(rect.left)
+            val right = (cx + half).coerceAtMost(rect.right)
+            if (right > left) canvas.drawRect(left, rect.top, right, rect.bottom, paint)
+        }
+    }
+}
+
+/** Draws a [BarSnapshot] over the track of the view it is added to as an overlay. */
 internal class SegmentBar(
     private val view: View,
     private val track: Track,
@@ -34,38 +61,18 @@ internal class SegmentBar(
     private val fail: (Throwable) -> Unit,
     private val snapshot: () -> BarSnapshot,
 ) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val thumbRect = RectF()
-    private val minHighlightPx = (3f * view.resources.displayMetrics.density).coerceAtLeast(3f)
+    private val marks = MarkPainter(view.resources.displayMetrics.density)
 
     override fun draw(canvas: Canvas) {
         try {
             if (!live()) return
-            val (segments, highlights, duration) = snapshot()
-            if ((segments.isEmpty() && highlights.isEmpty()) || duration <= 0 || !measure()) return
+            val shown = snapshot()
+            if (shown.isEmpty || !measure()) return
             canvas.withSave {
                 (view as? SeekBar)?.let(::clipOutThumb)?.let { clipOutRect(it) }
-                for (segment in segments) {
-                    paint.color = segment.category.color
-                    drawRect(
-                        rect.left + rect.width() * segment.start / duration,
-                        rect.top,
-                        rect.left + rect.width() * minOf(segment.end, duration) / duration,
-                        rect.bottom,
-                        paint,
-                    )
-                }
-                if (highlights.isNotEmpty()) {
-                    paint.color = SegmentCategory.POI_HIGHLIGHT.color
-                    val half = minHighlightPx / 2f
-                    for (highlight in highlights) {
-                        val cx = rect.left + rect.width() * minOf(highlight.timeMs, duration) / duration
-                        val left = (cx - half).coerceAtLeast(rect.left)
-                        val right = (cx + half).coerceAtMost(rect.right)
-                        if (right > left) drawRect(left, rect.top, right, rect.bottom, paint)
-                    }
-                }
+                marks.paint(this, rect, shown)
             }
         } catch (t: Throwable) {
             fail(t)

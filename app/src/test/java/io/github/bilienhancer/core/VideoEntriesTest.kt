@@ -22,7 +22,7 @@ class VideoEntriesTest {
     @Test
     fun onlyATextTheEntriesWantIsRewritten() {
         assertEquals(Outcome.Proceed, setText("desc"))
-        VideoEntriesHost.entries = object : VideoEntries {
+        VideoEntriesHost.entries = object : FakeEntries() {
             override fun rewrite(view: Any, text: CharSequence) = if (text == "desc") "$text + links in $view" else null
         }
         assertEquals(Outcome.Rewrite(listOf("desc + links in view", "NORMAL")), setText("desc"))
@@ -34,5 +34,10 @@ class VideoEntriesTest {
     fun aMissingDescriptionHookIsReportedLikeAnyOther() {
         val status = router.featureStatuses(installedPoints(*(router.methodTargets - SET_TEXT).toTypedArray())).single().status
         assertEquals(HookStatus.Unhooked(listOf(SET_TEXT.id)), status)
+    }
+
+    private abstract class FakeEntries : VideoEntries {
+        override fun addTo(menu: Any) = Unit
+        override fun open(click: Any, item: Any) = false
     }
 }

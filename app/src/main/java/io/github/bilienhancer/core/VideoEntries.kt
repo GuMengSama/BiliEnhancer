@@ -4,6 +4,12 @@ package io.github.bilienhancer.core
 interface VideoEntries {
     /** What [view] shows instead of [text]: a description with the entries behind it, or a title with its badge. Null to leave it. */
     fun rewrite(view: Any, text: CharSequence): CharSequence?
+
+    /** Adds the entries to the 更多 panel [menu] just filled. */
+    fun addTo(menu: Any)
+
+    /** Opens the entry behind [item], tapped in the panel of [click]. False when the item is the host's own. */
+    fun open(click: Any, item: Any): Boolean
 }
 
 object VideoEntriesHost {
@@ -14,11 +20,19 @@ object VideoEntriesHost {
 /** Android's own method, so it has no fingerprint. */
 internal val SET_TEXT = MethodRef("android.widget.TextView", "setText", listOf("java.lang.CharSequence", "android.widget.TextView\$BufferType"))
 
-/** For every feature with an entry. */
+/** For every feature with an entry. The old page takes the entries in the description, the new one in its 更多 panel. */
 internal val videoEntryRules = listOf(
     Rule.Method(SET_TEXT) { call ->
         val text = call.args[0] as? CharSequence
         val rewritten = if (text == null) null else VideoEntriesHost.entries?.rewrite(checkNotNull(call.receiver), text)
         if (rewritten == null) Outcome.Proceed else Outcome.Rewrite(listOf(rewritten, call.args[1]))
+    },
+    Rule.Method(NewPage.menu) { call ->
+        val entries = VideoEntriesHost.entries ?: return@Method Outcome.Proceed
+        Outcome.After { entries.addTo(checkNotNull(call.receiver)) }
+    },
+    Rule.Method(NewPage.menuClick) { call ->
+        val opened = VideoEntriesHost.entries?.open(checkNotNull(call.receiver), checkNotNull(call.args[0])) == true
+        if (opened) Outcome.Return(null) else Outcome.Proceed
     },
 )

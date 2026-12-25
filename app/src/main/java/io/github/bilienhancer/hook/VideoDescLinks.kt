@@ -12,32 +12,41 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.TextView
+import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.VideoEntries
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
-/** One clickable inline link appended to the video detail description TextView. */
+/** One entry of the module in a video page. [icon] names one of Bilibili's own, for the new page's 更多 panel. */
 internal class DescLinkEntry(
     val label: String,
+    val icon: String,
     val isEnabled: () -> Boolean,
     val onClick: (Activity) -> Unit,
 )
 
 /**
  * Appends clickable inline links (such as 「视频数据」「下载视频」「AI 总结」「空降助手」) to the video description
- * TextView inside video detail activities. The same hook handles the full-video badge on the title.
+ * TextView inside video detail activities, and to the 更多 panel of the new page. The same hook handles the
+ * full-video badge on the title.
  *
  * Uses a non-invasive touch listener that only consumes taps landing inside an appended link span, leaving
  * Bilibili's own expand/collapse, click listeners, and long-press text selection untouched.
  */
 internal class VideoDescLinks(
+    log: Logger,
     private val entries: List<DescLinkEntry>,
     private val titleBadge: SponsorTitleBadge,
 ) : VideoEntries {
+    private val menu = NewPageMenu(log, entries)
     private val viewKinds = ConcurrentHashMap<Int, Kind>()
     private val detailClassCache = WeakHashMap<Class<*>, Boolean>()
     private val decoratedPerActivity = WeakHashMap<Activity, WeakReference<TextView>>()
+
+    override fun addTo(menu: Any) = this.menu.addTo(menu)
+
+    override fun open(click: Any, item: Any): Boolean = menu.open(click, item)
 
     override fun rewrite(view: Any, text: CharSequence): CharSequence? {
         val tv = view as TextView

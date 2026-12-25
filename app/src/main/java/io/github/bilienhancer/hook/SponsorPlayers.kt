@@ -3,11 +3,14 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Resources
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.Toast
+import io.github.bilienhancer.core.BarTrack
 import io.github.bilienhancer.core.Bvid
 import io.github.bilienhancer.core.FullLabel
 import io.github.bilienhancer.core.Logger
@@ -75,8 +78,36 @@ class SponsorPlayers(
     }
     @Volatile private var fetchErrorLogged = false
 
+    private val composeCanvas by lazy { ComposeCanvas(classLoader) }
+    private val marks by lazy { MarkPainter(Resources.getSystem().displayMetrics.density) }
+    private val drawnTrack = RectF()
+
     override fun seekBar(bar: Any, container: Any) {
         session(container).attach(bar as View, Track.SEEK_BAR)
+    }
+
+    override fun progress(step: Any, state: Any) {
+        val service = NewPlayer.serviceOf(step)
+        onMain {
+            val session = sessions[service] ?: run {
+                sessions.values.removeAll { it.endIfClosed() }
+                Session(NewPlayer(service)).also { sessions[service] = it }
+            }
+            session.progressed(NewPlayer.duration(state))
+        }
+    }
+
+    /** A page lower in the stack stands still, so the bar belongs to the open player that moved last. */
+    override fun drawn(scope: Any, track: BarTrack?) {
+        if (!live()) return
+        val shown = sessions.values.filter { it.isOpen }.maxByOrNull { it.movedAt }?.snapshot ?: return
+        if (shown.isEmpty) return
+        if (track == null) {
+            composeCanvas.size(scope).let { drawnTrack.set(0f, 0f, it.width, it.height) }
+        } else {
+            drawnTrack.set(track.left, track.top, track.left + track.width, track.top + track.height)
+        }
+        marks.paint(composeCanvas.of(scope), drawnTrack, shown)
     }
 
     override fun functionWidget(widget: Any): Boolean {
@@ -130,7 +161,16 @@ class SponsorPlayers(
 
     private fun session(container: Any): Session {
         val core = api.core(container)
-        return sessions.getOrPut(core) { Session(core, api.director(container)) }
+        return sessions.getOrPut(core) {
+            Session(OldPlayer(api, container)).also { session ->
+                api.observe(core) { position, length -> onMain { session.onTick(position, length) } }
+                api.observeSeeks(core) { target -> onMain { session.sought(target) } }
+            }
+        }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) guarded(block) else main.post { guarded(block) }
     }
 
     private inline fun guarded(block: () -> Unit) {
@@ -141,9 +181,7 @@ class SponsorPlayers(
         }
     }
 
-    private inner class Session(coreService: Any, directorService: Any) {
-        private val core = WeakReference(coreService)
-        private val director = WeakReference(directorService)
+    private inner class Session(private val player: VideoPlayer) {
         private val bars = ArrayList<WeakReference<View>>()
         private var page: VideoPage? = null
         private var skipper = Skipper(emptyList())
@@ -156,7 +194,8 @@ class SponsorPlayers(
         private var loaded = false
         private var firstStep = true
         private var reviewTarget: Int? = null
-        private var snapshot = BarSnapshot(emptyList(), emptyList(), 0)
+        var snapshot = BarSnapshot(emptyList(), emptyList(), 0)
+            private set
         private var retryAt = 0L
         private var poiHandledPage: VideoPage? = null
         private var promptedSegment: Segment? = null
@@ -177,29 +216,44 @@ class SponsorPlayers(
                 val before = page
                 syncPage()
                 if (page != before) return@guarded
-                val c = core.get() ?: return@guarded
                 if (duration <= 0) return@guarded
-                val nowPos = api.position(c)
+                val nowPos = player.position() ?: return@guarded
                 // Paused: the position did not move, so another Recheck would spin until the next real tick.
                 if (nowPos == recheckAtPos) return@guarded
-                handleStep(c, skipper.step(nowPos, playback.speed), nowPos)
+                handleStep(skipper.step(nowPos, playback.speed), nowPos)
             }
         }
 
-        init {
-            api.observe(coreService) { position, length -> onMain { onTick(position, length) } }
-            api.observeSeeks(coreService) { target ->
-                onMain {
-                    if (target > 0 || lastPosition > 0) {
-                        playback.sought()
-                        cancelRecheck()
-                    }
-                }
-            }
+        fun sought(target: Long) {
+            if (target <= 0 && lastPosition <= 0) return
+            playback.sought()
+            cancelRecheck()
         }
 
-        private fun onMain(block: () -> Unit) {
-            if (Looper.myLooper() == Looper.getMainLooper()) guarded(block) else main.post { guarded(block) }
+        /** The new page's player went on. Its bar follows a dragging finger, so the position comes from the player. */
+        fun progressed(length: Int) {
+            val position = player.position() ?: return
+            if (position != newestPosition) {
+                newestPosition = position
+                movedAt = SystemClock.elapsedRealtime()
+            }
+            onTick(position, length)
+        }
+
+        private var newestPosition = -1
+
+        /** When the new page's player last changed its position. A paused one keeps going on without. */
+        var movedAt = 0L
+            private set
+
+        /** Whether this is a player the new page still uses. */
+        val isOpen: Boolean get() = (player as? NewPlayer)?.isActive == true
+
+        /** The new page builds a player for every video. True when it is done with this one. */
+        fun endIfClosed(): Boolean {
+            if ((player as? NewPlayer)?.isActive != false) return false
+            resetPage(null, 0)
+            return true
         }
 
         fun attach(view: View, track: Track) {
@@ -214,12 +268,12 @@ class SponsorPlayers(
         }
 
         fun hasActivity(activity: Activity): Boolean =
-            bars.any { unwrapActivity(it.get()?.context) === activity }
+            contexts().any { unwrapActivity(it) === activity }
 
         fun currentSnapshot(): PlaybackSnapshot? {
-            val livePage = director.get()?.let { runCatching { api.page(it) }.getOrNull() }
+            val livePage = runCatching { player.page() }.getOrNull()
             val current = livePage ?: page ?: return null
-            val pos = core.get()?.let { runCatching { api.position(it) }.getOrNull() } ?: lastPosition
+            val pos = runCatching { player.position() }.getOrNull() ?: lastPosition
             // A page the session has not adopted yet must not inherit the previous video's duration.
             val durationMs = if (livePage != null && livePage != page) 0L else duration.coerceAtLeast(0).toLong()
             return PlaybackSnapshot(
@@ -238,8 +292,7 @@ class SponsorPlayers(
 
         /** A review or undo is an explicit request to watch the segment, even if its marks are still loading. */
         fun seekForReview(expected: VideoPage, position: Long): Boolean {
-            val c = core.get() ?: return false
-            if (!live() || page != expected || director.get()?.let(api::page) != expected || position !in 0L until duration.toLong()) {
+            if (!live() || page != expected || player.page() != expected || position !in 0L until duration.toLong()) {
                 return false
             }
             cancelRecheck()
@@ -250,8 +303,7 @@ class SponsorPlayers(
             undoPrompt.dismiss()
             reviewTarget = if (!loaded) position.toInt() else null
             skipper.suppressAt(position.toInt())
-            api.seekTo(c, position.toInt())
-            return true
+            return player.seekTo(position.toInt())
         }
 
         private fun cancelRecheck() {
@@ -259,7 +311,7 @@ class SponsorPlayers(
             recheckPending = false
         }
 
-        private fun onTick(position: Int, length: Int) {
+        fun onTick(position: Int, length: Int) {
             if (!live()) {
                 if (wasLive || request != null) {
                     wasLive = false
@@ -270,9 +322,8 @@ class SponsorPlayers(
             wasLive = true
             syncPage(length)
             if (page == null || position < 0) return
-            val c = core.get() ?: return
             lastPosition = position
-            playback.sample(position, SystemClock.elapsedRealtime(), api.speed(c))
+            playback.sample(position, SystemClock.elapsedRealtime(), player.speed())
             if (duration <= 0 || (!loaded && all == Marks.NONE)) return
             dismissPromptIfOutside(position)
             if (maybeHandleHighlight(position, automaticOnly = true)) return
@@ -281,7 +332,7 @@ class SponsorPlayers(
                 if (playback.continuousIntro) skipper.allowLateIntro()
             }
             val step = skipper.step(position, playback.speed)
-            handleStep(c, step, position)
+            handleStep(step, position)
             if (step !is Step.Skip && step !is Step.Prompt && !prompt.isShowing && !undoPrompt.isShowing) {
                 maybeHandleHighlight(position, automaticOnly = false)
             }
@@ -295,13 +346,13 @@ class SponsorPlayers(
             }
         }
 
-        private fun handleStep(coreObj: Any, step: Step, position: Int) {
+        private fun handleStep(step: Step, position: Int) {
             when (step) {
                 is Step.Skip -> {
                     val segment = step.segment
-                    jump(coreObj, segment.category, position, segment.end, segment.start, segment.uuids)
+                    jump(segment.category, position, segment.end, segment.start, segment.uuids)
                 }
-                is Step.Prompt -> promptManualSkip(coreObj, step.segment)
+                is Step.Prompt -> promptManualSkip(step.segment)
                 is Step.Recheck -> if (!recheckPending) {
                     recheckPending = true
                     recheckAtPos = position
@@ -312,7 +363,7 @@ class SponsorPlayers(
         }
 
         private fun syncPage(length: Int = 0) {
-            val now = director.get()?.let(api::page)
+            val now = player.page()
             if (now != page) {
                 resetPage(now, length)
             } else if ((length > 0 && length != duration) || modes !== SponsorSkip.modesStamp) {
@@ -342,7 +393,7 @@ class SponsorPlayers(
             applyMarks(Marks.NONE, forceSkipperReset = true)
         }
 
-        private fun jump(coreObj: Any, category: SegmentCategory, from: Int, end: Int, back: Int, uuids: List<String>) {
+        private fun jump(category: SegmentCategory, from: Int, end: Int, back: Int, uuids: List<String>) {
             val current = page ?: return
             val to = minOf(end, duration)
             if (to <= from) return
@@ -352,7 +403,7 @@ class SponsorPlayers(
             promptedSegment = null
             prompt.dismiss()
             undoPrompt.dismiss()
-            api.seekTo(coreObj, to)
+            player.seekTo(to)
             val distance = (to - from).toLong()
             val report = SponsorSkip.reportViews
             val commit = Runnable {
@@ -379,7 +430,7 @@ class SponsorPlayers(
             if (shown) main.postDelayed(commit, UNDO_MS) else commit.run()
         }
 
-        private fun promptManualSkip(coreObj: Any, segment: Segment) {
+        private fun promptManualSkip(segment: Segment) {
             val activity = anyActivity()
             if (activity == null) {
                 anyContext()?.let { Toast.makeText(it, "进入${segment.category.label}片段", Toast.LENGTH_SHORT).show() }
@@ -400,10 +451,10 @@ class SponsorPlayers(
                     promptedSegment = null
                     if (gen != stateGeneration || !live()) return@guarded
                     if (SponsorSkip.mode(segment.category) != SegmentMode.MANUAL) return@guarded
-                    val currentPos = api.position(coreObj)
+                    val currentPos = player.position() ?: return@guarded
                     if (currentPos < segment.start || currentPos >= segment.end) return@guarded
-                    if (director.get()?.let(api::page) != page) return@guarded
-                    jump(coreObj, segment.category, currentPos, segment.end, segment.start, segment.uuids)
+                    if (player.page() != page) return@guarded
+                    jump(segment.category, currentPos, segment.end, segment.start, segment.uuids)
                 }
             }
         }
@@ -419,10 +470,9 @@ class SponsorPlayers(
             val valid = snapshot.highlights.firstOrNull {
                 it.timeMs - position > POI_MIN_AHEAD_MS
             } ?: return false
-            val coreObj = core.get() ?: return false
             if (automatic) {
                 poiHandledPage = currentPage
-                jump(coreObj, SegmentCategory.POI_HIGHLIGHT, position, valid.timeMs, position, listOf(valid.uuid))
+                jump(SegmentCategory.POI_HIGHLIGHT, position, valid.timeMs, position, listOf(valid.uuid))
                 return true
             }
             // Late or manual highlights wait until the current skip/undo button has cleared.
@@ -440,10 +490,10 @@ class SponsorPlayers(
                     if (gen != stateGeneration || !live()) return@guarded
                     val currentMode = SponsorSkip.mode(SegmentCategory.POI_HIGHLIGHT)
                     if (currentMode != SegmentMode.SKIP && currentMode != SegmentMode.MANUAL) return@guarded
-                    val currentPos = api.position(coreObj)
+                    val currentPos = player.position() ?: return@guarded
                     if (currentPos >= valid.timeMs) return@guarded
-                    if (director.get()?.let(api::page) != currentPage || valid !in snapshot.highlights) return@guarded
-                    jump(coreObj, SegmentCategory.POI_HIGHLIGHT, currentPos, valid.timeMs, currentPos, listOf(valid.uuid))
+                    if (player.page() != currentPage || valid !in snapshot.highlights) return@guarded
+                    jump(SegmentCategory.POI_HIGHLIGHT, currentPos, valid.timeMs, currentPos, listOf(valid.uuid))
                 }
             }
             return false
@@ -478,7 +528,7 @@ class SponsorPlayers(
                             retryAt = SystemClock.elapsedRealtime() + RETRY_MS
                             return@guarded
                         }
-                        if (director.get()?.let(api::page) != wanted) return@guarded
+                        if (player.page() != wanted) return@guarded
                         loaded = true
                         applyMarks(data.marks, forceSkipperReset = false)
                         announce(data.marks)
@@ -540,9 +590,14 @@ class SponsorPlayers(
             bars.forEach { it.get()?.invalidate() }
         }
 
-        private fun anyContext(): Context? = bars.firstNotNullOfOrNull { it.get()?.context }
+        private fun contexts(): Sequence<Context> = sequence {
+            player.context?.let { yield(it) }
+            for (bar in bars) bar.get()?.let { yield(it.context) }
+        }
 
-        private fun anyActivity(): Activity? = bars.firstNotNullOfOrNull { unwrapActivity(it.get()?.context) }
+        private fun anyContext(): Context? = contexts().firstOrNull()
+
+        private fun anyActivity(): Activity? = contexts().firstNotNullOfOrNull(::unwrapActivity)
     }
 
     private fun logFetchError(t: Throwable) {

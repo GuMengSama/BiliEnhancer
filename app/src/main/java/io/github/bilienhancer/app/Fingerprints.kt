@@ -19,6 +19,7 @@ import io.github.bilienhancer.core.STORY_SHOWN_IDS
 import io.github.bilienhancer.core.NEURONS_PAGE_VIEWS
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
 import io.github.bilienhancer.core.NEURONS_TRACK
+import io.github.bilienhancer.core.NewPage
 import io.github.bilienhancer.core.PlaySpeed
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
@@ -75,6 +76,33 @@ object Fingerprints {
                 returnType("void")
             }
         }
+        put(NewPage.progress.id) {
+            matcher {
+                name("invokeSuspend")
+                invokeMethods { add { name("<init>"); declaredClass { usingStrings("PlayerSeekPreviewRequest(cid=") } } }
+            }
+        }
+        put(NewPage.flatTrack.id) { matcher { flatTrack() } }
+        put(NewPage.roundTrack.id) { matcher { roundTrack() } }
+        put(NewPage.bar.id) {
+            matcher {
+                name("invoke")
+                paramCount(1)
+                invokeMethods {
+                    add { flatTrack() }
+                    add { roundTrack() }
+                }
+            }
+        }
+        put(NewPage.line.id) {
+            matcher {
+                declaredClass { methods { add { name("<init>"); callerMethods { add { usingStrings("SimpleProgressContent (") } } } } }
+                name("invoke")
+                paramCount(1)
+            }
+        }
+        put(NewPage.menu.id) { matcher { localMenuItems(params = 0) } }
+        put(NewPage.menuClick.id) { matcher { localMenuItems(params = 1) } }
         put(PlaySpeed.pressSpeed.id) { matcher { androidPressSpeed() } }
         put(PlaySpeed.kmpPressSpeed.id) { matcher { kmpPressSpeed() } }
         // The two config classes are twins, told apart by who reads the group.
@@ -904,6 +932,7 @@ object Fingerprints {
     private const val APP_LIST_HELPER = "com.bilibili.ad.comm.applist.AppListHelper"
     private const val AD_LOCATION_UTIL = "com.bilibili.ad.comm.utils.LocationUtil"
     private const val AD_FEE_FILES = "com.bilibili.ad.core.report.fee_mma.FilePersistence"
+    private const val DRAW_SCOPE = "androidx.compose.ui.graphics.drawscope.DrawScope"
     private const val BLOG = "tv.danmaku.android.log.BLog"
     private const val KNEURON = "kntr.base.neuron.KNeuron"
     private const val KNEURON_PAGE_TYPE = "kntr.base.neuron.IPlatformNeuron\$PageType"
@@ -942,6 +971,25 @@ object Fingerprints {
             }
             callerMethods { add(MethodMatcher()) }
         }
+    }
+
+    private fun MethodMatcher.flatTrack() {
+        modifiers(Modifier.STATIC)
+        paramTypes("float", DRAW_SCOPE, "float", "float", "float", "float", "long")
+        returnType("void")
+    }
+
+    private fun MethodMatcher.roundTrack() {
+        modifiers(Modifier.STATIC)
+        paramTypes("float", "float", "float", DRAW_SCOPE, "float", "float", "float", "float", "float", "long")
+        returnType("void")
+    }
+
+    /** The two items Bilibili adds to the 更多 panel by itself. */
+    private fun MethodMatcher.localMenuItems(params: Int) {
+        usingStrings("local-subtitle-settings", "local-offline-subtitle-switch")
+        paramCount(params)
+        returnType("void")
     }
 
     private fun MethodMatcher.androidPressSpeed() {

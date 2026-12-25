@@ -36,6 +36,9 @@ internal class VideoToolsTracker(
     private val api by lazy { PlayerApi(classLoader) }
     private val lock = Any()
     private val boundPlayers = WeakHashMap<Activity, VideoPlayer>()
+
+    /** The seek services of the new page whose player is bound. */
+    private val boundServices = WeakHashMap<Any, Unit>()
     private val playByPage = lruMap<VideoPage, CapturedPlayInfo>(CACHE_SIZE)
     private val playByAid = lruMap<Long, CapturedPlayInfo>(CACHE_SIZE)
     private val metaByBvid = lruMap<String, CapturedVideoMeta>(CACHE_SIZE)
@@ -64,6 +67,15 @@ internal class VideoToolsTracker(
         } catch (t: Throwable) {
             log.warn("video tools: failed to bind player container", t)
         }
+    }
+
+    override fun onProgress(step: Any) {
+        val service = NewPlayer.serviceOf(step)
+        if (synchronized(lock) { service in boundServices }) return
+        val player = NewPlayer(service)
+        val activity = player.activity ?: return
+        bind(activity, player)
+        synchronized(lock) { boundServices[service] = Unit }
     }
 
     fun bind(activity: Activity, player: VideoPlayer) {

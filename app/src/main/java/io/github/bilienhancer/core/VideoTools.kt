@@ -10,6 +10,9 @@ interface VideoObserver {
     fun onViewMeta(meta: CapturedVideoMeta)
 
     fun onSeekBar(bar: Any, container: Any)
+
+    /** The new page's player went one [step] on. */
+    fun onProgress(step: Any)
 }
 
 val videoAiSummarySetting = BoolSetting(
@@ -43,7 +46,7 @@ private fun <T : Any> observeReply(bytes: ByteArray, parse: (ByteArray) -> T?, n
 internal val videoTools = Feature(
     key = Features.VIDEO_TOOLS,
     title = "视频下载与数据",
-    summary = "入口在视频简介",
+    summary = "入口在视频简介，新版播放页在播放器「更多」里",
     category = Category.PLAYER,
     topic = Topic.PLAYER_DOWNLOAD,
     defaultOn = false,
@@ -76,5 +79,6 @@ internal val videoTools = Feature(
             obs.onSeekBar(checkNotNull(call.receiver), checkNotNull(call.args[0]))
             Outcome.Watched
         },
+        newPlayerRule { step, _ -> VideoTools.observer?.onProgress(step) },
     ) + videoEntryRules,
 )

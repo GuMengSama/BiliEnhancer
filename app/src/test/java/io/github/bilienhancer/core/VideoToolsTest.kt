@@ -133,6 +133,7 @@ class VideoToolsTest {
 
             override fun onViewMeta(meta: CapturedVideoMeta) = Unit
             override fun onSeekBar(bar: Any, container: Any) = Unit
+            override fun onProgress(step: Any) = Unit
         }
         try {
             val rule = videoTools.rules.filterIsInstance<Rule.Moss>().first { it.rpc.endsWith("/PlayViewUnite") }
@@ -307,6 +308,7 @@ class VideoToolsTest {
             }
 
             override fun onSeekBar(bar: Any, container: Any) = Unit
+            override fun onProgress(step: Any) = Unit
         }) {
             assertArrayEquals(bytes, mossRule("/PlayViewUnite").edit(bytes))
             assertArrayEquals(bytes, mossRule("/PlayView").edit(bytes))
@@ -335,6 +337,7 @@ class VideoToolsTest {
             override fun onPlayView(info: CapturedPlayInfo): Unit = error("observer bug")
             override fun onViewMeta(meta: CapturedVideoMeta) = Unit
             override fun onSeekBar(bar: Any, container: Any) = Unit
+            override fun onProgress(step: Any) = Unit
         }) {
             assertArrayEquals(bytes, mossRule("/PlayViewUnite").edit(bytes))
         }
@@ -384,6 +387,7 @@ class VideoToolsTest {
 
             override fun onViewMeta(meta: CapturedVideoMeta) = Unit
             override fun onSeekBar(bar: Any, container: Any) = Unit
+            override fun onProgress(step: Any) = Unit
         }) {
             val call = router.prepareMoss("${Playerunite.PLAYURL_SERVICE}/PlayView", request)!!
             assertArrayEquals(request, call.request)

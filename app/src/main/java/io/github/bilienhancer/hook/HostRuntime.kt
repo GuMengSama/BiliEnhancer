@@ -26,8 +26,8 @@ import java.util.concurrent.TimeUnit
 private const val SPONSOR_SKIPPED_MS = "sponsor_skipped_ms"
 
 /** An entry whose [open] says so when it fails, because a tap without any response looks like a missed one. */
-internal fun descLinkEntry(label: String, log: Logger, isEnabled: () -> Boolean, open: (Activity) -> Unit) =
-    DescLinkEntry(label, isEnabled) { activity ->
+internal fun descLinkEntry(label: String, icon: String, log: Logger, isEnabled: () -> Boolean, open: (Activity) -> Unit) =
+    DescLinkEntry(label, icon, isEnabled) { activity ->
         try {
             open(activity)
         } catch (t: Throwable) {
@@ -100,8 +100,9 @@ class HostRuntime(
     private val videoDescLinks by lazy {
         VideoDescLinks(
             titleBadge = sponsorPlayers.titleBadge,
+            log = log,
             entries = listOf(
-                descLinkEntry("视频数据", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
+                descLinkEntry("视频数据", "playdata-square-line@500", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
                     VideoToolsDialogs.showVideoStats(
                         activity = activity,
                         tracker = videoToolsTracker,
@@ -109,13 +110,13 @@ class HostRuntime(
                         log = log,
                     )
                 },
-                descLinkEntry("下载视频", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
+                descLinkEntry("下载视频", "arrow-download-down-line@500", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
                     VideoToolsDialogs.showDownload(activity, videoToolsTracker, log)
                 },
-                descLinkEntry("AI 总结", log, { router.live(Features.VIDEO_TOOLS) && VideoTools.aiSummaryEnabled }) { activity ->
+                descLinkEntry("AI 总结", "original-text-line@500", log, { router.live(Features.VIDEO_TOOLS) && VideoTools.aiSummaryEnabled }) { activity ->
                     VideoToolsDialogs.showAiSummary(activity, videoToolsTracker, log)
                 },
-                descLinkEntry("空降助手", log, { router.live(Features.SPONSOR_SKIP) }) { activity ->
+                descLinkEntry("空降助手", "skip-beginning-end-line@500", log, { router.live(Features.SPONSOR_SKIP) }) { activity ->
                     SponsorDialogs.showSegmentList(
                         activity = activity,
                         snapshot = sponsorPlayers.currentSnapshot(activity),
