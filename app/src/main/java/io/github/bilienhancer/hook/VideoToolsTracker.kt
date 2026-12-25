@@ -11,13 +11,11 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.VideoObserver
 import io.github.bilienhancer.core.VideoPage
 import io.github.bilienhancer.core.VideoToolsCodec
-import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /** Resolved video identity and passively captured stream/archive metadata for one detail activity. */
 internal data class VideoPageContext(
     val bvid: String,
-    val aid: Long,
     val cid: Long,
     val meta: CapturedVideoMeta?,
     val playInfo: CapturedPlayInfo?,
@@ -35,14 +33,9 @@ internal class VideoToolsTracker(
     private val log: Logger,
     private val fallbackSnapshot: (Activity) -> PlaybackSnapshot?,
 ) : VideoObserver {
-    private class BoundPlayer(
-        val core: WeakReference<Any>,
-        val director: WeakReference<Any>,
-    )
-
     private val api by lazy { PlayerApi(classLoader) }
     private val lock = Any()
-    private val boundPlayers = WeakHashMap<Activity, BoundPlayer>()
+    private val boundPlayers = WeakHashMap<Activity, VideoPlayer>()
     private val playByPage = lruMap<VideoPage, CapturedPlayInfo>(CACHE_SIZE)
     private val playByAid = lruMap<Long, CapturedPlayInfo>(CACHE_SIZE)
     private val metaByBvid = lruMap<String, CapturedVideoMeta>(CACHE_SIZE)
@@ -67,38 +60,27 @@ internal class VideoToolsTracker(
         val view = bar as? View ?: return
         val activity = unwrapActivity(view.context) ?: return
         try {
-            val bound = BoundPlayer(
-                core = WeakReference(api.core(container)),
-                director = WeakReference(api.director(container)),
-            )
-            synchronized(lock) {
-                boundPlayers[activity] = bound
-            }
+            bind(activity, OldPlayer(api, container))
         } catch (t: Throwable) {
             log.warn("video tools: failed to bind player container", t)
         }
     }
 
+    fun bind(activity: Activity, player: VideoPlayer) {
+        synchronized(lock) { boundPlayers[activity] = player }
+    }
+
     /** Seeks the player attached to [activity] to [positionMs]. Returns true when a bound player handled it. */
     fun seekTo(activity: Activity, expectedBvid: String, expectedCid: Long, positionMs: Long): Boolean {
         val bound = synchronized(lock) { boundPlayers[activity] } ?: return false
-        fun invalidate(): Boolean {
-            synchronized(lock) {
-                if (boundPlayers[activity] === bound) boundPlayers.remove(activity)
-            }
-            return false
-        }
-        if (positionMs !in 0L..Int.MAX_VALUE.toLong()) return invalidate()
-        val core = bound.core.get() ?: return invalidate()
+        if (positionMs !in 0L..Int.MAX_VALUE.toLong()) return false
         return try {
-            val page = bound.director.get()?.let(api::page) ?: return invalidate()
-            if (Bvid.of(page.aid) != expectedBvid || (expectedCid > 0L && page.cid != expectedCid)) return invalidate()
-            if (synchronized(lock) { boundPlayers[activity] !== bound }) return false
-            api.seekTo(core, positionMs.toInt())
-            true
+            val page = bound.page() ?: return false
+            if (Bvid.of(page.aid) != expectedBvid || (expectedCid > 0L && page.cid != expectedCid)) return false
+            bound.seekTo(positionMs.toInt())
         } catch (t: Throwable) {
             log.warn("video tools: seekTo($positionMs) failed", t)
-            invalidate()
+            false
         }
     }
 
@@ -148,7 +130,6 @@ internal class VideoToolsTracker(
 
             return VideoPageContext(
                 bvid = bvid,
-                aid = aid.takeIf { it > 0L } ?: meta?.aid ?: playInfo?.aid ?: 0L,
                 cid = cid.takeIf { it > 0L } ?: playInfo?.cid ?: 0L,
                 meta = meta,
                 playInfo = playInfo,
@@ -166,14 +147,8 @@ internal class VideoToolsTracker(
 
     private fun livePlaybackOf(activity: Activity): LivePlayback? {
         val bound = synchronized(lock) { boundPlayers[activity] } ?: return null
-        val director = bound.director.get() ?: return null
-        val page = runCatching { api.page(director) }.getOrNull() ?: return null
-        val core = bound.core.get()
-        val quality = core?.let(api::currentQuality) ?: 0
-        val audioId = core?.let(api::currentAudioStream) ?: 0
-        val videoUrl = core?.let { api.currentPlayUrl(it, false) }.orEmpty()
-        val audioUrl = core?.let { api.currentPlayUrl(it, true) }.orEmpty()
-        return LivePlayback(page, quality, audioId, videoUrl, audioUrl)
+        val page = runCatching { bound.page() }.getOrNull() ?: return null
+        return LivePlayback(page, bound.quality, bound.audioStream, bound.playUrl(audio = false), bound.playUrl(audio = true))
     }
 
     private class IntentIdentity(val bvid: String?, val aid: Long?, val cid: Long?)

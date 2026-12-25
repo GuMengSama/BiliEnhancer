@@ -1,0 +1,42 @@
+package io.github.bilienhancer.hook
+
+import android.app.Activity
+import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.RecordingLogger
+import io.github.bilienhancer.core.VideoPage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VideoToolsTrackerTest {
+    private class FakePlayer(var loaded: VideoPage?) : VideoPlayer {
+        val seeks = ArrayList<Int>()
+        override fun page() = loaded
+        override fun position() = 0
+        override fun speed() = 1f
+        override fun seekTo(ms: Int): Boolean = seeks.add(ms)
+    }
+
+    private val first = VideoPage(170_001L, 1L)
+    private val second = VideoPage(170_002L, 2L)
+    private val activity = Activity()
+    private val tracker = VideoToolsTracker(testLoader, RecordingLogger()) { null }
+
+    private fun seek(page: VideoPage, ms: Long) = tracker.seekTo(activity, Bvid.of(page.aid), page.cid, ms)
+
+    @Test
+    fun aStaleTimestampIsRefusedAndTheNextOneStillSeeks() {
+        val player = FakePlayer(first)
+        tracker.bind(activity, player)
+        player.loaded = second
+        assertFalse(seek(first, 5_000))
+        assertFalse(seek(second, -1))
+        assertTrue(seek(second, 7_000))
+        player.loaded = null
+        assertFalse(seek(second, 8_000))
+        player.loaded = second
+        assertTrue(seek(second, 9_000))
+        assertEquals(listOf(7_000, 9_000), player.seeks)
+    }
+}
