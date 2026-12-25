@@ -50,6 +50,65 @@ class VideoQualityTest {
         assertFalse(ProtoMessage.parse(router.applyMoss(unite, reply)).has(7))
     }
 
+    private fun uniteRequest(
+        spmid: String = "",
+        fromSpmid: String = "",
+        fromScene: String = "",
+        extra: Map<String, String> = emptyMap(),
+    ): ByteArray = proto {
+        message(1) { varint(3, 32) }
+        if (spmid.isNotEmpty()) string(2, spmid)
+        if (fromSpmid.isNotEmpty()) string(3, fromSpmid)
+        for ((k, v) in extra) {
+            message(4) { string(1, k); string(2, v) }
+        }
+        if (fromScene.isNotEmpty()) string(8, fromScene)
+    }
+
+    @Test fun historyAndNormalEntriesFromStoryAreSteeredWhileVerticalStoryRequestsAreSkipped() {
+        enable()
+        val reply = proto { message(1) { varint(1, 32); video(32, 100); video(80, 500) } }
+        // History spmid ("main.my-history.0.0") must not be mistaken for vertical story playback.
+        for (req in listOf(
+            uniteRequest(spmid = "united.player-video-detail.0.0", fromSpmid = "main.my-history.0.0", fromScene = "normal"),
+            uniteRequest(fromSpmid = "main.my-history.0.0"),
+            uniteRequest(
+                spmid = "united.player-video-detail.0.0",
+                fromSpmid = "main.ugc-video-detail-vertical.0.0",
+                fromScene = "normal",
+                extra = mapOf("from_spmid" to "main.ugc-video-detail-vertical.0.0", "history_id" to "42"),
+            ),
+        )) {
+            val prepared = router.prepareMoss(unite, req)!!
+            assertEquals(127L, ProtoMessage.parse(prepared.request).message(1)!!.varint(3))
+            assertEquals(80L, ProtoMessage.parse(prepared.reply(reply)).message(1)!!.varint(1))
+        }
+        val legacyHistory = proto { varint(3, 32); string(9, "main.ugc-video-detail.0.0"); string(10, "main.my-history.0.0") }
+        assertEquals(127L, ProtoMessage.parse(router.prepareMoss(legacy, legacyHistory)!!.request).varint(3))
+
+        // Real 9.21/9.25 vertical video sources stay excluded.
+        for (storyReq in listOf(
+            uniteRequest(spmid = "main.ugc-video-detail-vertical.0.0", fromSpmid = "main.my-history.0.0", fromScene = "story"),
+            uniteRequest(spmid = "main.ugc-video-detail-verticalspace.0.0", fromScene = "story"),
+            uniteRequest(spmid = "ad.ugc-video-detail-vertical.0.0"),
+            uniteRequest(spmid = "main.ugc-video-detail-vertical.0.0", extra = mapOf("story_video_bg_play_listen" to "1")),
+            uniteRequest(extra = mapOf("story_video_bg_play_listen" to "")),
+            uniteRequest(extra = mapOf("from_scene" to "story")),
+            uniteRequest(spmid = "main.story-feed.0.0"),
+            uniteRequest(fromScene = "story"),
+            uniteRequest(fromSpmid = "main.ugc-video-detail-vertical.multi-p.0"),
+        )) {
+            val call = router.prepareMoss(unite, storyReq)!!
+            // VideoQuality sat out the call, leaving both request and reply untouched.
+            assertEquals(32L, ProtoMessage.parse(call.request).message(1)!!.varint(3))
+            assertEquals(32L, ProtoMessage.parse(call.reply(reply)).message(1)!!.varint(1))
+        }
+        val legacyStory = proto { varint(3, 32); string(9, "main.ugc-video-detail-vertical.0.0") }
+        assertEquals(32L, ProtoMessage.parse(router.prepareMoss(legacy, legacyStory)!!.request).varint(3))
+        val legacyStoryNamed = proto { varint(3, 32); string(9, "main.story-feed.0.0") }
+        assertEquals(32L, ProtoMessage.parse(router.prepareMoss(legacy, legacyStoryNamed)!!.request).varint(3))
+    }
+
     @Test fun trialSyncOnlyUnlocksActualStreamsAndTheirPanelEntries() {
         val reply = proto {
             message(7) { varint(1, 1) }

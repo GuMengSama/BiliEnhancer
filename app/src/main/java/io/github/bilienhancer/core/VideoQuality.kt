@@ -1,6 +1,7 @@
 package io.github.bilienhancer.core
 
 import io.github.bilienhancer.core.Playerunite.DashVideo
+import io.github.bilienhancer.core.Playerunite.ExtraContentEntry
 import io.github.bilienhancer.core.Playerunite.LegacyPlayViewReq
 import io.github.bilienhancer.core.Playerunite.MultiDashVideo
 import io.github.bilienhancer.core.Playerunite.PlayViewUniteReply
@@ -67,11 +68,33 @@ internal object VideoQuality {
         return request.toByteArray()
     }
 
+    private val storyToken = Regex("""(?i)(?:^|[^a-z0-9])story(?:[^a-z0-9]|$)""")
+    private val verticalSpmid = Regex("""(?i)(?:^|\.)ugc-video-detail-vertical(?:space)?(?:\.|$)""")
+
+    private fun isStorySpmid(value: String?): Boolean =
+        !value.isNullOrEmpty() && (verticalSpmid.containsMatchIn(value) || storyToken.containsMatchIn(value))
+
+    private fun isStoryScene(value: String?): Boolean =
+        !value.isNullOrEmpty() && storyToken.containsMatchIn(value)
+
+    private fun isStoryExtra(entry: ProtoMessage): Boolean {
+        val key = entry.string(ExtraContentEntry.KEY).orEmpty()
+        if (storyToken.containsMatchIn(key)) return true
+        if (key.equals("from_spmid", ignoreCase = true)) return false
+        return isStorySpmid(entry.string(ExtraContentEntry.VALUE))
+    }
+
     private fun ProtoMessage.isStory(unite: Boolean): Boolean {
-        fun story(field: Int) = string(field)?.contains("story", ignoreCase = true) == true
-        if (!unite) return story(LegacyPlayViewReq.SPMID) || story(LegacyPlayViewReq.FROM_SPMID)
-        return story(PlayViewUniteReq.SPMID) || story(PlayViewUniteReq.FROM_SPMID) || story(PlayViewUniteReq.FROM_SCENE) ||
-            strings(PlayViewUniteReq.EXTRA_CONTENT).any { it.contains("story", ignoreCase = true) }
+        if (!unite) {
+            val spmid = string(LegacyPlayViewReq.SPMID)
+            return isStorySpmid(spmid) || (spmid.isNullOrBlank() && isStorySpmid(string(LegacyPlayViewReq.FROM_SPMID)))
+        }
+        val spmid = string(PlayViewUniteReq.SPMID)
+        val scene = string(PlayViewUniteReq.FROM_SCENE)
+        return isStorySpmid(spmid) ||
+            isStoryScene(scene) ||
+            (spmid.isNullOrBlank() && scene.isNullOrBlank() && isStorySpmid(string(PlayViewUniteReq.FROM_SPMID))) ||
+            messages(PlayViewUniteReq.EXTRA_CONTENT).any(::isStoryExtra)
     }
 
     private fun editReply(bytes: ByteArray, unite: Boolean): ByteArray = ProtoMessage.edit(bytes) { reply ->
