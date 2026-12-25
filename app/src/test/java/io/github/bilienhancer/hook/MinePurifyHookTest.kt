@@ -134,6 +134,48 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun aLateAppearingTopBarButtonUpdatesItsRecordStaysInSnapshotAndRestoresVisible() {
+        for (initial in listOf(View.INVISIBLE, View.GONE)) {
+            for (viaRelayout in listOf(true, false)) {
+                val sender = RecordingMineSender(pageLog)
+                val scan = MineView(hostContext(), View.VISIBLE)
+                val answer = MineView(hostContext(), initial)
+                val root = MineView(hostContext(), View.VISIBLE)
+                val views = mapOf(
+                    MineBlock.SCAN.viewIdName!! to scan,
+                    MineBlock.ANSWER.viewIdName!! to answer,
+                )
+                val page = Page(views = views, sender = sender, post = true)
+                page.hook.start()
+                page.install()
+                val fragment = page.fragment().also { it.view = root }
+                val mine = account(group(item("历史记录", HISTORY), item("设置", SettingsPoints.MINE_PREFERENCE_URI)))
+                page.show(MineBlock.ANSWER.token)
+
+                // First pass: answer is not visible yet, so it is absent from the snapshot.
+                page.open(mine, fragment)
+                assertEquals(View.GONE, answer.shown)
+                assertEquals(listOf(MineBlock.SCAN), page.hook.snapshot()!!.topBar)
+
+                // The host makes answer visible later; either relayout or a refresh sees it.
+                answer.shown = View.VISIBLE
+                if (viaRelayout) root.relayout() else page.open(mine, fragment)
+
+                val label = "initial=$initial, viaRelayout=$viaRelayout"
+                assertEquals(label, View.GONE, answer.shown)
+                assertEquals(label, listOf(MineBlock.SCAN, MineBlock.ANSWER), page.hook.snapshot()!!.topBar)
+                assertEquals(label, listOf(MineBlock.SCAN, MineBlock.ANSWER), sender.snapshots.last().topBar)
+
+                // A later refresh still keeps answer in the snapshot, and unhiding restores View.VISIBLE.
+                page.open(mine, fragment)
+                assertEquals(label, listOf(MineBlock.SCAN, MineBlock.ANSWER), page.hook.snapshot()!!.topBar)
+                page.show("")
+                assertEquals(label, View.VISIBLE, answer.shown)
+            }
+        }
+    }
+
+    @Test
     fun snapshotCapturesTheRealPageAndSkipsAnUnchangedRefresh() {
         var clock = 10L
         val sender = RecordingMineSender(pageLog)

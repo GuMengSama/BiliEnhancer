@@ -436,7 +436,15 @@ class MinePurifyHook(
         } catch (_: Throwable) {
             null
         } ?: return false
-        val natural = synchronized(naturalVisibility) { naturalVisibility[view] } ?: view.visibility
+        val current = view.visibility
+        val natural = synchronized(naturalVisibility) {
+            if (current != View.GONE && view in naturalVisibility) {
+                naturalVisibility[view] = current
+                current
+            } else {
+                naturalVisibility[view] ?: current
+            }
+        }
         return natural == View.VISIBLE
     }
 
@@ -641,7 +649,22 @@ class MinePurifyHook(
     }
 
     private fun rehide(root: View) {
-        enforce(root, restore = false)
+        if (enforce(root, restore = false).changed) refreshFixedSnapshot(root)
+    }
+
+    private fun refreshFixedSnapshot(root: View) {
+        val previous = latest ?: return
+        val nextTopBar = topBar(root)
+        val nextVip = hasVipBanner(root)
+        if (nextTopBar == previous.topBar && nextVip == previous.hasVipBanner) return
+        val updated = previous.copy(
+            topBar = nextTopBar,
+            hasVipBanner = nextVip,
+            capturedAt = now().coerceAtLeast(0L),
+        )
+        latest = updated
+        snapshotSender?.send(updated)
+        publishIcons(root, updated)
     }
 
     private fun enforce(root: View, restore: Boolean): FixedEffect {
@@ -658,11 +681,12 @@ class MinePurifyHook(
             } ?: continue
             val shouldHide = hide && block.token in hidden
             if (shouldHide) {
+                val current = view.visibility
                 synchronized(naturalVisibility) {
-                    if (view !in naturalVisibility) naturalVisibility[view] = view.visibility
+                    if (view !in naturalVisibility || current != View.GONE) naturalVisibility[view] = current
                 }
                 holding = true
-                if (view.visibility != View.GONE) {
+                if (current != View.GONE) {
                     view.visibility = View.GONE
                     changed = true
                 }
