@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -57,6 +58,29 @@ private sealed interface AccountSubDialog {
     data class ConfirmChange(val newId: String, val warning: String?) : AccountSubDialog
 }
 
+private val SubDialogSaver = Saver<AccountSubDialog, ArrayList<String>>(
+    save = { dialog ->
+        when (dialog) {
+            AccountSubDialog.None -> arrayListOf("none")
+            AccountSubDialog.Username -> arrayListOf("username")
+            AccountSubDialog.ShowPrivateId -> arrayListOf("show")
+            AccountSubDialog.ChangePrivateId -> arrayListOf("change")
+            is AccountSubDialog.ConfirmChange -> arrayListOf("confirm", dialog.newId, dialog.warning.orEmpty())
+        }
+    },
+    restore = { saved ->
+        when (saved.firstOrNull()) {
+            "username" -> AccountSubDialog.Username
+            "show" -> AccountSubDialog.ShowPrivateId
+            "change" -> AccountSubDialog.ChangePrivateId
+            "confirm" -> saved.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let {
+                AccountSubDialog.ConfirmChange(it, saved.getOrNull(2)?.takeIf { w -> w.isNotEmpty() })
+            } ?: AccountSubDialog.None
+            else -> AccountSubDialog.None
+        }
+    },
+)
+
 private sealed interface AccountStats {
     data object Loading : AccountStats
     data class Loaded(val publicId: String, val info: SponsorUserInfo) : AccountStats
@@ -74,8 +98,8 @@ internal fun SponsorAccountPreference(
     val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var showMain by rememberSaveable { mutableStateOf(false) }
-    var subDialog by remember { mutableStateOf<AccountSubDialog>(AccountSubDialog.None) }
-    var activeId by remember(storedPrivateId) { mutableStateOf(storedPrivateId.trim()) }
+    var subDialog by rememberSaveable(stateSaver = SubDialogSaver) { mutableStateOf<AccountSubDialog>(AccountSubDialog.None) }
+    var activeId by rememberSaveable(storedPrivateId) { mutableStateOf(storedPrivateId.trim()) }
     var reloadSeq by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf<AccountStats>(AccountStats.Loading) }
 
@@ -227,9 +251,15 @@ private fun UsernameSubDialog(
 ) {
     val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var name by remember(show) { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var busy by remember(show) { mutableStateOf(false) }
-    var error by remember(show) { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(show) {
+        if (!show) {
+            name = ""
+            error = null
+        }
+    }
 
     OverlayDialog(show = show, title = "设置用户名", onDismissRequest = { if (!busy) onDismiss() }) {
         TextField(
@@ -312,8 +342,14 @@ private fun ChangePrivateIdSubDialog(
     onDismiss: () -> Unit,
     onRequestConfirm: (String, String?) -> Unit,
 ) {
-    var typed by remember(show) { mutableStateOf("") }
-    var error by remember(show) { mutableStateOf<String?>(null) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(show) {
+        if (!show) {
+            typed = ""
+            error = null
+        }
+    }
 
     OverlayDialog(
         show = show,

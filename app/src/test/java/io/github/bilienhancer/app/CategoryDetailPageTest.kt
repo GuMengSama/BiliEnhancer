@@ -7,14 +7,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.Category
@@ -26,6 +29,7 @@ import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.presetLabels
 import io.github.bilienhancer.core.section
 import io.github.bilienhancer.core.sections
+import io.github.bilienhancer.core.sponsorAccountSetting
 import io.github.bilienhancer.net.SponsorHttp
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,6 +71,60 @@ class CategoryDetailPageTest {
         assertTrue(dialogs.isNotEmpty())
         val lost = dialogs.filterNot { (category, dialog) -> survivesRotation(category, dialog) }
         assertEquals(emptyList<String>(), lost.map { (category, dialog) -> "${category.title} / ${dialog.title}" })
+    }
+
+    @Test
+    fun unsavedTextInALowEditDialogSurvivesRotation() {
+        val region = section(Features.all, Category.REGION)!!
+        val lowText = region.rows.filterIsInstance<Row.Text>().last()
+        val lowTitle = lowText.setting.title
+        val customOption = presetLabels(lowText.setting).last().takeIf { lowText.setting.presets.isNotEmpty() }
+
+        RuntimeEnvironment.setQualifiers(PORTRAIT)
+        ActivityScenario.launch<PageActivity>(Intent(app, PageActivity::class.java).putExtra(CATEGORY, Category.REGION.name)).use { page ->
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(lowTitle))
+            val closed = shown(lowTitle)
+            compose.onAllNodesWithText(lowTitle).onFirst().performClick()
+            customOption?.let { compose.onAllNodesWithText(it).onLast().performScrollTo().performClick() }
+            compose.onNode(hasSetTextAction()).performTextInput("https://draft.example.com")
+
+            RuntimeEnvironment.setQualifiers(LANDSCAPE)
+            page.recreate()
+            assertEquals("$lowTitle stays open", closed + 1, shown(lowTitle))
+            assertEquals("unsaved text survives", 1, shown("https://draft.example.com"))
+        }
+    }
+
+    @Test
+    fun sponsorAccountSubDialogsAndUnsavedTextSurviveRotation() {
+        val accountTitle = sponsorAccountSetting.title
+        RuntimeEnvironment.setQualifiers(PORTRAIT)
+        ActivityScenario.launch<PageActivity>(Intent(app, PageActivity::class.java).putExtra(CATEGORY, Category.PLAYER.name)).use { page ->
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(accountTitle))
+            compose.onAllNodesWithText(accountTitle).onFirst().performClick()
+
+            compose.onNodeWithText("设置用户名").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("draft-user")
+            RuntimeEnvironment.setQualifiers(LANDSCAPE)
+            page.recreate()
+            assertEquals("username dialog stays open", 2, shown("设置用户名"))
+            assertEquals("unsaved username survives", 1, shown("draft-user"))
+
+            compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithText("更换私人 ID").performClick()
+            val candidateId = "a".repeat(32)
+            compose.onNode(hasSetTextAction()).performTextInput(candidateId)
+            RuntimeEnvironment.setQualifiers(PORTRAIT)
+            page.recreate()
+            assertEquals("change id dialog stays open", 2, shown("更换私人 ID"))
+            assertEquals("unsaved id survives", 1, shown(candidateId))
+
+            compose.onNodeWithText("保存").performClick()
+            assertEquals("confirm dialog opens", 1, shown("确认更换私人 ID"))
+            RuntimeEnvironment.setQualifiers(LANDSCAPE)
+            page.recreate()
+            assertEquals("confirm dialog stays open", 1, shown("确认更换私人 ID"))
+        }
     }
 
     private fun survivesRotation(category: Category, dialog: Dialog): Boolean {
