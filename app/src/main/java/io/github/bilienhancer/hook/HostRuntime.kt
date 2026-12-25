@@ -15,6 +15,7 @@ import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Router
 import io.github.bilienhancer.core.SpeedLockHost
 import io.github.bilienhancer.core.SponsorSkip
+import io.github.bilienhancer.core.VideoEntriesHost
 import io.github.bilienhancer.core.VideoTools
 import io.github.libxposed.api.XposedModule
 import java.io.File
@@ -98,9 +99,7 @@ class HostRuntime(
     }
     private val videoDescLinks by lazy {
         VideoDescLinks(
-            xposed = module,
             titleBadge = sponsorPlayers.titleBadge,
-            log = log,
             entries = listOf(
                 descLinkEntry("视频数据", log, { router.live(Features.VIDEO_TOOLS) }) { activity ->
                     VideoToolsDialogs.showVideoStats(
@@ -171,7 +170,7 @@ class HostRuntime(
             SpeedLockHost.tell = { text -> ReportSender.currentApplication()?.let { Toast.makeText(it, text, Toast.LENGTH_SHORT).show() } }
             config.subscribe(sponsorPlayers::refreshTitleBadges)
             VideoTools.observer = videoToolsTracker
-            videoDescLinks.ensureInstalled()
+            VideoEntriesHost.entries = videoDescLinks
         }
         step("live links") { guardLiveLinks(module, log) { router.live(Features.SEARCH_INPUT_REPORT) } }
         step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) } }
@@ -193,7 +192,6 @@ class HostRuntime(
 
     private fun onRemoteChange() {
         scanner.onChange(remoteConfig.string(Contract.KEY_REPORT_REQUEST))
-        step("video desc links") { videoDescLinks.ensureInstalled() }
     }
 
     private fun simulatedRename(): Set<String> =

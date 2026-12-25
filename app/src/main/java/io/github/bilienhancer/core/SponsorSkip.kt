@@ -97,5 +97,5 @@ internal val sponsorSkip = Feature(
         Rule.Method(MethodRef(FUNCTION_WIDGET, "onWidgetShow")) { call ->
             if (SponsorSkip.players?.functionWidget(checkNotNull(call.receiver)) == true) Outcome.Watched else Outcome.Proceed
         },
-    ),
+    ) + videoEntryRules,
 )

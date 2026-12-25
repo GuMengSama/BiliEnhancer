@@ -12,12 +12,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.TextView
-import io.github.bilienhancer.core.Logger
-import io.github.libxposed.api.XposedInterface
+import io.github.bilienhancer.core.VideoEntries
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** One clickable inline link appended to the video detail description TextView. */
 internal class DescLinkEntry(
@@ -31,49 +29,19 @@ internal class DescLinkEntry(
  * TextView inside video detail activities. The same hook handles the full-video badge on the title.
  *
  * Uses a non-invasive touch listener that only consumes taps landing inside an appended link span, leaving
- * Bilibili's own expand/collapse, click listeners, and long-press text selection untouched. Installed lazily on
- * Android's `TextView.setText(CharSequence, BufferType)` only once at least one entry is enabled.
+ * Bilibili's own expand/collapse, click listeners, and long-press text selection untouched.
  */
 internal class VideoDescLinks(
-    private val xposed: XposedInterface,
-    private val log: Logger,
     private val entries: List<DescLinkEntry>,
     private val titleBadge: SponsorTitleBadge,
-) {
-    private val attempted = AtomicBoolean(false)
+) : VideoEntries {
     private val viewKinds = ConcurrentHashMap<Int, Kind>()
     private val detailClassCache = WeakHashMap<Class<*>, Boolean>()
     private val decoratedPerActivity = WeakHashMap<Activity, WeakReference<TextView>>()
 
-    private fun anyEnabled(): Boolean = entries.any { it.isEnabled() }
-
-    fun ensureInstalled() {
-        if (!anyEnabled()) return
-        // One-shot install attempt: do not retry and spam warnings on every config change if hooking fails.
-        if (!attempted.compareAndSet(false, true)) return
-        try {
-            val method = TextView::class.java.getMethod(
-                "setText",
-                CharSequence::class.java,
-                TextView.BufferType::class.java,
-            )
-            xposed.hook(method).intercept { chain ->
-                if (!anyEnabled()) return@intercept chain.proceed()
-                val rewritten = tryRewrite(chain.thisObject as? TextView, chain.args.firstOrNull() as? CharSequence)
-                if (rewritten != null) {
-                    chain.proceed(arrayOf(rewritten, chain.args[1]))
-                } else {
-                    chain.proceed()
-                }
-            }
-            log.info("video desc: description link hook installed")
-        } catch (t: Throwable) {
-            log.warn("video desc: failed to install description link hook", t)
-        }
-    }
-
-    private fun tryRewrite(tv: TextView?, text: CharSequence?): CharSequence? {
-        if (tv == null || text == null || tv.id == View.NO_ID) return null
+    override fun rewrite(view: Any, text: CharSequence): CharSequence? {
+        val tv = view as TextView
+        if (tv.id == View.NO_ID) return null
         val kind = viewKind(tv)
         if (kind == Kind.OTHER) return null
         val activity = unwrapActivity(tv.context) ?: return null

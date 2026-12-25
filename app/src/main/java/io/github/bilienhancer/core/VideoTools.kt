@@ -76,5 +76,5 @@ internal val videoTools = Feature(
             obs.onSeekBar(checkNotNull(call.receiver), checkNotNull(call.args[0]))
             Outcome.Watched
         },
-    ),
+    ) + videoEntryRules,
 )
