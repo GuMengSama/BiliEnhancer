@@ -128,7 +128,6 @@ internal object Viewunite {
         const val SEASON_ID = 1
         const val TITLE = 2
         const val SEASON_TITLE = 3
-        const val IS_NEW = 4
         const val COVER = 5
         const val LINK = 9
     }
