@@ -299,7 +299,7 @@ class PrivacyTest {
     @Test
     fun privacyProtectionsReachEveryProcessTheyCanLeakFrom() {
         for (process in Contract.SUBPROCESSES) {
-            assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList, storyPrivacy, crashPrivacy, crashNavigationPrivacy), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
+            assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList, storyPrivacy, deviceFingerprint, crashPrivacy, crashNavigationPrivacy), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
         }
     }
 

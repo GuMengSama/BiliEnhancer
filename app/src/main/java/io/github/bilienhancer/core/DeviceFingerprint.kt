@@ -1,0 +1,132 @@
+package io.github.bilienhancer.core
+
+import java.lang.reflect.Modifier
+
+private const val CONTEXT = "android.content.Context"
+private const val MAP = "java.util.Map"
+
+/** The Runnable that posts the encrypted fingerprint to `/x/resource/fingerprint` and puts itself back in line on a failure. */
+internal val FINGERPRINT_UPLOAD = MethodRef("jy52", "run")
+
+/** Collects what risk control reports. (api, atStartup, methods, files, continuation), and null means nothing to report. */
+internal val RISK_COLLECT = MethodRef(
+    "com.bilibili.gripper.riskcontrol.FingerPrintReporterImpl", "collect",
+    listOf("java.lang.String", "boolean", "java.lang.String", "java.lang.String", "kotlin.coroutines.Continuation"),
+)
+
+/** The fingerprint itself: (main, properties, system), each a map of strings. */
+internal val FINGERPRINT_DATA = MethodRef(
+    "com.bilibili.lib.biliid.internal.fingerprint.model.Data", "<init>", listOf(MAP, MAP, MAP),
+)
+
+/** The second half of the device info that the legacy sign-in and risk control send with [FINGERPRINT_DATA]. */
+internal val DEVICE_META = MethodRef("e0h\$a", "a", listOf(CONTEXT))
+
+/** The device info the KMP sign-in sends, the fingerprint included. */
+internal val KMP_DEVICE_META = MethodRef("lc90", "k")
+
+/** The switch of `fingerprint2`, the device ID of the Shumeng SDK. It reads `dd.fingerprint2.enable` once, when it is built. */
+internal val SHUMENG_SWITCH = MethodRef("puh0", "<init>", listOf("kntr.base.dd.IDeviceDecision"))
+
+/** The lists of installed apps, up to 20 names each or those with an accessibility service, and the counts. */
+private val APP_NAME_KEYS = setOf("apps", "androidapp20", "androidsysapp20", "accessibility_service")
+private val APP_COUNT_KEYS = setOf("androidappcnt", "sys_app_cnt")
+
+/** What tells one device or SIM from another: its IDs, serial and addresses, and the Wi-Fi and place it is at. */
+private val DEVICE_ID_KEYS = setOf(
+    "adid", "udid", "oaid", "vaid", "aaid", "gadid", "drmid", "guid", "serial", "imei", "imsi", "iccid",
+    "mac", "wifimac", "btmac", "ssid", "bssid", "wifimaclist", "cell", "location", "city",
+    "ro.serialno", "ro.boot.serialno", "net.hostname", "net.gprs.local-ip",
+)
+
+/** A JSON object of system properties that would tell an emulator, the serial number among them. */
+private const val EMULATOR_PROPERTIES = "simulator_attr"
+private val SERIAL_PROPERTY = Regex("(\"ro\\.serialno\":)\"[^\"]*\"")
+
+private const val DEVICE_FINGERPRINT_EVENT = "app.active.devicefingerprint.sys"
+private const val DEVICE_ID_EVENT = "app.active.collect_general_device_id.sys"
+private const val DEVICE_ID_TEST_EVENT = "app.active.collect_general_device_id_test.sys"
+
+/** The Neurons events that say nothing but device IDs, and the keys those are under. */
+private val DEVICE_EVENT_KEYS = mapOf(
+    DEVICE_FINGERPRINT_EVENT to setOf("android_id", "serial", "guid"),
+    DEVICE_ID_EVENT to setOf("imei", "androidId", "oaid"),
+    DEVICE_ID_TEST_EVENT to setOf("imei", "androidId", "oaid"),
+)
+
+/** The InfoEyes task that is [DEVICE_FINGERPRINT_EVENT]'s twin. */
+private const val DEVICE_FINGERPRINT_TASK = "000773"
+
+internal fun withoutDeviceEventIds(event: Any?, extras: Any?): Map<*, *>? {
+    val keys = DEVICE_EVENT_KEYS[event] ?: return null
+    if (extras !is Map<*, *> || extras.keys.none { it in keys }) return null
+    return LinkedHashMap(extras).apply { this.keys.removeAll(keys) }
+}
+
+/** A copy of [info] with no app names and no device IDs, each replaced by what the host itself sends when it has none. */
+internal fun withoutDeviceIds(info: Map<*, *>): Map<*, *> = info.mapValues { (key, value) ->
+    when (key) {
+        in APP_NAME_KEYS -> "[]"
+        in APP_COUNT_KEYS -> if (value is Number) 0 else "0"
+        EMULATOR_PROPERTIES -> (value as? String)?.replace(SERIAL_PROPERTY, "$1\"\"") ?: value
+        in DEVICE_ID_KEYS -> if (value is String) "" else emptyList<Any>()
+        else -> value
+    }
+}
+
+private fun cleaned(info: Any?): Any? = if (info is Map<*, *>) withoutDeviceIds(info) else info
+
+/**
+ * Two senders exist only to report the device and stop: the upload to `/x/resource/fingerprint` and risk control's report at
+ * each cold start, whose answer the host only logs. Without the upload it uses the hash it makes itself, as before a first
+ * answer, and saves nothing. The ticket request, the sign-in and the report the server asks for go out as usual, as each
+ * needs its answer, and only lose the app names and device IDs. The Shumeng SDK is off the way Bilibili turns it off itself,
+ * so requests leave out its header. Both queues are filtered for rows saved earlier.
+ */
+internal val deviceFingerprint = Feature(
+    key = Features.DEVICE_FINGERPRINT,
+    tally = Tally.BLOCKS,
+    title = "阻止设备指纹上报",
+    summary = "登录或风控可能要求更多验证",
+    category = Category.PRIVACY,
+    topic = Topic.PRIVACY_STATISTICS,
+    needsRestart = true,
+    subprocesses = Contract.SUPPORTED_SUBPROCESSES,
+    rules = listOf(
+        Rule.Method(FINGERPRINT_UPLOAD) {
+            Blocked.add(1)
+            Outcome.Return(null)
+        },
+        Rule.Method(RISK_COLLECT) { call ->
+            if (call.args[1] != true) return@Method Outcome.Proceed
+            Blocked.add(1)
+            Outcome.Return(null)
+        },
+        Rule.Method(FINGERPRINT_DATA) { call -> Outcome.Rewrite(call.args.map(::cleaned)) },
+        Rule.Method(DEVICE_META) { Outcome.Transform(::cleaned) },
+        Rule.Method(KMP_DEVICE_META) { Outcome.Transform(::cleaned) },
+        Rule.Method(SHUMENG_SWITCH) { call -> Outcome.After { switchOff(call.receiver!!) } },
+        Rule.Method(NEURONS_REPORT_FULL) { call ->
+            if (call.args[2] !in DEVICE_EVENT_KEYS) return@Method Outcome.Proceed
+            Blocked.add(1)
+            Outcome.Return(null)
+        },
+        Rule.Method(NEURONS_TRACK, optional = true) { call ->
+            if (call.args[1] != FINGERPRINT_APP_LIST_EVENT) return@Method Outcome.Proceed
+            Blocked.add(1)
+            Outcome.Return(null)
+        },
+        Rule.Method(INFO_EYES_REPORT, optional = true) { call ->
+            if (call.args[1] == DEVICE_FINGERPRINT_TASK) Outcome.Return(null) else Outcome.Proceed
+        },
+        replayRule(NEURON_EVENT_CTOR, ::withoutDeviceEventIds),
+        replayRule(STORED_EVENT_CTOR, ::withoutDeviceEventIds),
+    ),
+)
+
+/** Sets the one flag [feature] holds to false, which is what it holds when Bilibili turns the SDK off itself. */
+private fun switchOff(feature: Any) {
+    val flag = feature.javaClass.declaredFields.single { !Modifier.isStatic(it.modifiers) && it.type == Boolean::class.javaPrimitiveType }
+    flag.isAccessible = true
+    flag.setBoolean(feature, false)
+}

@@ -8,6 +8,9 @@ private const val INFO_EYES_MANAGER = "com.bilibili.lib.infoeyes.InfoEyesManager
 private const val INFO_EYES_EVENT = "com.bilibili.lib.infoeyes.v2.InfoEyesEventV2"
 private const val FOREGROUND_LOG_TAG = "reportForeground"
 
+/** Every InfoEyes task is reported here: (force, task, fields). */
+internal val INFO_EYES_REPORT = MethodRef(INFO_EYES_MANAGER, "report2", listOf("boolean", "java.lang.String", Array<String>::class.java.name))
+
 /** The Neurons events the foreground activity report goes out as, chosen by `dausdk.exchange.enable`. */
 private val FOREGROUND_EVENTS = setOf("app.active.startup-infra.sys", "app.active.startup-copy.sys")
 
@@ -101,7 +104,7 @@ internal val foregroundPrivacy = Feature(
             Blocked.add(1)
             Outcome.Rewrite(call.args.toMutableList().also { it[3] = extras })
         },
-        Rule.Method(MethodRef(INFO_EYES_MANAGER, "report2", listOf("boolean", "java.lang.String", Array<String>::class.java.name)), optional = true) { call ->
+        Rule.Method(INFO_EYES_REPORT, optional = true) { call ->
             val fields = withoutForegroundTaskIds(call.args[1], call.args[2]) ?: return@Method Outcome.Proceed
             Outcome.Rewrite(call.args.toMutableList().also { it[2] = fields })
         },

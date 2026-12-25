@@ -55,6 +55,7 @@ object Features {
     const val SHARE_PRIVACY = "share_privacy"
     const val STATISTICS_PRIVACY = "statistics_privacy"
     const val FOREGROUND_PRIVACY = "foreground_privacy"
+    const val DEVICE_FINGERPRINT = "device_fingerprint"
     const val CRASH_NAVIGATION_PRIVACY = "crash_navigation_privacy"
     const val PUSH_PRIVACY = "push_privacy"
     const val CRASH_PRIVACY = "crash_privacy"
@@ -133,6 +134,7 @@ object Features {
         storyPrivacy,
         statisticsPrivacy,
         foregroundPrivacy,
+        deviceFingerprint,
         crashPrivacy,
         crashNavigationPrivacy,
     )

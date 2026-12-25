@@ -10,7 +10,7 @@ private const val STARTUP_APP_LIST_EVENT = "main.startup.applist.sys"
 private const val LOGIN_APP_LIST_EVENT = "main.login.applist.sys"
 
 /** The Neurons event the device fingerprint sends, unencrypted, with every package it read at a cold start. */
-private const val FINGERPRINT_APP_LIST_EVENT = "privacy.applist"
+internal const val FINGERPRINT_APP_LIST_EVENT = "privacy.applist"
 
 /** The header that carries up to 100 encrypted packages on the first feed request after an install or an update. */
 private const val APP_LIST_HEADER = "AppList"
@@ -62,7 +62,8 @@ internal fun withoutAppList(event: Any?, extras: Any?): Map<*, *>? {
  * device has no apps, so each is also stopped: the startup probe is never scheduled and its day mark stays, both events
  * are dropped, the header is left off, and [APP_LIST_UPLOAD] answers null, which its caller takes for a reply
  * without a trace ID: it saves its day mark and does not retry. The device fingerprint reads the packages another way and
- * keeps the few it holds itself, as account risk control needs them; only its [FINGERPRINT_APP_LIST_EVENT] is dropped. Both queues are filtered for rows saved earlier.
+ * keeps the few it holds itself, which [deviceFingerprint] takes out; only its [FINGERPRINT_APP_LIST_EVENT] is dropped here.
+ * Both queues are filtered for rows saved earlier.
  */
 internal val appListPrivacyRules = listOf(
     Rule.Method(INSTALLED_APPS) { Outcome.Return(emptyList<Any>()) },

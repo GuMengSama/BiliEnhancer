@@ -11,7 +11,13 @@ import io.github.bilienhancer.core.INSTALLED_APPS
 import io.github.bilienhancer.core.CRASH_TRACKS
 import io.github.bilienhancer.core.KNEURON_PAGE_VIEW
 import io.github.bilienhancer.core.SharePrivacy
+import io.github.bilienhancer.core.DEVICE_META
+import io.github.bilienhancer.core.FINGERPRINT_DATA
+import io.github.bilienhancer.core.FINGERPRINT_UPLOAD
 import io.github.bilienhancer.core.FakeWifi
+import io.github.bilienhancer.core.KMP_DEVICE_META
+import io.github.bilienhancer.core.RISK_COLLECT
+import io.github.bilienhancer.core.SHUMENG_SWITCH
 import io.github.bilienhancer.core.MEMBER_CHECK
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.NEURON_LOGGER_INFO
@@ -828,6 +834,48 @@ object Fingerprints {
                 name("getInstalledApps")
                 paramCount(0)
                 returnType("java.util.List")
+            }
+        }
+        put(FINGERPRINT_UPLOAD.id) {
+            matcher {
+                name("run")
+                usingStrings("biliid.httpposter", "Retry with retry=%d.")
+                paramCount(0)
+            }
+        }
+        put(RISK_COLLECT.id) {
+            matcher {
+                usingStrings("dt1", "dt2", "collect_api")
+                paramTypes("java.lang.String", "boolean", "java.lang.String", "java.lang.String", null)
+                returnType("java.lang.Object")
+            }
+        }
+        put(FINGERPRINT_DATA.id) {
+            matcher {
+                declaredClass { usingStrings("Data(main=", ", propery=") }
+                name("<init>")
+                paramTypes("java.util.Map", "java.util.Map", "java.util.Map")
+            }
+        }
+        put(DEVICE_META.id) {
+            matcher {
+                usingStrings("wifimaclist", "app_install_time", "user_agent")
+                paramTypes("android.content.Context")
+                returnType("java.util.Map")
+            }
+        }
+        put(KMP_DEVICE_META.id) {
+            matcher {
+                usingStrings("wifimaclist", "app_install_time", "user_agent")
+                paramCount(0)
+                returnType("java.util.Map")
+            }
+        }
+        put(SHUMENG_SWITCH.id) {
+            matcher {
+                name("<init>")
+                usingStrings("dd.fingerprint2.enable")
+                paramCount(1)
             }
         }
         put(APP_LIST_UPLOAD.id) {
