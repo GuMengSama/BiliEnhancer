@@ -153,6 +153,15 @@ class ForegroundPrivacyTest {
     }
 
     @Test
+    fun aMapThatNeverHoldsStillIsLeftOutWhole() {
+        val restless = object : HashMap<String, String>(mapOf("oaid" to "o", "page" to "1")) {
+            override val entries: MutableSet<MutableMap.MutableEntry<String, String>>
+                get() = throw ConcurrentModificationException()
+        }
+        assertEquals(emptyMap<Any, Any>(), withoutStatisticsIds("e", restless))
+    }
+
+    @Test
     fun keysThatMeanSomethingElseStay() {
         val others = mapOf(
             "live.room.player.first-frame" to mapOf("guid" to "play", "serial" to "1"),

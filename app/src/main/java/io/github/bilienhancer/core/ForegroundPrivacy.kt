@@ -67,7 +67,7 @@ private fun withoutLoginKey(value: Any?): Any? =
 
 /**
  * A copy of [extras] without device identifiers and login credentials, or null when it has none. The host map is never
- * changed, but the host may still be filling it on another thread.
+ * changed, but the host may still be filling it on another thread. One that never holds still for a copy is left out whole.
  */
 internal fun withoutStatisticsIds(event: Any?, extras: Any?): Map<*, *>? {
     if (extras !is Map<*, *>) return null
@@ -87,7 +87,7 @@ internal fun withoutStatisticsIds(event: Any?, extras: Any?): Map<*, *>? {
         } catch (_: ConcurrentModificationException) {
         }
     }
-    return null
+    return LinkedHashMap<Any?, Any?>()
 }
 
 /** An InfoEyes task has no key names: how many fields it has, which are device identifiers, and what the first says if other events share the task. */

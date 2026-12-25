@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.allViews
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +20,7 @@ import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,6 +108,19 @@ class OldWindowTest {
         assertEquals(listOf(20_000, 10_000), player.sought)
         play(player, 9_000)
         assertEquals("what was undone plays", listOf(20_000, 10_000), player.sought)
+    }
+
+    @Test
+    fun aClosedWindowTakesItsButtonAlong() {
+        val page = page()
+        val shown = FrameLayout(page).also { page.addContentView(it, ViewGroup.LayoutParams(60, 4)) }
+        shown.addView(window.bar)
+        play(FakeOldWindow.Player(first), 11_000)
+        assertNotNull(page.button("撤销"))
+        shown.removeView(window.bar)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertNull(page.button("撤销"))
+        assertEquals(emptyList<Throwable>(), failures)
     }
 
     @Test

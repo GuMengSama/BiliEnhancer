@@ -229,6 +229,10 @@ class MineLayoutTest {
         assertEquals("已隐藏 2 项", minePurifySummary("${MineBlock.CREATOR.token}\n${c1.token}\n${c2.token}", page))
         assertEquals("已隐藏 2 项", minePurifySummary(MineBlock.CREATOR.token, page))
 
+        // The same before the page was ever seen, as after importing a config. The items of other groups do not count for it.
+        assertEquals("已隐藏 2 项", minePurifySummary(MineTargets.encode(hiddenAll.after), null))
+        assertEquals("已隐藏 2 项", minePurifySummary("${MineBlock.CREATOR.token}\n${keptItem.token}", null))
+
         // Creator as a banner counts 1 when hidden.
         val bannerPage = page.copy(groups = listOf(MineSnapshotGroup("创作中心", style = 1, moduleType = 1, gwType = 0), anchor))
         assertEquals("已隐藏 1 项", minePurifySummary(MineBlock.CREATOR.token, bannerPage))

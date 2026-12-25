@@ -483,8 +483,18 @@ object MinePurifier {
 /** Counts what the editor marks on [snapshot], or what is stored while no real page is known. */
 fun minePurifySummary(raw: String, snapshot: MineSnapshot?): String {
     val hidden = MineTargets.parse(raw)
-    val count = if (snapshot == null || snapshot.capturedAt == 0L) hidden.size else MineLayout.markedCount(snapshot, hidden)
+    val count = if (snapshot == null || snapshot.capturedAt == 0L) storedCount(hidden) else MineLayout.markedCount(snapshot, hidden)
     return if (count == 0) "未隐藏任何模块" else "已隐藏 $count 项"
+}
+
+/**
+ * The editor stores 创作中心 next to its items once all of them are hidden, and it is none of them. The template knows
+ * the items of every other group.
+ */
+private fun storedCount(hidden: Set<String>): Int {
+    val elsewhere = MineSnapshot.defaultTemplate().groups.flatMap { it.items }.mapNotNullTo(HashSet()) { it.token }
+    val hasCreatorItems = hidden.any { !it.startsWith(MineTargets.BLOCK_PREFIX) && it !in elsewhere }
+    return if (hasCreatorItems) (hidden - MineBlock.CREATOR.token).size else hidden.size
 }
 
 val minePurifySetting = VisualSetting(Features.MINE_PURIFY_HIDDEN, "自定义「我的」页面") { minePurifySummary(it, null) }

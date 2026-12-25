@@ -264,6 +264,20 @@ class SponsorPlayers(
 
         private var duration = 0
 
+        /** The buttons go with the window, but only once the views around it are no longer being taken apart. */
+        private val closing = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+
+            override fun onViewDetachedFromWindow(v: View) {
+                main.post {
+                    guarded {
+                        prompt.dismiss()
+                        undoPrompt.dismiss()
+                    }
+                }
+            }
+        }
+
         private val recheck = Runnable {
             recheckPending = false
             guarded {
@@ -323,11 +337,14 @@ class SponsorPlayers(
             view.overlay.add(bar)
             view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> bar.setBounds(0, 0, v.width, v.height) }
             bar.setBounds(0, 0, view.width, view.height)
+            if (player.inWindow) view.addOnAttachStateChangeListener(closing)
         }
 
         /** [view] shows another player from now on. */
         fun detach(view: View) {
-            if (bars.removeAll { it.get() === view }) view.overlay.clear()
+            if (!bars.removeAll { it.get() === view }) return
+            view.overlay.clear()
+            view.removeOnAttachStateChangeListener(closing)
         }
 
         fun hasActivity(activity: Activity): Boolean =
