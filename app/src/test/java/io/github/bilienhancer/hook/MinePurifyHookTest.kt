@@ -238,6 +238,57 @@ class MinePurifyHookTest {
         assertEquals(3, sender.snapshots.size)
     }
 
+    @Test
+    fun snapshotSenderRetriesTheSameSnapshotAfterFailureAndSkipsOnceDelivered() {
+        val log = RecordingLogger()
+        var app: Context? = null
+        var failDeliver = true
+        var failDispatch = false
+        var attempts = 0
+        val delivered = ArrayList<String>()
+        val sender = object : MineSnapshotSender(
+            log,
+            context = { app },
+            dispatch = { task ->
+                if (failDispatch) throw IllegalStateException("queue full")
+                task()
+            },
+        ) {
+            override fun deliver(app: Context, payload: String) {
+                attempts++
+                if (failDeliver) throw IllegalStateException("provider down")
+                delivered += payload
+            }
+        }
+        val shot = MineSnapshot.defaultTemplate().copy(capturedAt = 1L)
+
+        // Null context fails: must retry next time.
+        sender.send(shot)
+        assertEquals(0, attempts)
+
+        // Throwing deliver fails: must retry next time.
+        app = hostContext()
+        sender.send(shot.copy(capturedAt = 2L))
+        assertEquals(1, attempts)
+        assertTrue(delivered.isEmpty())
+
+        // Throwing dispatch fails: must retry next time.
+        failDispatch = true
+        sender.send(shot.copy(capturedAt = 3L))
+        assertEquals(1, attempts)
+
+        // Successful delivery records the fingerprint so an identical page is skipped.
+        failDispatch = false
+        failDeliver = false
+        sender.send(shot.copy(capturedAt = 4L))
+        assertEquals(2, attempts)
+        assertEquals(1, delivered.size)
+
+        sender.send(shot.copy(capturedAt = 5L))
+        assertEquals("unchanged page skipped after success", 2, attempts)
+        assertEquals(1, delivered.size)
+    }
+
     /** A hook on a real [MineIconSender] whose deliveries to the module app are recorded in [delivered]. */
     private class IconRig(
         scan: View? = null,

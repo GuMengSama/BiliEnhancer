@@ -19,6 +19,7 @@ open class MineSnapshotSender(
 ) {
     private val gate = Any()
     private var lastFingerprint: String? = null
+    private var pendingFingerprint: String? = null
 
     open fun send(snapshot: MineSnapshot) {
         val payload = try {
@@ -34,12 +35,21 @@ open class MineSnapshotSender(
             return
         }
         synchronized(gate) {
-            if (fingerprint == lastFingerprint) return
-            lastFingerprint = fingerprint
+            if (fingerprint == lastFingerprint || fingerprint == pendingFingerprint) return
+            pendingFingerprint = fingerprint
         }
         try {
-            dispatch { publish(payload) }
+            dispatch {
+                val sent = publish(payload)
+                synchronized(gate) {
+                    if (sent) lastFingerprint = fingerprint
+                    if (pendingFingerprint == fingerprint) pendingFingerprint = null
+                }
+            }
         } catch (t: Throwable) {
+            synchronized(gate) {
+                if (pendingFingerprint == fingerprint) pendingFingerprint = null
+            }
             log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
         }
     }
@@ -65,28 +75,35 @@ open class MineSnapshotSender(
             null
         }
 
-    private fun publish(payload: String) {
+    private fun publish(payload: String): Boolean {
         val app = try {
             context()
         } catch (t: Throwable) {
             log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
-            return
+            return false
         }
         if (app == null) {
             log.warn("mine snapshot: the host has no application yet")
-            return
+            return false
         }
-        try {
-            val extras = Bundle().apply { putString(Contract.EXTRA_MINE_SNAPSHOT, payload) }
-            app.contentResolver.call(
-                "content://${Contract.REPORT_AUTHORITY}".toUri(),
-                Contract.METHOD_PUBLISH_MINE_SNAPSHOT,
-                null,
-                extras,
-            )
+        return try {
+            deliver(app, payload)
+            true
         } catch (t: Throwable) {
             log.warn("mine snapshot: could not reach ${Contract.MODULE_PACKAGE}", t)
+            false
         }
+    }
+
+    /** Hands [payload] to the module app's provider. */
+    protected open fun deliver(app: Context, payload: String) {
+        val extras = Bundle().apply { putString(Contract.EXTRA_MINE_SNAPSHOT, payload) }
+        app.contentResolver.call(
+            "content://${Contract.REPORT_AUTHORITY}".toUri(),
+            Contract.METHOD_PUBLISH_MINE_SNAPSHOT,
+            null,
+            extras,
+        )
     }
 
     /** The stored snapshot's text from the module app's provider, or null when it has none. */
