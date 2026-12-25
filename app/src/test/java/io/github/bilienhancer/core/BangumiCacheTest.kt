@@ -94,6 +94,29 @@ class BangumiCacheTest : RegionTest() {
         }
     }
 
+    @Test
+    fun aSeasonThatIsNoLongerRestrictedAsksForMembershipAgain() {
+        val router = cacheRouter(regionUnlock = true)
+        router.opened(memberPage(4))
+
+        val season = ProtoMessage.parse(router.opened(memberPage(4, open = true))).season()
+
+        assertTrue(season.message(6)!!.bool(4) != true)
+        assertEquals(true, season.message(5)!!.bool(15))
+        assertTrue(season.has(29))
+    }
+
+    /** Its episodes carry no mark of the restriction. */
+    @Test
+    fun theSheetAsksForNoMembershipInASeasonOnlyTheServerHas() {
+        serve(Region.TH to RegionReply.of(200, resourceText("region/season-th.json")))
+        val request = proto { message(9) { string(1, "season_id"); string(2, "37976") } }
+
+        val season = ProtoMessage.parse(cacheRouter(regionUnlock = true).prepareMoss(VIEW, request)!!.recover(-404)!!).season()
+
+        assertEquals(true, season.message(6)!!.bool(4))
+    }
+
     private class Video(@Suppress("unused") private val g: BizType) {
         enum class BizType { UGC, OGV }
     }

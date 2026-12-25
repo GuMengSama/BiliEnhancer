@@ -118,8 +118,15 @@ private fun clearAreaLimits(reply: ProtoMessage) {
 internal object RegionView {
     private const val MEMBERS_ONLY = 13
 
-    fun prepare(request: ByteArray): Exchange? =
-        Exchange(request, edit = { bytes -> ProtoMessage.edit(bytes) { listEpisodes(it); clearAreaLimits(it) } }, recover = { code -> if (code in REGION_REFUSALS) recover(request) else null })
+    fun prepare(request: ByteArray): Exchange? {
+        // What [recover] builds comes to [edit] too. Its episodes are not marked as restricted, though the season is.
+        var rebuilt = false
+        return Exchange(
+            request,
+            edit = { bytes -> ProtoMessage.edit(bytes) { listEpisodes(it, rebuilt); clearAreaLimits(it) } },
+            recover = { code -> if (code in REGION_REFUSALS) recover(request).also { rebuilt = true } else null },
+        )
+    }
 
     private fun recover(request: ByteArray): ByteArray? {
         val extra = ProtoMessage.parse(request).messages(ViewReq.EXTRA_CONTENT)
@@ -139,15 +146,16 @@ internal object RegionView {
         )
     }
 
-    private fun listEpisodes(page: ProtoMessage) {
+    private fun listEpisodes(page: ProtoMessage, rebuilt: Boolean) {
         val supplement = page.message(ViewReply.SUPPLEMENT)?.takeIf { it.string(AnyMessage.TYPE_URL) == PGC_TYPE_URL } ?: return
         val season = supplement.message(AnyMessage.VALUE)?.message(ViewPgcAny.OGV_DATA) ?: return
         val sections = introductionTabs(page).flatMap { it.messages(IntroductionTab.MODULES) }.mapNotNull { it.message(Module.SECTION_DATA) }
         val seasonId = season.varint(OgvData.SEASON_ID) ?: 0
         RegionUnlock.list(sections.episodes(seasonId))
-        val (limited, open) = sections.flatMap { it.messages(SectionData.EPISODES) }
-            .partition { it.message(ViewEpisode.RIGHTS)?.bool(Rights.AREA_LIMIT) == true }
-        if (limited.isNotEmpty() && open.all { it.varint(ViewEpisode.STATUS) == EpisodeStatus.FREE }) RegionUnlock.restrict(seasonId)
+        val episodes = sections.flatMap { it.messages(SectionData.EPISODES) }
+        if (rebuilt || episodes.isEmpty()) return
+        val (limited, open) = episodes.partition { it.message(ViewEpisode.RIGHTS)?.bool(Rights.AREA_LIMIT) == true }
+        RegionUnlock.restrict(seasonId, limited.isNotEmpty() && open.all { it.varint(ViewEpisode.STATUS) == EpisodeStatus.FREE })
     }
 
     private fun List<ProtoMessage>.episodes(seasonId: Long): List<EpisodeIds> =

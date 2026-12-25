@@ -102,8 +102,8 @@ object RegionUnlock {
     /** The seasons opened so far whose paid episodes are all of another region. */
     private val restricted: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
-    internal fun restrict(seasonId: Long) {
-        restricted.add(seasonId)
+    internal fun restrict(seasonId: Long, isRestricted: Boolean = true) {
+        if (isRestricted) restricted.add(seasonId) else restricted.remove(seasonId)
     }
 
     internal fun isRestricted(seasonId: Long): Boolean = seasonId in restricted
