@@ -118,6 +118,16 @@ class SponsorContributorTest {
     }
 
     @Test
+    fun actionLabelDistinguishesSkippedJumpscareMuteFromIgnoredMute() {
+        assertEquals("静音（按跳过处理）", SponsorContributor.actionLabel("mute", "jumpscare"))
+        assertEquals("静音（不支持，已忽略）", SponsorContributor.actionLabel("mute", "sponsor"))
+        assertEquals("静音（不支持，已忽略）", SponsorContributor.actionLabel("mute", "intro"))
+        assertEquals("跳过", SponsorContributor.actionLabel("skip", "sponsor"))
+        assertEquals("整段标签", SponsorContributor.actionLabel("full", "sponsor"))
+        assertEquals("精彩时刻", SponsorContributor.actionLabel("poi", "poi_highlight"))
+    }
+
+    @Test
     fun voteMessagesDistinguishUndoCategoryChangeAndTentativeVote() {
         val api = SponsorApi(
             servers = listOf("https://p1.test"),

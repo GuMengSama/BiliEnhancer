@@ -161,4 +161,20 @@ class SponsorDialogsTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun segmentListDistinguishesSkippedMuteFromIgnoredMute() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val dialog = showListAndWait(
+            activity,
+            listOf(
+                RawSegment(10.0, 15.0, page.cid.toString(), "u-jump", "jumpscare", "mute", 120.0, 0, 2),
+                RawSegment(20.0, 30.0, page.cid.toString(), "u-spon", "sponsor", "mute", 120.0, 0, 1),
+            ),
+        )
+        val texts = textsOf(dialog.window!!.decorView)
+        assertTrue(texts.any { it == "惊吓片段 · 静音（按跳过处理）" })
+        assertTrue(texts.any { it == "恰饭 · 静音（不支持，已忽略）" })
+        dialog.dismiss()
+    }
 }

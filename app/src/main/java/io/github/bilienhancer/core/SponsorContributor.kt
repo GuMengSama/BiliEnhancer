@@ -137,9 +137,9 @@ object SponsorContributor {
             categories.filter { it.key != currentKey && actionType in it.actions }
         }
 
-    fun actionLabel(actionType: String): String = when (actionType) {
+    fun actionLabel(actionType: String, category: String = ""): String = when (actionType) {
         SponsorBlock.ACTION_SKIP -> "跳过"
-        SponsorBlock.ACTION_MUTE -> "静音（按跳过处理）"
+        SponsorBlock.ACTION_MUTE -> if (category == SegmentCategory.JUMPSCARE.key) "静音（按跳过处理）" else "静音（不支持，已忽略）"
         SponsorBlock.ACTION_FULL -> "整段标签"
         SponsorBlock.ACTION_POI -> "精彩时刻"
         else -> actionType

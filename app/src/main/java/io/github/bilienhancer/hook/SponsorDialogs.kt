@@ -287,7 +287,7 @@ internal object SponsorDialogs {
             TextView(activity).apply {
                 text = buildString {
                     append(spec?.label ?: segment.category)
-                    append(" · ").append(SponsorContributor.actionLabel(segment.actionType))
+                    append(" · ").append(SponsorContributor.actionLabel(segment.actionType, segment.category))
                     if (segment.locked == 1) append(" · 已锁定")
                 }
                 setTypeface(typeface, Typeface.BOLD)
@@ -598,7 +598,7 @@ internal object SponsorDialogs {
         val actions = draft.category.submittableActions
         if (actions.size > 1) {
             addView(
-                smallButton(activity, "动作：${SponsorContributor.actionLabel(draft.action)}") {
+                smallButton(activity, "动作：${SponsorContributor.actionLabel(draft.action, draft.category.key)}") {
                     draft.action = actions[(actions.indexOf(draft.action) + 1) % actions.size]
                     onChanged()
                 },
