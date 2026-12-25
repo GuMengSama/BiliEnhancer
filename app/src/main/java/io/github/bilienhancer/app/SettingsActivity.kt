@@ -95,7 +95,7 @@ class SettingsActivity : ComponentActivity() {
                 onModesSetting = ::saveModesSetting,
                 onBoolSetting = ::saveBoolSetting,
                 onAccountSetting = ::saveAccountSetting,
-                onRescan = ::requestReport,
+                onRescan = ::rescan,
                 onSimulateRename = ::setSimulatedRename,
                 onExit = ::finish,
             )
@@ -263,13 +263,16 @@ class SettingsActivity : ComponentActivity() {
 
     /** Saves [change], shows what is stored now, then runs [saved] or says why the framework refused. */
     private fun edit(saved: () -> Unit = {}, change: SharedPreferences.Editor.() -> Unit) =
-        inBackground({ store(change) }) { result ->
+        inBackground({ store(change = change) }) { result ->
             link = readLink()
             if (result.saved) saved() else saveFailed(result)
         }
 
-    private fun store(change: SharedPreferences.Editor.() -> Unit): PutResult =
-        ConfigChannel.prefs()?.save(change) ?: PutResult(false, getString(R.string.framework_disconnected))
+    private fun store(
+        save: (SharedPreferences, SharedPreferences.Editor.() -> Unit) -> PutResult = SharedPreferences::save,
+        change: SharedPreferences.Editor.() -> Unit,
+    ): PutResult =
+        ConfigChannel.prefs()?.let { save(it, change) } ?: PutResult(false, getString(R.string.framework_disconnected))
 
     private fun saveFailed(result: PutResult) =
         Toast.makeText(applicationContext, getString(R.string.save_failed, result.reason), Toast.LENGTH_LONG).show()
@@ -289,6 +292,14 @@ class SettingsActivity : ComponentActivity() {
         awaitReport(nonce)
         inBackground({ store { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result ->
             if (!result.saved) Log.w(Contract.LOG_TAG, "report request not written: ${result.reason}")
+        }
+    }
+
+    private fun rescan() {
+        val nonce = newNonce()
+        awaitReport(nonce)
+        inBackground({ store(LocationScan::forgetFailures) { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result ->
+            if (!result.saved) saveFailed(result)
         }
     }
 

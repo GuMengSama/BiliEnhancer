@@ -6,6 +6,15 @@ import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointStatus
 
+internal const val SCAN_CRASHED = "scan crashed"
+internal const val SCAN_FAILED = "scan failed"
+internal const val QUERY_FAILED = "query failed"
+
+/** Only the answers a finished query gave. The rest say that a scan broke, not what is in the APK. */
+internal fun Locations.withoutFailures(): Locations = copy(
+    points = points.filterValues { it !is Location.Missed || listOf(SCAN_CRASHED, SCAN_FAILED, QUERY_FAILED).none(it.reason::startsWith) },
+)
+
 class LocationPlan private constructor(
     val apk: String,
     val moduleApk: String,

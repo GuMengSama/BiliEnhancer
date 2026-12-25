@@ -30,6 +30,15 @@ class LocationPlanTest {
     }
 
     @Test
+    fun onlyAPersonAskingAgainGetsTheAnswersOfABrokenScanScannedAgain() {
+        val broken = mapOf("a" to Location.Missed("scan crashed"), "b" to Location.Missed("query failed: IllegalStateException: x"))
+        val stored = Locations(apk, moduleApk, broken + ("c" to Location.Missed("0 matches")))
+        val report = report("a" to missing, "b" to missing, "c" to missing)
+        assertNull(LocationPlan.of(report, stored, moduleApk, fingerprinted))
+        assertEquals(setOf("a", "b"), LocationPlan.of(report, stored.withoutFailures(), moduleApk, fingerprinted)!!.wanted)
+    }
+
+    @Test
     fun partialScanAfterUpgradeKeepsVerifiedMappingsForLaterSubprocesses() {
         val found = foundAt("La;->a()V")
         val old = Locations(apk, "old", mapOf("a" to found, "b" to Location.Missed("old"), "c" to found))

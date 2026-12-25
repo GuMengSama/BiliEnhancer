@@ -4,24 +4,28 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.annotation.WorkerThread
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Location
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.LocationsCodec
 import io.github.bilienhancer.core.PointStatus
+import io.github.bilienhancer.core.PutResult
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.luckypray.dexkit.DexKitBridge
 
 object LocationScan {
     private const val TAG = Contract.LOG_TAG
     private const val SERVICE_WAIT_MS = 5000L
-    private val lock = Any()
+    private val lock = ReentrantLock()
 
     fun scanAndStoreBlocking(context: Context, report: Diagnostics) {
         val missing = report.points.any { it.status is PointStatus.NotFound && it.id in Fingerprints.all }
         if (report.apk == null || !missing) return
-        synchronized(lock) {
+        lock.withLock {
             val moduleApk = context.applicationInfo.sourceDir
             val prefs = ConfigChannel.awaitPrefs(context, SERVICE_WAIT_MS)
             if (prefs == null) {
@@ -43,6 +47,26 @@ object LocationScan {
         }
     }
 
+    /**
+     * Saves [change] and forgets the answers that only say a scan broke, so the next report has those points scanned again.
+     * Only a person asks for this: a scan that crashes the app every time must not run by itself again. While a scan is
+     * running its answers are still to come, and nothing is forgotten.
+     */
+    @WorkerThread
+    fun forgetFailures(prefs: SharedPreferences, change: SharedPreferences.Editor.() -> Unit): PutResult {
+        if (!lock.tryLock()) return prefs.save(change)
+        try {
+            val stored = LocationsCodec.decode(prefs.getString(Contract.KEY_LOCATIONS, null))
+            val kept = stored?.withoutFailures()
+            return prefs.save {
+                if (kept != null && kept != stored) putString(Contract.KEY_LOCATIONS, LocationsCodec.encode(kept))
+                change()
+            }
+        } finally {
+            lock.unlock()
+        }
+    }
+
     private fun store(prefs: SharedPreferences, locations: Locations) {
         val result = prefs.save { putString(Contract.KEY_LOCATIONS, LocationsCodec.encode(locations)) }
         if (!result.saved) Log.w(TAG, "locations: not stored: ${result.reason}")
@@ -53,7 +77,7 @@ object LocationScan {
         if (marker.interrupted(plan.markerKey)) {
             marker.end()
             Log.w(TAG, "locations: the last scan of this APK never finished, not scanning it again")
-            return plan.wanted.associateWith { Location.Missed("scan crashed") }
+            return plan.wanted.associateWith { Location.Missed(SCAN_CRASHED) }
         }
         marker.begin(plan.markerKey)
         try {
@@ -80,7 +104,7 @@ object LocationScan {
             }
         } catch (t: Throwable) {
             Log.w(TAG, "locations: scan failed", t)
-            ids.associateWith { Location.Missed("scan failed: ${t.javaClass.simpleName}: ${t.message}") }
+            ids.associateWith { Location.Missed("$SCAN_FAILED: ${t.javaClass.simpleName}: ${t.message}") }
         }
         Log.i(TAG, "locations: scanned ${ids.size} point(s) of $apk in ${(System.nanoTime() - started) / 1_000_000} ms")
         return results
@@ -91,7 +115,7 @@ object LocationScan {
         val matches = try {
             finder.find(id)
         } catch (t: Throwable) {
-            return Location.Missed("query failed: ${t.javaClass.simpleName}: ${t.message}")
+            return Location.Missed("$QUERY_FAILED: ${t.javaClass.simpleName}: ${t.message}")
         }
         val location = when (matches.size) {
             1 -> Location.ofDescriptor(matches.single())

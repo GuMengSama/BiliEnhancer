@@ -18,7 +18,11 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.Location
+import io.github.bilienhancer.core.Locations
+import io.github.bilienhancer.core.LocationsCodec
 import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.foundAt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,9 +51,8 @@ class SettingsActivityTest {
     @After
     fun disconnect() = framework.disconnect()
 
-    private fun settings() = ActivityScenario.launch<SettingsActivity>(
-        Intent(app, SettingsActivity::class.java).putExtra(Contract.EXTRA_ENTRY, AppEntry.SETTINGS.name),
-    )
+    private fun open(entry: AppEntry) =
+        ActivityScenario.launch<SettingsActivity>(Intent(app, SettingsActivity::class.java).putExtra(Contract.EXTRA_ENTRY, entry.name))
 
     private fun openCategory(title: String) {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(title))
@@ -68,7 +71,7 @@ class SettingsActivityTest {
 
     @Test
     fun aRefusedSwitchGoesBackAndSaysSoAndAnAcceptedOneReachesBilibili() {
-        settings().use {
+        open(AppEntry.SETTINGS).use {
             openCategory("启动与更新")
             val switch = Features.byKey(Features.SPLASH_AD)!!.title
             framework.refuses = true
@@ -92,6 +95,30 @@ class SettingsActivityTest {
         assertEquals(PutResult(false, "框架拒绝写入"), put(Features.all, "hide_bottom_tabs", "publish") { prefs })
         assertEquals("home", prefs.getString("hide_bottom_tabs", null))
         assertEquals("home", framework.stored["hide_bottom_tabs"])
+    }
+
+    @Test
+    fun rescanningForgetsWhatABrokenScanLeftAndOpeningThePageDoesNot() {
+        val answers = mapOf(
+            "found" to foundAt("La;->b()V"),
+            "none" to Location.Missed("0 matches"),
+            "crashed" to Location.Missed("scan crashed"),
+            "failed" to Location.Missed("scan failed: UnsatisfiedLinkError: dexkit"),
+            "query" to Location.Missed("query failed: IllegalStateException: x"),
+        )
+        framework.disconnect()
+        val scanned = FakeFramework(Contract.KEY_LOCATIONS to LocationsCodec.encode(Locations("host.apk", "module.apk", answers)))
+        scanned.connect()
+        fun stored() = LocationsCodec.decode(scanned.stored[Contract.KEY_LOCATIONS] as String)!!.points.keys
+        open(AppEntry.STATUS).use {
+            waitFor("the page asks for a report") { Contract.KEY_REPORT_REQUEST in scanned.stored }
+            assertEquals(answers.keys, stored())
+            val automatic = scanned.stored[Contract.KEY_REPORT_REQUEST]
+            compose.onNodeWithText("重新扫描").performClick()
+            waitFor("the button asks again") { scanned.stored[Contract.KEY_REPORT_REQUEST] != automatic }
+            assertEquals(setOf("found", "none"), stored())
+        }
+        scanned.disconnect()
     }
 
     private companion object {
