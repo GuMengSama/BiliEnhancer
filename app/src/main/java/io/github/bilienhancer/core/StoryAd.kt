@@ -1,6 +1,8 @@
 package io.github.bilienhancer.core
 
 import java.lang.reflect.Method
+import java.net.URI
+import java.net.URISyntaxException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,6 +12,39 @@ private const val SPACE_AD_DATA = "com.bilibili.story.feed.api.SpaceAdData"
 
 private val AD_GOTOS = setOf("vertical_ad_av", "vertical_ad_live", "vertical_ad_picture")
 private val KEPT_CART_GOTOS = setOf("ogv")
+private val WEB_HOSTS = setOf("www.bilibili.com", "m.bilibili.com", "bilibili.com")
+private val SHORT_HOSTS = setOf("b23.tv", "bili2233.cn", "bili23.cn", "bili33.cn", "bili22.cn")
+private val SHORT_OGV_PATH = Regex("""^/(?:ss|ep)\d+/?$""")
+
+private fun isOgvUrl(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    val base = raw.trim().substringBefore('?').substringBefore('#')
+    val uri = try {
+        URI(base)
+    } catch (_: URISyntaxException) {
+        return false
+    }
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    val path = uri.path.orEmpty().lowercase()
+    return when (scheme) {
+        "bilibili" -> when (host) {
+            "pgc" -> path == "/season" || path.startsWith("/season/") || path.startsWith("/media/")
+            "bangumi" -> path.isEmpty() || path == "/" || path.startsWith("/season/") || path.startsWith("/media/")
+            else -> false
+        }
+        "http", "https" -> when (host) {
+            in WEB_HOSTS -> path.startsWith("/bangumi/play/") || path.startsWith("/bangumi/media/") ||
+                path.startsWith("/bangumi/i/") || path.startsWith("/mobile/bangumi/i/")
+            "bangumi.bilibili.com" -> path.startsWith("/anime/")
+            in SHORT_HOSTS -> SHORT_OGV_PATH.matches(path)
+            else -> false
+        }
+        else -> false
+    }
+}
+
+private fun isKeptCart(goto: String?, uri: String?): Boolean = goto in KEPT_CART_GOTOS || isOgvUrl(uri)
 
 /**
  * What a story card shows of itself that decides whether it stays: the two goto fields, its bottom-left cart entry,
@@ -87,7 +122,7 @@ private fun purifyStoryFeedJson(data: JSONObject) {
             item.remove("ad_info")
             changed = true
         }
-        if (cart != null && cart.optString("goto") !in KEPT_CART_GOTOS) {
+        if (cart != null && !isKeptCart(cart.optString("goto"), cart.optString("uri"))) {
             Blocked.add(1)
             item.remove("story_cart_icon")
             changed = true
@@ -135,6 +170,7 @@ private fun purifyStoryRest(body: Any): Any {
         }
         val cartIcon = findMethod(item, "getCartIconInfo")?.invoke(item)
         val cartGoto = cartIcon?.let { findMethod(it, "getEntryGoto")?.invoke(it) as? String }
+        val cartUri = cartIcon?.let { findMethod(it, "getJumpUrl")?.invoke(it) as? String }
         val facts = StoryFacts(
             findMethod(item, "getGoto")?.invoke(item) as? String,
             findMethod(item, "getCardGoto")?.invoke(item) as? String,
@@ -148,11 +184,9 @@ private fun purifyStoryRest(body: Any): Any {
             continue
         }
         findNullableSetter(item, "setAdInfo")?.invoke(item, null)
-        if (cartIcon != null) {
-            if (cartGoto !in KEPT_CART_GOTOS) {
-                Blocked.add(1)
-                findNullableSetter(item, "setCartIconInfo")?.invoke(item, null)
-            }
+        if (cartIcon != null && !isKeptCart(cartGoto, cartUri)) {
+            Blocked.add(1)
+            findNullableSetter(item, "setCartIconInfo")?.invoke(item, null)
         }
         kept.add(item)
     }

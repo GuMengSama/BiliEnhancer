@@ -9,6 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -44,12 +47,19 @@ class StoryAdTest {
         goto: String,
         cardGoto: String = goto,
         cartGoto: String? = null,
+        cartUri: String? = null,
     ): JSONObject = JSONObject().apply {
         put("param", param)
         put("goto", goto)
         put("card_goto", cardGoto)
-        if (cartGoto != null) {
-            put("story_cart_icon", JSONObject().put("goto", cartGoto))
+        if (cartGoto != null || cartUri != null) {
+            put(
+                "story_cart_icon",
+                JSONObject().apply {
+                    if (cartGoto != null) put("goto", cartGoto)
+                    if (cartUri != null) put("uri", cartUri)
+                },
+            )
         }
     }
 
@@ -144,5 +154,64 @@ class StoryAdTest {
             assertFalse("${item.getString("param")} keeps ad_info", item.has("ad_info"))
             assertFalse("${item.getString("param")} keeps its cart", item.has("story_cart_icon"))
         }
+    }
+
+    @Test
+    fun cartEntriesLeadingToBangumiOrPgcStayAndOtherEntriesLeave() {
+        val page = storyPage(
+            1,
+            itemJson("ogv_goto", "vertical_av", cartGoto = "ogv"),
+            itemJson("charge_ep", "vertical_av", cartGoto = "charge", cartUri = "bilibili://pgc/season/ep/12345?from=story&extra={\"a\":1}"),
+            itemJson("charge_web", "vertical_av", cartGoto = "charge", cartUri = "https://www.bilibili.com/bangumi/play/ss45678?from_spmid=1"),
+            itemJson("short_ep", "vertical_av", cartGoto = "youku_program", cartUri = "https://b23.tv/ep999"),
+            itemJson("shop", "vertical_av", cartGoto = "cart", cartUri = "https://mall.bilibili.com/detail.html?itemsId=1"),
+            itemJson("music", "vertical_av", cartGoto = "music_new", cartUri = "bilibili://music/detail/1"),
+            itemJson("topic", "vertical_av", cartGoto = "topic_new", cartUri = "bilibili://pegasus/channel/v2/1"),
+            itemJson("cheese", "vertical_av", cartGoto = "charge", cartUri = "https://www.bilibili.com/cheese/play/ss123"),
+            itemJson("feedback", "vertical_av", cartGoto = "charge", cartUri = "bilibili://bangumi/feedback"),
+            itemJson("promo_with_query", "vertical_av", cartGoto = "charge", cartUri = "https://www.bilibili.com/blackboard/act.html?next=https://www.bilibili.com/bangumi/play/ss1"),
+        )
+        val out = itemsOf(decode(envelopeOf(mainFeedType), page.toString()))
+        val keptCarts = (0 until out.length())
+            .map { out.getJSONObject(it) }
+            .filter { it.has("story_cart_icon") }
+            .map { it.getString("param") }
+        assertEquals(listOf("ogv_goto", "charge_ep", "charge_web", "short_ep"), keptCarts)
+    }
+
+    class FakeCartIcon(private val entryGoto: String?, private val jumpUrl: String?) {
+        fun getEntryGoto(): String? = entryGoto
+        fun getJumpUrl(): String? = jumpUrl
+    }
+
+    class FakeStoryItem(private var cart: FakeCartIcon?) {
+        private var adInfo: Any? = null
+        fun getGoto(): String = "vertical_av"
+        fun getCardGoto(): String = "vertical_av"
+        fun getDisplayId(): Int = 1
+        fun getIdx(): Int = 1
+        fun getCartIconInfo(): FakeCartIcon? = cart
+        fun setCartIconInfo(value: FakeCartIcon?) { cart = value }
+        fun setAdInfo(value: Any?) { adInfo = value }
+    }
+
+    class FakeStoryResponse(private var items: List<FakeStoryItem>) {
+        fun getItems(): List<FakeStoryItem> = items
+        fun setItems(value: List<FakeStoryItem>) { items = value }
+    }
+
+    @Test
+    fun legacyRestAlsoKeepsBangumiEntriesByJumpUrlAndDropsOtherEntries() {
+        val bangumi = FakeStoryItem(FakeCartIcon("charge", "bilibili://bangumi/season/12345"))
+        val ogv = FakeStoryItem(FakeCartIcon("ogv", null))
+        val music = FakeStoryItem(FakeCartIcon("music_new", "bilibili://music/detail/1"))
+        val body = FakeStoryResponse(listOf(bangumi, ogv, music))
+
+        rig.router.applyRest("/x/v2/feed/index/story", body)
+
+        assertNotNull(bangumi.getCartIconInfo())
+        assertNotNull(ogv.getCartIconInfo())
+        assertNull(music.getCartIconInfo())
+        assertTrue(body.getItems().size == 3)
     }
 }
