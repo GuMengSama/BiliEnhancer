@@ -55,6 +55,7 @@ internal object VideoToolsDialogs {
     private var activeDownload: ActiveDownloadJob? = null
     private const val PREVIEW_MAX_EDGE = 1080
     private const val PREVIEW_MAX_PIXELS = 1080L * 1920
+    private const val FOREGROUND_HINT = "下载期间请保持哔哩哔哩在前台，切后台可能被系统中断"
     private val ACCENT_COLOR = Color.parseColor("#FB7299")
 
     fun showVideoStats(
@@ -173,11 +174,13 @@ internal object VideoToolsDialogs {
                         },
                     )
                 }
+                val canSaveCoverToGallery = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
+                    VideoDownloadExporter.checkLegacyStorageAccess(activity)
                 coverBox.addView(
                     LinearLayout(activity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(
-                            compactButton(activity, "保存到相册") {
+                            compactButton(activity, if (canSaveCoverToGallery) "保存到相册" else "保存到应用目录") {
                                 io.execute {
                                     val saved = VideoDownloadExporter.exportCoverToPictures(appContext, bytes, ctx.bvid, ext)
                                     main.post {
@@ -199,6 +202,9 @@ internal object VideoToolsDialogs {
                         )
                     },
                 )
+                if (!canSaveCoverToGallery) {
+                    coverBox.addView(infoLine(activity, "未授予存储权限，封面将保存到应用专属图片目录", dark))
+                }
             }
         }
 
@@ -238,13 +244,21 @@ internal object VideoToolsDialogs {
             DownloadUi(activity, job.bvid).attach(job)
             return
         }
+        val appContext = activity.applicationContext
+        val interruptedNotice = VideoDownloadExporter.consumeInterruptedDownload(downloadTempDir(appContext))
+        if (interruptedNotice != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            io.execute { VideoDownloadExporter.cleanLegacyTempFiles(appContext) }
+        }
         val ctx = tracker.resolve(activity)
         if (ctx == null) {
-            toast(activity, "请先播放视频，再打开下载")
+            if (interruptedNotice != null) {
+                Toast.makeText(appContext, interruptedNotice, Toast.LENGTH_LONG).show()
+            } else {
+                toast(activity, "请先播放视频，再打开下载")
+            }
             return
         }
-        val appContext = activity.applicationContext
-        val ui = WeakReference(DownloadUi(activity, ctx.bvid))
+        val ui = WeakReference(DownloadUi(activity, ctx.bvid, interruptedNotice))
         io.execute {
             val cookies = VideoDownloadExporter.readHostCookies(appContext)
             val cachedMeta = ctx.meta
@@ -269,8 +283,19 @@ internal object VideoToolsDialogs {
         }
     }
 
-    private class DownloadUi(private val activity: Activity, private val bvid: String) {
+    private class DownloadUi(
+        private val activity: Activity,
+        private val bvid: String,
+        interruptedNotice: String? = null,
+    ) {
         private val dark = isNightMode(activity)
+        private val interruptedBanner = TextView(activity).apply {
+            text = interruptedNotice.orEmpty()
+            textSize = 13f
+            setTextColor(ACCENT_COLOR)
+            visibility = if (interruptedNotice != null) View.VISIBLE else View.GONE
+            setPadding(0, 0, 0, dp(activity, Spacing.RELATED))
+        }
         private val statusText = TextView(activity).apply {
             text = "正在解析 $bvid 的可用画质…"
             textSize = 13f
@@ -287,6 +312,7 @@ internal object VideoToolsDialogs {
         private val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
+            addView(interruptedBanner)
             addView(statusText)
             addView(audioHint)
             addView(buttonList)
@@ -323,6 +349,7 @@ internal object VideoToolsDialogs {
                 audioHint.text = buildString {
                     append(job.title.ifBlank { job.bvid })
                     if (partLabel.isNotEmpty()) append(" · ").append(partLabel)
+                    append("\n").append(FOREGROUND_HINT)
                 }
                 buttonList.addView(Button(activity).apply {
                     text = job.description
@@ -372,7 +399,7 @@ internal object VideoToolsDialogs {
             } else {
                 "应用专属下载目录（未授予存储权限）"
             }
-            audioHint.text = VideoToolsCodec.formatDownloadAudioHint(first, destination)
+            audioHint.text = "${VideoToolsCodec.formatDownloadAudioHint(first, destination)}\n$FOREGROUND_HINT"
             for (option in options) {
                 val unsupported = VideoToolsCodec.mp4MuxUnsupportedReason(option, Build.VERSION.SDK_INT)
                 val button = Button(activity).apply {
@@ -474,13 +501,13 @@ internal object VideoToolsDialogs {
         io.execute {
             val message = try {
                 val savedPath = downloadAndExport(appContext, job, option, log)
-                log.info("video tools: exported $savedPath")
+                log.info("video tools: export completed")
                 "下载成功：$savedPath"
             } catch (error: Throwable) {
                 if (job.userCancelled.get() || error is DownloadCancelledException) {
                     "已取消下载"
                 } else {
-                    log.warn("video tools: download/mux failed for $bvid", error)
+                    log.warn("video tools: download/mux failed", error)
                     "下载失败：${error.message ?: error.javaClass.simpleName}"
                 }
             }
@@ -492,15 +519,23 @@ internal object VideoToolsDialogs {
         return job
     }
 
+    private fun downloadTempDir(context: Context): File = File(context.cacheDir, "bilienhancer_dl")
+
     private fun downloadAndExport(context: Context, job: ActiveDownloadJob, option: DownloadOption, log: Logger): String {
         val cacheDir = context.cacheDir
-        val tempDir = File(cacheDir, "bilienhancer_dl")
+        val tempDir = downloadTempDir(context)
         if (!tempDir.isDirectory && !tempDir.mkdirs()) throw IOException("无法创建下载缓存目录")
-        tempDir.listFiles()?.filter { it.isFile }?.forEach(::deleteQuietly)
+        VideoDownloadExporter.clearDownloadTemp(tempDir)
         val available = StatFs(cacheDir.absolutePath).availableBytes
         val size = option.sizeBytes.coerceIn(0L, Long.MAX_VALUE / 2)
         val required = maxOf(64L * 1024 * 1024, size * 2)
         if (available < required) throw IOException("存储空间不足，至少需要 ${VideoToolsCodec.formatBytes(required)} 可用空间")
+        val markerLabel = listOfNotNull(
+            job.title.takeIf { it.isNotBlank() }?.take(24),
+            VideoToolsCodec.formatPartLabel(job.partNumber, job.partTitle).takeIf { it.isNotEmpty() }?.take(20),
+            option.description.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        VideoDownloadExporter.markDownloadStarted(tempDir, markerLabel)
         val videoTemp = File(tempDir, "video.m4s")
         val audioTemp = File(tempDir, "audio.m4s").takeIf { option.audioUrls.isNotEmpty() }
         val muxTemp = File(tempDir, "output.mp4")
@@ -529,9 +564,7 @@ internal object VideoToolsDialogs {
             job.update("正在导出至下载目录…")
             return VideoDownloadExporter.exportVideoToDownloads(context, muxed, fileName, cancelled).getOrThrow()
         } finally {
-            deleteQuietly(videoTemp)
-            audioTemp?.let(::deleteQuietly)
-            deleteQuietly(muxTemp)
+            VideoDownloadExporter.clearDownloadTemp(tempDir)
         }
     }
 
@@ -620,7 +653,7 @@ internal object VideoToolsDialogs {
                 cid <= 0L || upMid <= 0L -> AiSummaryOutcome.Error("获取视频元数据（cid / up_mid）失败")
                 else -> BiliWebHttp.fetchAiSummary(ctx.bvid, cid, upMid, cookies)
             }
-            log.info("video tools: ai summary ${ctx.bvid} -> ${outcome.javaClass.simpleName}")
+            log.info("video tools: ai summary -> ${outcome.javaClass.simpleName}")
 
             main.post {
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post

@@ -25,6 +25,9 @@ import java.io.IOException
  */
 internal object VideoDownloadExporter {
     private const val SUB_DIR = "BiliEnhancer"
+    private const val TEMP_PREFIX = ".bilienhancer_"
+    private const val TEMP_SUFFIX = ".tmp"
+    private const val MARKER_NAME = "in_progress.marker"
 
     @TargetApi(Build.VERSION_CODES.Q)
     fun muxVideoDirectlyToDownloads(
@@ -135,16 +138,79 @@ internal object VideoDownloadExporter {
             context.getExternalFilesDir(directory) ?: throw IOException("应用外部存储不可用")
         }
         val dir = File(base, SUB_DIR)
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建目录 ${dir.absolutePath}")
-        val dest = uniqueFile(dir, fileName)
-        if (!dest.createNewFile()) throw IOException("文件已存在：${dest.name}")
+        val dest = writeToDirAtomically(dir, fileName, write)
+        if (public) MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mime), null)
+        return dest.absolutePath
+    }
+
+    /** Writes into a hidden temporary file in [dir] and renames it to a unique final name once complete. */
+    internal fun writeToDirAtomically(dir: File, fileName: String, write: (File) -> Unit): File {
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建导出目录")
+        val temp = File.createTempFile(TEMP_PREFIX, TEMP_SUFFIX, dir)
         try {
-            write(dest)
-            if (public) MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mime), null)
-            return dest.absolutePath
+            write(temp)
+            val dest = uniqueFile(dir, fileName)
+            if (!temp.renameTo(dest)) throw IOException("无法重命名导出文件")
+            return dest
         } catch (error: Throwable) {
-            dest.delete()
+            temp.delete()
             throw error
+        }
+    }
+
+    /** Records an active download in [tempDir] so a process kill can be detected and cleaned up on next open. */
+    internal fun markDownloadStarted(tempDir: File, label: String) {
+        if (!tempDir.isDirectory && !tempDir.mkdirs()) throw IOException("无法创建下载缓存目录")
+        clearDownloadTemp(tempDir)
+        File(tempDir, MARKER_NAME).writeText(label.trim(), Charsets.UTF_8)
+    }
+
+    /** Removes all temporary download files and any in-progress marker in [tempDir]. */
+    internal fun clearDownloadTemp(tempDir: File) {
+        tempDir.listFiles()?.filter { it.isFile }?.forEach { file ->
+            try {
+                file.delete()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * If a prior download left a marker in [tempDir] (because the process was killed before cleanup), deletes all
+     * leftover files in [tempDir] and returns a user-facing notice. Returns null when no download was interrupted.
+     */
+    internal fun consumeInterruptedDownload(tempDir: File): String? {
+        val marker = File(tempDir, MARKER_NAME)
+        if (!marker.isFile) return null
+        val label = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrDefault("")
+        clearDownloadTemp(tempDir)
+        return if (label.isNotEmpty()) {
+            "上次下载（$label）因应用被关闭或回收而中断，已清理临时文件"
+        } else {
+            "上次下载因应用被关闭或回收而中断，已清理临时文件"
+        }
+    }
+
+    /** Cleans hidden `.bilienhancer_*.tmp` files left in [dir] after an interrupted legacy export. */
+    internal fun cleanStaleTempFiles(dir: File) {
+        if (!dir.isDirectory) return
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith(TEMP_PREFIX) && file.name.endsWith(TEMP_SUFFIX)) {
+                try {
+                    file.delete()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun cleanLegacyTempFiles(context: Context) {
+        runCatching {
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { cleanStaleTempFiles(File(it, SUB_DIR)) }
+            if (checkLegacyStorageAccess(context)) {
+                cleanStaleTempFiles(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_DIR))
+            }
         }
     }
 
