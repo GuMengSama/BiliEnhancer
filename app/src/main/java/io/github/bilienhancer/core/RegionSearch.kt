@@ -256,7 +256,8 @@ internal object RegionSearch {
         (reply as? RegionReply.Ok)?.body?.optJSONObject("data")?.optJSONArray("items").objects()
             .takeWhile { it.optString("goto") != "hot_recommend" }
             .map { Season(it, CATALOGUES.getValue(region).card) }
-            .filter { it.id > 0 && !(it.json.opt("uri") as? String).isNullOrBlank() }
+            // A server may put a notice of its own among them, with a link to something else.
+            .filter { it.id > 0 && (it.json.opt("uri") as? String)?.contains(PAGE_LINK) == true }
 
     private fun item(season: Season, group: Long? = null): ByteArray = ProtoMessage.build {
         it.writeJson(season.json, ITEM_FIELDS)
@@ -282,6 +283,9 @@ private fun seasonIds(item: ProtoMessage): List<Long> {
         item.string(ResultItem.URI)?.let { SEASON_LINK.find(it) }?.groupValues?.get(1)?.toLongOrNull(),
     ) + related.mapNotNull { it.varint(30) } + cluster?.message(2)?.let(::seasonIds).orEmpty()
 }
+
+/** A link to a season or an episode, of this app or the Southeast Asia one. */
+private val PAGE_LINK = Regex("bangumi/play/(?:ss|ep)\\d|(?:bangumi|pgc)/season/(?:ep/)?\\d")
 
 private val SEASON_LINK = Regex("/bangumi/play/ss(\\d+)")
 

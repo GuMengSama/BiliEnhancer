@@ -199,6 +199,24 @@ class RegionSearchTest : RegionTest() {
     }
 
     @Test
+    fun aServersNoticeIsNoSeasonInTheBangumiTabEither() {
+        serve(Region.TH to body("search-th"))
+
+        val edited = router(Region.TH).prepareMoss(BY_TYPE, typeRequest("海贼王"))!!.reply(nothing)
+
+        assertEquals(listOf<Long?>(37976, 2094678, 37122, 37642, 2094552, 38072), edited.seasons(6).take(6))
+    }
+
+    @Test
+    fun everyLinkToASeasonOrAnEpisodeCounts() {
+        val links = listOf("https://www.bilibili.com/bangumi/play/ep5", "bilibili://bangumi/season/5", "bilibili://pgc/season/ep/5", "bstar://bangumi/season/5")
+        for (link in links) {
+            serve(Region.HK to found(season(5, "海贼王").put("uri", link)))
+            assertEquals(link, 5L, router(Region.HK).prepareMoss(BY_TYPE, typeRequest("海贼王"))!!.reply(nothing).seasons(6).first())
+        }
+    }
+
+    @Test
     fun aLinkOfTheSoutheastAsiaAppBecomesOneThisAppOpens() {
         serve(Region.TH to found(season(37976, "海贼王").put("uri", "bstar://bangumi/season/37976")))
 
