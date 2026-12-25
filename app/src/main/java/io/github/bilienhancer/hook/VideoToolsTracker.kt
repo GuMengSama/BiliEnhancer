@@ -37,6 +37,8 @@ internal class VideoToolsTracker(
     private val lock = Any()
     private val boundPlayers = WeakHashMap<Activity, VideoPlayer>()
 
+    private val newPlayers = NewPageReader(log)
+
     /** The seek services of the new page whose player is bound. */
     private val boundServices = WeakHashMap<Any, Unit>()
     private val playByPage = lruMap<VideoPage, CapturedPlayInfo>(CACHE_SIZE)
@@ -70,12 +72,14 @@ internal class VideoToolsTracker(
     }
 
     override fun onProgress(step: Any) {
-        val service = NewPlayer.serviceOf(step)
-        if (synchronized(lock) { service in boundServices }) return
-        val player = NewPlayer(service)
-        val activity = player.activity ?: return
-        bind(activity, player)
-        synchronized(lock) { boundServices[service] = Unit }
+        newPlayers.read {
+            val service = NewPlayer.serviceOf(step)
+            if (synchronized(lock) { service in boundServices }) return@read
+            val player = NewPlayer(service)
+            val activity = player.activity ?: return@read
+            bind(activity, player)
+            synchronized(lock) { boundServices[service] = Unit }
+        }
     }
 
     fun bind(activity: Activity, player: VideoPlayer) {
@@ -96,10 +100,14 @@ internal class VideoToolsTracker(
         }
     }
 
-    /** Resolves the best available video identity and captured metadata for [activity]. */
+    /**
+     * Resolves the best available video identity and captured metadata for [activity]. Null between two videos of the new
+     * page, which plays the next one in place: its Intent still names the one it was opened with.
+     */
     fun resolve(activity: Activity): VideoPageContext? {
         val live = livePlaybackOf(activity)
         val livePage = live?.page ?: fallbackSnapshot(activity)?.page
+        if (livePage == null && synchronized(lock) { boundPlayers[activity] }?.perVideo == true) return null
         val intentIdentity = extractFromIntent(activity)
         val viewBvid = if (livePage == null && intentIdentity.bvid == null) extractBvidFromViews(activity) else null
 

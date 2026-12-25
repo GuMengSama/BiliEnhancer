@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.util.SizeF
 import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.NewPage
 import io.github.bilienhancer.core.StandInId
 import io.github.bilienhancer.core.VideoPage
@@ -25,11 +26,20 @@ internal class NewPlayer(service: Any) : VideoPlayer {
     /** Null once the page moved on to another video or closed. */
     private val live: Any? get() = service.get()?.takeIf(shape::isActive)
 
+    /** A player of another shape fails here, not while it plays. */
+    init {
+        page()
+        position()
+        speed()
+    }
+
     override val context: Context? get() = live?.let(shape::context)
 
     val activity: Activity? get() = unwrapActivity(context)
 
     val isActive: Boolean get() = live != null
+
+    override val perVideo get() = true
 
     override val quality: Int get() = live?.let(shape::quality) ?: 0
 
@@ -114,6 +124,25 @@ internal class NewPlayer(service: Any) : VideoPlayer {
             if (isPrimitive || isInterface) null else instanceFields().singleOrNull()?.takeIf { it.type == Int::class.javaPrimitiveType }
 
         private fun Class<*>.speedField(): Field? = instanceFields().firstOrNull { it.type.simpleName == "PlaySpeedControllerImpl" }
+    }
+}
+
+/**
+ * Reads the new page until that fails once, because another Bilibili version built it differently. Then only the new page
+ * goes without: a feature that failed as a whole would stop on the old page too.
+ */
+internal class NewPageReader(private val log: Logger) {
+    @Volatile private var failed = false
+
+    fun <T : Any> read(block: () -> T?): T? {
+        if (failed) return null
+        return try {
+            block()
+        } catch (t: Throwable) {
+            failed = true
+            log.warn("new page: built differently, so it goes without", t)
+            null
+        }
     }
 }
 

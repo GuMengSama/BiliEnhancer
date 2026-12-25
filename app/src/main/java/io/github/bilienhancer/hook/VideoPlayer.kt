@@ -11,6 +11,9 @@ internal interface VideoPlayer {
     val quality: Int get() = 0
     val audioStream: Int get() = 0
 
+    /** Whether its page builds another one for the next video. */
+    val perVideo: Boolean get() = false
+
     /** The page it has loaded, null while it has none or the video has no BV id of its own. */
     fun page(): VideoPage?
 

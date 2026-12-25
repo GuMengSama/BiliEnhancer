@@ -78,6 +78,8 @@ class SponsorPlayers(
     }
     @Volatile private var fetchErrorLogged = false
 
+    private val newPlayers = NewPageReader(log)
+    private val newBars = NewPageReader(log)
     private val composeCanvas by lazy { ComposeCanvas(classLoader) }
     private val marks by lazy { MarkPainter(Resources.getSystem().displayMetrics.density) }
     private val drawnTrack = RectF()
@@ -87,13 +89,14 @@ class SponsorPlayers(
     }
 
     override fun progress(step: Any, state: Any) {
-        val service = NewPlayer.serviceOf(step)
+        val (service, length) = newPlayers.read { NewPlayer.serviceOf(step) to NewPlayer.duration(state) } ?: return
         onMain {
             val session = sessions[service] ?: run {
+                val player = newPlayers.read { NewPlayer(service) } ?: return@onMain
                 sessions.values.removeAll { it.endIfClosed() }
-                Session(NewPlayer(service)).also { sessions[service] = it }
+                Session(player).also { sessions[service] = it }
             }
-            session.progressed(NewPlayer.duration(state))
+            session.progressed(length)
         }
     }
 
@@ -102,12 +105,14 @@ class SponsorPlayers(
         if (!live()) return
         val shown = sessions.values.filter { it.isOpen }.maxByOrNull { it.movedAt }?.snapshot ?: return
         if (shown.isEmpty) return
-        if (track == null) {
-            composeCanvas.size(scope).let { drawnTrack.set(0f, 0f, it.width, it.height) }
-        } else {
-            drawnTrack.set(track.left, track.top, track.left + track.width, track.top + track.height)
+        newBars.read {
+            if (track == null) {
+                composeCanvas.size(scope).let { drawnTrack.set(0f, 0f, it.width, it.height) }
+            } else {
+                drawnTrack.set(track.left, track.top, track.left + track.width, track.top + track.height)
+            }
+            marks.paint(composeCanvas.of(scope), drawnTrack, shown)
         }
-        marks.paint(composeCanvas.of(scope), drawnTrack, shown)
     }
 
     override fun functionWidget(widget: Any): Boolean {
