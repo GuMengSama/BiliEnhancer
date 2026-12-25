@@ -19,9 +19,18 @@ private object DynamicType {
 }
 
 private object DynamicModule {
+    const val MODULE_DYNAMIC = 5
     const val MODULE_ADDITIONAL = 8
     const val MODULE_AD = 14
     const val MODULE_SNEAKING_AD = 37
+}
+
+private object ModuleDynamic {
+    const val DYN_FORWARD = 6
+}
+
+private object MdlDynForward {
+    const val ITEM = 1
 }
 
 private object ModuleAdditional {
@@ -42,6 +51,16 @@ private fun isAdAttachment(module: ProtoMessage): Boolean =
     module.has(DynamicModule.MODULE_SNEAKING_AD) ||
         module.message(DynamicModule.MODULE_ADDITIONAL)?.varint(ModuleAdditional.TYPE) == AdditionalType.GOODS
 
+private fun stripAttachments(item: ProtoMessage) {
+    Blocked.add(item.removeIf(DynamicItem.MODULES, ::isAdAttachment))
+    for (module in item.messages(DynamicItem.MODULES)) {
+        module.message(DynamicModule.MODULE_DYNAMIC)
+            ?.message(ModuleDynamic.DYN_FORWARD)
+            ?.message(MdlDynForward.ITEM)
+            ?.let(::stripAttachments)
+    }
+}
+
 internal val dynamicAd = Feature(
     key = Features.DYNAMIC_AD,
     tally = Tally.ITEMS,
@@ -53,7 +72,7 @@ internal val dynamicAd = Feature(
             ProtoMessage.edit(bytes) { reply ->
                 for (list in reply.messages(DynAllReply.DYNAMIC_LIST)) {
                     Blocked.add(list.removeIf(DynamicList.LIST, ::isAdItem))
-                    list.messages(DynamicList.LIST).forEach { Blocked.add(it.removeIf(DynamicItem.MODULES, ::isAdAttachment)) }
+                    list.messages(DynamicList.LIST).forEach(::stripAttachments)
                 }
             }
         },
