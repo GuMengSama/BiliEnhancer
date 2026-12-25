@@ -9,10 +9,12 @@ import org.junit.Test
 private const val MAIN_LIST = "bilibili.main.community.reply.v1.Reply/MainList"
 private const val DETAIL_LIST = "bilibili.main.community.reply.v1.Reply/DetailList"
 private const val FOLD_LIST = "bilibili.main.community.reply.v1.Reply/FoldList"
+private const val HOTSPOT_PAGE = "bilibili.main.community.reply.v1.Reply/HotspotPage"
 
 private const val FOLD_REPLIES = 1
 private const val REPLIES = 2
 private const val UP_TOP = 4
+private const val HOTSPOT_REPLIES = 5
 
 private const val SUB_REPLIES = 1
 private const val MID = 5
@@ -140,5 +142,47 @@ class ReplyBlockTest {
         assertEquals(2L, wordBlocked)
         assertEquals(listOf<Long?>(1, 2), roots(parsedByWord, FOLD_REPLIES))
         assertEquals(listOf<Long?>(3, 5), subReplyMids(parsedByWord, FOLD_REPLIES))
+    }
+
+    @Test
+    fun hotspotPageFiltersByUsernameAndByKeyword() {
+        fun withMessage(mid: Long, name: String, text: String, vararg subs: ByteArray) = proto {
+            varint(MID, mid)
+            message(CONTENT) { string(MESSAGE, text) }
+            message(MEMBER) { string(NAME, name) }
+            subs.forEach { message(SUB_REPLIES, it) }
+        }
+        val hotspot = proto {
+            string(1, "热点标题")
+            message(4) { string(3, "cursor-2") }
+            message(HOTSPOT_REPLIES, withMessage(1, "spammer", "hello"))
+            message(
+                HOTSPOT_REPLIES,
+                withMessage(
+                    2,
+                    "ok",
+                    "normal",
+                    withMessage(3, "spammer", "fine"),
+                    withMessage(4, "fine", "buy now"),
+                    withMessage(5, "fine", "clean"),
+                ),
+            )
+            message(HOTSPOT_REPLIES, withMessage(6, "fine", "BUY promo"))
+        }
+
+        block("spammer")
+        val (byName, nameBlocked) = Blocked.tally { edit(HOTSPOT_PAGE, hotspot) }
+        val parsedByName = ProtoMessage.parse(byName)
+        assertEquals(2L, nameBlocked)
+        assertEquals("热点标题", parsedByName.string(1))
+        assertEquals(listOf<Long?>(2, 6), roots(parsedByName, HOTSPOT_REPLIES))
+        assertEquals(listOf<Long?>(4, 5), subReplyMids(parsedByName, HOTSPOT_REPLIES))
+
+        config.reload(flags(strings = mapOf("reply_block_words" to "buy")))
+        val (byWord, wordBlocked) = Blocked.tally { replyKeyword.mossEdit(HOTSPOT_PAGE, hotspot) }
+        val parsedByWord = ProtoMessage.parse(byWord)
+        assertEquals(2L, wordBlocked)
+        assertEquals(listOf<Long?>(1, 2), roots(parsedByWord, HOTSPOT_REPLIES))
+        assertEquals(listOf<Long?>(3, 5), subReplyMids(parsedByWord, HOTSPOT_REPLIES))
     }
 }

@@ -68,4 +68,28 @@ class CommentGifTest {
         assertPlaysWithoutIcon(root.message(CONTENT)!!.messages(PICTURES).single())
         assertPlaysWithoutIcon(root.messages(SUB_REPLIES).single().message(CONTENT)!!.messages(PICTURES).single())
     }
+
+    @Test
+    fun hotspotPageUnlocksGifsOnCommentsAndSubReplies() {
+        fun picture(src: String) = proto {
+            string(IMG_SRC, src)
+            string(TOP_RIGHT_ICON, VIP_BADGE)
+            varint(PLAY_GIF, 0)
+        }
+        val hotspot = proto {
+            string(1, "热点标题")
+            message(5) {
+                message(CONTENT) { message(PICTURES, picture("https://example.com/hotspot.gif")) }
+                message(SUB_REPLIES) {
+                    message(CONTENT) { message(PICTURES, picture("https://example.com/hotspot-sub.gif")) }
+                }
+            }
+        }
+
+        val after = ProtoMessage.parse(edit("HotspotPage")(hotspot))
+        assertEquals("热点标题", after.string(1))
+        val root = after.messages(5).single()
+        assertPlaysWithoutIcon(root.message(CONTENT)!!.messages(PICTURES).single())
+        assertPlaysWithoutIcon(root.messages(SUB_REPLIES).single().message(CONTENT)!!.messages(PICTURES).single())
+    }
 }

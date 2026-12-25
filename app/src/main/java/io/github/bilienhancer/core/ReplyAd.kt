@@ -19,6 +19,10 @@ private object FoldListReply {
     const val REPLIES = 1
 }
 
+private object HotspotPageReply {
+    const val REPLIES = 5
+}
+
 private object DetailListReply {
     const val ROOT = 3
 }
@@ -109,6 +113,9 @@ internal val replyAd = Feature(
         },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/FoldList") { bytes ->
             ProtoMessage.edit(bytes) { dropAds(it, FoldListReply.REPLIES, HashSet()) }
+        },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/HotspotPage") { bytes ->
+            ProtoMessage.edit(bytes) { dropAds(it, HotspotPageReply.REPLIES, HashSet()) }
         },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { bytes ->
             ProtoMessage.edit(bytes) { reply ->

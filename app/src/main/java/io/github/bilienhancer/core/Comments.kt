@@ -25,6 +25,10 @@ private object FoldListFields {
     const val SUBJECT_CONTROL = 4
 }
 
+private object HotspotPageFields {
+    const val REPLIES = 5
+}
+
 internal object CommentFields {
     const val REPLIES = 1
     const val MID = 5
@@ -94,6 +98,13 @@ internal fun filterFoldList(bytes: ByteArray, filter: CommentFilter): ByteArray 
         reply.messages(FoldListFields.REPLIES).forEach { dropSubReplies(it, filter, upMid) }
     }
 
+/** Drops the hotspot comments [filter] refuses, and from every kept one the 楼中楼 previews it refuses. */
+internal fun filterHotspotPage(bytes: ByteArray, filter: CommentFilter): ByteArray =
+    ProtoMessage.edit(bytes) { reply ->
+        Blocked.add(reply.removeIf(HotspotPageFields.REPLIES) { !filter.keeps(it, null) })
+        reply.messages(HotspotPageFields.REPLIES).forEach { dropSubReplies(it, filter, null) }
+    }
+
 private fun editThread(comment: ProtoMessage, edit: (ProtoMessage) -> Unit) {
     edit(comment)
     comment.messages(CommentFields.REPLIES).forEach(edit)
@@ -116,3 +127,7 @@ internal fun editDialogList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): Byt
 /** Runs [edit] on every folded comment and on any 楼中楼 previews under it. */
 internal fun editFoldList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
     ProtoMessage.edit(bytes) { reply -> reply.messages(FoldListFields.REPLIES).forEach { editThread(it, edit) } }
+
+/** Runs [edit] on every hotspot comment and on any 楼中楼 previews under it. */
+internal fun editHotspotPage(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
+    ProtoMessage.edit(bytes) { reply -> reply.messages(HotspotPageFields.REPLIES).forEach { editThread(it, edit) } }

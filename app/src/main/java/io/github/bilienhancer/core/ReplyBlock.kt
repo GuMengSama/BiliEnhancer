@@ -22,6 +22,7 @@ private class BlockList(key: String, title: String, hint: String, private val te
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { apply(it, ::filterDetailList) },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DialogList") { apply(it, ::filterDialogList) },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/FoldList") { apply(it, ::filterFoldList) },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/HotspotPage") { apply(it, ::filterHotspotPage) },
     )
 }
 

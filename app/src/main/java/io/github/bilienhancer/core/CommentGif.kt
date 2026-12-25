@@ -30,5 +30,6 @@ internal val commentGif = Feature(
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { editDetailList(it, ::playCommentGifs) },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DialogList") { editDialogList(it, ::playCommentGifs) },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/FoldList") { editFoldList(it, ::playCommentGifs) },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/HotspotPage") { editHotspotPage(it, ::playCommentGifs) },
     ),
 )

@@ -10,10 +10,12 @@ import org.junit.Test
 private const val RPC = "bilibili.main.community.reply.v1.Reply/MainList"
 private const val DETAIL_RPC = "bilibili.main.community.reply.v1.Reply/DetailList"
 private const val FOLD_RPC = "bilibili.main.community.reply.v1.Reply/FoldList"
+private const val HOTSPOT_RPC = "bilibili.main.community.reply.v1.Reply/HotspotPage"
 private const val FOLD_REPLIES = 1
 private const val REPLIES = 2
 private const val DETAIL_ROOT = 3
 private const val UP_TOP = 4
+private const val HOTSPOT_REPLIES = 5
 private const val TOP_REPLIES = 14
 
 private const val SUB_REPLIES = 1
@@ -114,6 +116,35 @@ class ReplyAdTest {
         assertEquals(listOf(2L, 3L), ids(reply, FOLD_REPLIES))
         assertFalse(reply.messages(FOLD_REPLIES).first().message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
         assertEquals(2L, blocked)
+    }
+
+    @Test
+    fun hotspotPageDropsPaidCommentsAndClearsProductCardsWhileKeepingPageMeta() {
+        val paid = comment(1L, link("goods") { varint(GOODS_CM_CONTROL, 1) })
+        val card = comment(2L, control = { string(CM_RECOMMEND_COMPONENT, "{}") })
+        val plain = comment(3L, link("plain", null))
+        val page = proto {
+            string(1, "热点标题")
+            string(2, "热点描述")
+            message(3) {
+                varint(1, 1)
+                string(2, "观点")
+            }
+            message(4) { string(3, "next-1") }
+            listOf(paid, card, plain).forEach { message(HOTSPOT_REPLIES, it) }
+            string(6, "刚刚更新")
+            string(7, "https://example.com/icon.png")
+        }
+
+        val (after, blocked) = Blocked.tally { replyAd.mossEdit(HOTSPOT_RPC, page) }
+        val reply = ProtoMessage.parse(after)
+
+        assertEquals("热点标题", reply.string(1))
+        assertEquals("next-1", reply.message(4)!!.string(3))
+        assertEquals(listOf(2L, 3L), ids(reply, HOTSPOT_REPLIES))
+        assertFalse(reply.messages(HOTSPOT_REPLIES).first().message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertEquals(2L, blocked)
+        assertSame(after, replyAd.mossEdit(HOTSPOT_RPC, after))
     }
 
     @Test
