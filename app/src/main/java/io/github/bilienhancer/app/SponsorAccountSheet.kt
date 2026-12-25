@@ -99,7 +99,7 @@ internal fun SponsorAccountPreference(
     val scope = rememberCoroutineScope()
     var showMain by rememberSaveable { mutableStateOf(false) }
     var subDialog by rememberSaveable(stateSaver = SubDialogSaver) { mutableStateOf<AccountSubDialog>(AccountSubDialog.None) }
-    var activeId by rememberSaveable(storedPrivateId) { mutableStateOf(storedPrivateId.trim()) }
+    var activeId by remember(storedPrivateId) { mutableStateOf(storedPrivateId.trim()) }
     var reloadSeq by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf<AccountStats>(AccountStats.Loading) }
 
@@ -224,6 +224,10 @@ internal fun SponsorAccountPreference(
     )
 
     val confirm = subDialog as? AccountSubDialog.ConfirmChange
+    // A save that ends after the page was rebuilt answers the old page, so the new one closes its dialog itself.
+    LaunchedEffect(confirm, storedPrivateId) {
+        if (confirm != null && confirm.newId == storedPrivateId.trim()) subDialog = AccountSubDialog.None
+    }
     ConfirmChangeSubDialog(
         show = confirm != null,
         currentId = activeId,
