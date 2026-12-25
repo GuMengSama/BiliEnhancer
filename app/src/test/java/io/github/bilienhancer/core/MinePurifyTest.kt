@@ -137,9 +137,10 @@ class MinePurifyTest {
         assertEquals(listOf(anchor), filter(listOf(creatorBanner, anchor), MineBlock.CREATOR.token).groups)
         assertEquals(listOf(creatorBanner, anchor), filter(listOf(creatorBanner, anchor)).groups)
 
-        // Creator with items: controlled by item tokens, not block:creator.
+        // Creator with items: item tokens hide them one by one, block:creator hides them all.
         val creatorGrid = G(moduleType = 1, items = listOf(I(1, "a://c1"), I(2, "a://c2")))
-        val partial = filter(listOf(creatorGrid, anchor), MineBlock.CREATOR.token, "item:a://c2")
+        assertEquals(listOf(anchor), filter(listOf(creatorGrid, anchor), MineBlock.CREATOR.token).groups)
+        val partial = filter(listOf(creatorGrid, anchor), "item:a://c2")
         assertEquals(listOf(creatorGrid, anchor), partial.groups)
         assertEquals(listOf("a://c1"), uris(creatorGrid))
 
