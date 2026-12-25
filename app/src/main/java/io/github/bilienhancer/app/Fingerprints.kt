@@ -15,6 +15,7 @@ import io.github.bilienhancer.core.MEMBER_CHECK
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.NEURON_LOGGER_INFO
 import io.github.bilienhancer.core.STORY_SHOWN_IDS
+import io.github.bilienhancer.core.NEURONS_PAGE_VIEWS
 import io.github.bilienhancer.core.NEURONS_REPORT
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
 import io.github.bilienhancer.core.NEURONS_TRACK
@@ -496,6 +497,14 @@ object Fingerprints {
                 declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
                 name("trackT")
                 paramTypes(*NEURONS_TRACK.params.toTypedArray())
+                modifiers(Modifier.STATIC)
+            }
+        }
+        for (pageView in NEURONS_PAGE_VIEWS) put(pageView.id) {
+            matcher {
+                declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
+                name("reportPageView")
+                paramTypes(*pageView.params.toTypedArray())
                 modifiers(Modifier.STATIC)
             }
         }

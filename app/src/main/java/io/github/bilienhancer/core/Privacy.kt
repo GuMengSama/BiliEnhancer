@@ -77,6 +77,11 @@ internal val KNEURON_PAGE_VIEW = MethodRef(
     listOf("boolean", "java.lang.String", "java.lang.String", "int", "long", "java.util.Map", "long", "long", PAGE_TYPE),
 )
 
+/** The legacy page view reports, which every page's tracker calls, without and with the page's action ID. */
+internal val NEURONS_PAGE_VIEWS = listOf("boolean", "java.lang.String", "java.lang.String", "int", "long", "java.util.Map", "long", "long").let {
+    listOf(MethodRef(NEURONS, "reportPageView", it), MethodRef(NEURONS, "reportPageView", it + "java.lang.String"))
+}
+
 /**
  * The event prefixes of the search pages, whose events carry the user's words as `query`: the suggestion page, the
  * discover page, the result page with its vertical tabs, the AI answer card's loading event on the result page, and the
@@ -94,8 +99,8 @@ private val SEARCH_PAGES = listOf(
 /** The key beside `query` that carries the user's words on a page: live's room and streamer cards use `launch_id`. */
 private val PAGE_WORD_KEYS = mapOf(
     "main.my-history-search-result." to "keyword",
-    "live.live-search." to "launch_id",
-    "live.live-search-result." to "launch_id",
+    "live.live-search." to LAUNCH_ID,
+    "live.live-search-result." to LAUNCH_ID,
 )
 
 /**
@@ -104,10 +109,12 @@ private val PAGE_WORD_KEYS = mapOf(
  */
 private val SERVER_WORD_MODULES = listOf("sug-", "default-word.", "search-hot.", "search-recommend.")
 
-/** The live room's events. One opened from a search result has the searched word as its `launch_id`, else an unrelated ID. */
+/** The live room's events. One opened from a search result has the searched word as its [LAUNCH_ID], else a number. */
 private const val LIVE_PAGES = "live."
 
-/** The words taken out of the search pages' events in this process, which tell the two kinds of `launch_id` apart. */
+internal const val LAUNCH_ID = "launch_id"
+
+/** The words taken out of the search pages' events in this process, which tell a searched number from a real [LAUNCH_ID]. */
 private object SearchedWords {
     private const val MAX = 64
     private val words = LinkedHashSet<Any>()
@@ -122,6 +129,10 @@ private object SearchedWords {
     @Synchronized operator fun contains(word: Any?): Boolean = word in words
 }
 
+/** Whether a live room's [launchId] is a word the user searched. */
+internal fun isSearchedWord(launchId: Any?): Boolean =
+    launchId is String && launchId != "" && (launchId.toLongOrNull() == null || launchId in SearchedWords)
+
 /** The key the suggestion entries' events carry the search box text under. */
 private const val SEARCHBOX_CONTENT = "searchbox_content"
 
@@ -131,14 +142,14 @@ private const val DEFAULT_WORD_TYPE = "default_word_type"
 /**
  * The extras of a search page event without the user's words: `searchbox_content` on every one, and `query` and the
  * page's own key unless they hold a word the server offered ([SERVER_WORD_MODULES], [DEFAULT_WORD_TYPE]). A live room's
- * event loses a `launch_id` that is one of [SearchedWords]. Null when there is nothing to take out.
+ * event loses a [LAUNCH_ID] that [isSearchedWord]. Null when there is nothing to take out.
  */
 internal fun withoutSearchInput(event: Any?, extras: Any?): Map<*, *>? {
     if (event !is String || extras !is Map<*, *>) return null
     val page = SEARCH_PAGES.firstOrNull(event::startsWith)
     if (page == null) {
-        if (!event.startsWith(LIVE_PAGES) || extras["launch_id"] !in SearchedWords) return null
-        return LinkedHashMap(extras).apply { remove("launch_id") }
+        if (!event.startsWith(LIVE_PAGES) || !isSearchedWord(extras[LAUNCH_ID])) return null
+        return LinkedHashMap(extras).apply { remove(LAUNCH_ID) }
     }
     val module = event.substring(page.length)
     val userQuery = DEFAULT_WORD_TYPE !in extras && SERVER_WORD_MODULES.none(module::startsWith)
@@ -163,7 +174,8 @@ private fun searchInputRule(target: MethodRef, optional: Boolean = false): Rule.
  * text as `searchbox_content`; its back, search and AI buttons send it as `query`, the back button even when nothing was
  * searched, and the discover page's do the same. The discover page's history words go out as `query`, and every card,
  * tab, button and AI answer on the result page carries the searched word as `query`. The legacy pages report through
- * `Neurons`, the KMP pages through `KNeuron`. The words still reach the suggestion and search requests, which need them,
+ * `Neurons`, the KMP pages through `KNeuron`. A live room opened from a result would report the word with everything it
+ * sends, so the hook side takes it out of the room's link ([isSearchedWord]). The words still reach the suggestion and search requests, which need them,
  * and the history, which is kept on the device.
  */
 internal val searchInputReport = Feature(
@@ -189,7 +201,7 @@ internal val searchInputReport = Feature(
         searchInputRule(MethodRef(KNEURON, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map", PAGE_TYPE))),
         searchInputRule(MethodRef(KNEURON, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List", PAGE_TYPE))),
         searchInputRule(KNEURON_PAGE_VIEW),
-    ),
+    ) + NEURONS_PAGE_VIEWS.map { searchInputRule(it, optional = true) },
 )
 
 private val APP_LIST_INSTALL = MethodRef(APP_LIST_HELPER, "install", listOf("android.content.Context", "com.bilibili.lib.dd.GDeviceDecision", "boolean"))

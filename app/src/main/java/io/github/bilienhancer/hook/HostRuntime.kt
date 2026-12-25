@@ -173,6 +173,7 @@ class HostRuntime(
             VideoTools.observer = videoToolsTracker
             videoDescLinks.ensureInstalled()
         }
+        step("live links") { guardLiveLinks(module, log) { router.live(Features.SEARCH_INPUT_REPORT) } }
         step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) } }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
         // Queued behind the scanner's own report, which makes this one unnecessary.

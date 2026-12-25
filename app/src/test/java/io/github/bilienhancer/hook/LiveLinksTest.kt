@@ -1,0 +1,50 @@
+package io.github.bilienhancer.hook
+
+import android.app.Activity
+import android.app.Application
+import android.app.Instrumentation
+import android.content.Intent
+import android.net.Uri
+import io.github.bilienhancer.core.RecordingLogger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class LiveLinksTest {
+    private var on = true
+    private val xposed = FakeXposed().also { guardLiveLinks(it, RecordingLogger()) { on } }
+    private val create = Instrumentation::class.java.methods.single { it.name == "callActivityOnCreate" && it.parameterCount == 2 }
+
+    private fun opened(intent: Intent): Intent {
+        val activity = Robolectric.buildActivity(Activity::class.java, intent).get()
+        xposed.call(create, Instrumentation(), activity, null)
+        return activity.intent
+    }
+
+    @Test
+    fun aRoomOpenedFromASearchResultGetsItsLinkWithoutTheWord() {
+        val link = Uri.parse("bilibili://live/21?extra=a%26b&launch_id=%E6%88%91%E6%90%9C%E7%9A%84%20%E8%AF%8D&live_from=2301")
+
+        val seen = opened(Intent(Intent.ACTION_VIEW, link).putExtra("launch_id", "我搜的 词").putExtra("live_from", "2301"))
+
+        assertEquals("bilibili://live/21?extra=a%26b&live_from=2301", seen.dataString)
+        assertNull(seen.getStringExtra("launch_id"))
+        assertEquals("2301", seen.getStringExtra("live_from"))
+    }
+
+    @Test
+    fun otherLinksAndASwitchedOffFeatureKeepTheLinkAsItIs() {
+        for (link in listOf("bilibili://live/21?launch_id=1000229", "bilibili://live/21", "mailto:a@b.c")) {
+            assertEquals(link, opened(Intent(Intent.ACTION_VIEW, Uri.parse(link))).dataString)
+        }
+        on = false
+        val searched = "bilibili://live/21?launch_id=abc"
+        assertEquals(searched, opened(Intent(Intent.ACTION_VIEW, Uri.parse(searched))).dataString)
+    }
+}

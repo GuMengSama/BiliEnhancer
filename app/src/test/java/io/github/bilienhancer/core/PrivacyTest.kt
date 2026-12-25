@@ -216,6 +216,25 @@ class PrivacyTest {
     }
 
     @Test
+    fun aLiveRoomsLaunchIdIsASearchedWordUnlessItIsANumberNobodySearched() {
+        withoutSearchInput("search.search-result.search-card.all.show", mapOf("query" to "13800000000"))
+
+        assertEquals(listOf(true, true), listOf("我搜的词", "13800000000").map(::isSearchedWord))
+        assertEquals(listOf(false, false, false, false), listOf("1000230", "-99998", "", null).map(::isSearchedWord))
+    }
+
+    @Test
+    fun legacyPageViewsLoseTheSearchedWordWithAndWithoutAnActionId() {
+        val rules = searchInputReport.rules.filterIsInstance<Rule.Method>().filter { it.target in NEURONS_PAGE_VIEWS }
+        assertEquals(listOf(8, 9), rules.map { it.target.params.size })
+        for (rule in rules) for (event in listOf("search.search-result.0.0.pv", "live.live-search.0.0.pv")) {
+            fun args(extras: Map<String, String>) = listOf(false, event, "0.0.0.0.pv", 0, 0L, extras, 1L, 1L, "action").take(rule.target.params.size)
+            val outcome = rule.run(Call(args(mapOf("query" to "我的手机号", "trackid" to "t1")), Void.TYPE))
+            assertEquals(Outcome.Rewrite(args(mapOf("trackid" to "t1"))) to 1L, outcome)
+        }
+    }
+
+    @Test
     fun theHistorySearchPageViewLosesTheSearchedWord() {
         fun args(extras: Map<String, String>) = listOf(false, "main.my-history-search-result.0.0.pv", "0.0.0.0.pv", 0, 0L, extras, 1L, 1L, "page")
 
