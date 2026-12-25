@@ -4,7 +4,7 @@ import org.junit.After
 
 /** Answers each region with [replies], refused when it has none, and keeps what was asked. */
 internal class FakeServers(private val replies: Map<Region, RegionReply>) : RegionServers {
-    class Asked(val calls: List<RegionCall>, val first: Region?) {
+    class Asked(val calls: List<RegionCall>, val first: Region?, val usable: (Region, RegionReply) -> Boolean) {
         val regions get() = calls.mapTo(LinkedHashSet()) { it.region }
         val path get() = calls.map { it.path }.distinct().single()
         val params get() = calls.map { it.params }.distinct().single()
@@ -13,7 +13,7 @@ internal class FakeServers(private val replies: Map<Region, RegionReply>) : Regi
     val asked = ArrayList<Asked>()
 
     override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
-        asked += Asked(calls, first)
+        asked += Asked(calls, first, usable)
         return calls.associate { it.region to (replies[it.region] ?: RegionReply.Refused("请求超时")) }
     }
 }

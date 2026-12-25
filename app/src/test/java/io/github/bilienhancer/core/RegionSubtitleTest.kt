@@ -2,6 +2,7 @@ package io.github.bilienhancer.core
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -60,6 +61,19 @@ class RegionSubtitleTest : RegionTest() {
             mapOf("ep_id" to "183800", "s_locale" to "zh_SG", "platform" to "android", "mobi_app" to "bstar_a", "build" to "1080003"),
             asked.params,
         )
+    }
+
+    /** The server answers a request sent once more with less than the first, at times. */
+    @Test
+    fun aReplyWithoutSubtitlesIsNoAnswer() {
+        played()
+        val servers = serve(Region.TH to RegionReply.Ok(body()))
+        ask()
+
+        val usable = servers.asked.single().usable
+
+        assertTrue(usable(Region.TH, RegionReply.Ok(body())))
+        assertFalse(usable(Region.TH, RegionReply.of(200, """{"code":0,"data":{"subtitles":[]}}""")))
     }
 
     @Test

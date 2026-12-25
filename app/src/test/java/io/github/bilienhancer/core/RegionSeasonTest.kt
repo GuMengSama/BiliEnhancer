@@ -8,10 +8,24 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RegionSeasonTest : RegionTest() {
+    /** The server answers a request sent once more with less than the first, at times. */
+    @Test
+    fun aReplyWithoutEpisodesIsNoSeason() {
+        val season = RegionReply.of(200, resourceText("region/season-th.json"))
+        val servers = serve(Region.TH to season)
+        router(Region.TH).prepareMoss("${Viewunite.SERVICE}/View", proto { message(9) { string(1, "season_id"); string(2, "37976") } })!!.recover(-404)
+
+        val usable = servers.asked.single().usable
+
+        assertTrue(usable(Region.TH, season))
+        assertFalse(usable(Region.TH, RegionReply.of(200, """{"code":0,"result":{}}""")))
+    }
+
     /** They ask for it at the same moment when a link to a season opens. */
     @Test
     fun thePageAndThePlayerShareOneRequestForTheSeason() {

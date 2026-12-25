@@ -109,7 +109,11 @@ class BangumiCacheTest : RegionTest() {
     /** Its episodes carry no mark of the restriction. */
     @Test
     fun theSheetAsksForNoMembershipInASeasonOnlyTheServerHas() {
-        serve(Region.TH to RegionReply.of(200, resourceText("region/season-th.json")))
+        val json = JSONObject(resourceText("region/season-th.json"))
+        val episodes = json.getJSONObject("result").getJSONArray("modules").getJSONObject(0).getJSONObject("data").getJSONArray("episodes")
+        // With ids of their own the episodes have comments, so the page does not mark them.
+        for (i in 0 until episodes.length()) episodes.getJSONObject(i).put("aid", 100 + i).put("cid", 200 + i)
+        serve(Region.TH to RegionReply.of(200, json.toString()))
         val request = proto { message(9) { string(1, "season_id"); string(2, "37976") } }
 
         val season = ProtoMessage.parse(cacheRouter(regionUnlock = true).prepareMoss(VIEW, request)!!.recover(-404)!!).season()

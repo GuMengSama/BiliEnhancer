@@ -124,7 +124,7 @@ internal object RegionView {
         return Exchange(
             request,
             edit = { bytes -> ProtoMessage.edit(bytes) { listEpisodes(it, rebuilt); clearAreaLimits(it) } },
-            recover = { code -> if (code in REGION_REFUSALS) recover(request).also { rebuilt = true } else null },
+            recover = { code -> if (code in REGION_REFUSALS) recover(request)?.also { rebuilt = true } else null },
         )
     }
 

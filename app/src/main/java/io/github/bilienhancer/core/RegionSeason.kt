@@ -70,9 +70,10 @@ internal class RegionSeason private constructor(val json: JSONObject, val sectio
         }
 
         private fun fetch(client: RegionServers, call: RegionCall): RegionSeason? =
-            (client.ask(listOf(call), TIMEOUT_MS)[Region.TH] as? RegionReply.Ok)?.let { of(it.body) }
+            client.ask(listOf(call), TIMEOUT_MS) { _, reply -> of(reply) != null }[Region.TH]?.let(::of)
 
-        private fun of(json: JSONObject): RegionSeason? {
+        private fun of(reply: RegionReply): RegionSeason? {
+            val json = (reply as? RegionReply.Ok)?.body ?: return null
             val sections = json.optJSONArray("modules").objects().filter { episodesOf(it).isNotEmpty() }
             return if (json.optLong("season_id") > 0 && sections.isNotEmpty()) RegionSeason(json, sections) else null
         }
