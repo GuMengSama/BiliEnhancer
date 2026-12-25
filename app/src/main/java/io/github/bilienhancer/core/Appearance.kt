@@ -1,9 +1,9 @@
 package io.github.bilienhancer.core
 
 /** Which page Bilibili opens for BiliEnhancer's settings. */
-enum class SettingsStyle(val label: String, val summary: String) {
-    HOST("哔哩哔哩风格", "和哔哩哔哩的设置页一致，不离开哔哩哔哩"),
-    APP("App 风格", "在 BiliEnhancer 应用里打开");
+enum class SettingsStyle(val label: String) {
+    HOST("哔哩哔哩风格"),
+    APP("App 风格");
 
     companion object {
         fun of(value: Int): SettingsStyle = entries.getOrElse(value) { HOST }

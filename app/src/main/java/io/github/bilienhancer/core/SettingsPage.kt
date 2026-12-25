@@ -90,9 +90,6 @@ fun sectionGroups(features: List<Feature>): List<SectionGroup> {
 fun categoryByName(name: String?): Category? =
     Category.entries.firstOrNull { it.name == name }
 
-fun categorySummary(enabledCount: Int?, totalCount: Int): String =
-    if (enabledCount == null) "共 $totalCount 项" else "已开启 $enabledCount / $totalCount 项"
-
 fun inAppCategorySummary(category: Category, enabledCount: Int, totalCount: Int): String =
     if (enabledCount > 0) "已开 $enabledCount/$totalCount · ${category.summary}" else category.summary
 
