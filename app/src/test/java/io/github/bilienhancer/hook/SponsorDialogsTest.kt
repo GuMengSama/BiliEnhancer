@@ -224,4 +224,45 @@ class SponsorDialogsTest {
         assertEquals(typedNewId, (writes.single() as Write.Text).text)
         assertEquals(typedNewId, userIdStore.resolve(activity))
     }
+
+    @Test
+    fun voteAndSubmitLogsNeverContainUuidBvidOrCid() {
+        val secretUuid = "seg-uuid-0123456789abcdef"
+        val log = RecordingLogger()
+        SponsorDialogs.testApi = fakeApi { _, url ->
+            when {
+                url.contains("voteOnSponsorTime") -> HttpReply(400, "rejected $secretUuid")
+                url.contains("skipSegments") -> HttpReply(400, "rejected ${snapshot.bvid} cid=${page.cid}")
+                else -> HttpReply(200, "")
+            }
+        }
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val listDialog = showListAndWait(
+            activity,
+            listOf(RawSegment(10.0, 20.0, page.cid.toString(), secretUuid, "sponsor", "skip", 120.0, 0, 5)),
+            log = log,
+        )
+        buttonsOf(listDialog.window!!.decorView).first { it.text.toString() == "👍" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Open submit dialog and submit a valid segment.
+        listDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val submitDialog = ShadowAlertDialog.getLatestAlertDialog()
+        val inputs = allViews(submitDialog.window!!.decorView).filterIsInstance<EditText>()
+        inputs[0].setText("30")
+        inputs[1].setText("45")
+        submitDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        submitDialog.dismiss()
+
+        val allLogged = log.infos + log.warns + log.errors
+        assertTrue(allLogged.any { it.contains("vote") })
+        assertTrue(allLogged.any { it.contains("submit") })
+        for (entry in allLogged) {
+            assertFalse("log leaked uuid: $entry", entry.contains(secretUuid))
+            assertFalse("log leaked bvid: $entry", entry.contains(snapshot.bvid))
+            assertFalse("log leaked cid: $entry", entry.contains(page.cid.toString()))
+        }
+    }
 }

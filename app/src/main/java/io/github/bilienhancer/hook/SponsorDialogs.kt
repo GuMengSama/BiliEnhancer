@@ -353,7 +353,7 @@ internal object SponsorDialogs {
             val result = runCatching { vote(segment.uuid, userId, type, category) }
                 .getOrElse { WriteResult(false, null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) }
             val detail = redactUserText(result.message, userId)
-            log.info("sponsor: vote ${segment.uuid} type=$type category=$category -> ${result.httpCode} $detail")
+            log.info("sponsor: vote type=$type category=$category -> ${result.httpCode ?: "error"}")
             onMain {
                 val message = when {
                     result.success -> detail
@@ -533,11 +533,11 @@ internal object SponsorDialogs {
                 submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
             }.getOrElse {
                 val detail = redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }
-                log.warn("sponsor: submit failed: $detail")
+                log.warn("sponsor: submit failed: ${it.javaClass.simpleName}")
                 WriteResult(false, null, detail)
             }
             val detail = redactUserText(result.message, userId)
-            log.info("sponsor: submit ${snapshot.bvid} cid=${snapshot.page.cid} n=${segments.size} -> ${result.httpCode} $detail")
+            log.info("sponsor: submit n=${segments.size} -> ${result.httpCode ?: "error"}")
             onMain {
                 val message = if (result.success) {
                     "提交成功，感谢贡献！"
