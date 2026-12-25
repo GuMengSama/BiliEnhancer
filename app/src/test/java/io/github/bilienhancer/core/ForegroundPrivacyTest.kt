@@ -88,6 +88,18 @@ class ForegroundPrivacyTest {
     }
 
     @Test
+    fun rowsSavedBeforeTheSwitchWasOnUploadWithoutTheirIds() {
+        val saved = StoredEventV2("000225", "42|9.25.0|1|46000|app.active.startup-copy.sys|show|a|b|session|c")
+        val other = StoredEventV2("000226", "42|9.25.0|1|46000|main.other.event|show|a|b|session|c")
+        val upload = foregroundPrivacy.rules.filterIsInstance<Rule.Method>().single { it.target == INFO_EYES_UPLOAD }
+
+        assertEquals(Outcome.Watched to 0L, upload.run(Call(listOf(listOf(saved, null, other)), Void.TYPE)))
+
+        assertEquals("42|9.25.0|1|46000|app.active.startup-copy.sys|show|||session|", saved.f)
+        assertEquals("42|9.25.0|1|46000|main.other.event|show|a|b|session|c", other.f)
+    }
+
+    @Test
     fun queuedForegroundEventsLoseIdsWhenReplayed() {
         val ctor = foregroundPrivacy.rules.filterIsInstance<Rule.Method>().single { it.target == NEURON_EVENT_CTOR }
         val stored = foregroundMap()

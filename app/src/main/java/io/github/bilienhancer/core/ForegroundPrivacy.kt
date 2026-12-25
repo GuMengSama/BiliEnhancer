@@ -83,8 +83,9 @@ internal fun scrubForegroundEvent(event: Any) {
  *
  * The Neurons report gets a copy of its map without device identifiers or the VPN flag; the session ID, event and
  * timing still go, so the visit is still counted. The InfoEyes task gets the Android ID, IMEI and OAID blank. The log
- * line is dropped. Neurons events queued before the switch was on lose the identifiers when they are replayed, and
- * InfoEyes events lose them when `InfoEyesEventV2.c` serializes them for the database or the upload. Request headers,
+ * line is dropped. Neurons events queued before the switch was on lose the identifiers when they are replayed. InfoEyes
+ * events lose them when `InfoEyesEventV2.c` serializes them for the database, and rows saved earlier when
+ * [INFO_EYES_UPLOAD] sends them, since it puts their query string in the body as it is. Request headers,
  * login, risk control and the push registration's own foreground report are left as they are.
  */
 internal val foregroundPrivacy = Feature(
@@ -105,6 +106,10 @@ internal val foregroundPrivacy = Feature(
         },
         Rule.Method(MethodRef(INFO_EYES_EVENT, "c"), optional = true) { call ->
             call.receiver?.let(::scrubForegroundEvent)
+            Outcome.Watched
+        },
+        Rule.Method(INFO_EYES_UPLOAD, optional = true) { call ->
+            (call.args[0] as? List<*>)?.forEach { event -> event?.let(::scrubForegroundEvent) }
             Outcome.Watched
         },
         replayRule(NEURON_EVENT_CTOR, ::withoutForegroundIds),
