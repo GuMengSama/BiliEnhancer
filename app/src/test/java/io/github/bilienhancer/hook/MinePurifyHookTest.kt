@@ -94,6 +94,22 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun aSetThatHoldsOnlyTheCreatorBlockStillHidesACreatorGroupShownAsItems() {
+        val page = Page(post = true)
+        page.hook.start()
+        page.install()
+        val mine = account(
+            group(item("稿件管理", "bilibili://creator/archive")).also { it.moduleType = 1; it.title = "创作中心" },
+            group(item("设置", SettingsPoints.MINE_PREFERENCE_URI)).also { it.title = "更多服务" },
+        )
+        mine.showCreative = 1
+        mine.showVideoup = 1
+        page.show(MineBlock.CREATOR.token)
+        page.open(mine, page.fragment())
+        assertEquals(listOf("更多服务"), mine.sectionListV2.map { it.title })
+    }
+
+    @Test
     fun fixedViewsHideOnlyWhileRequestedAndNeverRevealANaturallyGoneView() {
         val scan = MineView(hostContext(), View.VISIBLE)
         val msg = MineView(hostContext(), View.GONE)
@@ -287,6 +303,28 @@ class MinePurifyHookTest {
         sender.send(shot.copy(capturedAt = 5L))
         assertEquals("unchanged page skipped after success", 2, attempts)
         assertEquals(1, delivered.size)
+    }
+
+    @Test
+    fun thePageDeliveredLastIsTheOneCapturedLastEvenWhenItEqualsAnEarlierOne() {
+        val queue = ArrayDeque<() -> Unit>()
+        val delivered = ArrayList<MineSnapshot>()
+        val sender = object : MineSnapshotSender(RecordingLogger(), { hostContext() }, { queue.add(it) }) {
+            override fun deliver(app: Context, payload: String) {
+                delivered += io.github.bilienhancer.core.MineSnapshotCodec.decode(payload)!!
+            }
+        }
+        val first = MineSnapshot.defaultTemplate().copy(capturedAt = 1L)
+        val other = first.copy(topBar = emptyList(), capturedAt = 2L)
+        fun deliverAll() { while (queue.isNotEmpty()) queue.removeFirst()() }
+
+        sender.send(first)
+        deliverAll()
+        sender.send(other)
+        sender.send(first.copy(capturedAt = 3L))
+        deliverAll()
+
+        assertEquals(listOf(1L, 2L, 3L), delivered.map { it.capturedAt })
     }
 
     /** A hook on a real [MineIconSender] whose deliveries to the module app are recorded in [delivered]. */

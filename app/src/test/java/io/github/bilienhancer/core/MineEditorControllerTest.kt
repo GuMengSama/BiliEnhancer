@@ -64,4 +64,25 @@ class MineEditorControllerTest {
         assertTrue(c.textRefused(unhideHistory))
         assertEquals("refusal rolls back to the refreshed set", setOf(MineBlock.VIP_BANNER.token, history), c.hidden)
     }
+
+    @Test
+    fun anOlderSetReadRightAfterASaveIsNotNewsButOneReadLaterIsAnEditMadeElsewhere() {
+        var config = emptySet<String>()
+        var now = 0L
+        val c = MineEditorController(snapshot, config, readCurrent = { config }, nowMs = { now })
+        val first = c.toggle(offline)!!
+        val second = c.toggle(history)!!
+        c.textSaved(first)
+        c.textSaved(second)
+
+        assertFalse("the config has not caught up", c.refresh())
+        config = setOf(offline)
+        assertFalse("the config is one write behind", c.refresh())
+        assertEquals(setOf(offline, history), c.hidden)
+
+        config = emptySet()
+        now += 60_000
+        assertTrue("the module app showed both again", c.refresh())
+        assertTrue(c.hidden.isEmpty())
+    }
 }

@@ -813,4 +813,14 @@ class InAppSettingsTest {
         opened[0].close()
         assertEquals("已隐藏 1 项", visual.summary)
     }
+
+    @Test
+    fun anEditMadeBeforeTheSavedOneReachesThisProcessKeepsBoth() {
+        val opened = ArrayList<MineEditorSession>()
+        visualRow(editorInApp(FakeEditorSource(null), opened)).performClick()
+        opened[0].toggle("block:vip")
+        flush() // Saved, but [texts], the config as this process has it, still holds the old set.
+        opened[0].toggle(podcast)
+        assertEquals(Write.Text(Features.MINE_PURIFY_HIDDEN, "block:vip\n$podcast"), sent.last())
+    }
 }

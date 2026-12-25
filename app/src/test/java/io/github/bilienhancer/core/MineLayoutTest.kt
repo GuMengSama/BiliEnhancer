@@ -149,8 +149,8 @@ class MineLayoutTest {
                 assertEquals(case.name, setOf(creatorItem.token!!, creatorItem2.token!!), minimal)
             }
 
-            // Check both fresh minimal tokens and an existing saved set that holds both block and item tokens.
-            for (initial in listOf(minimal, case.mixedTokens)) {
+            // Fresh minimal tokens, a saved set that holds both block and item tokens, and an older one that holds only the block.
+            for (initial in listOf(minimal, case.mixedTokens, setOf(case.block.token))) {
                 val controller = MineEditorController(page, initial)
                 // Initially hidden in edit view, preview, and real purifier.
                 val editBefore = controller.blocks()

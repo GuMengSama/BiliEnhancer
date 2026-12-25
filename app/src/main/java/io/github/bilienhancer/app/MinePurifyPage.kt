@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.bilienhancer.core.MineLayout
 import io.github.bilienhancer.core.MinePurifyPreset
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineTargets
@@ -56,10 +57,7 @@ fun MinePurifyPage(
     }
 
     fun toggleToken(token: String) {
-        if (previewMode) return
-        val next = hiddenTokens.toMutableSet()
-        if (token in next) next -= token else next += token
-        applyHidden(next)
+        applyHidden(MineLayout.with(snapshot, hiddenTokens, token, hide = !MineLayout.isHidden(snapshot, hiddenTokens, token)))
     }
 
     Scaffold(topBar = { PageBar(title = "自定义「我的」页面", onBack = onBack) }) { padding ->

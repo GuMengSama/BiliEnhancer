@@ -14,7 +14,7 @@ data class MineCanvasItem(
     fun clickable(connected: Boolean): Boolean = connected && tappable
 }
 
-/** A section heading with its bulk toggle: [tokens] are the group's hideable tokens, [allHidden] says which way the toggle goes. */
+/** A section heading with its bulk toggle: [tokens] hide the whole group, [allHidden] says which way the toggle goes. */
 data class MineSectionTitle(val text: String, val tokens: Set<String>, val allHidden: Boolean) {
     /** Whether the heading offers 全藏/全显 at all. */
     val bulk: Boolean get() = tokens.isNotEmpty()
@@ -112,6 +112,24 @@ object MineLayout {
     fun hideableTokens(group: MineSnapshotGroup): Set<String> =
         group.items.mapNotNull { item -> if (isProtectedItem(item)) null else item.token }.toSet()
 
+    /** Whether [hidden] hides what [token] names on the page. */
+    fun isHidden(snapshot: MineSnapshot, hidden: Set<String>, token: String): Boolean =
+        token in hidden || groupHiddenWith(snapshot, hidden, token) != null
+
+    /**
+     * [hidden] with what [token] names hidden or shown. Showing one item of a group the creator block hides as a whole
+     * leaves the group's other items hidden by their own tokens.
+     */
+    fun with(snapshot: MineSnapshot, hidden: Set<String>, token: String, hide: Boolean): Set<String> {
+        if (hide) return hidden + token
+        val group = groupHiddenWith(snapshot, hidden, token) ?: return hidden - token
+        return hidden - MineBlock.CREATOR.token + hideableTokens(group) - token
+    }
+
+    /** The group whose items the creator block hides together, when [token] is one of them. */
+    private fun groupHiddenWith(snapshot: MineSnapshot, hidden: Set<String>, token: String): MineSnapshotGroup? =
+        snapshot.groups.firstOrNull { MinePurifier.hidesAllItems(it.moduleType, hidden) && token in hideableTokens(it) }
+
     fun isProtectedItem(item: MineSnapshotItem): Boolean = item.protected || MineTargets.isProtectedUri(item.uri)
 
     /** Null when the preview drops [block], else whether the edit view marks it. */
@@ -148,21 +166,23 @@ object MineLayout {
 
     private fun title(group: MineSnapshotGroup, hidden: Set<String>): MineSectionTitle? {
         if (group.title.isBlank()) return null
-        val tokens = hideableTokens(group)
-        return MineSectionTitle(group.title, tokens, allHidden = tokens.isNotEmpty() && tokens.all { it in hidden })
+        val items = hideableTokens(group)
+        val allHidden = MinePurifier.hidesAllItems(group.moduleType, hidden) || items.all { it in hidden }
+        val tokens = if (group.moduleType == MinePurifier.MODULE_CREATOR && items.isNotEmpty()) items + MineBlock.CREATOR.token else items
+        return MineSectionTitle(group.title, tokens, allHidden = tokens.isNotEmpty() && allHidden)
     }
 
     private fun items(group: MineSnapshotGroup, hidden: Set<String>, preview: Boolean): List<MineCanvasItem> =
-        group.items.map { item(it, hidden, preview) }
+        MinePurifier.hidesAllItems(group.moduleType, hidden).let { all -> group.items.map { item(it, all, hidden, preview) } }
 
-    private fun item(item: MineSnapshotItem, hidden: Set<String>, preview: Boolean): MineCanvasItem {
+    private fun item(item: MineSnapshotItem, allHidden: Boolean, hidden: Set<String>, preview: Boolean): MineCanvasItem {
         val token = item.token
         val protected = isProtectedItem(item)
         return MineCanvasItem(
             title = item.title,
             icon = item.icon,
             token = token,
-            marked = !preview && !protected && token != null && token in hidden,
+            marked = !preview && !protected && (allHidden || token != null && token in hidden),
             tappable = token != null && !protected,
         )
     }

@@ -18,6 +18,7 @@ class MineEditorController(
     snapshot: MineSnapshot,
     initial: Set<String>,
     private val readCurrent: (() -> Set<String>)? = null,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     /** The page the editor draws. It changes only through [useSnapshot], never the hidden set. */
     var snapshot: MineSnapshot = snapshot
@@ -36,17 +37,27 @@ class MineEditorController(
     private var savedSeq = 0
     private var settledSeq = 0
 
+    /** The sets edits replaced since [readCurrent] last answered something new, and when the last of those edits was saved. */
+    private val replaced = HashSet<Set<String>>()
+    private var savedAt = 0L
+
     /** Draws [next] from now on. A page captured later replaces the built-in one the editor started with. */
     fun useSnapshot(next: MineSnapshot) {
         snapshot = next
     }
 
-    /** Refreshes [hidden] and [saved] from [readCurrent] when no edit is in flight. True when the state changed. */
+    /**
+     * Refreshes [hidden] and [saved] from [readCurrent] when no edit is in flight. True when the state changed. The config
+     * reaches this process a moment after a save is confirmed, so a set the edits [replaced] is not news until [ARRIVAL_MS]
+     * later.
+     */
     fun refresh(): Boolean {
         if (sent > settledSeq) return false
         val reader = readCurrent ?: return false
         val live = MineTargets.parse(MineTargets.encode(reader()))
         if (live == hidden && live == saved) return false
+        if (live in replaced && nowMs() - savedAt < ARRIVAL_MS) return false
+        replaced.clear()
         saved = live
         hidden = live
         return true
@@ -56,9 +67,8 @@ class MineEditorController(
 
     /** Flips [token]. Null for a token that cannot be hidden. */
     fun toggle(token: String): MineEditorChange? {
-        val hide = token !in hidden
-        val base = sync()
-        return change(if (hide) base + token else base - token)
+        val hide = !MineLayout.isHidden(snapshot, hidden, token)
+        return change(MineLayout.with(snapshot, sync(), token, hide))
     }
 
     /** The one-tap minimal preset. */
@@ -87,6 +97,7 @@ class MineEditorController(
         val clean = MineTargets.parse(MineTargets.encode(next))
         if (clean == hidden) return null
         val change = MineEditorChange(clean, seq = ++sent)
+        replaced += hidden
         hidden = clean
         return change
     }
@@ -96,6 +107,7 @@ class MineEditorController(
         if (change.seq > settledSeq) settledSeq = change.seq
         if (change.seq <= savedSeq) return
         savedSeq = change.seq
+        savedAt = nowMs()
         saved = change.after
     }
 
@@ -108,5 +120,9 @@ class MineEditorController(
         if (change.seq != sent || hidden == saved) return false
         hidden = saved
         return true
+    }
+
+    private companion object {
+        const val ARRIVAL_MS = 3000L
     }
 }

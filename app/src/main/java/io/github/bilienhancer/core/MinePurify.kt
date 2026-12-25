@@ -401,6 +401,13 @@ object MinePurifier {
     }
 
     /**
+     * Whether [hidden] takes every item of a group at once: the creator block does, as a set saved while the group was a
+     * banner, or before its items could be hidden one by one, names no item.
+     */
+    internal fun hidesAllItems(moduleType: Int, hidden: Set<String>): Boolean =
+        moduleType == MODULE_CREATOR && MineBlock.CREATOR.token in hidden
+
+    /**
      * [rawGroups] without the hidden items and cards. The host appends its 设置 row to the last group's list and
      * BiliEnhancer's entry rides in that same group, so that anchor group stays even when every server item in it is
      * hidden, and a protected item is never removed.
@@ -432,8 +439,9 @@ object MinePurifier {
                 kept += group
                 continue
             }
+            val allHidden = hidesAllItems(adapter.moduleTypeOf(group), hidden)
             val keptItems = items.filterTo(ArrayList(items.size)) { item ->
-                MineTargets.isProtectedUri(adapter.uriOf(item)) || !isHidden(adapter, item, hidden)
+                MineTargets.isProtectedUri(adapter.uriOf(item)) || !(allHidden || isHidden(adapter, item, hidden))
             }
             if (keptItems.isEmpty() && !isAnchor) {
                 removedGroups++

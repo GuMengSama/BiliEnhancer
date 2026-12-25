@@ -10,7 +10,8 @@ import io.github.bilienhancer.core.MineSnapshotCodec
 
 /**
  * Publishes the host's live Mine page to the module app. Consecutive captures that describe the same page
- * (ignoring [MineSnapshot.capturedAt]) are dropped so a refresh does not spam IPC.
+ * (ignoring [MineSnapshot.capturedAt]) are dropped so a refresh does not spam IPC. A capture is compared with the newest
+ * one on its way, else with the last one delivered, so the page delivered last is always the one captured last.
  */
 open class MineSnapshotSender(
     private val log: Logger,
@@ -35,7 +36,7 @@ open class MineSnapshotSender(
             return
         }
         synchronized(gate) {
-            if (fingerprint == lastFingerprint || fingerprint == pendingFingerprint) return
+            if (fingerprint == (pendingFingerprint ?: lastFingerprint)) return
             pendingFingerprint = fingerprint
         }
         try {
