@@ -116,6 +116,7 @@
     <string name="guide_activate_body">1. 在 LSPosed、Vector 或 NPatch（本地模式）中启用，作用域勾选哔哩哔哩\n2. 强行停止哔哩哔哩后重开</string>
     <string name="guide_open_title">打开设置</string>
     <string name="guide_open_body">我的 → BiliEnhancer，或长按首页左上角头像</string>
+    <string name="guide_open_here">在这里打开设置</string>
     <string name="guide_restart_title">重启生效</string>
     <string name="guide_restart_body">带此标记的功能需完全退出哔哩哔哩再打开，其余即改即生效</string>
     <string name="guide_broken_title">状态异常</string>

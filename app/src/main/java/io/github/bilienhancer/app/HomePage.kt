@@ -74,6 +74,7 @@ internal fun HomePage(
     list: LazyListState,
     backup: ConfigBackup,
     onOpenStatus: () -> Unit,
+    onOpenSettings: () -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -102,7 +103,7 @@ internal fun HomePage(
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     GuideRow(SettingsIcons.Zap, guide, R.string.guide_activate_title, R.string.guide_activate_body)
                     HorizontalDivider(Modifier.padding(horizontal = Spacing.INSET.dp))
-                    GuideRow(SettingsIcons.Gear, guide, R.string.guide_open_title, R.string.guide_open_body)
+                    GuideRow(SettingsIcons.Gear, guide, R.string.guide_open_title, R.string.guide_open_body, R.string.guide_open_here to onOpenSettings)
                     HorizontalDivider(Modifier.padding(horizontal = Spacing.INSET.dp))
                     GuideRow(SettingsIcons.RotateCw, guide, R.string.guide_restart_title, R.string.guide_restart_body)
                     HorizontalDivider(Modifier.padding(horizontal = Spacing.INSET.dp))
@@ -214,9 +215,9 @@ private fun HostEntryCard(connected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** A row that unfolds its [body] under it. */
+/** A row that unfolds its [body] under it, then an optional [action] as a text button. */
 @Composable
-private fun GuideRow(icon: ImageVector, accent: Color, title: Int, body: Int) {
+private fun GuideRow(icon: ImageVector, accent: Color, title: Int, body: Int, action: Pair<Int, () -> Unit>? = null) {
     var open by rememberSaveable(title) { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     BasicComponent(
@@ -227,7 +228,18 @@ private fun GuideRow(icon: ImageVector, accent: Color, title: Int, body: Int) {
         },
         bottomAction = if (open) {
             {
-                Text(stringResource(body), Modifier.padding(start = GUIDE_TEXT_INDENT, top = Spacing.TIGHT.dp), fontSize = 13.sp, lineHeight = 21.sp, color = summary)
+                Column(Modifier.padding(start = GUIDE_TEXT_INDENT)) {
+                    Text(stringResource(body), Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 13.sp, lineHeight = 21.sp, color = summary)
+                    action?.let { (text, onClick) ->
+                        Text(
+                            stringResource(text),
+                            Modifier.padding(top = Spacing.TIGHT.dp).clickable(onClick = onClick).padding(vertical = Spacing.TIGHT.dp),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         } else {
             null

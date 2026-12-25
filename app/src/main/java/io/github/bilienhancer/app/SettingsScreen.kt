@@ -288,6 +288,7 @@ fun SettingsScreen(
                         list = homeList,
                         backup = backup,
                         onOpenStatus = { page = Page.Status(Page.Home) },
+                        onOpenSettings = { page = Page.Settings },
                         onIntSetting = onIntSetting,
                     )
                     Page.Settings -> SettingsPage(
