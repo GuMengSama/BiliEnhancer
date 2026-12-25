@@ -71,15 +71,31 @@ internal val clipboardReport = Feature(
 private const val KNEURON = "kntr.base.neuron.KNeuron"
 private const val PAGE_TYPE = "kntr.base.neuron.IPlatformNeuron\$PageType"
 
+/** The page view report, whose event is the second argument. The watch history's search page sends its word with it. */
+internal val KNEURON_PAGE_VIEW = MethodRef(
+    KNEURON, "reportPageView",
+    listOf("boolean", "java.lang.String", "java.lang.String", "int", "long", "java.util.Map", "long", "long", PAGE_TYPE),
+)
+
 /**
  * The event prefixes of the search pages, whose events carry the user's words as `query`: the suggestion page, the
- * discover page, the result page with its vertical tabs, and the AI answer card's loading event on the result page.
+ * discover page, the result page with its vertical tabs, the AI answer card's loading event on the result page, and the
+ * group, watch history and live pages' own searches, some of which use another key ([PAGE_WORD_KEYS]).
  */
 private val SEARCH_PAGES = listOf(
     "search.search-sug.", "search.search-discover.", "search.search-result.",
     "search.ogv-search.", "search.comic-search.", "search.user-search.", "search.ep-search.", "search.ep-new.",
     "pgc.bangumi-search.", "pgc.cinema-search.", "read.column-search.", "live.live-search.", "toy.toy-search.",
     "community.public-community.chat-loading.",
+    "tribee.search-discover.", "tribee.search-result.", "tribee.comment-search-result.",
+    "main.my-history-search-result.", "live.live-search-result.",
+)
+
+/** The key beside `query` that carries the user's words on a page: live's room and streamer cards use `launch_id`. */
+private val PAGE_WORD_KEYS = mapOf(
+    "main.my-history-search-result." to "keyword",
+    "live.live-search." to "launch_id",
+    "live.live-search-result." to "launch_id",
 )
 
 /**
@@ -95,24 +111,28 @@ private const val SEARCHBOX_CONTENT = "searchbox_content"
 private const val DEFAULT_WORD_TYPE = "default_word_type"
 
 /**
- * The extras of a search page event without the user's words: `searchbox_content` on every one, and `query` unless it
- * is a word the server offered ([SERVER_WORD_MODULES], [DEFAULT_WORD_TYPE]). Null when there is nothing to take out.
+ * The extras of a search page event without the user's words: `searchbox_content` on every one, and `query` and the
+ * page's own key unless they hold a word the server offered ([SERVER_WORD_MODULES], [DEFAULT_WORD_TYPE]). Null when
+ * there is nothing to take out.
  */
 internal fun withoutSearchInput(event: Any?, extras: Any?): Map<*, *>? {
     if (event !is String || extras !is Map<*, *>) return null
     val page = SEARCH_PAGES.firstOrNull(event::startsWith) ?: return null
     val module = event.substring(page.length)
     val userQuery = DEFAULT_WORD_TYPE !in extras && SERVER_WORD_MODULES.none(module::startsWith)
-    val dropped = extras.keys.filter { it == SEARCHBOX_CONTENT || (userQuery && it == "query") }
+    val dropped = extras.keys.filter { it == SEARCHBOX_CONTENT || (userQuery && (it == "query" || it == PAGE_WORD_KEYS[page])) }
     if (dropped.isEmpty()) return null
     return LinkedHashMap(extras).apply { dropped.forEach(::remove) }
 }
 
-/** A rule that hands the host [withoutSearchInput]'s extras, the event and extras being the call's second and third arguments. */
-private fun searchInputRule(target: MethodRef, optional: Boolean = false) = Rule.Method(target, optional) { call ->
-    val extras = withoutSearchInput(call.args[1], call.args[2]) ?: return@Method Outcome.Proceed
-    Blocked.add(1)
-    Outcome.Rewrite(call.args.toMutableList().also { it[2] = extras })
+/** A rule that hands the host [withoutSearchInput]'s extras: the event is the call's second argument, the extras its only map. */
+private fun searchInputRule(target: MethodRef, optional: Boolean = false): Rule.Method {
+    val index = target.params.indexOf("java.util.Map")
+    return Rule.Method(target, optional) { call ->
+        val extras = withoutSearchInput(call.args[1], call.args[index]) ?: return@Method Outcome.Proceed
+        Blocked.add(1)
+        Outcome.Rewrite(call.args.toMutableList().also { it[index] = extras })
+    }
 }
 
 /**
@@ -145,6 +165,7 @@ internal val searchInputReport = Feature(
         searchInputRule(MethodRef(NEURONS, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List")), optional = true),
         searchInputRule(MethodRef(KNEURON, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map", PAGE_TYPE))),
         searchInputRule(MethodRef(KNEURON, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List", PAGE_TYPE))),
+        searchInputRule(KNEURON_PAGE_VIEW),
     ),
 )
 

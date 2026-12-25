@@ -8,6 +8,7 @@ import io.github.bilienhancer.core.KMP_CARRIER
 import io.github.bilienhancer.core.UI_REPORT_BODY
 import io.github.bilienhancer.core.INFO_EYES_UPLOAD
 import io.github.bilienhancer.core.INSTALLED_APPS
+import io.github.bilienhancer.core.KNEURON_PAGE_VIEW
 import io.github.bilienhancer.core.SharePrivacy
 import io.github.bilienhancer.core.FakeWifi
 import io.github.bilienhancer.core.MEMBER_CHECK
@@ -658,6 +659,13 @@ object Fingerprints {
                 declaredClass { usingStrings("kmp.neuron.facade") }
                 name("reportExposure")
                 paramTypes("boolean", "java.lang.String", "java.util.Map", "java.util.List", null)
+            }
+        }
+        put(KNEURON_PAGE_VIEW.id) {
+            matcher {
+                declaredClass { usingStrings("kmp.neuron.facade") }
+                name("reportPageView")
+                paramTypes("boolean", "java.lang.String", "java.lang.String", "int", "long", "java.util.Map", "long", "long", null)
             }
         }
         // The legacy MMA sender: the GET of one link, the only (String, boolean, callback) method with the fee senders' error text.

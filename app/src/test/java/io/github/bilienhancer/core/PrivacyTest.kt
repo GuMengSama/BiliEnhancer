@@ -189,6 +189,30 @@ class PrivacyTest {
     }
 
     @Test
+    fun theGroupHistoryAndLiveSearchesLoseTheSearchedWord() {
+        for ((event, key) in listOf(
+            "tribee.search-result.search-card.all.click" to "query", "tribee.search-discover.search-history.all.click" to "query",
+            "tribee.comment-search-result.search-card.all.click" to "query", "main.my-history-search-result.search.0.click" to "keyword",
+            "main.my-history-search-result.content.all.click" to "keyword", "live.live-search.live-card.0.show" to "launch_id",
+            "live.live-search-result.subtab.card.show" to "launch_id",
+        )) {
+            assertEquals(event, mapOf("page_num" to "1"), withoutSearchInput(event, mapOf(key to "我的手机号", "page_num" to "1")))
+        }
+        assertNull(withoutSearchInput("search.search-result.search-card.all.click", mapOf("launch_id" to "1", "keyword" to "x")))
+        assertNull(withoutSearchInput("main.my-history.all-tab.content.click", mapOf("keyword" to "x")))
+    }
+
+    @Test
+    fun theHistorySearchPageViewLosesTheSearchedWord() {
+        fun args(extras: Map<String, String>) = listOf(false, "main.my-history-search-result.0.0.pv", "0.0.0.0.pv", 0, 0L, extras, 1L, 1L, "page")
+
+        val outcome = searchRule("kntr.base.neuron.KNeuron", "reportPageView")
+            .run(Call(args(mapOf("keyword" to "我的手机号", "business" to "archive")), Void.TYPE))
+
+        assertEquals(Outcome.Rewrite(args(mapOf("business" to "archive"))) to 1L, outcome)
+    }
+
+    @Test
     fun otherEventsAndSuggestionEventsWithNothingTypedAreLeftAlone() {
         assertNull(withoutSearchInput("main.search.0.0.click", mapOf("query" to "原神")))
         assertNull(withoutSearchInput("dt.topic-search.legend-list.topic-card.click", mapOf("query" to "原神")))
