@@ -45,6 +45,7 @@ internal val hideBottomBar = Feature(
     title = "隐藏底栏入口",
     summary = "全选时不生效",
     category = Category.HOME,
+    topic = Topic.HOME_ENTRY,
     defaultOn = false,
     needsRestart = true,
     setting = hiddenTabs,

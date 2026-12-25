@@ -65,6 +65,7 @@ internal val statisticsPrivacy = Feature(
     tally = Tally.BLOCKS,
     title = "隐藏行为统计的账号与运营商",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_STATISTICS,
     rules = listOf(
         Rule.Method(INFO_EYES_UPLOAD) { call ->
             val events = call.args[0] as? List<*> ?: return@Method Outcome.Proceed

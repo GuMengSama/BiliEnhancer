@@ -127,10 +127,13 @@ internal val regionUnlock = Feature(
     title = "番剧地区解锁",
     summary = "需填写解析服务器",
     category = Category.REGION,
+    topic = Topic.REGION_SERVER,
     defaultOn = false,
     subprocesses = setOf(Contract.DOWNLOAD_PROCESS),
-    extraSettings = Region.entries.map { it.server } + ServerCheckItem("region_check", "测试连接") + regionDefault + regionCredential +
-        Region.entries.map { it.cdn } + regionCdnAuto + CdnTestItem("region_cdn_test", "番剧 CDN 测速", "每次最多用 22 MB 流量"),
+    extraSettings = Region.entries.map { it.server } + ServerCheckItem("region_check", "测试连接") + regionDefault + regionCredential,
+    topicSettings = mapOf(
+        Topic.REGION_CDN to Region.entries.map { it.cdn } + regionCdnAuto + CdnTestItem("region_cdn_test", "番剧 CDN 测速", "每次最多用 22 MB 流量"),
+    ),
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View", prepare = RegionView::prepare) { it },
         Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite", prepare = RegionPlay::prepare) { it },

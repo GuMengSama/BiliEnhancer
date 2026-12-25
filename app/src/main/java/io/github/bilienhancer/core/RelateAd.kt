@@ -68,6 +68,7 @@ internal val relateAd = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽相关推荐广告",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_RELATE,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },

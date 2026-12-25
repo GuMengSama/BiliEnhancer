@@ -41,6 +41,7 @@ internal val ystPaster = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽「云视听小电视」贴片",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_PROMOTION,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Danmaku.SERVICE}/DmView") { ProtoMessage.edit(it, ::editDmView) },

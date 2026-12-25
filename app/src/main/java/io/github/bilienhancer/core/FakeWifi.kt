@@ -81,6 +81,7 @@ internal val fakeWifi = Feature(
     title = "伪装 Wi-Fi",
     summary = "减少自动降画质，可能多耗流量、免流失效",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_QUALITY,
     rules = listOf(
         FakeWifi.reachabilityCurrent,
         FakeWifi.mossNetType,

@@ -24,6 +24,7 @@ internal val neuronLogPrivacy = Feature(
     key = Features.NEURON_LOG_PRIVACY,
     title = "不在本地日志中记录埋点上报内容",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_LOG,
     rules = listOf(
         Rule.Method(NEURON_LOGGER_INFO) { call ->
             if (isNeuronPostDump(call.args[0], call.args[1])) Outcome.Return(null) else Outcome.Proceed

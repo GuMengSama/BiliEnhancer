@@ -79,4 +79,34 @@ class SettingsPageTest {
             config.reload(flags())
         }
     }
+
+    @Test
+    fun cardsFollowTheTopicOrderWhileFeaturesKeepTheirOrderInsideACard() {
+        val feed = Feature("feed", "推荐", category = Category.HOME, topic = Topic.HOME_FEED, setting = multi)
+        val popup = Feature("popup", "弹窗", category = Category.HOME, topic = Topic.HOME_ENTRY)
+        val tab = Feature("tab", "底栏", category = Category.HOME, topic = Topic.HOME_ENTRY)
+        assertEquals(
+            listOf(
+                TopicRows(Topic.HOME_ENTRY, listOf(Row.Toggle(popup), Row.Toggle(tab))),
+                TopicRows(Topic.HOME_FEED, listOf(Row.Toggle(feed), Row.MultiChoice(feed, multi))),
+            ),
+            section(listOf(popup, feed, tab), Category.HOME)!!.cards,
+        )
+    }
+
+    @Test
+    fun aSettingUnderAnotherTopicGetsItsRowThereAndIsStillTheFeaturesOwn() {
+        val split = Feature(
+            "split", "分开", category = Category.REGION, topic = Topic.REGION_SERVER,
+            setting = multi, topicSettings = mapOf(Topic.REGION_CDN to listOf(grades)),
+        )
+        assertEquals(
+            listOf(
+                TopicRows(Topic.REGION_SERVER, listOf(Row.Toggle(split), Row.MultiChoice(split, multi))),
+                TopicRows(Topic.REGION_CDN, listOf(Row.Modes(split, grades))),
+            ),
+            section(listOf(split), Category.REGION)!!.cards,
+        )
+        assertEquals(Write.Text("grades", "a=lo"), Write.parse(listOf(split), "grades", "a=lo"))
+    }
 }

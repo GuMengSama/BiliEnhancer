@@ -128,6 +128,7 @@ internal val crashNavigationPrivacy = Feature(
     tally = Tally.BLOCKS,
     title = "隐藏崩溃报告中的浏览记录",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_LOG,
     subprocesses = Contract.SUPPORTED_SUBPROCESSES,
     rules = listOf(
         webviewExtraRule(CRASH_REPORTER, count = true),

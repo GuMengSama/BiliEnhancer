@@ -62,6 +62,7 @@ internal val pushPrivacy = Feature(
     title = "限制推送标识上报",
     summary = "推送通知照常",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_STATISTICS,
     subprocesses = setOf(Contract.PUSH_PROCESS),
     rules = listOf(
         pushTokenRule(MethodRef(BPUSH_NEURONS, "report", listOf("boolean", "int", "java.lang.String", "java.util.Map")), event = 2),

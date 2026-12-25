@@ -41,6 +41,7 @@ internal val shareContactPrivacy = Feature(
     tally = Tally.BLOCKS,
     title = "隐藏分享面板的私信联系人统计",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_SHARE,
     rules = listOf(
         shareContactRule(MethodRef(NEURONS, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map"))),
         // `reportExposure(boolean, String, Map)` reaches this one through its default overload.

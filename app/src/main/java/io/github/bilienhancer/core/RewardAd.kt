@@ -133,6 +133,7 @@ internal val rewardAd = Feature(
     title = "跳过激励广告",
     summary = "奖励照常发放，竖屏合集里会自动播放解锁的剧集",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_PROMOTION,
     defaultOn = false,
     subprocesses = setOf(Contract.WEB_PROCESS),
     rules = listOf(

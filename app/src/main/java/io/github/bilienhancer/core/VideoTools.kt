@@ -45,6 +45,7 @@ internal val videoTools = Feature(
     title = "视频下载与数据",
     summary = "入口在视频简介",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_DOWNLOAD,
     defaultOn = false,
     extraSettings = listOf(videoAiSummarySetting),
     rules = listOf(

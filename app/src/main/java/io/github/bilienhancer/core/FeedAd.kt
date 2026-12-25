@@ -110,6 +110,7 @@ internal val feedAd = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽推荐流广告",
     category = Category.HOME,
+    topic = Topic.HOME_FEED,
     defaultOn = false,
     rules = listOf(
         Rule.Method(PEGASUS_RESPONSE_CTOR, decide = ::dropAds),

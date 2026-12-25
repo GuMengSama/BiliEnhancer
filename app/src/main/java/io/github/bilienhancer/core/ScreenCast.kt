@@ -13,6 +13,7 @@ internal val screenCast = Feature(
     key = Features.SCREEN_CAST,
     title = "解锁投屏",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_BACKGROUND,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite", edit = supportArcConf(Playerunite.ConfType.CASTCONF)),

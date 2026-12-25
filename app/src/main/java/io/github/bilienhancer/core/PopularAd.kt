@@ -35,6 +35,7 @@ internal val popularAd = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽热门广告",
     category = Category.HOME,
+    topic = Topic.HOME_FEED,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("bilibili.app.show.v1.Popular/Index") { bytes ->

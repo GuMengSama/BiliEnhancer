@@ -18,6 +18,7 @@ internal val blockP2p = Feature(
     title = "禁用客户端 P2P",
     summary = "避免占用上行带宽",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_QUALITY,
     defaultOn = false,
     needsRestart = true,
     rules = listOf(

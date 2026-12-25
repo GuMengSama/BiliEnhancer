@@ -37,6 +37,7 @@ internal val dmCommand = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽互动弹幕",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_PROMOTION,
     defaultOn = false,
     setting = dmCommandTypes,
     rules = listOf(

@@ -92,6 +92,7 @@ internal val foregroundPrivacy = Feature(
     tally = Tally.BLOCKS,
     title = "隐藏前台活跃统计的设备标识",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_STATISTICS,
     rules = listOf(
         Rule.Method(NEURONS_REPORT) { call ->
             val extras = withoutForegroundIds(call.args[2], call.args[3]) ?: return@Method Outcome.Proceed

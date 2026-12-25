@@ -222,8 +222,9 @@ class InAppSettings(
         private val editors = HashMap<String, MineEditorController>()
 
         fun fill() {
-            val group = w.category(screen, key("category:${section.category.name}"), null) to section.rows.map(::row)
-            render(w, screen, listOf(group))
+            render(w, screen, section.cards.map { (topic, rows) ->
+                w.category(screen, key("topic:${topic?.name ?: section.category.name}"), topic?.title) to rows.map(::row)
+            })
             afterAdd.forEach { it() }
         }
 

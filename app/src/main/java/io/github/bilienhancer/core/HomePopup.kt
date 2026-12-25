@@ -13,6 +13,7 @@ internal val homePopup = Feature(
     tally = Tally.BLOCKS,
     title = "屏蔽首页运营弹窗",
     category = Category.HOME,
+    topic = Topic.HOME_ENTRY,
     defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(MANAGER, "addDialog", listOf("$MANAGER\$DialogManagerInfo", "android.content.Context"))) { call ->

@@ -14,6 +14,7 @@ internal val playerCard = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽播放器运营卡片",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_PROMOTION,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/ViewProgress") { ProtoMessage.edit(it, ::editProgress) },

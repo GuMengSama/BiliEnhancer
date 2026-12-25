@@ -131,6 +131,7 @@ internal val sharePrivacy = Feature(
     title = "净化分享链接",
     summary = "保留分 P、时间和评论定位",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_SHARE,
     rules = listOf(
         // Prevent the builder from decoding an already encoded or signed query while adding the session.
         Rule.Method(SharePrivacy.appendUri, optional = true) { call ->

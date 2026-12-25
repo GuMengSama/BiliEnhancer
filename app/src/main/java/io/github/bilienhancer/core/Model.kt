@@ -24,6 +24,25 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     MINE("我的", "自定义 · 工具栏 · 会员卡 · 服务菜单", CategoryGroup.PAGE),
 }
 
+/** A titled card on the sub-page of [category], in display order. A category short enough for one card has none. */
+enum class Topic(val title: String, val category: Category) {
+    PRIVACY_AD("广告追踪", Category.PRIVACY),
+    PRIVACY_SHARE("剪贴板与分享", Category.PRIVACY),
+    PRIVACY_STATISTICS("统计与推送", Category.PRIVACY),
+    PRIVACY_LOG("日志与崩溃报告", Category.PRIVACY),
+    HOME_ENTRY("弹窗与入口", Category.HOME),
+    HOME_FEED("推荐与热门", Category.HOME),
+    PLAYER_PROMOTION("推广与弹窗", Category.PLAYER),
+    PLAYER_RELATE("相关推荐", Category.PLAYER),
+    PLAYER_SEGMENT("片段跳过", Category.PLAYER),
+    PLAYER_QUALITY("画质与网络", Category.PLAYER),
+    PLAYER_SPEED("倍速", Category.PLAYER),
+    PLAYER_BACKGROUND("后台、小窗与投屏", Category.PLAYER),
+    PLAYER_DOWNLOAD("下载与缓存", Category.PLAYER),
+    REGION_SERVER("解析服务器", Category.REGION),
+    REGION_CDN("CDN", Category.REGION),
+}
+
 /** [id] is the stable name used in logs and diagnostics. */
 enum class AdapterKind(val id: String) {
     MOSS("moss"),
@@ -367,13 +386,17 @@ class Feature(
     val needsRestart: Boolean = false,
     /** What its rules count through [Blocked]; null for a feature that changes how something works instead of removing it. */
     val tally: Tally? = null,
+    /** The card its rows are on, null in a category without topics. */
+    val topic: Topic? = null,
+    /** More settings, on the cards of other topics than [topic]. */
+    val topicSettings: Map<Topic, List<FeatureItem>> = emptyMap(),
 ) {
     /** What gets a row under the switch, in display order. */
     val items: List<FeatureItem> get() = listOfNotNull(setting) + extraSettings
 
     /** Every [Setting] owned by this feature, in display order. */
     val allSettings: List<Setting>
-        get() = items.filterIsInstance<Setting>()
+        get() = (items + topicSettings.values.flatten()).filterIsInstance<Setting>()
 }
 
 enum class Locator { NAME, FINGERPRINT }

@@ -57,6 +57,7 @@ internal val viewAd = Feature(
     tally = Tally.ITEMS,
     title = "屏蔽视频详情页广告",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_PROMOTION,
     defaultOn = false,
     rules = listOf(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },

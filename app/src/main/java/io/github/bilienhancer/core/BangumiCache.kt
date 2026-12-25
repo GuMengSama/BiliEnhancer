@@ -79,6 +79,7 @@ internal val bangumiCache = Feature(
     title = "解锁番剧缓存",
     summary = "地区受限的番剧还需开启「番剧地区解锁」",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_DOWNLOAD,
     defaultOn = false,
     subprocesses = setOf(Contract.DOWNLOAD_PROCESS),
     rules = listOf(

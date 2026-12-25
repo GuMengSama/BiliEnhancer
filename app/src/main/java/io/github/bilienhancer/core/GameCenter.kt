@@ -51,6 +51,7 @@ internal val hideGameCenter = Feature(
     key = Features.HIDE_GAME_CENTER,
     title = "隐藏首页游戏中心",
     category = Category.HOME,
+    topic = Topic.HOME_ENTRY,
     defaultOn = false,
     needsRestart = true,
     rules = listOf(

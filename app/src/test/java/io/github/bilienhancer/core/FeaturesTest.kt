@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +27,14 @@ class FeaturesTest {
                 is Rule.Kx -> assertTrue("${feature.key} Kx serialName must be non-blank and strip '?': ${rule.serialName}", rule.serialName.isNotBlank() && !rule.serialName.endsWith("?"))
                 is Rule.Method -> assertTrue("${feature.key} MethodRef className/name must be non-blank", rule.target.className.isNotBlank() && rule.target.name.isNotBlank())
             }
+        }
+    }
+
+    @Test
+    fun aCategoryWithTopicsPutsEveryRowOnOneOfItsTitledCardsAndUsesThemAll() {
+        for (section in sections(Features.all)) {
+            val topics = Topic.entries.filter { it.category == section.category }
+            assertEquals(section.title, topics.ifEmpty { listOf(null) }, section.cards.map { it.topic })
         }
     }
 }

@@ -31,6 +31,7 @@ internal val pauseAd = Feature(
     tally = Tally.BLOCKS,
     title = "屏蔽暂停广告",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_PROMOTION,
     defaultOn = false,
     rules = listOf(
         // A suspend function that returns something other than COROUTINE_SUSPENDED has completed, so no request goes out.

@@ -1,7 +1,9 @@
 package io.github.bilienhancer.core
 
-/** One group of the settings page: a category and the rows of its features. */
-data class Section(val category: Category, val rows: List<Row>) {
+/** One group of the settings page: a category and the rows of its features, by card. */
+data class Section(val category: Category, val cards: List<TopicRows>) {
+    val rows: List<Row> get() = cards.flatMap { it.rows }
+
     val title: String get() = category.title
 
     val summary: String get() = category.summary
@@ -12,6 +14,9 @@ data class Section(val category: Category, val rows: List<Row>) {
     /** Every feature with a row here, switch or not. */
     val features: List<Feature> get() = rows.map { it.feature }.distinct()
 }
+
+/** One card of a category's sub-page, untitled without a [topic]. */
+data class TopicRows(val topic: Topic?, val rows: List<Row>)
 
 sealed interface Row {
     val feature: Feature
@@ -55,15 +60,22 @@ data class SectionGroup(val group: CategoryGroup, val sections: List<Section>) {
     val title: String get() = group.title
 }
 
-/** One category's section in order, or null when [features] has none in [category]. */
+/** One category's section, its cards in [Topic] order, or null when [features] has no row in [category]. Each feature's switch, if it has one, is followed by the rows of its settings. */
 fun section(features: List<Feature>, category: Category): Section? {
-    val rows = features.filter { it.category == category }.flatMap { feature ->
-        listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn }) + feature.items.map { rowOf(feature, it) }
-    }
-    return Section(category, rows).takeIf { rows.isNotEmpty() }
+    val cards = features.filter { it.category == category }
+        .flatMap { feature ->
+            val switch = listOfNotNull(Row.Toggle(feature).takeUnless { feature.alwaysOn })
+            listOf(feature.topic to switch + feature.items.map { rowOf(feature, it) }) +
+                feature.topicSettings.map { (topic, items) -> topic to items.map { rowOf(feature, it) } }
+        }
+        .groupBy({ it.first }, { it.second })
+        .toSortedMap(nullsFirst())
+        .map { (topic, rows) -> TopicRows(topic, rows.flatten()) }
+        .filter { it.rows.isNotEmpty() }
+    return Section(category, cards).takeIf { cards.isNotEmpty() }
 }
 
-/** The categories in order, empty ones left out. Each feature's switch, if it has one, is followed by the row of its setting. */
+/** The categories in order, empty ones left out. */
 fun sections(features: List<Feature>): List<Section> =
     Category.entries.mapNotNull { section(features, it) }
 

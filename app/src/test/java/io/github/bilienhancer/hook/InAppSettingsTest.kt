@@ -211,6 +211,14 @@ class InAppSettingsTest {
         groups(page).flatMap(::rows).single { it.key == "bilienhancer:$key" }
 
     @Test
+    fun aCategoryPageTitlesOneGroupPerTopicAndLeavesAShortCategoryUntitled() {
+        fun titles(category: Category) = groups(page(inApp = true, category = category.name)).map { it.title }
+        assertEquals(listOf("推广与弹窗", "相关推荐", "片段跳过", "画质与网络", "倍速", "后台、小窗与投屏", "下载与缓存"), titles(Category.PLAYER))
+        assertEquals(listOf("解析服务器", "CDN"), titles(Category.REGION))
+        assertEquals(listOf(null), titles(Category.COMMENTS))
+    }
+
+    @Test
     fun togglingASwitchUpdatesItsSettingAndSavesEachChangeOnce() {
         val page = page(inApp = true, category = Category.COMMENTS.name)
         val level = row(page, "reply_level_min")

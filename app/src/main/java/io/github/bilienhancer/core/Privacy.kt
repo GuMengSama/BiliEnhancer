@@ -50,6 +50,7 @@ internal val clipboardReport = Feature(
     title = "阻止上报剪贴板内容",
     summary = "BV 号和分享口令识别照常",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_SHARE,
     subprocesses = Contract.SUBPROCESSES,
     rules = listOf(
         Rule.Method(MethodRef(NEURONS, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map"))) { call ->
@@ -127,6 +128,7 @@ internal val searchInputReport = Feature(
     tally = Tally.BLOCKS,
     title = "限制搜索词统计",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_STATISTICS,
     rules = listOf(
         // SearchReporter logs its original map after handing a copy to Neurons.
         Rule.Method(MethodRef(BLOG, "i", STRINGS), optional = true) { call ->
@@ -159,6 +161,7 @@ internal val adAppList = Feature(
     tally = Tally.BLOCKS,
     title = "限制已安装应用采集",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_AD,
     needsRestart = true,
     subprocesses = Contract.SUBPROCESSES,
     rules = listOf(
@@ -189,6 +192,7 @@ internal val adLocation = Feature(
     tally = Tally.BLOCKS,
     title = "阻止广告读取位置",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_AD,
     subprocesses = Contract.SUBPROCESSES,
     rules = listOf(
         Rule.Method(MethodRef(LOCATION_UTIL, "getCacheLocation")) { call ->

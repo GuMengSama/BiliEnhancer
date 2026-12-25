@@ -53,6 +53,7 @@ internal val endPage = Feature(
     title = "去除播放结束推荐",
     summary = "保留重播、分享等按钮",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_RELATE,
     defaultOn = false,
     setting = scope,
     rules = listOf(

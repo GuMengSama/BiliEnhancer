@@ -36,6 +36,7 @@ internal val permissionPrivacy = Feature(
     tally = Tally.BLOCKS,
     title = "阻止权限状态统计",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_STATISTICS,
     rules = listOf(
         Rule.Method(NEURONS_REPORT_FULL) { call ->
             if (call.args[2] != PERMISSION_STATUS_EVENT) return@Method Outcome.Proceed

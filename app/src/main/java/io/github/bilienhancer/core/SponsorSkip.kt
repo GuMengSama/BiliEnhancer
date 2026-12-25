@@ -84,6 +84,7 @@ internal val sponsorSkip = Feature(
     title = "空降助手",
     summary = "跳过社区标记的恰饭、片头片尾等片段",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_SEGMENT,
     defaultOn = false,
     setting = sponsorCategories,
     extraSettings = listOf(sponsorSkipPromptSetting, sponsorReportViewsSetting, sponsorAccountSetting),

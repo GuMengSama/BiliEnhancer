@@ -62,6 +62,7 @@ internal val crashPrivacy = Feature(
     tally = Tally.BLOCKS,
     title = "隐藏 Bugly 报告中的账号和设备标识",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_LOG,
     subprocesses = Contract.SUPPORTED_SUBPROCESSES,
     rules = listOf(
         Rule.Method(BUGLY_USER_DATA, optional = true) { call ->

@@ -29,13 +29,21 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
     private val setIcon: Method? = preference.methods.singleOrNull {
         it.name == "setIcon" && it.parameterCount == 1 && it.parameterTypes[0] == Drawable::class.java
     }
+    private val setLayout: Method? = preference.methods.singleOrNull { it.name == "setLayoutResource" && it.parameterCount == 1 }
 
     fun plain(like: Any, key: String, title: String, summary: String?): Any = made(plainCtor, like, key, title, summary)
 
     fun switch(like: Any, key: String, title: String, summary: String?): Any = made(switchCtor, like, key, title, summary)
 
-    /** A group with a [title], or a bare gap when it has none. */
-    fun category(like: Any, key: String, title: String?): Any = made(categoryCtor, like, key, title, null)
+    /** A group with a [title], or a bare gap when it has none. The host's theme draws the gap for both, so a title takes the host's [TITLE_LAYOUT]. */
+    fun category(like: Any, key: String, title: String?): Any {
+        val node = made(categoryCtor, like, key, title, null)
+        if (title == null) return node
+        val context = prefs.contextOf(like)
+        val layout = context.resources.hostResourceId(TITLE_LAYOUT, "layout", context.packageName)
+        if (layout != 0) setLayout?.invoke(node, layout)
+        return node
+    }
 
     fun summary(node: Any, text: CharSequence) {
         setSummary.invoke(node, text)
@@ -91,6 +99,10 @@ class HostWidgets(classLoader: ClassLoader, private val prefs: HostPreferences) 
             }
         }
         setter.invoke(node, listener)
+    }
+
+    private companion object {
+        const val TITLE_LAYOUT = "bili_app_layout_preference_category_title"
     }
 }
 

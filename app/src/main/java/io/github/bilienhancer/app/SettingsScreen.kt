@@ -848,107 +848,111 @@ private fun CategoryDetailPage(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.SECTION.dp),
         ) {
+            // One item for all cards: the rows hold their open dialogs, and a card of its own would take them along when it is off screen.
             item("rows") {
-                Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
-                    for (row in section.rows) {
-                        when (row) {
-                            is SettingRow.Toggle -> SwitchPreference(
-                                checked = link.isOn(row.feature),
-                                onCheckedChange = { onToggle(row.feature, it) },
-                                title = row.feature.title,
-                                summary = row.feature.summary,
-                                startAction = { FeatureLeadingIcon(featureIcon(row.feature.key), enabled = link is Link.Connected) },
-                                endActions = {
-                                    if (row.feature.needsRestart) RestartBadge(enabled = link is Link.Connected)
-                                },
-                                bottomAction = if (row.feature.key in broken || row.feature.key in pending) {
-                                    {
-                                        Column {
-                                            if (row.feature.key in pending) WarnLine(stringResource(R.string.restart_pending_line))
-                                            if (row.feature.key in broken) BrokenLine()
+                for (card in section.cards) {
+                    card.topic?.let { SectionTitle(it.title) }
+                    Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
+                        for (row in card.rows) {
+                            when (row) {
+                                is SettingRow.Toggle -> SwitchPreference(
+                                    checked = link.isOn(row.feature),
+                                    onCheckedChange = { onToggle(row.feature, it) },
+                                    title = row.feature.title,
+                                    summary = row.feature.summary,
+                                    startAction = { FeatureLeadingIcon(featureIcon(row.feature.key), enabled = link is Link.Connected) },
+                                    endActions = {
+                                        if (row.feature.needsRestart) RestartBadge(enabled = link is Link.Connected)
+                                    },
+                                    bottomAction = if (row.feature.key in broken || row.feature.key in pending) {
+                                        {
+                                            Column {
+                                                if (row.feature.key in pending) WarnLine(stringResource(R.string.restart_pending_line))
+                                                if (row.feature.key in broken) BrokenLine()
+                                            }
                                         }
-                                    }
-                                } else {
-                                    null
-                                },
-                                enabled = link is Link.Connected,
-                            )
-                            is SettingRow.Choice -> OverlayDropdownPreference(
-                                items = row.setting.values.map(row.setting.label),
-                                selectedIndex = link.value(row.setting) - row.setting.values.first,
-                                title = row.setting.title,
-                                summary = choiceNote(row.setting, link.value(row.setting), link::text),
-                                startAction = { FeatureLeadingIcon(SettingsIcons.ChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values.first + it) },
-                            )
-                            is SettingRow.Lines -> LinesPreference(
-                                setting = row.setting,
-                                text = link.text(row.setting),
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSave = { onLinesSetting(row.setting, it) },
-                                startAction = { FeatureLeadingIcon(SettingsIcons.LinesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.Text -> TextPreference(
-                                setting = row.setting,
-                                text = link.text(row.setting),
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSave = { onTextSetting(row.setting, it) },
-                                startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.ServerCheck -> ServerCheckPreference(
-                                item = row.item,
-                                servers = serversIn(link::text),
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.CdnTest -> CdnTestPreference(
-                                item = row.item,
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onPick = { region, host -> onTextSetting(region.cdn, host) },
-                                startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.MultiChoice -> MultiChoicePreference(
-                                setting = row.setting,
-                                text = link.text(row.setting),
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSave = { onMultiChoiceSetting(row.setting, it) },
-                                startAction = { FeatureLeadingIcon(SettingsIcons.MultiChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.Modes -> ModesPreference(
-                                setting = row.setting,
-                                text = link.text(row.setting),
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSave = { onModesSetting(row.setting, it) },
-                                startAction = { FeatureLeadingIcon(SettingsIcons.ModesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.Bool -> SwitchPreference(
-                                checked = link.bool(row.setting),
-                                onCheckedChange = { onBoolSetting(row.setting, it) },
-                                title = row.setting.title,
-                                summary = row.setting.summary,
-                                startAction = { FeatureLeadingIcon(SettingsIcons.Upload, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                            )
-                            is SettingRow.Account -> SponsorAccountPreference(
-                                setting = row.setting,
-                                storedPrivateId = link.text(row.setting),
-                                enabled = link is Link.Connected && link.isOn(row.feature),
-                                onSavePrivateId = { onAccountSetting(row.setting, it) },
-                                startAction = { FeatureLeadingIcon(SettingsIcons.User, enabled = link is Link.Connected && link.isOn(row.feature)) },
-                            )
-                            is SettingRow.Visual -> ArrowPreference(
-                                title = row.setting.title,
-                                summary = row.setting.summary(link.text(row.setting)),
-                                startAction = { FeatureLeadingIcon(SettingsIcons.VisualSetting, enabled = link is Link.Connected) },
-                                bottomAction = if (row.feature.key in broken) {
-                                    { BrokenLine() }
-                                } else {
-                                    null
-                                },
-                                enabled = link is Link.Connected,
-                                onClick = onOpenMineEditor,
-                            )
+                                    } else {
+                                        null
+                                    },
+                                    enabled = link is Link.Connected,
+                                )
+                                is SettingRow.Choice -> OverlayDropdownPreference(
+                                    items = row.setting.values.map(row.setting.label),
+                                    selectedIndex = link.value(row.setting) - row.setting.values.first,
+                                    title = row.setting.title,
+                                    summary = choiceNote(row.setting, link.value(row.setting), link::text),
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.ChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values.first + it) },
+                                )
+                                is SettingRow.Lines -> LinesPreference(
+                                    setting = row.setting,
+                                    text = link.text(row.setting),
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onSave = { onLinesSetting(row.setting, it) },
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.LinesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.Text -> TextPreference(
+                                    setting = row.setting,
+                                    text = link.text(row.setting),
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onSave = { onTextSetting(row.setting, it) },
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.ServerCheck -> ServerCheckPreference(
+                                    item = row.item,
+                                    servers = serversIn(link::text),
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.CdnTest -> CdnTestPreference(
+                                    item = row.item,
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onPick = { region, host -> onTextSetting(region.cdn, host) },
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.ServerCheck, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.MultiChoice -> MultiChoicePreference(
+                                    setting = row.setting,
+                                    text = link.text(row.setting),
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onSave = { onMultiChoiceSetting(row.setting, it) },
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.MultiChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.Modes -> ModesPreference(
+                                    setting = row.setting,
+                                    text = link.text(row.setting),
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onSave = { onModesSetting(row.setting, it) },
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.ModesSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.Bool -> SwitchPreference(
+                                    checked = link.bool(row.setting),
+                                    onCheckedChange = { onBoolSetting(row.setting, it) },
+                                    title = row.setting.title,
+                                    summary = row.setting.summary,
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.Upload, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                )
+                                is SettingRow.Account -> SponsorAccountPreference(
+                                    setting = row.setting,
+                                    storedPrivateId = link.text(row.setting),
+                                    enabled = link is Link.Connected && link.isOn(row.feature),
+                                    onSavePrivateId = { onAccountSetting(row.setting, it) },
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.User, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                )
+                                is SettingRow.Visual -> ArrowPreference(
+                                    title = row.setting.title,
+                                    summary = row.setting.summary(link.text(row.setting)),
+                                    startAction = { FeatureLeadingIcon(SettingsIcons.VisualSetting, enabled = link is Link.Connected) },
+                                    bottomAction = if (row.feature.key in broken) {
+                                        { BrokenLine() }
+                                    } else {
+                                        null
+                                    },
+                                    enabled = link is Link.Connected,
+                                    onClick = onOpenMineEditor,
+                                )
+                            }
                         }
                     }
                 }

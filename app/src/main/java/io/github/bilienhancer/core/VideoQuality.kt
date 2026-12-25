@@ -167,6 +167,7 @@ internal val videoQuality = Feature(
     title = "画质与码率增强",
     summary = "指定档位优先于自动择优",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_QUALITY,
     extraSettings = with(VideoQuality) { listOf(trial, syncUi, highest, avoidHdr, half, full) },
     rules = listOf(
         VideoQuality.rule("${Playerunite.SERVICE}/PlayViewUnite", unite = true),

@@ -14,6 +14,7 @@ public class Preference implements Comparable<Preference> {
     private Intent intent;
     PreferenceGroup parent;
     private Drawable icon;
+    private int layout;
     private CharSequence summary;
     private boolean enabled = true;
     private boolean persistent = true;
@@ -83,6 +84,14 @@ public class Preference implements Comparable<Preference> {
 
     public void setIcon(Drawable icon) {
         this.icon = icon;
+    }
+
+    public void setLayoutResource(int layout) {
+        this.layout = layout;
+    }
+
+    public final int getLayoutResource() {
+        return layout;
     }
 
     public void setIntent(Intent intent) {

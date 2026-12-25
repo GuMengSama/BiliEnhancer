@@ -48,6 +48,7 @@ internal val longPressSpeed = Feature(
     title = "自定义长按倍速",
     summary = "50 帧以上的视频最高 2x",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_SPEED,
     setting = customSpeed,
     rules = listOf(PlaySpeed.pressSpeed, PlaySpeed.kmpPressSpeed).map { point ->
         Rule.Method(point) { Outcome.Return(customSpeed.value / STEPS.toFloat()) }
@@ -93,6 +94,7 @@ internal val tripleSpeed = Feature(
     title = "解锁 3 倍速",
     summary = "不含 50 帧以上和已缓存的视频",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_SPEED,
     needsRestart = true,
     rules = GroupMove(PlaySpeed.group, PlaySpeed.pressSpeed).rules +
         GroupMove(PlaySpeed.kmpGroup, PlaySpeed.kmpPressSpeed).rules +
@@ -253,6 +255,7 @@ internal val speedLock = Feature(
     title = "长按下滑锁定倍速",
     summary = "长按加速时向下滑动，松手后保持倍速。再次长按恢复。不含竖屏视频",
     category = Category.PLAYER,
+    topic = Topic.PLAYER_SPEED,
     rules = listOf(
         pressRule(PlaySpeed.press, handled = true) { it == true },
         pressRule(PlaySpeed.kmpPress, handled = null) { it != null },

@@ -15,6 +15,7 @@ internal val storyPrivacy = Feature(
     key = Features.STORY_PRIVACY,
     title = "阻止广告回传竖屏曝光历史",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_AD,
     tally = Tally.BLOCKS,
     subprocesses = Contract.SUBPROCESSES,
     rules = listOf(

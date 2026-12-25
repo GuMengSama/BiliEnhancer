@@ -61,6 +61,7 @@ internal val adMma = Feature(
     tally = Tally.BLOCKS,
     title = "阻止第三方广告监测",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_AD,
     subprocesses = Contract.SUBPROCESSES,
     rules = listOf(
         Rule.Method(LEGACY_SEND) {
@@ -98,6 +99,7 @@ internal val adDeviceIds = Feature(
     key = Features.AD_DEVICE_ID,
     title = "限制广告采集设备标识",
     category = Category.PRIVACY,
+    topic = Topic.PRIVACY_AD,
     needsRestart = true,
     subprocesses = Contract.SUBPROCESSES,
     rules = listOf(
