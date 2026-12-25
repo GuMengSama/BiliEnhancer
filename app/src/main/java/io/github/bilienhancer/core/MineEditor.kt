@@ -1,10 +1,10 @@
 package io.github.bilienhancer.core
 
 /**
- * One edit of the hidden set: what it was [before], what it is [after], and the [writes] that save it. [seq] numbers the
- * edits of one controller in the order they were sent.
+ * One edit of the hidden set: what it is [after], and the [writes] that save it. [seq] numbers the edits of one
+ * controller in the order they were sent.
  */
-class MineEditorChange(val before: Set<String>, val after: Set<String>, val seq: Int = 0) {
+class MineEditorChange(val after: Set<String>, val seq: Int = 0) {
     val writes: List<Write> = listOf(Write.Text(Features.MINE_PURIFY_HIDDEN, MineTargets.encode(after)))
 }
 
@@ -31,8 +31,6 @@ class MineEditorController(
         private set
 
     var preview: Boolean = false
-
-    val summary: String get() = minePurifySummary(MineTargets.encode(hidden))
 
     private var sent = 0
     private var savedSeq = 0
@@ -88,7 +86,7 @@ class MineEditorController(
     private fun change(next: Set<String>): MineEditorChange? {
         val clean = MineTargets.parse(MineTargets.encode(next))
         if (clean == hidden) return null
-        val change = MineEditorChange(hidden, clean, seq = ++sent)
+        val change = MineEditorChange(clean, seq = ++sent)
         hidden = clean
         return change
     }
