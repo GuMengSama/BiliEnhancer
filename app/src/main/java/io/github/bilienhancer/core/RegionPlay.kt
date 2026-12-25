@@ -238,7 +238,8 @@ internal object RegionPlay {
         val calls = servers.map { (region, server) ->
             RegionCall(region, server, region.api.path, common + region.api.own(episode) + RegionUnlock.clientParams(region))
         }
-        val replies = client.ask(calls, TIMEOUT_MS, RegionUnlock.firstFor(episode.id, episode.seasonId)) { reply -> Api.entries.any { it.playable(reply) != null } }
+        val first = RegionUnlock.firstFor(episode.id, episode.seasonId, servers.keys)
+        val replies = client.ask(calls, TIMEOUT_MS, first) { region, reply -> region.api.playable(reply) != null }
         return Answers(replies, replies.firstNotNullOfOrNull { (region, reply) -> region.api.playable(reply)?.let { region to it } })
     }
 

@@ -133,7 +133,7 @@ class RegionPlayTest : RegionTest() {
         for (index in 0 until episodes.length()) change(index, episodes.getJSONObject(index))
         val asked = ArrayList<RegionCall>()
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
                 asked += calls
                 return calls.associate { it.region to ok(if ("season" in it.path) season else playurl()) }
             }
@@ -330,19 +330,22 @@ class RegionPlayTest : RegionTest() {
         assertEquals(Unlocked(Region.TH, 285145, 28669), RegionUnlock.unlocked(120453316))
     }
 
+    /** Only the reply the episode can then be played from ends the wait for the other regions. */
     @Test
-    fun aReplyWithVideoOfEitherKindEndsTheWait() {
-        val ends = ArrayList<Boolean>()
+    fun aReplyWithVideoOfTheRegionsOwnKindEndsTheWait() {
+        val ends = LinkedHashMap<Region, List<Boolean>>()
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
                 val bilibili = ok(JSONObject(resourceText("region/playurl.json")))
-                listOf(ok(), bilibili, ok(JSONObject()), RegionReply.Refused("地区限制！")).mapTo(ends, enough)
+                for (region in listOf(Region.HK, Region.TH)) {
+                    ends[region] = listOf(bilibili, ok(), ok(JSONObject()), RegionReply.Refused("地区限制！")).map { usable(region, it) }
+                }
                 return emptyMap()
             }
         }
 
         router(Region.TH).refused()
 
-        assertEquals(listOf(true, true, false, false), ends)
+        assertEquals(mapOf(Region.HK to listOf(true, false, false, false), Region.TH to listOf(false, true, false, false)), ends)
     }
 }

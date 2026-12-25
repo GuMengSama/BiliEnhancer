@@ -85,8 +85,15 @@ data class RegionCall(
 
 interface RegionServers {
     /**
-     * Blocks until one reply is [enough], every call is answered, or [timeoutMs] passed, and never throws. [first], when
-     * among [calls], gets a short head start. At the timeout a region without an answer is [RegionReply.Refused].
+     * Blocks until a region's reply is [usable], or with [all] until every region has answered, or [timeoutMs] passed, and
+     * never throws. [first], when among [calls], gets a short head start. At the timeout a region without an answer is
+     * [RegionReply.Refused]. [usable] may run on any thread, and must not throw.
      */
-    fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region? = null, enough: (RegionReply) -> Boolean): Map<Region, RegionReply>
+    fun ask(
+        calls: List<RegionCall>,
+        timeoutMs: Long,
+        first: Region? = null,
+        all: Boolean = false,
+        usable: (Region, RegionReply) -> Boolean = { _, reply -> reply is RegionReply.Ok },
+    ): Map<Region, RegionReply>
 }

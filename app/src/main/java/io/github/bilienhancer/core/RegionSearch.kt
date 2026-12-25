@@ -228,7 +228,7 @@ internal object RegionSearch {
             RegionCall(region, server, catalogue.path, params + catalogue.params + RegionUnlock.clientParams(region))
         }
         fun merge(bytes: ByteArray): ByteArray {
-            val replies = client.ask(calls, TIMEOUT_MS) { false }
+            val replies = client.ask(calls, TIMEOUT_MS, all = true)
             val reply = ProtoMessage.parse(bytes)
             val official = reply.messages(items)
             val results = results(official)

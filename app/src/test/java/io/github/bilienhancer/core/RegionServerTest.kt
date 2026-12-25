@@ -100,25 +100,29 @@ class RegionServerTest {
     @Test
     fun theRegionThatPlayedAnEpisodeIsAskedFirstNextTimeThenThatOfItsSeasonThenTheDefaultOne() {
         val config = Config(listOf(regionUnlock))
+        fun first(episodeId: Long, seasonId: Long, regions: Set<Region> = Region.entries.toSet()) = RegionUnlock.firstFor(episodeId, seasonId, regions)
         try {
-            assertNull(RegionUnlock.firstFor(1, SEASON))
+            assertNull(first(1, SEASON))
             config.reload(flags(ints = mapOf(regionDefault.key to 2)))
-            assertEquals(Region.TW, RegionUnlock.firstFor(1, SEASON))
+            assertEquals(Region.TW, first(1, SEASON))
 
             RegionUnlock.remember(cid = 10, Unlocked(Region.HK, episodeId = 1, SEASON))
-            assertEquals(Region.HK, RegionUnlock.firstFor(1, SEASON))
-            assertEquals("another episode of the season", Region.HK, RegionUnlock.firstFor(2, SEASON))
-            assertEquals("another season", Region.TW, RegionUnlock.firstFor(2, 6))
+            assertEquals(Region.HK, first(1, SEASON))
+            assertEquals("another episode of the season", Region.HK, first(2, SEASON))
+            assertEquals("another season", Region.TW, first(2, 6))
             assertEquals(Unlocked(Region.HK, 1, SEASON), RegionUnlock.unlocked(10))
             assertNull(RegionUnlock.unlocked(11))
             RegionUnlock.remember(cid = 12, Unlocked(Region.CN, episodeId = 2, SEASON))
-            assertEquals("the episode's own region", Region.HK, RegionUnlock.firstFor(1, SEASON))
-            assertEquals("the season's latest", Region.CN, RegionUnlock.firstFor(3, SEASON))
+            assertEquals("the episode's own region", Region.HK, first(1, SEASON))
+            assertEquals("the season's latest", Region.CN, first(3, SEASON))
             RegionUnlock.remember(cid = 13, Unlocked(Region.CN, episodeId = 1, SEASON))
-            assertEquals("the episode's latest", Region.CN, RegionUnlock.firstFor(1, SEASON))
+            assertEquals("the episode's latest", Region.CN, first(1, SEASON))
+            assertEquals("the latest that can be asked", Region.HK, first(1, SEASON, setOf(Region.HK, Region.TW)))
+            assertEquals("the default when none of them can", Region.TW, first(1, SEASON, setOf(Region.TW, Region.TH)))
+            assertNull("nor the default", first(1, SEASON, setOf(Region.TH)))
 
             RegionUnlock.remember(cid = 14, Unlocked(Region.HK, episodeId = 4, seasonId = 0))
-            assertEquals("an unknown season is not one they share", Region.TW, RegionUnlock.firstFor(5, 0))
+            assertEquals("an unknown season is not one they share", Region.TW, first(5, 0))
 
             for (cid in 100L..299L) RegionUnlock.remember(cid, Unlocked(Region.TW, cid, seasonId = 6))
             assertNull("only the newest are kept", RegionUnlock.unlocked(10))

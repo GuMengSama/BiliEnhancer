@@ -36,13 +36,19 @@ class RegionHttp(
 
     private val workers = Executors.newCachedThreadPool { task -> Thread(task, "BiliEnhancer-region").apply { isDaemon = true } }
 
-    override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+    override fun ask(
+        calls: List<RegionCall>,
+        timeoutMs: Long,
+        first: Region?,
+        all: Boolean,
+        usable: (Region, RegionReply) -> Boolean,
+    ): Map<Region, RegionReply> {
         val start = System.nanoTime()
         val deadline = start + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         val answers = LinkedBlockingQueue<Pair<Region, RegionReply>>()
         val finished = AtomicBoolean()
         fun send(batch: List<RegionCall>) =
-            batch.forEach { call -> workers.execute { answers.add(call.region to get(call, timeoutMs, deadline, finished)) } }
+            batch.forEach { call -> workers.execute { answers.add(call.region to get(call, timeoutMs, deadline, finished) { usable(call.region, it) }) } }
         var (ahead, held) = calls.partition { it.region == first }
         if (ahead.isEmpty()) {
             ahead = held
@@ -57,7 +63,7 @@ class RegionHttp(
                 if (answer == null && until == deadline) break
                 if (answer != null) {
                     replies[answer.first] = answer.second
-                    if (enough(answer.second)) return replies
+                    if (!all && usable(answer.first, answer.second)) return replies
                 }
                 send(held)
                 held = emptyList()
@@ -71,8 +77,11 @@ class RegionHttp(
         return replies
     }
 
-    /** The answer to [call]. Without one for [patienceMs] it is sent once more, unless [finished]. If it was, a refusal of one waits for the other. */
-    private fun get(call: RegionCall, timeoutMs: Long, deadline: Long, finished: AtomicBoolean): RegionReply {
+    /**
+     * The answer to [call]. Without one for [patienceMs] it is sent once more, unless [finished]. If it was, an answer that is
+     * not [usable] waits for the other. Of two such, one with a body says more than a refusal.
+     */
+    private fun get(call: RegionCall, timeoutMs: Long, deadline: Long, finished: AtomicBoolean, usable: (RegionReply) -> Boolean): RegionReply {
         val answers = LinkedBlockingQueue<RegionReply>()
         val until = deadline - TimeUnit.MILLISECONDS.toNanos(HANDOVER_MS)
         fun send() = workers.execute { answers.add(fetch(call, timeoutMs, deadline)) }
@@ -82,8 +91,9 @@ class RegionHttp(
         val repeated = !finished.get()
         if (repeated) send()
         val answer = next() ?: return RegionReply.Refused(TIMED_OUT)
-        if (answer is RegionReply.Ok || !repeated) return answer
-        return next() as? RegionReply.Ok ?: answer
+        if (!repeated || usable(answer)) return answer
+        val both = listOfNotNull(answer, next())
+        return both.firstOrNull(usable) ?: both.firstOrNull { it is RegionReply.Ok } ?: answer
     }
 
     /**

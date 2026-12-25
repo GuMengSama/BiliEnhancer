@@ -12,7 +12,7 @@ internal class FakeServers(private val replies: Map<Region, RegionReply>) : Regi
 
     val asked = ArrayList<Asked>()
 
-    override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+    override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
         asked += Asked(calls, first)
         return calls.associate { it.region to (replies[it.region] ?: RegionReply.Refused("请求超时")) }
     }

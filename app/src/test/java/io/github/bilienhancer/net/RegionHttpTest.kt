@@ -76,9 +76,10 @@ class RegionHttpTest {
         timeoutMs: Long = 10_000,
         first: Region? = null,
         client: RegionHttp = this.client,
+        usable: (Region, RegionReply) -> Boolean = { _, reply -> reply is RegionReply.Ok },
     ): Map<Region, RegionReply> {
         set(servers)
-        return askAsSet(servers, path, timeoutMs, first, client)
+        return askAsSet(servers, path, timeoutMs, first, client, usable)
     }
 
     /** Like [ask], for a test that has its own settings. */
@@ -88,7 +89,8 @@ class RegionHttpTest {
         timeoutMs: Long = 10_000,
         first: Region? = null,
         client: RegionHttp = this.client,
-    ) = client.ask(servers.map { (region, server) -> RegionCall(region, server, path, mapOf("ep_id" to "1")) }, timeoutMs, first) { it is RegionReply.Ok }
+        usable: (Region, RegionReply) -> Boolean = { _, reply -> reply is RegionReply.Ok },
+    ) = client.ask(servers.map { (region, server) -> RegionCall(region, server, path, mapOf("ep_id" to "1")) }, timeoutMs, first, usable = usable)
 
     /** Past the settings' own check, which allows no path in an address. */
     private fun set(servers: Map<Region, String>, credential: Boolean = false) {
@@ -191,6 +193,54 @@ class RegionHttpTest {
         val replies = ask(mapOf(Region.TH to address), "/play", timeoutMs = 3_000, client = client(patienceMs = 200))
 
         assertEquals(RegionReply.Refused("请求过于频繁", byServer = true), replies[Region.TH])
+    }
+
+    /** A server may send only a preview the second time. */
+    @Test
+    fun anUnusableAnswerToTheRepeatLeavesTheFirstRequestItsTime() {
+        val repeated = CountDownLatch(1)
+        on("/play") { nth ->
+            if (nth == 1) {
+                repeated.await(20, TimeUnit.SECONDS)
+                // For the other to arrive first.
+                Thread.sleep(200)
+                reply(200, """{"code":0,"quality":32}""")
+            } else {
+                reply(200, """{"code":0,"is_preview":1}""")
+                repeated.countDown()
+            }
+        }
+
+        val replies = ask(mapOf(Region.HK to address), "/play", client = client(patienceMs = 200)) { _, reply -> reply is RegionReply.Ok && reply.body.has("quality") }
+
+        assertEquals(32, (replies.getValue(Region.HK) as RegionReply.Ok).body.optInt("quality"))
+    }
+
+    @Test
+    fun anUnusableAnswerIsTheAnswerWhenTheOtherRequestGetsNone() {
+        on("/play") { nth ->
+            if (nth == 1) release.await(20, TimeUnit.SECONDS)
+            reply(200, """{"code":0,"is_preview":1}""")
+        }
+
+        val replies = ask(mapOf(Region.HK to address), "/play", timeoutMs = 3_000, client = client(patienceMs = 200)) { _, _ -> false }
+
+        assertTrue((replies.getValue(Region.HK) as RegionReply.Ok).body.has("is_preview"))
+    }
+
+    @Test
+    fun aSearchHasTheRepliesOfEveryRegion() {
+        on("/hk/play") { reply(200, """{"code":0}""") }
+        on("/tw/play") {
+            Thread.sleep(300)
+            reply(200, """{"code":0}""")
+        }
+        val servers = mapOf(Region.HK to "$address/hk", Region.TW to "$address/tw")
+        set(servers)
+
+        val replies = client.ask(servers.map { (region, server) -> RegionCall(region, server, "/play", emptyMap()) }, 10_000, all = true)
+
+        assertTrue(replies.toString(), servers.keys.all { replies[it] is RegionReply.Ok })
     }
 
     /** Nor does anything wait for a second answer from it, which would hold a thread until the time is up. */

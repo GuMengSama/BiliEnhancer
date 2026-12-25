@@ -46,7 +46,7 @@ internal object RegionSubtitle {
             mapOf("ep_id" to unlocked.episodeId.toString(), "s_locale" to "zh_SG") + RegionUnlock.clientParams(unlocked.region),
         )
         val preferred = asked.string(SubtitleView.PREFERRED_LANGUAGE)
-        fun fetch(): ByteArray? = subtitles(client.ask(listOf(call), TIMEOUT_MS) { true }[unlocked.region], preferred)
+        fun fetch(): ByteArray? = subtitles(client.ask(listOf(call), TIMEOUT_MS)[unlocked.region], preferred)
         return Exchange(request, edit = { if (hasSubtitles(it)) it else fetch() ?: it }, recover = { fetch() })
     }
 

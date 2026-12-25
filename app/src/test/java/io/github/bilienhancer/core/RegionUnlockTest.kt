@@ -198,8 +198,8 @@ class RegionUnlockTest : RegionTest() {
         val preview = ok(playurl().put("is_preview", 1))
         val ends = ArrayList<Boolean>()
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
-                listOf(preview, ok()).mapTo(ends, enough)
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
+                listOf(preview, ok()).mapTo(ends) { usable(Region.HK, it) }
                 return linkedMapOf(Region.HK to preview, Region.TW to ok(playurl().put("timelength", 1000)))
             }
         }
@@ -479,7 +479,7 @@ class RegionUnlockTest : RegionTest() {
             "data",
             JSONObject().put(
                 "items",
-                JSONArray(seasons.map { JSONObject().put("season_id", it).put("uri", "https://b/ss$it").put("title", "区 $it") }),
+                JSONArray(seasons.map { JSONObject().put("season_id", it).put("uri", "https://www.bilibili.com/bangumi/play/ss$it").put("title", "区 $it") }),
             ),
         ),
     )

@@ -76,12 +76,13 @@ object RegionUnlock {
     /** Which region plays [cid], null for a video that needs no parse server. */
     fun unlocked(cid: Long): Unlocked? = synchronized(played) { played[cid] }?.takeIf { it.current }
 
-    /** The region to ask first for [episodeId]: the one that played it, else one that played its season, else the person's default. */
-    fun firstFor(episodeId: Long, seasonId: Long): Region? {
+    /** The one of [regions] to ask first for [episodeId]: the one that played it, else one that played its season, else the person's default. */
+    fun firstFor(episodeId: Long, seasonId: Long, regions: Set<Region>): Region? {
         val known = synchronized(played) {
-            played.values.run { lastOrNull { it.episodeId == episodeId } ?: lastOrNull { seasonId > 0 && it.seasonId == seasonId } }
+            played.values.filter { it.region in regions }
+                .run { lastOrNull { it.episodeId == episodeId } ?: lastOrNull { seasonId > 0 && it.seasonId == seasonId } }
         }
-        return known?.region ?: Region.entries.getOrNull(regionDefault.value - 1)
+        return known?.region ?: Region.entries.getOrNull(regionDefault.value - 1)?.takeIf { it in regions }
     }
 
     /** By cid, the episodes of the pages opened last. */

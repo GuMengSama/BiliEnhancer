@@ -19,7 +19,7 @@ class RegionSeasonTest : RegionTest() {
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
                 val path = calls.single().path
                 asked += path.substringAfterLast('/')
                 if (!path.endsWith("season")) return mapOf(Region.TH to RegionReply.Ok(JSONObject(resourceText("region/playurl-th.json"))))
@@ -55,7 +55,7 @@ class RegionSeasonTest : RegionTest() {
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
                 arrived.countDown()
                 assertTrue(release.await(5, TimeUnit.SECONDS))
                 return mapOf(Region.TH to RegionReply.of(200, resourceText("region/season-th.json")))
@@ -85,7 +85,7 @@ class RegionSeasonTest : RegionTest() {
         val release = CountDownLatch(1)
         val asked = AtomicInteger()
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
                 asked.incrementAndGet()
                 arrived.countDown()
                 return try {
@@ -117,7 +117,7 @@ class RegionSeasonTest : RegionTest() {
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
         RegionUnlock.servers = object : RegionServers {
-            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, enough: (RegionReply) -> Boolean): Map<Region, RegionReply> {
+            override fun ask(calls: List<RegionCall>, timeoutMs: Long, first: Region?, all: Boolean, usable: (Region, RegionReply) -> Boolean): Map<Region, RegionReply> {
                 val server = calls.single().server
                 if (server == "https://th.example.com") {
                     arrived.countDown()
