@@ -48,5 +48,6 @@ internal val shareContactPrivacy = Feature(
         shareContactRule(MethodRef(NEURONS, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List"))),
         replayRule(NEURON_EVENT_CTOR, ::withoutShareContact),
         replayRule(STORED_EVENT_CTOR, ::withoutShareContact),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutShareContact),
     ),
 )

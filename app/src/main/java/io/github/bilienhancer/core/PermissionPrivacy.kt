@@ -42,5 +42,6 @@ internal val permissionPrivacy = Feature(
         },
         replayRule(NEURON_EVENT_CTOR, ::withoutPermissionStatus),
         replayRule(STORED_EVENT_CTOR, ::withoutPermissionStatus),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutPermissionStatus),
     ),
 )

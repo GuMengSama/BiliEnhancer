@@ -99,8 +99,10 @@ private fun cleaned(info: Any?): Any? = if (info is Map<*, *>) withoutDeviceIds(
  * answer, and saves nothing. The ticket request, the sign-in and the report the server asks for go out as usual, as each
  * needs its answer, and only lose the app names and device IDs. The Shumeng SDK is off the way Bilibili turns it off itself,
  * so requests leave out its header, and the feed request leaves out [DEVICE_INFO_HEADER]. Every queue is filtered for rows
- * saved earlier. The headers `x-exbadbasket` and `dt1` stay: they are yes-or-no answers about root, hooks, debugging and
- * emulators, with no ID or app name.
+ * saved earlier.
+ *
+ * Two parts stay. `dt1` is yes-or-no answers about root, hooks, debugging and emulators. `x-exbadbasket` is the native
+ * library's check for the same: on an emulator it held a time and no ID, and the ticket request is signed with it.
  */
 internal val deviceFingerprint = Feature(
     key = Features.DEVICE_FINGERPRINT,
@@ -149,6 +151,7 @@ internal val deviceFingerprint = Feature(
         },
         replayRule(NEURON_EVENT_CTOR, ::withoutDeviceEventIds),
         replayRule(STORED_EVENT_CTOR, ::withoutDeviceEventIds),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutDeviceEventIds),
     ),
 )
 

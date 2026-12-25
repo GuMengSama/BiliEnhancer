@@ -69,6 +69,7 @@ internal val pushPrivacy = Feature(
         pushTokenRule(MethodRef(BPUSH_NEURONS, "trackT", listOf("boolean", "java.lang.String", "java.util.Map")), event = 1),
         replayRule(NEURON_EVENT_CTOR, ::withoutPushToken),
         replayRule(STORED_EVENT_CTOR, ::withoutPushToken),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutPushToken),
     ) + listOf("d", "e", "i", "w").map { level ->
         Rule.Method(MethodRef(BPUSH_LOG, level, PUSH_STRINGS), optional = true, decide = ::dropTokenLogLine)
     },

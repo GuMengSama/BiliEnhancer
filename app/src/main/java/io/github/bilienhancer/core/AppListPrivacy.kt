@@ -92,6 +92,7 @@ internal val appListPrivacyRules = listOf(
     },
     replayRule(NEURON_EVENT_CTOR, ::withoutAppList),
     replayRule(STORED_EVENT_CTOR, ::withoutAppList),
+    replayRule(KMP_STORED_EVENT_CTOR, ::withoutAppList),
     Rule.Method(MethodRef("tv.danmaku.android.log.BLog", "d", listOf("java.lang.String", "java.lang.String")), optional = true) { call ->
         if (call.args[0] == APP_LIST_LOG_TAG) Outcome.Return(null) else Outcome.Proceed
     },

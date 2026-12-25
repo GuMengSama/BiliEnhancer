@@ -63,6 +63,7 @@ internal val clipboardReport = Feature(
         },
         replayRule(NEURON_EVENT_CTOR, ::withoutClipboardText),
         replayRule(STORED_EVENT_CTOR, ::withoutClipboardText),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutClipboardText),
         Rule.Method(MethodRef(BLOG, "d", STRINGS), optional = true, decide = ::dropClipboardLogLine),
         Rule.Method(MethodRef(BLOG, "i", STRINGS), optional = true, decide = ::dropClipboardLogLine),
     ),
@@ -197,6 +198,7 @@ internal val searchInputReport = Feature(
         // reconstructed event only, keeping the on-disk row and the host's retry bookkeeping intact.
         replayRule(NEURON_EVENT_CTOR, ::withoutSearchInput),
         replayRule(STORED_EVENT_CTOR, ::withoutSearchInput),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutSearchInput),
         searchInputRule(MethodRef(NEURONS, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map")), optional = true),
         searchInputRule(MethodRef(NEURONS, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List")), optional = true),
         // An easter egg the page did not show is reported as neither.

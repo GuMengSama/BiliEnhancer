@@ -165,6 +165,7 @@ internal val crashNavigationPrivacy = Feature(
         },
         replayRule(NEURON_EVENT_CTOR, ::withoutCrashNavigation),
         replayRule(STORED_EVENT_CTOR, ::withoutCrashNavigation),
+        replayRule(KMP_STORED_EVENT_CTOR, ::withoutCrashNavigation),
     ) + CRASH_TRACKS.map { track ->
         Rule.Method(track, optional = true) { call ->
             withoutNavigation(call.args[0])?.let { Outcome.Rewrite(listOf(it, call.args[1])) } ?: Outcome.Proceed

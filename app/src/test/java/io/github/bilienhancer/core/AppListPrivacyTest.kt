@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AppListPrivacyTest {
-    private fun rule(name: String) = appListPrivacyRules.single { it.target.name == name && it.target != STORED_EVENT_CTOR }
+    private fun rule(name: String) = appListPrivacyRules.single { it.target.name == name && it.target !in setOf(STORED_EVENT_CTOR, KMP_STORED_EVENT_CTOR) }
 
     private fun Rule.Method.run(call: Call): Pair<Outcome, Long> = Blocked.tally { decide(call) }
 
