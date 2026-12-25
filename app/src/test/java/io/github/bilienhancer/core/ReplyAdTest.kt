@@ -2,18 +2,24 @@ package io.github.bilienhancer.core
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val RPC = "bilibili.main.community.reply.v1.Reply/MainList"
+private const val DETAIL_RPC = "bilibili.main.community.reply.v1.Reply/DetailList"
 private const val REPLIES = 2
+private const val DETAIL_ROOT = 3
 private const val UP_TOP = 4
 private const val TOP_REPLIES = 14
 
+private const val SUB_REPLIES = 1
 private const val ID = 2
 private const val CONTENT = 12
 private const val REPLY_CONTROL = 14
 private const val TRANSLATED_CONTENT = 17
+private const val CM_RECOMMEND_COMPONENT = 29
 private const val MESSAGE = 1
 private const val URLS = 5
 private const val ENTRY_VALUE = 2
@@ -74,7 +80,47 @@ class ReplyAdTest {
             it.remove(UP_TOP)
             it.remove(TOP_REPLIES)
         }
-        assertArrayEquals(expected, edit(adVideo))
+        val (after, blocked) = Blocked.tally { edit(adVideo) }
+        assertArrayEquals(expected, after)
+        assertEquals(1L, blocked)
+    }
+
+    @Test
+    fun duplicatePinnedCommentWithProductCardCountsOnce() {
+        val pinned = comment(777L, control = { string(CM_RECOMMEND_COMPONENT, "{\"goods\":1}") })
+        val reply = proto {
+            message(UP_TOP, pinned)
+            message(TOP_REPLIES, pinned)
+        }
+        val (after, blocked) = Blocked.tally { edit(reply) }
+        val parsed = ProtoMessage.parse(after)
+        assertFalse(parsed.message(UP_TOP)!!.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertFalse(parsed.message(TOP_REPLIES)!!.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertEquals(1L, blocked)
+    }
+
+    @Test
+    fun detailListClearsProductCardOnRootAndLeavesSubRepliesAlone() {
+        val sub = comment(2L, control = { string(CM_RECOMMEND_COMPONENT, "{\"goods\":2}") })
+        val root = proto {
+            varint(ID, 1L)
+            message(SUB_REPLIES, sub)
+            message(CONTENT) { string(MESSAGE, "root text") }
+            message(REPLY_CONTROL) {
+                varint(1, 1L)
+                string(CM_RECOMMEND_COMPONENT, "{\"goods\":1}")
+            }
+        }
+        val detail = proto { message(DETAIL_ROOT, root) }
+
+        val (after, blocked) = Blocked.tally { replyAd.mossEdit(DETAIL_RPC, detail) }
+        val parsedRoot = ProtoMessage.parse(after).message(DETAIL_ROOT)!!
+
+        assertEquals(1L, parsedRoot.varint(ID))
+        assertFalse(parsedRoot.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertTrue(parsedRoot.message(SUB_REPLIES)!!.message(REPLY_CONTROL)!!.has(CM_RECOMMEND_COMPONENT))
+        assertEquals(1L, blocked)
+        assertSame(after, replyAd.mossEdit(DETAIL_RPC, after))
     }
 
     @Test

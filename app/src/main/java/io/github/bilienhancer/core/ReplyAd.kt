@@ -15,6 +15,10 @@ private object MainListReply {
     val CLEARED = intArrayOf(CM, NOTICE, OPERATION, OPERATION_V2)
 }
 
+private object DetailListReply {
+    const val ROOT = 3
+}
+
 private object SubjectTopCards {
     const val TYPE = 1
 }
@@ -25,6 +29,7 @@ private object SubjectTopCardsType {
 }
 
 private object ReplyInfo {
+    const val ID = 2
     const val CONTENT = 12
     const val REPLY_CONTROL = 14
     const val TRANSLATED_CONTENT = 17
@@ -66,8 +71,15 @@ private fun carriesAdLink(comment: ProtoMessage): Boolean =
         }
     }
 
-private fun clearRecommendComponent(comment: ProtoMessage) {
-    Blocked.add(comment.message(ReplyInfo.REPLY_CONTROL)?.remove(ReplyControl.CM_RECOMMEND_COMPONENT) ?: 0)
+private fun countOnce(comment: ProtoMessage, seen: MutableSet<Long>) {
+    val id = comment.varint(ReplyInfo.ID)
+    if (id == null || seen.add(id)) Blocked.add(1)
+}
+
+private fun clearRecommendComponent(comment: ProtoMessage, seen: MutableSet<Long>? = null) {
+    val removed = comment.message(ReplyInfo.REPLY_CONTROL)?.remove(ReplyControl.CM_RECOMMEND_COMPONENT) ?: 0
+    if (removed == 0) return
+    if (seen == null) Blocked.add(removed) else countOnce(comment, seen)
 }
 
 internal val replyAd = Feature(
@@ -81,10 +93,18 @@ internal val replyAd = Feature(
             ProtoMessage.edit(bytes) { reply ->
                 MainListReply.CLEARED.forEach { Blocked.add(reply.remove(it)) }
                 Blocked.add(reply.removeIf(MainListReply.SUBJECT_TOP_CARDS, ::isAdTopCard))
+                val seen = HashSet<Long>()
                 for (field in MainListReply.COMMENTS) {
-                    Blocked.add(reply.removeIf(field, ::carriesAdLink))
-                    reply.messages(field).forEach(::clearRecommendComponent)
+                    reply.removeIf(field) { comment ->
+                        carriesAdLink(comment).also { if (it) countOnce(comment, seen) }
+                    }
+                    reply.messages(field).forEach { clearRecommendComponent(it, seen) }
                 }
+            }
+        },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { bytes ->
+            ProtoMessage.edit(bytes) { reply ->
+                reply.message(DetailListReply.ROOT)?.let(::clearRecommendComponent)
             }
         },
     ),
