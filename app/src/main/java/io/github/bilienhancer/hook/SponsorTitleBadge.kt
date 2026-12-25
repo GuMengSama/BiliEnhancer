@@ -54,7 +54,7 @@ internal class SponsorTitleBadge {
         if (!enabled) return badge?.original
         if (badge != null || text.isBlank()) return null
         val span = Badge(text, view.textSize)
-        val result = SpannableStringBuilder(LABEL)
+        val result = SpannableStringBuilder(SponsorBadge.LABEL)
         result.setSpan(span, 0, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         // The collapsed host title is already truncated for the full row. Reserve space for the badge.
         val available = view.width - view.compoundPaddingLeft - view.compoundPaddingRight - span.width
@@ -64,51 +64,63 @@ internal class SponsorTitleBadge {
         return result.append(title)
     }
 
-    private class Badge(val original: CharSequence, private val em: Float) : ReplacementSpan() {
-        private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.DEFAULT
-            textSize = em * 0.74f
-        }
-        private val height = em * 1.18f
-        private val body = ink.measureText(LABEL) + em * 1.66f
-        val width = ceil(body + em * 0.28f).toInt()
-        private val shield = Path().apply {
-            moveTo(0f, -0.42f)
-            cubicTo(0.26f, -0.42f, 0.46f, -0.33f, 0.41f, -0.13f)
-            quadTo(0.34f, 0.24f, 0f, 0.44f)
-            quadTo(-0.34f, 0.24f, -0.41f, -0.13f)
-            cubicTo(-0.46f, -0.33f, -0.26f, -0.42f, 0f, -0.42f)
-            close()
-        }
-        private val play = Path().apply {
-            moveTo(-0.1f, -0.23f)
-            lineTo(0.2f, -0.05f)
-            lineTo(-0.1f, 0.13f)
-            close()
-        }
+    private class Badge(val original: CharSequence, em: Float) : ReplacementSpan() {
+        private val badge = SponsorBadge(em)
+        val width = ceil(badge.width).toInt()
 
         override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) = width
 
         override fun draw(
             canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint,
-        ) {
-            val center = y + (paint.ascent() + paint.descent()) / 2f
-            val radius = height / 2f
-            ink.color = SegmentCategory.SPONSOR.solidColor
-            canvas.drawRoundRect(x, center - radius, x + body, center + radius, radius, radius, ink)
+        ) = badge.draw(canvas, x, y + (paint.ascent() + paint.descent()) / 2f)
+    }
+}
+
+/** The 「赞助/恰饭」 badge for a title whose font size is [em] pixels. */
+internal class SponsorBadge(val em: Float) {
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT
+        textSize = em * 0.74f
+    }
+    val height = em * HEIGHT
+    private val body = ink.measureText(LABEL) + em * 1.66f
+
+    /** With the gap to the title. */
+    val width = body + em * 0.28f
+    private val shield = Path().apply {
+        moveTo(0f, -0.42f)
+        cubicTo(0.26f, -0.42f, 0.46f, -0.33f, 0.41f, -0.13f)
+        quadTo(0.34f, 0.24f, 0f, 0.44f)
+        quadTo(-0.34f, 0.24f, -0.41f, -0.13f)
+        cubicTo(-0.46f, -0.33f, -0.26f, -0.42f, 0f, -0.42f)
+        close()
+    }
+    private val play = Path().apply {
+        moveTo(-0.1f, -0.23f)
+        lineTo(0.2f, -0.05f)
+        lineTo(-0.1f, 0.13f)
+        close()
+    }
+
+    fun draw(canvas: Canvas, x: Float, center: Float) {
+        val radius = height / 2f
+        ink.color = SegmentCategory.SPONSOR.solidColor
+        canvas.drawRoundRect(x, center - radius, x + body, center + radius, radius, radius, ink)
+        ink.color = Color.WHITE
+        canvas.drawText(LABEL, x + em * 1.28f, center - (ink.ascent() + ink.descent()) / 2f, ink)
+        canvas.withTranslation(x + em * 0.68f, center) {
+            scale(em, em)
+            ink.color = 0xFFFB7299.toInt()
+            drawPath(shield, ink)
             ink.color = Color.WHITE
-            canvas.drawText(LABEL, x + em * 1.28f, center - (ink.ascent() + ink.descent()) / 2f, ink)
-            canvas.withTranslation(x + em * 0.68f, center) {
-                scale(em, em)
-                ink.color = 0xFFFB7299.toInt()
-                drawPath(shield, ink)
-                ink.color = Color.WHITE
-                drawPath(play, ink)
-            }
+            drawPath(play, ink)
         }
     }
 
-    private companion object {
+    companion object {
         const val LABEL = "赞助/恰饭"
+
+        /** In font sizes. */
+        const val HEIGHT = 1.18f
     }
 }

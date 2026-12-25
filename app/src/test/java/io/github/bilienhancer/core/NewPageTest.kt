@@ -38,6 +38,7 @@ class NewPageTest {
             override fun drawn(scope: Any, track: BarTrack?) {
                 drawn.add(scope to track)
             }
+            override fun titled(loader: ClassLoader, args: List<Any?>) = null
         }
         try {
             fun draw(ref: MethodRef, scope: String, track: () -> Unit = {}) {

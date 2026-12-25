@@ -5,6 +5,8 @@ internal object NewPage {
     private const val SEEK = "com.bilibili.ship.theseus2.united.player.seek"
     private const val MENU = "com.bilibili.ship.theseus2.united.page.menu.DefaultMenuService"
     private const val DRAW_SCOPE = "androidx.compose.ui.graphics.drawscope.DrawScope"
+    private const val MODIFIER = "androidx.compose.ui.Modifier"
+    private const val COMPOSER = "androidx.compose.runtime.Composer"
 
     /** Runs at every step of the playback and answers the progress bar's next state. */
     val progress = MethodRef("$SEEK.PlayerSeekService\$14\$1", "invokeSuspend", listOf("java.lang.Object"))
@@ -29,6 +31,12 @@ internal object NewPage {
 
     /** A tap on an item of that panel. */
     val menuClick = MethodRef("$MENU\$keepPlaybackSettingsPanelShowing\$2\$1\$5\$1\$1", "invoke", listOf("ym32"))
+
+    /** Composes a video's title: `(text, color, expanded, overflow, inline, onTextLayout, modifier, composer, changed)`. */
+    val title = MethodRef(
+        "znz2", "c",
+        listOf("androidx.compose.ui.text.AnnotatedString", "long", "boolean", "int", "java.util.Map", "kotlin.jvm.functions.Function1", MODIFIER, COMPOSER, "int"),
+    )
 
     /** The milliseconds of a `kotlin.time.Duration`'s raw value: nanoseconds, or milliseconds when the lowest bit is set. */
     fun millis(duration: Long): Int =
@@ -68,4 +76,9 @@ private fun Call.float(index: Int) = args[index] as Float
 /** [seen] gets the step that ran, which holds the page's player, and the progress bar state it answered. */
 internal fun newPlayerRule(seen: (step: Any, state: Any) -> Unit) = Rule.Method(NewPage.progress) { call ->
     Outcome.Transform { state -> state.also { seen(checkNotNull(call.receiver), checkNotNull(it)) } }
+}
+
+/** [badged] gets the arguments the new page composes a title with, and answers others to put the badge in front, or null. */
+internal fun newTitleRule(badged: (loader: ClassLoader, args: List<Any?>) -> List<Any?>?) = Rule.Method(NewPage.title, optional = true) { call ->
+    badged(call.loader, call.args)?.let(Outcome::Rewrite) ?: Outcome.Proceed
 }

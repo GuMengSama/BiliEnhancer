@@ -117,6 +117,7 @@ object Fingerprints {
         }
         put(NewPage.menu.id) { matcher { localMenuItems(params = 0) } }
         put(NewPage.menuClick.id) { matcher { localMenuItems(params = 1) } }
+        put(NewPage.title.id) { matcher { usingStrings("ugcheadline.HeadlineTitleText (") } }
         put(PlaySpeed.pressSpeed.id) { matcher { androidPressSpeed() } }
         put(PlaySpeed.kmpPressSpeed.id) { matcher { kmpPressSpeed() } }
         // The two config classes are twins, told apart by who reads the group.

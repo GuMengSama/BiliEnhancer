@@ -83,6 +83,9 @@ class SponsorPlayers(
     private val composeCanvas by lazy { ComposeCanvas(classLoader) }
     private val marks by lazy { MarkPainter(Resources.getSystem().displayMetrics.density) }
     private val drawnTrack = RectF()
+    private val newTitle = NewPageTitle(NewPageReader(log)) { activity ->
+        sessions.values.any { it.labelled && it.isOpen && it.hasActivity(activity) }
+    }
 
     override fun seekBar(bar: Any, container: Any) {
         session(container).attach(bar as View, Track.SEEK_BAR)
@@ -114,6 +117,8 @@ class SponsorPlayers(
             marks.paint(composeCanvas.of(scope), drawnTrack, shown)
         }
     }
+
+    override fun titled(loader: ClassLoader, args: List<Any?>): List<Any?>? = newTitle.withBadge(loader, args)
 
     override fun functionWidget(widget: Any): Boolean {
         if (api.tag(widget) != LINE_TAG) return false
@@ -576,10 +581,20 @@ class SponsorPlayers(
             invalidateBars()
         }
 
+        /** Whether the title carries the badge now. */
+        var labelled = false
+            private set
+
         fun updateTitleBadge() {
+            val before = labelled
+            labelled = live() && SponsorSkip.shownLabel(all.full) == FullLabel.SPONSOR
+            if (player is NewPlayer) {
+                if (labelled != before) newTitle.refresh()
+                return
+            }
             val activity = anyActivity() ?: return
             try {
-                titleBadge.update(activity, live() && SponsorSkip.shownLabel(all.full) == FullLabel.SPONSOR)
+                titleBadge.update(activity, labelled)
             } catch (e: Exception) {
                 log.warn("sponsor: cannot update title badge", e)
             }

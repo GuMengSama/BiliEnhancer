@@ -17,6 +17,9 @@ interface Players {
 
     /** The new page drew a progress bar on [scope], with its track at [track], or all over [scope] when null. */
     fun drawn(scope: Any, track: BarTrack?)
+
+    /** The arguments to compose the new page's title with instead of [args], null to leave it. */
+    fun titled(loader: ClassLoader, args: List<Any?>): List<Any?>?
 }
 
 private val sponsorCategories = ModesSetting(
@@ -104,5 +107,6 @@ internal val sponsorSkip = Feature(
             if (SponsorSkip.players?.functionWidget(checkNotNull(call.receiver)) == true) Outcome.Watched else Outcome.Proceed
         },
         newPlayerRule { step, state -> SponsorSkip.players?.progress(step, state) },
+        newTitleRule { loader, args -> SponsorSkip.players?.titled(loader, args) },
     ) + newBarRules { scope, track -> SponsorSkip.players?.drawn(scope, track) } + videoEntryRules,
 )
