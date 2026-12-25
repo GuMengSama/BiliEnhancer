@@ -235,6 +235,16 @@ class PrivacyTest {
     }
 
     @Test
+    fun anEasterEggThatWasNotShownIsReportedWithoutTheSearchedWord() {
+        val rule = searchInputReport.rules.filterIsInstance<Rule.Method>().single { it.target == NEURONS_REPORT_FULL }
+        fun args(extras: Map<String, String>) = listOf(false, 0, "search.search-result.search-egg.0.other", extras, null, 0, false)
+
+        val outcome = rule.run(Call(args(mapOf("query" to "我的手机号", "reason" to "1")), Void.TYPE))
+
+        assertEquals(Outcome.Rewrite(args(mapOf("reason" to "1"))) to 1L, outcome)
+    }
+
+    @Test
     fun theHistorySearchPageViewLosesTheSearchedWord() {
         fun args(extras: Map<String, String>) = listOf(false, "main.my-history-search-result.0.0.pv", "0.0.0.0.pv", 0, 0L, extras, 1L, 1L, "page")
 

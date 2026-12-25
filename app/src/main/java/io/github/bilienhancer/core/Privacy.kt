@@ -159,11 +159,12 @@ internal fun withoutSearchInput(event: Any?, extras: Any?): Map<*, *>? {
     return LinkedHashMap(extras).apply { dropped.forEach(::remove) }
 }
 
-/** A rule that hands the host [withoutSearchInput]'s extras: the event is the call's second argument, the extras its only map. */
+/** A rule that hands the host [withoutSearchInput]'s extras: the event is the call's first text, the extras its only map. */
 private fun searchInputRule(target: MethodRef, optional: Boolean = false): Rule.Method {
+    val event = target.params.indexOf("java.lang.String")
     val index = target.params.indexOf("java.util.Map")
     return Rule.Method(target, optional) { call ->
-        val extras = withoutSearchInput(call.args[1], call.args[index]) ?: return@Method Outcome.Proceed
+        val extras = withoutSearchInput(call.args[event], call.args[index]) ?: return@Method Outcome.Proceed
         Blocked.add(1)
         Outcome.Rewrite(call.args.toMutableList().also { it[index] = extras })
     }
@@ -198,6 +199,8 @@ internal val searchInputReport = Feature(
         replayRule(STORED_EVENT_CTOR, ::withoutSearchInput),
         searchInputRule(MethodRef(NEURONS, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map")), optional = true),
         searchInputRule(MethodRef(NEURONS, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List")), optional = true),
+        // An easter egg the page did not show is reported as neither.
+        searchInputRule(NEURONS_REPORT_FULL, optional = true),
         searchInputRule(MethodRef(KNEURON, "reportClick", listOf("boolean", "java.lang.String", "java.util.Map", PAGE_TYPE))),
         searchInputRule(MethodRef(KNEURON, "reportExposure", listOf("boolean", "java.lang.String", "java.util.Map", "java.util.List", PAGE_TYPE))),
         searchInputRule(KNEURON_PAGE_VIEW),

@@ -5,9 +5,12 @@ import android.app.Application
 import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.os.Parcel
 import io.github.bilienhancer.core.RecordingLogger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,6 +39,37 @@ class LiveLinksTest {
         assertEquals("bilibili://live/21?extra=a%26b&live_from=2301", seen.dataString)
         assertNull(seen.getStringExtra("launch_id"))
         assertEquals("2301", seen.getStringExtra("live_from"))
+    }
+
+    @Test
+    fun anOpenRoomGetsTheNextLinkWithoutTheWordToo() {
+        class Room : Activity() {
+            var next: Intent? = null
+            public override fun onNewIntent(intent: Intent) { next = intent }
+        }
+        for (call in Instrumentation::class.java.methods.filter { it.name == "callActivityOnNewIntent" }) {
+            val room = Room()
+            val link = Intent(Intent.ACTION_VIEW, Uri.parse("bilibili://live/21?launch_id=abc&live_from=1")).putExtra("launch_id", "abc")
+
+            // The system calls a hidden one, whose kind of Intent also names the caller.
+            val type = call.parameterTypes[1]
+            val next = if (type == Intent::class.java) link else type.getConstructor(Intent::class.java, String::class.java).newInstance(link, "")
+
+            xposed.call(call, Instrumentation(), room, next, *arrayOfNulls(call.parameterCount - 2))
+
+            assertEquals("bilibili://live/21?live_from=1", room.next!!.dataString)
+            assertNull(room.next!!.getStringExtra("launch_id"))
+        }
+    }
+
+    @Test
+    fun theExtrasOfOtherPagesStayPacked() {
+        val parcel = Parcel.obtain()
+        parcel.writeBundle(Bundle().apply { putString("launch_id", "abc") })
+        parcel.setDataPosition(0)
+        val packed = parcel.readBundle()!!
+        val seen = opened(Intent(Intent.ACTION_SEND).replaceExtras(packed))
+        assertTrue(seen.extras.toString(), "mParcelledData" in seen.extras.toString())
     }
 
     @Test
