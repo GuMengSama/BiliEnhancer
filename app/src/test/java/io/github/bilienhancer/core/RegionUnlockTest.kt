@@ -254,7 +254,7 @@ class RegionUnlockTest : RegionTest() {
         // Its request may name no video, and the reply then says which it is.
         val requests = listOf(playRequest(), proto { message(1) { varint(3, 80) } })
         for (request in requests) for (content in listOf(2, 3, 4)) {
-            RegionUnlock.forget()
+            forgetEpisodes()
             val servers = serve(Region.TW to ok())
             val router = router(Region.HK, Region.TW)
             router.play()

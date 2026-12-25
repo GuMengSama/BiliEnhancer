@@ -108,12 +108,6 @@ object RegionUnlock {
 
     internal fun isRestricted(seasonId: Long): Boolean = seasonId in restricted
 
-    internal fun forget() {
-        restricted.clear()
-        synchronized(played) { played.clear() }
-        synchronized(listed) { listed.clear() }
-    }
-
     /** The regions with a server address, in [Region] order. */
     fun configured(): Map<Region, String> = Region.entries.filter { it.server.value.isNotEmpty() }.associateWith { it.server.value }
 

@@ -127,7 +127,7 @@ class RegionServerTest {
             for (cid in 100L..299L) RegionUnlock.remember(cid, Unlocked(Region.TW, cid, seasonId = 6))
             assertNull("only the newest are kept", RegionUnlock.unlocked(10))
         } finally {
-            RegionUnlock.forget()
+            forgetEpisodes()
             config.reload(flags())
         }
     }

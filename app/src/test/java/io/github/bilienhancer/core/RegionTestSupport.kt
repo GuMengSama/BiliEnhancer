@@ -18,13 +18,19 @@ internal class FakeServers(private val replies: Map<Region, RegionReply>) : Regi
     }
 }
 
+/** Has [RegionUnlock] drop every episode it knows, by giving it as many others as it keeps. */
+internal fun forgetEpisodes() {
+    for (id in 1L..200L) RegionUnlock.remember(-id, Unlocked(Region.HK, -id, seasonId = 0))
+    RegionUnlock.list((1L..5000L).map { EpisodeIds(-it, seasonId = 0, aid = 0, cid = -it) })
+}
+
 abstract class RegionTest : PlayeruniteTest() {
     protected val log = RecordingLogger()
 
     @After
     fun reset() {
         RegionUnlock.servers = null
-        RegionUnlock.forget()
+        forgetEpisodes()
         RegionUnlock.build = null
         Config(Features.all).reload(flags())
     }
