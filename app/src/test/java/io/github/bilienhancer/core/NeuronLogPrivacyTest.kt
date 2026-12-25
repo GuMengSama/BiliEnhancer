@@ -17,6 +17,12 @@ class NeuronLogPrivacyTest {
     }
 
     @Test
+    fun theLineOfEachEventNeverReachesTheLog() {
+        val event = """{"eventId":"main.homepage.avatar.click","extend":{"mid":"208259"},"status":"success","net":1}"""
+        assertEquals(Outcome.Return(null), log("neuron.logTrack", event))
+    }
+
+    @Test
     fun uploadResultsAndErrorsStillReachTheLog() {
         assertEquals(Outcome.Proceed, log("neuron.RemoteConsumer", "Post result, code: 200, length: 1532."))
         assertEquals(Outcome.Proceed, log("neuron.RemoteConsumer", "Post result, code: -1, length: 0."))
