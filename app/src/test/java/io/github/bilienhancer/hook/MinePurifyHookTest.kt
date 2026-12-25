@@ -328,11 +328,12 @@ class MinePurifyHookTest {
 
         sender.send(other.copy(capturedAt = 4L))
         sender.send(first.copy(capturedAt = 5L))
-        queue.removeFirst()()
         sender.send(other.copy(capturedAt = 6L))
+        repeat(2) { queue.removeFirst()() }
+        sender.send(first.copy(capturedAt = 7L))
         deliverAll()
 
-        assertEquals("the page of capture 4 again, while capture 5 is on its way", listOf(4L, 5L, 6L), delivered.drop(3).map { it.capturedAt })
+        assertEquals("capture 7 equals the delivered 5, with 6 still on its way", listOf(4L, 5L, 6L, 7L), delivered.drop(3).map { it.capturedAt })
     }
 
     /** A hook on a real [MineIconSender] whose deliveries to the module app are recorded in [delivered]. */
