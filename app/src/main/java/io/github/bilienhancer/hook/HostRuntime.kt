@@ -191,7 +191,7 @@ class HostRuntime(
             VideoTools.observer = videoToolsTracker
             videoDescLinks.ensureInstalled()
         }
-        step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) }
+        step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) } }
         step("hook points") { scanner.start(remoteConfig.string(Contract.KEY_REPORT_REQUEST)) }
     }
 

@@ -66,7 +66,7 @@ class SubprocessRuntime(
             blockFile.start()
             remoteConfig.start()
             watchCrashPrivacy(config, classLoader, log)
-            if (process == Contract.DOWNLOAD_PROCESS) startRegionUnlock(classLoader, hostVersionCode)
+            if (process == Contract.DOWNLOAD_PROCESS) startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) }
             scanner.start(null)
             log.info("start process=$process points=${points.size} config=${config.source}")
         } catch (t: Throwable) {

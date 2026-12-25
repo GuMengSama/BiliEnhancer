@@ -14,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,7 +42,8 @@ class RegionHttpTest {
         patienceMs: Long = 60_000,
         sign: (Map<String, String>) -> String = { params -> params.toSortedMap().entries.joinToString("&") { "${it.key}=${it.value}" } + "&sign=s" },
         accessKey: () -> String? = { "0123456789abcdef".repeat(2) + "CjBlonger" },
-    ) = RegionHttp(sign, accessKey, headStartMs, patienceMs)
+        enabled: () -> Boolean = { true },
+    ) = RegionHttp(enabled, sign, accessKey, headStartMs, patienceMs)
 
     @After
     fun stop() {
@@ -73,7 +76,25 @@ class RegionHttpTest {
         timeoutMs: Long = 10_000,
         first: Region? = null,
         client: RegionHttp = this.client,
+    ): Map<Region, RegionReply> {
+        set(servers)
+        return askAsSet(servers, path, timeoutMs, first, client)
+    }
+
+    /** Like [ask], for a test that has its own settings. */
+    private fun askAsSet(
+        servers: Map<Region, String>,
+        path: String,
+        timeoutMs: Long = 10_000,
+        first: Region? = null,
+        client: RegionHttp = this.client,
     ) = client.ask(servers.map { (region, server) -> RegionCall(region, server, path, mapOf("ep_id" to "1")) }, timeoutMs, first) { it is RegionReply.Ok }
+
+    /** Past the settings' own check, which allows no path in an address. */
+    private fun set(servers: Map<Region, String>, credential: Boolean = false) {
+        for (region in Region.entries) region.server.value = servers[region].orEmpty()
+        regionCredential.value = credential
+    }
 
     @Test
     fun theFirstGoodAnswerReturnsWithoutWaitingForASlowOne() {
@@ -222,50 +243,105 @@ class RegionHttpTest {
     @Test
     fun theCredentialIsSentOnlyWhenSwitchedOnAndCutTo32Characters() {
         on("/play") { reply(200, """{"code":0}""") }
-        val config = Config(Features.all)
 
-        ask(mapOf(Region.HK to address), "/play")
-        config.reload(flags(booleans = mapOf(regionCredential.key to true), strings = mapOf(Region.HK.server.key to address)))
-        ask(mapOf(Region.HK to address), "/play")
+        for (credential in listOf(false, true)) {
+            set(mapOf(Region.HK to address), credential)
+            askAsSet(mapOf(Region.HK to address), "/play")
+        }
 
         val without = "area=hk&ep_id=1&sign=s"
         assertEquals(listOf(without, "access_key=0123456789abcdef0123456789abcdef&area=hk&ep_id=1&sign=s"), queries.toList())
     }
 
+    private val withdrawn = RegionReply.Refused("设置已更改")
+
     /** A search waits for Bilibili's own reply before it asks, and the person may change the address meanwhile. */
     @Test
-    fun aServerThatIsNoLongerSetDoesNotGetTheCredential() {
+    fun aServerThatIsNoLongerSetGetsNothing() {
         on("/play") { reply(200, """{"code":0}""") }
-        val config = Config(Features.all)
 
-        for (now in listOf("", "https://other.example.com")) {
-            config.reload(flags(booleans = mapOf(regionCredential.key to true), strings = mapOf(Region.HK.server.key to now)))
-            ask(mapOf(Region.HK to address), "/play")
+        for (now in listOf(emptyMap(), mapOf(Region.HK to "https://other.example.com"), mapOf(Region.TW to address))) {
+            set(now, credential = true)
+            assertEquals(withdrawn, askAsSet(mapOf(Region.HK to address), "/play")[Region.HK])
         }
 
-        assertEquals(List(2) { "area=hk&ep_id=1&sign=s" }, queries.toList())
+        assertEquals(emptyList<String>(), queries.toList())
+    }
+
+    /** Each of the checks in turn is the first to find the feature off. */
+    @Test
+    fun nothingIsSentOnceTheFeatureIsOff() {
+        on("/play") { reply(200, """{"code":0}""") }
+        set(mapOf(Region.HK to address), credential = true)
+        var passed = 0
+
+        while (true) {
+            var checks = 0
+            val client = client(enabled = { checks++ < passed })
+            val reply = askAsSet(mapOf(Region.HK to address), "/play", client = client)[Region.HK]
+            if (checks <= passed) break
+            assertEquals("off after $passed checks", withdrawn, reply)
+            assertEquals("off after $passed checks", 0, queries.size)
+            passed++
+        }
+
+        assertTrue(passed > 0)
+        assertEquals("on throughout", 1, queries.size)
+    }
+
+    @Test
+    fun theOtherRegionsAndTheRepeatAreNotAskedOnceTheFeatureIsOff() {
+        val arrived = CountDownLatch(1)
+        on("/play") {
+            arrived.countDown()
+            release.await(20, TimeUnit.SECONDS)
+        }
+        val on = AtomicBoolean(true)
+        val both = mapOf(Region.HK to address, Region.TW to address)
+        val client = client(headStartMs = 1_000, patienceMs = 1_500, enabled = on::get)
+        val switch = thread {
+            arrived.await(20, TimeUnit.SECONDS)
+            on.set(false)
+        }
+
+        val replies = ask(both, "/play", timeoutMs = 3_000, first = Region.HK, client = client)
+
+        switch.join()
+        assertEquals(withdrawn, replies[Region.TW])
+        assertEquals("only the one sent before", listOf("area=hk&ep_id=1&sign=s"), queries.toList())
     }
 
     @Test
     fun aChangeOfMindWhileTheCredentialIsLookedUpKeepsItBack() {
         on("/play") { reply(200, """{"code":0}""") }
-        val config = Config(Features.all)
-        fun set(credential: Boolean, server: String) =
-            config.reload(flags(booleans = mapOf(regionCredential.key to credential), strings = mapOf(Region.HK.server.key to server)))
 
         for ((credential, server) in listOf(false to address, true to "https://other.example.com")) {
-            set(true, address)
-            val client = client(
-                sign = { params -> params.keys.sorted().joinToString("&") },
-                accessKey = {
-                    set(credential, server)
-                    "key"
-                },
-            )
-            ask(mapOf(Region.HK to address), "/play", client = client)
+            set(mapOf(Region.HK to address), credential = true)
+            val client = client(accessKey = {
+                set(mapOf(Region.HK to server), credential)
+                "key"
+            })
+            askAsSet(mapOf(Region.HK to address), "/play", client = client)
         }
 
-        assertEquals(List(2) { "area&ep_id" }, queries.toList())
+        assertEquals("the second address is no longer set", listOf("area=hk&ep_id=1&sign=s"), queries.toList())
+    }
+
+    @Test
+    fun aQuerySignedWithTheCredentialIsNotSentOnceThatIsSwitchedOff() {
+        on("/play") { reply(200, """{"code":0}""") }
+        val servers = mapOf(Region.HK to address)
+        set(servers, credential = true)
+        val client = client(sign = { params ->
+            set(servers, credential = false)
+            params.keys.sorted().joinToString("&")
+        })
+
+        assertEquals(withdrawn, askAsSet(servers, "/play", client = client)[Region.HK])
+        assertEquals(emptyList<String>(), queries.toList())
+
+        askAsSet(servers, "/play", client = client)
+        assertEquals("a query without it goes out", listOf("area&ep_id"), queries.toList())
     }
 
     @Test

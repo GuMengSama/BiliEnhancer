@@ -24,10 +24,10 @@ internal class HostAccount(private val classLoader: ClassLoader, private val con
     }.getOrNull()
 }
 
-/** Lets the rules of this process ask parse servers in the name of the host's account. */
-internal fun startRegionUnlock(classLoader: ClassLoader, hostVersionCode: Long?) {
+/** Lets the rules of this process ask parse servers in the name of the host's account, as long as the feature is [enabled]. */
+internal fun startRegionUnlock(classLoader: ClassLoader, hostVersionCode: Long?, enabled: () -> Boolean) {
     val account = HostAccount(classLoader, ReportSender.Companion::currentApplication)
     RegionUnlock.build = hostVersionCode
-    RegionUnlock.servers = RegionHttp(account::sign, account::accessKey)
+    RegionUnlock.servers = RegionHttp(enabled, account::sign, account::accessKey)
     RegionCdn.nodes = CdnNodes(CdnHttp())
 }

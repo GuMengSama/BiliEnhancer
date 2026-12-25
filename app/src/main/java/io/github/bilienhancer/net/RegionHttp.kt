@@ -20,9 +20,11 @@ import javax.net.ssl.SSLException
 
 /**
  * [RegionServers] over [HttpURLConnection]. Nothing here logs, since the URL may carry the credential. The first region has
- * [headStartMs] to answer before the others are asked, and a request [patienceMs] before it is sent once more.
+ * [headStartMs] to answer before the others are asked, and a request [patienceMs] before it is sent once more. [enabled] is
+ * whether the feature is on now.
  */
 class RegionHttp(
+    private val enabled: () -> Boolean,
     private val sign: (Map<String, String>) -> String,
     private val accessKey: () -> String?,
     private val headStartMs: Long = HEAD_START_MS,
@@ -84,14 +86,24 @@ class RegionHttp(
         return next() as? RegionReply.Ok ?: answer
     }
 
+    /**
+     * Whether [call] may go out as the settings are now, and the account's key with it when [keyed]. The person may change
+     * them at any time after the call is made: while Bilibili answers, a server is waited for, or the query is signed.
+     */
+    private fun allowed(call: RegionCall, keyed: Boolean): Boolean =
+        enabled() && call.region.server.value == call.server && (!keyed || regionCredential.value)
+
+    /** Every request to a parse server is sent here. */
     private fun fetch(call: RegionCall, timeoutMs: Long, deadline: Long): RegionReply {
+        var keyed = false
         val query = try {
             val all = HashMap(call.params)
             all["area"] = call.region.id
-            // The person may change either setting after [call] is made, and also while the key is looked up.
-            fun trusted() = regionCredential.value && call.region.server.value == call.server
-            val key = if (trusted()) accessKey() else null
-            if (!key.isNullOrEmpty() && trusted()) all["access_key"] = key.take(KEY_LENGTH)
+            val key = if (allowed(call, keyed = true)) accessKey() else null
+            if (!key.isNullOrEmpty() && allowed(call, keyed = true)) {
+                all["access_key"] = key.take(KEY_LENGTH)
+                keyed = true
+            }
             sign(all)
         } catch (_: Throwable) {
             return RegionReply.Refused("签名失败")
@@ -109,6 +121,10 @@ class RegionHttp(
             open.setRequestProperty("User-Agent", USER_AGENT)
             // Some servers else take the key for one of the app that `mobi_app` names.
             open.setRequestProperty("platform-from-biliroaming", "android")
+            if (!allowed(call, keyed)) return RegionReply.Refused(WITHDRAWN)
+            open.connect()
+            // Connecting may take seconds, and only what follows sends the query.
+            if (!allowed(call, keyed)) return RegionReply.Refused(WITHDRAWN)
             val status = open.responseCode
             val body = (if (status < 400) open.inputStream else open.errorStream)?.use { read(it, deadline) }.orEmpty()
             completed = true
@@ -154,6 +170,7 @@ class RegionHttp(
         const val CONNECT_TIMEOUT_MS = 5_000L
         const val MAX_BYTES = 2 * 1024 * 1024
         const val TIMED_OUT = "请求超时"
+        const val WITHDRAWN = "设置已更改"
         const val USER_AGENT = "BiliEnhancer"
     }
 }

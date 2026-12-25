@@ -20,7 +20,7 @@ class StrictTlsTest {
             URLClassLoader(classPath.toTypedArray(), ClassLoader.getSystemClassLoader().parent).use { loader ->
                 fun function(name: String) = Proxy.newProxyInstance(loader, arrayOf(loader.loadClass(name))) { _, _, _ -> null }
                 loader.loadClass(RegionHttp::class.java.name).constructors.single { !it.isSynthetic }
-                    .newInstance(function("kotlin.jvm.functions.Function1"), function("kotlin.jvm.functions.Function0"), 1L, 1L)
+                    .newInstance(function("kotlin.jvm.functions.Function0"), function("kotlin.jvm.functions.Function1"), function("kotlin.jvm.functions.Function0"), 1L, 1L)
                 HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
                 val connection = URL("https://127.0.0.1/").openConnection() as HttpsURLConnection
                 assertNotSame(original, connection.hostnameVerifier)
