@@ -14,6 +14,8 @@ internal object QualityRanges {
     // f(boolean) and h(boolean) share the (boolean)->void shape on QualityStrategyService; logical names force DexKit fingerprint lookup.
     val switching = MethodRef(strategy.className, "setSwitching", listOf("boolean"))
     val trialing = MethodRef(strategy.className, "setTrialing", listOf("boolean"))
+    /** The quality the new page's menu marks: the best one up to the person's saved choice, which need not be playing. */
+    val marked = MethodRef("h392", "a", listOf("kntr.common.dionysus.vod.common.d"))
     val legacy = MethodRef("qj72", "c", listOf(
         "boolean", FLOW, FLOW, "kotlin.jvm.internal.Ref\$BooleanRef", "kotlin.jvm.internal.Ref\$ObjectRef",
         "$THESEUS.player.mediaplay.b", "$THESEUS.page.playingarea.a", "$THESEUS.page.screenstate.b",
@@ -26,6 +28,9 @@ internal object QualityRanges {
     /** Services currently in Bilibili's own VIP quality trial (set via QualityStrategyService's trial setter). */
     private val trialingServices = Collections.synchronizedMap(WeakHashMap<Any, Boolean>())
 
+    /** Services that play what we chose, whatever the saved quality is. */
+    private val steered = Collections.newSetFromMap(WeakHashMap<Any, Boolean>()).let(Collections::synchronizedSet)
+
     /** Legacy flows pinned by us: flow -> (unpinned host range, pinned range we wrote). */
     private val pinnedFlows = Collections.synchronizedMap(WeakHashMap<Any, Pair<Any, Any>>())
 
@@ -34,7 +39,9 @@ internal object QualityRanges {
             val service = call.receiver
             if (!VideoQuality.steering || service == null || call.returnType.name != "kotlin.ranges.ClosedRange") Outcome.Proceed
             else Outcome.Transform { original ->
-                runCatching { range(service, original, call.returnType) }.getOrElse { original }
+                runCatching { range(service, original, call.returnType) }.getOrElse { original }.also {
+                    if (it === original) steered.remove(service) else steered.add(service)
+                }
             }
         },
         Rule.Method(initial, optional = true) { call ->
@@ -50,6 +57,7 @@ internal object QualityRanges {
             if (fullscreen == null) Outcome.Proceed
             else {
                 manual[service] = fullscreen
+                steered.remove(service)
                 Outcome.Watched
             }
         },
@@ -60,6 +68,13 @@ internal object QualityRanges {
             else {
                 if (active) trialingServices[service] = true else trialingServices.remove(service)
                 Outcome.Watched
+            }
+        },
+        Rule.Method(marked, optional = true) { call ->
+            val player = call.args.singleOrNull()
+            if (!VideoQuality.steering || player == null) Outcome.Proceed
+            else Outcome.Transform { original ->
+                runCatching { if (isSteered(player)) playing(player, call.returnType) else null }.getOrNull() ?: original
             }
         },
         Rule.Method(legacy, optional = true) { call ->
@@ -142,6 +157,18 @@ internal object QualityRanges {
             ?: return if (VideoQuality.avoidHdr.value && original != null) clampedRange(original, 120) ?: original else original
         return (if (original != null) fixedRange(original, qn) else templateRange(service, type, qn)) ?: original
     }
+
+    private fun isSteered(player: Any): Boolean = synchronized(steered) {
+        steered.any { service ->
+            service.javaClass.declaredFields.any {
+                !Modifier.isStatic(it.modifiers) && it.type == player.javaClass && it.apply { isAccessible = true }.get(service) === player
+            }
+        }
+    }
+
+    /** The quality [player] plays, the only one it answers as [type]. */
+    private fun playing(player: Any, type: Class<*>): Any? =
+        player.javaClass.declaredMethods.single { it.parameterCount == 0 && it.returnType == type }.apply { isAccessible = true }.invoke(player)
 
     private fun fullscreen(service: Any): Boolean? {
         val repo = service.javaClass.declaredFields.singleOrNull {

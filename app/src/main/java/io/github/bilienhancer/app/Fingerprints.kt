@@ -73,6 +73,14 @@ object Fingerprints {
                 callerMethods { add { declaredClass { usingStrings("TheseusPlayerVipQualityTrialService") } } }
             }
         }
+        put(QualityRanges.marked.id) {
+            matcher {
+                modifiers(Modifier.STATIC)
+                paramCount(1)
+                callerMethods { add { usingStrings("QualityListPanel.ui.<anonymous> (") } }
+                invokeMethods { add { name("isBlank") } }
+            }
+        }
         put(QualityRanges.legacy.id) {
             matcher {
                 val flow = "kotlinx.coroutines.flow.MutableStateFlow"

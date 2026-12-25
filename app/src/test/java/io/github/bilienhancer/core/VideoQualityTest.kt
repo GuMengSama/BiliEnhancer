@@ -271,6 +271,46 @@ class VideoQualityTest {
         assertEquals(Quality(32)..Quality(32), service.range(null))
     }
 
+    /** Bilibili's controls of one player, with the quality that plays. */
+    private class Controls(var qn: Int) {
+        fun f() = Quality(qn)
+        fun g() = 1f
+    }
+
+    private class PlayingStrategy(val screen: ScreenState, val reply: KPlayViewUniteReply, val controls: Controls)
+
+    @Test fun theMenuMarksWhatPlaysUnlessThePersonPicked() {
+        enable()
+        val screen = ScreenState(PlayerMode.HalfScreen)
+        val controls = Controls(80)
+        val service = PlayingStrategy(screen, KPlayViewUniteReply(Vod(64, listOf(Track(64, "hd"), Track(80, "fhd")))), controls)
+        val saved = Quality(64)
+        fun marked(player: Any = controls): Any? =
+            when (val outcome = router.decide(QualityRanges.marked, Call(listOf(player), Quality::class.java))) {
+                is Outcome.Transform -> outcome.result(saved)
+                else -> saved
+            }
+        fun range() = (router.decide(QualityRanges.strategy, Call(emptyList(), ClosedRange::class.java, receiver = service)) as Outcome.Transform)
+            .result(Quality(16)..Quality(64))
+        assertEquals(saved, marked())
+        range()
+        assertEquals(Quality(80), marked())
+        assertEquals(saved, marked(Controls(80)))
+        val _ = router.decide(QualityRanges.switching, Call(listOf(true), Void.TYPE, receiver = service))
+        assertEquals(saved, marked())
+        range()
+        assertEquals(saved, marked())
+        screen.mode = PlayerMode.Fullscreen
+        range()
+        assertEquals(Quality(80), marked())
+        enable(VideoQuality.highest.key to false)
+        assertEquals(saved, marked())
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.full.key to 9))
+        controls.qn = 64
+        range()
+        assertEquals(Quality(64), marked())
+    }
+
     @Test fun strategyAvoidHdrAloneClampsHdrAutoRangesTo4kSdr() {
         enable(VideoQuality.highest.key to false, VideoQuality.avoidHdr.key to true)
         val screen = ScreenState(PlayerMode.HalfScreen)
