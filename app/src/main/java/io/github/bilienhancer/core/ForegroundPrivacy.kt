@@ -42,7 +42,7 @@ private const val OAID = "oaid"
  * that has it. `ssid` (a course), `device_id` (the TV cast to), `deviceId`, `did`, `sn`, `adid` (an ad) and `guid`
  * (a play or live session) do not, so they are left alone or listed in [EVENT_ID_KEYS].
  */
-private val STATISTICS_ID_KEYS = listOf(
+private val STATISTICS_ID_KEYS = setOf(
     "android_id", "androidId", "androidid", "openudid", "udid",
     "imei", "imei_md5", "idfa", "idfv", "imsi", "iccid",
     "oaid", "oaid_direct", "pub_oaid", "vaid", "aaid", "gadid",
@@ -59,34 +59,50 @@ private val EVENT_ID_KEYS = mapOf(
     "app.active.devicefingerprint.sys" to listOf("serial", "guid"),
 )
 
-/** The login credential in the address of a request that an event reports, such as a failed one. */
-private val LOGIN_KEY = Regex("(?<=access_key(=|%3D))[^&%\\s\"]+", RegexOption.IGNORE_CASE)
+/** The login credential in an address, which may stand encoded, even twice, in another one. */
+private val LOGIN_KEY = Regex("(access_key(?:=|%(?:25)*3D))[\\w.~*-]+", RegexOption.IGNORE_CASE)
 
-private fun Any?.hasLoginKey() = this is String && contains("access_key", ignoreCase = true) && LOGIN_KEY.containsMatchIn(this)
+private fun withoutLoginKey(value: Any?): Any? =
+    if (value is String && value.contains("access_key", ignoreCase = true)) value.replace(LOGIN_KEY, "$1") else value
 
-/** A copy of [extras] without device identifiers and login credentials, or null when it has none. The host map is never changed. */
+/**
+ * A copy of [extras] without device identifiers and login credentials, or null when it has none. The host map is never
+ * changed, but the host may still be filling it on another thread.
+ */
 internal fun withoutStatisticsIds(event: Any?, extras: Any?): Map<*, *>? {
     if (extras !is Map<*, *>) return null
     val own = EVENT_ID_KEYS[event].orEmpty()
-    if (STATISTICS_ID_KEYS.none(extras::containsKey) && own.none(extras::containsKey) && extras.values.none { it.hasLoginKey() }) return null
-    return LinkedHashMap(extras).apply {
-        keys.removeAll(STATISTICS_ID_KEYS)
-        keys.removeAll(own)
-        replaceAll { _, value -> if (value.hasLoginKey()) (value as String).replace(LOGIN_KEY, "") else value }
+    repeat(3) {
+        try {
+            val clean = LinkedHashMap<Any?, Any?>()
+            var found = false
+            for ((key, value) in extras) {
+                if (key in STATISTICS_ID_KEYS || key in own) {
+                    found = true
+                } else {
+                    clean[key] = withoutLoginKey(value).also { if (it != value) found = true }
+                }
+            }
+            return clean.takeIf { found }
+        } catch (_: ConcurrentModificationException) {
+        }
     }
+    return null
 }
 
-/** An InfoEyes task has no key names: how many fields it has, and which are device identifiers. */
-private class TaskIds(val size: Int, vararg val ids: Int)
+/** An InfoEyes task has no key names: how many fields it has, which are device identifiers, and what the first says if other events share the task. */
+private class TaskIds(val size: Int, vararg val ids: Int, val first: String? = null) {
+    fun covers(field: Any?) = first == null || field == first
+}
 
 /** The InfoEyes twins of the foreground, startup, use time and fingerprint events. */
 private val TASK_IDS = mapOf(
     // event, "show", Android ID, IMEI, session, OAID
-    "000225" to TaskIds(6, 2, 3, 5),
+    "000225" to TaskIds(6, 2, 3, 5, first = "app.active.startup-copy.sys"),
     // "1", time since the last run, Android ID, IMEI, MAC, "", "", "", OAID, "", DRM ID, Buvid
     "000586" to TaskIds(12, 2, 3, 4, 8, 10, 11),
-    // session, start, end, duration, …, OAID, DRM ID
-    "000093" to TaskIds(14, 12, 13),
+    // session, start, end, duration, Android ID, IMEI, MAC, whether a cold start, "", "", "", "", OAID, DRM ID
+    "000093" to TaskIds(14, 4, 5, 6, 12, 13),
     // Android ID, serial, GUID
     "000773" to TaskIds(3, 0, 1, 2),
 )
@@ -94,7 +110,7 @@ private val TASK_IDS = mapOf(
 /** The fields of an InfoEyes task with its identifiers blank. Null when it is another task or already blank. */
 internal fun withoutTaskIds(task: Any?, fields: Any?): Array<String?>? {
     val known = TASK_IDS[task] ?: return null
-    if (fields !is Array<*> || fields.size != known.size || known.ids.all { fields[it].isNullOrBlankString() }) return null
+    if (fields !is Array<*> || fields.size != known.size || !known.covers(fields[0]) || known.ids.all { fields[it].isNullOrBlankString() }) return null
     return Array(fields.size) { i -> if (i in known.ids) "" else fields[i] as String? }
 }
 
@@ -103,7 +119,7 @@ internal fun withoutQueryIds(task: String, query: String): String? {
     val known = TASK_IDS[task] ?: return null
     val parts = query.split('|').toMutableList()
     val start = parts.size - known.size
-    if (start <= 0 || known.ids.all { parts[start + it].isEmpty() }) return null
+    if (start <= 0 || !known.covers(parts[start]) || known.ids.all { parts[start + it].isEmpty() }) return null
     known.ids.forEach { parts[start + it] = "" }
     return parts.joinToString("|")
 }

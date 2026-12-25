@@ -26,12 +26,15 @@ internal val DEVICE_META = MethodRef("e0h\$a", "a", listOf(CONTEXT))
 internal val KMP_DEVICE_META = MethodRef("lc90", "k")
 
 /**
- * `dt2` of the risk report and the ticket request: (context, package names from the server) becomes one bit per package,
- * set when it is installed.
+ * `dt2` of the risk report and the ticket request: (context, JSON list of package names from the server) becomes one bit
+ * per package, set when it is installed.
  */
 internal val INSTALLED_APP_BITS = MethodRef(
     "com.bilibili.gripper.riskcontrol.RiskCollect\$a", "b", listOf(CONTEXT, "java.lang.String"),
 )
+
+/** Each package name in the JSON list [INSTALLED_APP_BITS] gets. */
+private val PACKAGE_NAME = Regex("\"[^\"]*\"")
 
 /**
  * Requests `/x/v2/feed/coldstart` at each start until it has succeeded once. The request has nothing but
@@ -48,6 +51,12 @@ internal val SHUMENG_SWITCH = MethodRef("puh0", "<init>", listOf("kntr.base.dd.I
 /** The lists of installed apps, up to 20 names each or those with an accessibility service, and the counts. */
 private val APP_NAME_KEYS = setOf("apps", "androidapp20", "androidsysapp20", "accessibility_service")
 private val APP_COUNT_KEYS = setOf("androidappcnt", "sys_app_cnt")
+
+/** One digit for each package the server names, 1 when it is installed. */
+private const val INSTALLED_APP_DIGITS = "rc_app_code"
+
+/** The name, IP and MAC address of every network interface that is up. */
+private const val NETWORK_INTERFACES = "net"
 
 /** What tells one device or SIM from another: its IDs, serial and addresses, and the Wi-Fi and place it is at. */
 private val DEVICE_ID_KEYS = setOf(
@@ -83,10 +92,11 @@ internal fun withoutDeviceEventIds(event: Any?, extras: Any?): Map<*, *>? {
 /** A copy of [info] with no app names and no device IDs, each replaced by what the host itself sends when it has none. */
 internal fun withoutDeviceIds(info: Map<*, *>): Map<*, *> = info.mapValues { (key, value) ->
     when (key) {
-        in APP_NAME_KEYS -> "[]"
+        in APP_NAME_KEYS, NETWORK_INTERFACES -> "[]"
         in APP_COUNT_KEYS -> if (value is Number) 0 else "0"
         EMULATOR_PROPERTIES -> (value as? String)?.replace(SERIAL_PROPERTY, "$1\"\"") ?: value
-        in DEVICE_ID_KEYS -> if (value is String) "" else emptyList<Any>()
+        INSTALLED_APP_DIGITS -> (value as? String)?.replace('1', '0') ?: value
+        in DEVICE_ID_KEYS -> if (value is Collection<*>) emptyList<Any>() else ""
         else -> value
     }
 }
@@ -130,8 +140,10 @@ internal val deviceFingerprint = Feature(
         Rule.Method(FINGERPRINT_DATA) { call -> Outcome.Rewrite(call.args.map(::cleaned)) },
         Rule.Method(DEVICE_META) { Outcome.Transform(::cleaned) },
         Rule.Method(KMP_DEVICE_META) { Outcome.Transform(::cleaned) },
-        // What the host itself reports when the server names no package.
-        Rule.Method(INSTALLED_APP_BITS) { Outcome.Return("0") },
+        // The answer has a checksum, so the host works it out itself, for as many packages that no phone has.
+        Rule.Method(INSTALLED_APP_BITS) { call ->
+            Outcome.Rewrite(listOf(call.args[0], (call.args[1] as String?)?.replace(PACKAGE_NAME, "\"-\"")))
+        },
         Rule.Method(ADD_HEADER, optional = true) { call ->
             if (call.args[0] == DEVICE_INFO_HEADER) Outcome.Return(call.receiver) else Outcome.Proceed
         },

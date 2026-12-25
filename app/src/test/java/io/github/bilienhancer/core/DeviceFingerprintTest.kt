@@ -21,7 +21,9 @@ class DeviceFingerprintTest {
 
     @Test
     fun theServerDoesNotLearnWhichOfItsAppsAreInstalled() {
-        assertEquals(Outcome.Return("0") to 0L, rule(INSTALLED_APP_BITS).run(null, "[\"com.example.app\"]"))
+        val bits = rule(INSTALLED_APP_BITS)
+        assertEquals(Outcome.Rewrite(listOf("context", """["-", "-"]""")) to 0L, bits.run("context", """["com.example.app", "com.tencent.mm"]"""))
+        assertEquals(Outcome.Rewrite(listOf("context", null)) to 0L, bits.run("context", null))
     }
 
     @Test
@@ -51,7 +53,8 @@ class DeviceFingerprintTest {
         val main = mapOf(
             "apps" to """["1,com.android.settings"]""", "androidapp20" to """["1,com.tencent.mm"]""", "androidsysapp20" to """["1,com.android.stk"]""",
             "accessibility_service" to """["com.example.reader/.Service"]""", "androidappcnt" to "144", "sys_app_cnt" to "139",
-            "adid" to "4f5d912a5d49cb47", "oaid" to "o", "vaid" to "v", "aaid" to "a", "guid" to "g", "drmid" to "d", "mac" to "02:00",
+            "adid" to "4f5d912a5d49cb47", "oaid" to "o", "vaid" to "v", "aaid" to "a", "guid" to "g", "drmid" to "d", "mac" to "02:00", "imei" to null,
+            "net" to """["wlan0,192.168.1.5,02:00"]""", "network" to "WIFI",
             "simulator_attr" to """{"ro.hardware":"qcom", "ro.serialno":"R58N", "ro.kernel.qemu":""}""",
             "model" to "Pixel 8", "root" to "0", "sensor" to """["Gyroscope"]""", "mid" to "1",
         )
@@ -66,7 +69,8 @@ class DeviceFingerprintTest {
                     mapOf(
                         "apps" to "[]", "androidapp20" to "[]", "androidsysapp20" to "[]", "accessibility_service" to "[]",
                         "androidappcnt" to "0", "sys_app_cnt" to "0",
-                        "adid" to "", "oaid" to "", "vaid" to "", "aaid" to "", "guid" to "", "drmid" to "", "mac" to "",
+                        "adid" to "", "oaid" to "", "vaid" to "", "aaid" to "", "guid" to "", "drmid" to "", "mac" to "", "imei" to "",
+                        "net" to "[]", "network" to "WIFI",
                         "simulator_attr" to """{"ro.hardware":"qcom", "ro.serialno":"", "ro.kernel.qemu":""}""",
                         "model" to "Pixel 8", "root" to "0", "sensor" to """["Gyroscope"]""", "mid" to "1",
                     ),
@@ -81,8 +85,8 @@ class DeviceFingerprintTest {
 
     @Test
     fun bothSignInsSendTheirDeviceInfoWithoutIdsInTheTypesTheHostUses() {
-        val info = mapOf("androidappcnt" to 144, "androidapp20" to "[x]", "wifimaclist" to listOf("02:00"), "imei" to "8612", "ssid" to "home", "os" to "android")
-        val expected = mapOf("androidappcnt" to 0, "androidapp20" to "[]", "wifimaclist" to emptyList<Any>(), "imei" to "", "ssid" to "", "os" to "android")
+        val info = mapOf("androidappcnt" to 144, "androidapp20" to "[x]", "wifimaclist" to listOf("02:00"), "imei" to "8612", "udid" to null, "ssid" to "home", "rc_app_code" to "10110", "os" to "android")
+        val expected = mapOf("androidappcnt" to 0, "androidapp20" to "[]", "wifimaclist" to emptyList<Any>(), "imei" to "", "udid" to "", "ssid" to "", "rc_app_code" to "00000", "os" to "android")
 
         for (target in listOf(DEVICE_META, KMP_DEVICE_META)) {
             val (outcome) = rule(target).run()

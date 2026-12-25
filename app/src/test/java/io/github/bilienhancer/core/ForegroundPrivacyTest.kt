@@ -1,6 +1,7 @@
 package io.github.bilienhancer.core
 
 import java.util.Collections
+import java.util.TreeMap
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -121,17 +122,34 @@ class ForegroundPrivacyTest {
         val fields = mapOf(
             "request" to "https://api.bilibili.com/x/report/click/now?access_key=0a1b2c&appkey=1d8b",
             "referer" to "bilibili://browser?url=https%3A%2F%2Fa.com%3Faccess_key%3D0a1b2c%26from%3D1",
+            "twice" to "bilibili://browser?url=https%253A%252F%252Fa.com%253Faccess_key%253D0a1b2c%2526from%253D1",
+            "json" to """{\"url\":\"https://a.com/x?access_key=0a1b2c\"}""",
+            "fragment" to "https://a.com/x?access_key=0a1b2c#top",
             "code" to "404",
         )
         assertEquals(
             mapOf(
                 "request" to "https://api.bilibili.com/x/report/click/now?access_key=&appkey=1d8b",
                 "referer" to "bilibili://browser?url=https%3A%2F%2Fa.com%3Faccess_key%3D%26from%3D1",
+                "twice" to "bilibili://browser?url=https%253A%252F%252Fa.com%253Faccess_key%253D%2526from%253D1",
+                "json" to """{\"url\":\"https://a.com/x?access_key=\"}""",
+                "fragment" to "https://a.com/x?access_key=#top",
                 "code" to "404",
             ),
             withoutStatisticsIds("track.ops.cdnerror.track", fields),
         )
-        assertNull(withoutStatisticsIds("track.ops.cdnerror.track", fields - "request" - "referer" + ("url" to "https://a.com/?access_key=&b=1")))
+        assertNull(withoutStatisticsIds("track.ops.cdnerror.track", mapOf("code" to "404", "url" to "https://a.com/?access_key=&b=1")))
+    }
+
+    @Test
+    fun aMapTheHostStillFillsOrWithOtherKeysDoesNotEndTheFeature() {
+        var reads = 0
+        val filling = object : HashMap<String, String>(mapOf("oaid" to "o", "page" to "1")) {
+            override val entries: MutableSet<MutableMap.MutableEntry<String, String>>
+                get() = if (++reads == 1) throw ConcurrentModificationException() else super.entries
+        }
+        assertEquals(mapOf("page" to "1"), withoutStatisticsIds("e", filling))
+        assertNull(withoutStatisticsIds("e", TreeMap(mapOf(1 to "a"))))
     }
 
     @Test
@@ -164,13 +182,17 @@ class ForegroundPrivacyTest {
         assertEquals("android-id", fields[2])
         assertEquals(Outcome.Proceed, rule("report2").run(Call(listOf(true, "000226", fields), Void.TYPE)).first)
         assertEquals(Outcome.Proceed, rule("report2").run(Call(listOf(true, "000225", args[2]), Void.TYPE)).first)
+        // Clicks and shares have the same task and as many fields.
+        val share = arrayOf("app_source", "show", "WEIXIN", "ugc", "buvid", "1700000000")
+        assertEquals(Outcome.Proceed, rule("report2").run(Call(listOf(true, "000225", share), Void.TYPE)).first)
+        assertNull(withoutQueryIds("000225", PUBLIC + share.joinToString("|")))
     }
 
     @Test
     fun startupDurationAndFingerprintTasksLoseTheirIds() {
         val tasks = mapOf(
             "000586" to (listOf("1", "60", "aid", "imei", "mac", "", "", "", "oaid", "", "drm", "buvid") to listOf("1", "60", "", "", "", "", "", "", "", "", "", "")),
-            "000093" to (listOf("s", "1", "2", "3", "a", "b", "c", "0", "", "", "", "", "oaid", "drm") to listOf("s", "1", "2", "3", "a", "b", "c", "0", "", "", "", "", "", "")),
+            "000093" to (listOf("s", "1", "2", "3", "aid", "imei", "mac", "0", "", "", "", "", "oaid", "drm") to listOf("s", "1", "2", "3", "", "", "", "0", "", "", "", "", "", "")),
             "000773" to (listOf("aid", "serial", "guid") to listOf("", "", "")),
         )
         for ((task, fields) in tasks) {
