@@ -105,15 +105,16 @@ class SponsorContributorTest {
     }
 
     @Test
-    fun changeableCategoriesOnlyIncludeSameActionType() {
+    fun changeableCategoriesExcludeFullAndPoiAndMatchSameActionType() {
         val forSkip = SponsorContributor.changeableCategories("sponsor", "skip").map { it.key }
         assertTrue("intro" in forSkip)
         assertFalse("sponsor" in forSkip)
         assertFalse("poi_highlight" in forSkip)
         assertFalse("exclusive_access" in forSkip)
 
-        val forFull = SponsorContributor.changeableCategories("sponsor", "full").map { it.key }
-        assertEquals(listOf("selfpromo", "exclusive_access"), forFull)
+        assertEquals(emptyList<CategorySpec>(), SponsorContributor.changeableCategories("sponsor", "full"))
+        assertEquals(emptyList<CategorySpec>(), SponsorContributor.changeableCategories("selfpromo", "full"))
+        assertEquals(emptyList<CategorySpec>(), SponsorContributor.changeableCategories("poi_highlight", "poi"))
     }
 
     @Test

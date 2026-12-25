@@ -131,7 +131,11 @@ object SponsorContributor {
 
     /** Categories that accept [actionType] and differ from [currentKey], for vote category changes. */
     fun changeableCategories(currentKey: String, actionType: String): List<CategorySpec> =
-        categories.filter { it.key != currentKey && actionType in it.actions }
+        if (actionType == SponsorBlock.ACTION_FULL) {
+            emptyList()
+        } else {
+            categories.filter { it.key != currentKey && actionType in it.actions }
+        }
 
     fun actionLabel(actionType: String): String = when (actionType) {
         SponsorBlock.ACTION_SKIP -> "跳过"

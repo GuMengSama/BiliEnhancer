@@ -289,7 +289,9 @@ internal object SponsorDialogs {
                 addView(actionButton(activity, "👍") { sendVote(activity, segment, userId, VoteType.UPVOTE, null, log) })
                 addView(actionButton(activity, "👎") { sendVote(activity, segment, userId, VoteType.DOWNVOTE, null, log) })
                 addView(actionButton(activity, "撤销投票") { sendVote(activity, segment, userId, VoteType.UNDO, null, log) })
-                addView(actionButton(activity, "改分类") { chooseNewCategory(activity, segment, userId, log) })
+                if (SponsorContributor.changeableCategories(segment.category, segment.actionType).isNotEmpty()) {
+                    addView(actionButton(activity, "改分类") { chooseNewCategory(activity, segment, userId, log) })
+                }
             },
         )
     }
