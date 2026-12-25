@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import java.util.Collections
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -101,6 +102,20 @@ class ForegroundPrivacyTest {
     }
 
     /** Each of these is a session, a course, a TV or an ad in 9.25.0, or a flag another event has for itself. */
+    @Test
+    fun playAndHeartbeatReportsGoWithoutTheOaid() {
+        val shared = Collections.unmodifiableMap(mapOf("access_key" to "k", "oaid" to "0a1b", "platform" to "android"))
+        val clean = (rule(PLAY_REPORT).run(Call(emptyList(), Map::class.java)).first as Outcome.Transform).result
+        assertEquals(mapOf("access_key" to "k", "oaid" to "", "platform" to "android"), clean(shared))
+        assertNull(clean(null))
+
+        val heartbeat = object : HashMap<String, String>(mapOf("aid" to "170001", "oaid" to "0a1b")) {
+            override fun put(key: String, value: String): String = throw UnsupportedOperationException("Immutable")
+        }
+        (rule(HEARTBEAT_CTOR).run(Call(emptyList(), Void.TYPE, receiver = heartbeat)).first as Outcome.After).action()
+        assertEquals(mapOf("aid" to "170001", "oaid" to ""), heartbeat)
+    }
+
     @Test
     fun addressesInAnEventLoseTheLoginKey() {
         val fields = mapOf(

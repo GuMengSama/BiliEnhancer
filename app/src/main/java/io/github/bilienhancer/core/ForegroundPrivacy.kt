@@ -20,6 +20,22 @@ internal val NEURON_PUBLIC_FIELDS = MethodRef("com.bilibili.lib.neuron.util.Neur
 /** The copy every event of the old engine takes of its fields, new or stored. `neuron.use_core` decides whether it runs. */
 internal val NEURON_EVENT_FIELDS = MethodRef("com.bilibili.lib.neuron.internal.model.NeuronEvent", "a", listOf("java.util.Map"))
 
+private const val TEXT = "java.lang.String"
+
+/**
+ * The player reports each play and, while it plays, how far it got in requests of their own, `x/report/click/android2` and
+ * `x/report/heartbeat/mobile`, which keep the watch history. The KMP player starts both from this map; the old one builds
+ * this map for the second. Both have the OAID, which is empty where the phone has none.
+ */
+internal val PLAY_REPORT = MethodRef("kntr.common.dionysus.vod.common.reporting.VideoReportRequestKt", "a")
+internal val HEARTBEAT_CTOR = MethodRef(
+    "tv.danmaku.biliplayerimpl.report.heartbeat.HeartbeatParams", "<init>",
+    listOf("long", TEXT, "long", "long", "long", TEXT, "long", TEXT, "int", "int", "long", "long", "long", "long", TEXT, "int", "long", "long", "int") +
+        List(5) { TEXT } + listOf("long", "int", "long", "long") + List(6) { TEXT } + listOf("boolean", "boolean", "java.util.Map"),
+)
+
+private const val OAID = "oaid"
+
 /**
  * The names a device identifier goes by in the statistics: Android ID (`openudid` too), IMEI (`idfa` too), the advertising
  * IDs, SIM, network addresses, DRM ID and the Buvids. Each was looked up in the dex and means the same in every event
@@ -136,8 +152,9 @@ private fun logsDeviceIds(tag: Any?, text: Any?): Boolean = when (tag) {
  *
  * InfoEyes sends some of the same events as tasks without key names ([TASK_IDS]). They lose the identifiers when they are
  * reported, when `InfoEyesEventV2.c` serializes them for the database, and when [INFO_EYES_UPLOAD] sends saved rows. The
- * log lines with the same maps are dropped. The public header (account and Buvid), other request headers, login, risk
- * control and the push registration's own foreground report are left as they are.
+ * log lines with the same maps are dropped. The player's own reports ([PLAY_REPORT]) go without the OAID too. The public
+ * header (account and Buvid), other request headers, login, risk control and the push registration's own foreground report
+ * are left as they are.
  */
 internal val foregroundPrivacy = Feature(
     key = Features.FOREGROUND_PRIVACY,
@@ -161,6 +178,14 @@ internal val foregroundPrivacy = Feature(
         replayRule(NEURON_EVENT_CTOR, ::withoutStatisticsIds),
         replayRule(STORED_EVENT_CTOR, ::withoutStatisticsIds),
         replayRule(KMP_STORED_EVENT_CTOR, ::withoutStatisticsIds),
+        Rule.Method(PLAY_REPORT, optional = true) {
+            Outcome.Transform { params -> if (params is Map<*, *> && params[OAID] != "") params + (OAID to "") else params }
+        },
+        Rule.Method(HEARTBEAT_CTOR, optional = true) { call ->
+            // The map refuses `put`, and its own `putParams` can be renamed.
+            @Suppress("UNCHECKED_CAST")
+            Outcome.After { (call.receiver as MutableMap<String, String>).replaceAll { name, value -> if (name == OAID) "" else value } }
+        },
         Rule.Method(INFO_EYES_REPORT, optional = true) { call ->
             val fields = withoutTaskIds(call.args[1], call.args[2]) ?: return@Method Outcome.Proceed
             Outcome.Rewrite(call.args.toMutableList().also { it[2] = fields })

@@ -6,6 +6,7 @@ import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.BUGLY_USER_DATA
 import io.github.bilienhancer.core.KMP_CARRIER
 import io.github.bilienhancer.core.UI_REPORT_BODY
+import io.github.bilienhancer.core.HEARTBEAT_CTOR
 import io.github.bilienhancer.core.INFO_EYES_UPLOAD
 import io.github.bilienhancer.core.INSTALLED_APPS
 import io.github.bilienhancer.core.CRASH_TRACKS
@@ -33,6 +34,7 @@ import io.github.bilienhancer.core.NEURONS_PAGE_VIEWS
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
 import io.github.bilienhancer.core.NEURONS_TRACK
 import io.github.bilienhancer.core.NewPage
+import io.github.bilienhancer.core.PLAY_REPORT
 import io.github.bilienhancer.core.PlaySpeed
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.SettingsPoints
@@ -946,6 +948,20 @@ object Fingerprints {
                 usingStrings("public extend fields provider threw; falling back to empty map")
                 paramCount(0)
                 returnType("java.util.Map")
+            }
+        }
+        put(PLAY_REPORT.id) {
+            matcher {
+                modifiers(Modifier.STATIC)
+                usingStrings("oaid", "polaris_action_id", "access_key", "mobi_app")
+                paramCount(0)
+                returnType("java.util.Map")
+            }
+        }
+        put(HEARTBEAT_CTOR.id) {
+            matcher {
+                name("<init>")
+                usingStrings("oaid", "miniplayer_play_time", "list_play_time")
             }
         }
         put(NEURON_PUBLIC_FIELDS.id) {
