@@ -68,6 +68,8 @@ android {
     testOptions {
         // Hook code touches Intent and Toast; CorePurityTest keeps the pure packages off the Android API.
         unitTests.isReturnDefaultValues = true
+        // Robolectric draws the module app's pages with its real strings.
+        unitTests.isIncludeAndroidResources = true
     }
 
     packaging {
@@ -110,4 +112,7 @@ dependencies {
     testImplementation(libs.org.json)
     // Adapter tests drive the hookers against fake host classes.
     testImplementation(libs.libxposed.api)
+    // Compose tests of the module app's pages, run on the JVM.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
 }

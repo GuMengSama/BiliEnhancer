@@ -827,7 +827,7 @@ private fun AppearancePreference(setting: IntSetting, icon: ImageVector, link: L
 }
 
 @Composable
-private fun CategoryDetailPage(
+internal fun CategoryDetailPage(
     section: Section,
     link: Link,
     broken: Set<String>,

@@ -10,6 +10,9 @@ libxposed = "102.0.0"
 npatchRemote = "v1.0.1"
 junit = "4.13.2"
 orgJson = "20260814"
+robolectric = "4.18.1"
+# The version Miuix brings into the app.
+composeUi = "1.12.0"
 dexkit = "2.3.1"
 
 [libraries]
@@ -25,6 +28,8 @@ libxposed-aidl = { module = "io.github.libxposed:interface", version.ref = "libx
 libxposed-service = { module = "io.github.libxposed:service", version.ref = "libxposed" }
 npatch-remote-api = { module = "com.github.7723mod:NPatch-Remote-API", version.ref = "npatchRemote" }
 junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4-android", version.ref = "composeUi" }
 org-json = { module = "org.json:json", version.ref = "orgJson" }
 dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
 
