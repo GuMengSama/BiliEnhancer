@@ -102,6 +102,24 @@ class ForegroundPrivacyTest {
 
     /** Each of these is a session, a course, a TV or an ad in 9.25.0, or a flag another event has for itself. */
     @Test
+    fun addressesInAnEventLoseTheLoginKey() {
+        val fields = mapOf(
+            "request" to "https://api.bilibili.com/x/report/click/now?access_key=0a1b2c&appkey=1d8b",
+            "referer" to "bilibili://browser?url=https%3A%2F%2Fa.com%3Faccess_key%3D0a1b2c%26from%3D1",
+            "code" to "404",
+        )
+        assertEquals(
+            mapOf(
+                "request" to "https://api.bilibili.com/x/report/click/now?access_key=&appkey=1d8b",
+                "referer" to "bilibili://browser?url=https%3A%2F%2Fa.com%3Faccess_key%3D%26from%3D1",
+                "code" to "404",
+            ),
+            withoutStatisticsIds("track.ops.cdnerror.track", fields),
+        )
+        assertNull(withoutStatisticsIds("track.ops.cdnerror.track", fields - "request" - "referer" + ("url" to "https://a.com/?access_key=&b=1")))
+    }
+
+    @Test
     fun keysThatMeanSomethingElseStay() {
         val others = mapOf(
             "live.room.player.first-frame" to mapOf("guid" to "play", "serial" to "1"),

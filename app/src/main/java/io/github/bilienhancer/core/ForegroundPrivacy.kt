@@ -43,14 +43,20 @@ private val EVENT_ID_KEYS = mapOf(
     "app.active.devicefingerprint.sys" to listOf("serial", "guid"),
 )
 
-/** A copy of [extras] without device identifiers, or null when it has none. The host map is never changed. */
+/** The login credential in the address of a request that an event reports, such as a failed one. */
+private val LOGIN_KEY = Regex("(?<=access_key(=|%3D))[^&%\\s\"]+", RegexOption.IGNORE_CASE)
+
+private fun Any?.hasLoginKey() = this is String && contains("access_key", ignoreCase = true) && LOGIN_KEY.containsMatchIn(this)
+
+/** A copy of [extras] without device identifiers and login credentials, or null when it has none. The host map is never changed. */
 internal fun withoutStatisticsIds(event: Any?, extras: Any?): Map<*, *>? {
     if (extras !is Map<*, *>) return null
     val own = EVENT_ID_KEYS[event].orEmpty()
-    if (STATISTICS_ID_KEYS.none(extras::containsKey) && own.none(extras::containsKey)) return null
+    if (STATISTICS_ID_KEYS.none(extras::containsKey) && own.none(extras::containsKey) && extras.values.none { it.hasLoginKey() }) return null
     return LinkedHashMap(extras).apply {
         keys.removeAll(STATISTICS_ID_KEYS)
         keys.removeAll(own)
+        replaceAll { _, value -> if (value.hasLoginKey()) (value as String).replace(LOGIN_KEY, "") else value }
     }
 }
 
@@ -123,7 +129,7 @@ private fun logsDeviceIds(tag: Any?, text: Any?): Boolean = when (tag) {
  * `infra.ids`, which has them all. On top of that the engine adds the OAID to every event as `pub_oaid`.
  *
  * Every event is still sent, from a copy of its map without [STATISTICS_ID_KEYS]; the two foreground events also lose the
- * VPN flag. `Neurons.report` is caught where all its overloads end, everything else (clicks, page views, exposures, the
+ * VPN flag, and an address in any value its `access_key`, the login credential. `Neurons.report` is caught where all its overloads end, everything else (clicks, page views, exposures, the
  * player, `KNeuron`) in the constructor of the event it becomes, and the public fields where the engine reads them. The
  * constructors also clean rows queued before the switch was on. A block counts a new event that had identifiers of its
  * own, not the public OAID, which is on all of them.
