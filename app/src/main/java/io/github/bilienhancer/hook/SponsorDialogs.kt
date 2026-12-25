@@ -162,7 +162,7 @@ internal class SponsorUserIdStore(
  */
 internal object SponsorDialogs {
     private val io = Executors.newCachedThreadPool { task -> Thread(task, "BiliEnhancer-sb-ui").apply { isDaemon = true } }
-    internal var testApi: SponsorApi? = null
+    internal var api: SponsorApi = SponsorHttp.api
     internal var bgExecutor: Executor = io
     private val drafts = object : LinkedHashMap<String, MutableList<SegmentDraft>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableList<SegmentDraft>>) = size > MAX_DRAFT_VIDEOS
@@ -172,19 +172,6 @@ internal object SponsorDialogs {
     private fun onMain(block: () -> Unit) {
         Handler(Looper.getMainLooper()).post(block)
     }
-
-    private fun vote(uuid: String, userId: String, type: VoteType?, category: String?): WriteResult =
-        testApi?.vote(uuid, userId, type, category) ?: SponsorHttp.vote(uuid, userId, type, category)
-
-    private fun submitSegments(bvid: String, cid: String, userId: String, durationSec: Double, segments: List<NewSegment>): WriteResult =
-        testApi?.submitSegments(bvid, cid, userId, durationSec, segments)
-            ?: SponsorHttp.submitSegments(bvid, cid, userId, durationSec, segments)
-
-    private fun getUserInfo(publicUserId: String) =
-        testApi?.getUserInfo(publicUserId) ?: SponsorHttp.getUserInfo(publicUserId)
-
-    private fun setUsername(userId: String, username: String): WriteResult =
-        testApi?.setUsername(userId, username) ?: SponsorHttp.setUsername(userId, username)
 
     private sealed interface ExistingState {
         data object Loading : ExistingState
@@ -350,7 +337,7 @@ internal object SponsorDialogs {
         }
         val appContext = activity.applicationContext
         bgExecutor.execute {
-            val result = runCatching { vote(segment.uuid, userId, type, category) }
+            val result = runCatching { api.vote(segment.uuid, userId, type, category) }
                 .getOrElse { WriteResult(false, null, redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }) }
             val detail = redactUserText(result.message, userId)
             log.info("sponsor: vote type=$type category=$category -> ${result.httpCode ?: "error"}")
@@ -530,7 +517,7 @@ internal object SponsorDialogs {
         val appContext = activity.applicationContext
         bgExecutor.execute {
             val result = runCatching {
-                submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
+                api.submitSegments(snapshot.bvid, snapshot.page.cid.toString(), userId, durationSec, segments)
             }.getOrElse {
                 val detail = redactUserText(it.message, userId).ifBlank { it.javaClass.simpleName }
                 log.warn("sponsor: submit failed: ${it.javaClass.simpleName}")
@@ -700,7 +687,7 @@ internal object SponsorDialogs {
 
         bgExecutor.execute {
             val publicId = SponsorContributor.publicUserId(privateId)
-            val info = getUserInfo(publicId)
+            val info = api.getUserInfo(publicId)
             onMain {
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@onMain
                 status.text = info.fold(
@@ -737,7 +724,7 @@ internal object SponsorDialogs {
                         button.isEnabled = false
                         val appContext = activity.applicationContext
                         bgExecutor.execute {
-                            val result = runCatching { setUsername(privateId, name) }
+                            val result = runCatching { api.setUsername(privateId, name) }
                                 .getOrElse { WriteResult(false, null, redactUserText(it.message, privateId).ifBlank { it.javaClass.simpleName }) }
                             val detail = redactUserText(result.message, privateId)
                             log.info("sponsor: setUsername -> ${result.httpCode} $detail")

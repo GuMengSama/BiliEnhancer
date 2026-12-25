@@ -40,7 +40,7 @@ internal class SponsorFetcher(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>) = size > MAX_PRIMARY_ENTRIES
     }
 
-    /** Routes reads of [bvid] directly to [primary] during the mirror sync window after a submission. */
+    /** Asks [primary] first for [bvid] during the mirror sync window after a submission. */
     fun usePrimary(bvid: String) {
         synchronized(primaryUntil) {
             primaryUntil[bvid] = clock() + PRIMARY_ONLY_MS
@@ -61,12 +61,19 @@ internal class SponsorFetcher(
      * all attempted servers fail.
      */
     fun get(bvid: String, page: VideoPage, log: Logger): String {
-        val now = clock()
-        val candidates = if (needsPrimary(bvid, now)) {
-            listOf(primary)
-        } else {
-            rotation.order(now).take(MAX_ATTEMPTS)
+        if (needsPrimary(bvid, clock())) {
+            // The mirrors may not have the submission yet, so they are asked only once the primary failed.
+            try {
+                return race(listOf(primary), bvid, page, log)
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (_: Exception) {
+            }
         }
+        return race(rotation.order(clock()).take(MAX_ATTEMPTS), bvid, page, log)
+    }
+
+    private fun race(candidates: List<String>, bvid: String, page: VideoPage, log: Logger): String {
         val hedge = Hedge(candidates, maxInFlight = MAX_IN_FLIGHT)
         val replies = LinkedBlockingQueue<Pair<String, Reply>>()
         val active = HashMap<String, Attempt>()

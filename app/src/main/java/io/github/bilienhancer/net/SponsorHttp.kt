@@ -23,9 +23,9 @@ import javax.net.ssl.SSLHandshakeException
  * strictly free of blocking network I/O while both `hook/` and `app/` share one implementation.
  */
 object SponsorHttp {
-    private val defaultApi = SponsorApi(transport = DefaultSponsorTransport)
+    internal val api = SponsorApi(transport = DefaultSponsorTransport)
 
-    fun reportViewed(uuid: String): Boolean = defaultApi.reportViewed(uuid)
+    fun reportViewed(uuid: String): Boolean = api.reportViewed(uuid)
 
     fun submitSegments(
         bvid: String,
@@ -33,14 +33,14 @@ object SponsorHttp {
         userId: String,
         videoDurationSec: Double,
         segments: List<NewSegment>,
-    ): WriteResult = defaultApi.submitSegments(bvid, cid, userId, videoDurationSec, segments)
+    ): WriteResult = api.submitSegments(bvid, cid, userId, videoDurationSec, segments)
 
     fun vote(uuid: String, userId: String, type: VoteType? = null, category: String? = null): WriteResult =
-        defaultApi.vote(uuid, userId, type, category)
+        api.vote(uuid, userId, type, category)
 
-    fun setUsername(userId: String, username: String): WriteResult = defaultApi.setUsername(userId, username)
+    fun setUsername(userId: String, username: String): WriteResult = api.setUsername(userId, username)
 
-    fun getUserInfo(publicUserId: String): Result<SponsorUserInfo> = defaultApi.getUserInfo(publicUserId)
+    fun getUserInfo(publicUserId: String): Result<SponsorUserInfo> = api.getUserInfo(publicUserId)
 }
 
 private object DefaultSponsorTransport : SponsorTransport {

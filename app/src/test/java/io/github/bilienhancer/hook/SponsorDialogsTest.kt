@@ -19,6 +19,7 @@ import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.VideoPage
 import io.github.bilienhancer.core.Write
+import io.github.bilienhancer.net.SponsorHttp
 import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,12 +47,12 @@ class SponsorDialogsTest {
     fun setUp() {
         originalExecutor = SponsorDialogs.bgExecutor
         SponsorDialogs.bgExecutor = Executor { it.run() }
-        SponsorDialogs.testApi = fakeApi { _, _ -> HttpReply(200, "") }
+        SponsorDialogs.api = fakeApi { _, _ -> HttpReply(200, "") }
     }
 
     @After
     fun tearDown() {
-        SponsorDialogs.testApi = null
+        SponsorDialogs.api = SponsorHttp.api
         SponsorDialogs.bgExecutor = originalExecutor
     }
 
@@ -133,7 +134,7 @@ class SponsorDialogsTest {
     @Test
     fun undoAndVoteToastsTellTheTruthAboutTheirResult() {
         val urls = ArrayList<String>()
-        SponsorDialogs.testApi = fakeApi { _, url ->
+        SponsorDialogs.api = fakeApi { _, url ->
             urls += url
             HttpReply(200, "")
         }
@@ -186,7 +187,7 @@ class SponsorDialogsTest {
     fun copyOldIdKeepsConfirmationOpenWithoutChangingIdOrLosingNewId() {
         val oldId = "a".repeat(36)
         val typedNewId = "b".repeat(36)
-        SponsorDialogs.testApi = fakeApi { _, _ ->
+        SponsorDialogs.api = fakeApi { _, _ ->
             HttpReply(200, """{"userName":"alice","segmentCount":1,"viewCount":2,"minutesSaved":1.0,"vip":false,"warnings":0,"warningReason":"","banned":false}""")
         }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -229,7 +230,7 @@ class SponsorDialogsTest {
     fun voteAndSubmitLogsNeverContainUuidBvidOrCid() {
         val secretUuid = "seg-uuid-0123456789abcdef"
         val log = RecordingLogger()
-        SponsorDialogs.testApi = fakeApi { _, url ->
+        SponsorDialogs.api = fakeApi { _, url ->
             when {
                 url.contains("voteOnSponsorTime") -> HttpReply(400, "rejected $secretUuid")
                 url.contains("skipSegments") -> HttpReply(400, "rejected ${snapshot.bvid} cid=${page.cid}")

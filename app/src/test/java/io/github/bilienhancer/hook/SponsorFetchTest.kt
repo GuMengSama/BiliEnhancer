@@ -13,7 +13,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SponsorFetchTest {
@@ -109,11 +108,16 @@ class SponsorFetchTest {
         assertEquals(2, primaryHits.get())
         assertEquals("must not read stale mirror after submission", 1, mirrorHits.get())
 
+        // A primary that is down does not leave the person without segments.
+        primaryMode.set(2)
+        val fallback = SponsorBlock.parseAll(fetcher.get(bvid, page, RecordingLogger()), bvid, page.cid.toString())
+        assertEquals(listOf("old"), fallback.map { it.uuid })
+        assertEquals(2, mirrorHits.get())
+
         // Once the sync window expires, normal rotation resumes and falls back to mirrors on primary failure.
         now += SponsorFetcher.PRIMARY_ONLY_MS
-        primaryMode.set(2)
         val afterExpiry = SponsorBlock.parseAll(fetcher.get(bvid, page, RecordingLogger()), bvid, page.cid.toString())
         assertEquals(listOf("old"), afterExpiry.map { it.uuid })
-        assertTrue(mirrorHits.get() >= 2)
+        assertEquals(3, mirrorHits.get())
     }
 }
