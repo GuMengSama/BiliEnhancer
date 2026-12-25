@@ -590,9 +590,10 @@ class VideoToolsTest {
         // AVC & HEVC are supported across all module-supported Android versions (API 28+).
         assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(80, 7), sdkInt = 28))
         assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(120, 12), sdkInt = 28))
-        // Dolby Vision MP4 muxing requires API 33 (Android 13).
-        assertNotNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(126, 12), sdkInt = 32))
-        assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(126, 12), sdkInt = 33))
+        // MediaMuxer takes Dolby Vision from API 33 (Android 13). Before that it may still take the stream as HEVC.
+        assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(126, 12), sdkInt = 32))
+        assertNotNull(VideoToolsCodec.mp4MuxWarning(opt(126, 12), sdkInt = 32))
+        assertNull(VideoToolsCodec.mp4MuxWarning(opt(126, 12), sdkInt = 33))
         // AV1 MP4 muxing requires API 34 (Android 14).
         assertNotNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(80, 13), sdkInt = 33))
         assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(80, 13), sdkInt = 34))

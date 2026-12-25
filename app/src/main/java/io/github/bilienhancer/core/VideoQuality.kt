@@ -79,9 +79,7 @@ internal object VideoQuality {
 
     private fun isStoryExtra(entry: ProtoMessage): Boolean {
         val key = entry.string(ExtraContentEntry.KEY).orEmpty()
-        if (storyToken.containsMatchIn(key)) return true
-        if (key.equals("from_spmid", ignoreCase = true)) return false
-        return isStorySpmid(entry.string(ExtraContentEntry.VALUE))
+        return storyToken.containsMatchIn(key) || key == "from_scene" && isStoryScene(entry.string(ExtraContentEntry.VALUE))
     }
 
     private fun ProtoMessage.isStory(unite: Boolean): Boolean {

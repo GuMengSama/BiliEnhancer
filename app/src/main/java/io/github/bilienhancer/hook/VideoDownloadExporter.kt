@@ -185,9 +185,9 @@ internal object VideoDownloadExporter {
         val label = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrDefault("")
         clearDownloadTemp(tempDir)
         return if (label.isNotEmpty()) {
-            "上次下载（$label）因应用被关闭或回收而中断，已清理临时文件"
+            "上次下载（$label）因应用被关闭或回收而中断，已清理下载缓存"
         } else {
-            "上次下载因应用被关闭或回收而中断，已清理临时文件"
+            "上次下载因应用被关闭或回收而中断，已清理下载缓存"
         }
     }
 

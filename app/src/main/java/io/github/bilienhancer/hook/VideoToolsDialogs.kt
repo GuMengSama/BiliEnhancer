@@ -417,7 +417,7 @@ internal object VideoToolsDialogs {
                             if (option.sizeBytes > 0L) add("约 ${VideoToolsCodec.formatBytes(option.sizeBytes)}")
                         }
                         append(details.joinToString(" · ").ifEmpty { "导出 MP4" })
-                        if (unsupported != null) append("\n").append(unsupported)
+                        (unsupported ?: VideoToolsCodec.mp4MuxWarning(option, Build.VERSION.SDK_INT))?.let { append("\n").append(it) }
                     }
                     if (unsupported != null) {
                         isEnabled = false

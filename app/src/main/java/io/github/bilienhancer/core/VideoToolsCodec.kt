@@ -918,15 +918,13 @@ object VideoToolsCodec {
             "音轨格式无法封装进 MP4，导出的 MP4 将无声音 · 输出至 $destination"
     }
 
-    /**
-     * Returns why Android's platform `MediaMuxer` on [sdkInt] cannot mux [option] into MP4, or null when supported.
-     * Thresholds follow Android SDK `MediaMuxer.addTrack`: Dolby Vision requires API 33 and AV1 requires API 34.
-     */
-    fun mp4MuxUnsupportedReason(option: DownloadOption, sdkInt: Int): String? = when {
-        option.codecId == 13 && sdkInt < AV1_MIN_MUXER_SDK -> "当前系统不支持 AV1 封装 MP4（需 Android 14+）"
-        option.qn == 126 && sdkInt < DOLBY_VISION_MIN_MUXER_SDK -> "当前系统不支持杜比视界封装 MP4（需 Android 13+）"
-        else -> null
-    }
+    /** Why Android's `MediaMuxer` on [sdkInt] cannot write [option] into an MP4, null when it can. See `MediaMuxer.addTrack`. */
+    fun mp4MuxUnsupportedReason(option: DownloadOption, sdkInt: Int): String? =
+        if (option.codecId == 13 && sdkInt < AV1_MIN_MUXER_SDK) "当前系统不支持 AV1 封装 MP4（需 Android 14+）" else null
+
+    /** A warning, not a refusal: below Android 13 a Dolby Vision stream still exports when the system reads it as plain HEVC. */
+    fun mp4MuxWarning(option: DownloadOption, sdkInt: Int): String? =
+        if (option.qn == 126 && sdkInt < DOLBY_VISION_MIN_MUXER_SDK) "Android 13 以下可能无法导出杜比视界" else null
 
     /** Formats a multi-P part label for display in dialogs, or empty for single-part videos. */
     fun formatPartLabel(partNumber: Int, partTitle: String): String {

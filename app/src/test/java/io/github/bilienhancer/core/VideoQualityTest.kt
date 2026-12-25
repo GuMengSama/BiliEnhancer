@@ -76,7 +76,7 @@ class VideoQualityTest {
                 spmid = "united.player-video-detail.0.0",
                 fromSpmid = "main.ugc-video-detail-vertical.0.0",
                 fromScene = "normal",
-                extra = mapOf("from_spmid" to "main.ugc-video-detail-vertical.0.0", "history_id" to "42"),
+                extra = mapOf("from_spmid" to "main.ugc-video-detail-vertical.0.0", "ads_info" to "a story", "history_id" to "42"),
             ),
         )) {
             val prepared = router.prepareMoss(unite, req)!!
