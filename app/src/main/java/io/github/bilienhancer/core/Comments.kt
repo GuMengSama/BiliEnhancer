@@ -20,6 +20,11 @@ private object DialogListFields {
     const val REPLIES = 3
 }
 
+private object FoldListFields {
+    const val REPLIES = 1
+    const val SUBJECT_CONTROL = 4
+}
+
 internal object CommentFields {
     const val REPLIES = 1
     const val MID = 5
@@ -81,6 +86,14 @@ internal fun filterDialogList(bytes: ByteArray, filter: CommentFilter): ByteArra
         Blocked.add(reply.removeIf(DialogListFields.REPLIES) { !filter.keeps(it, upMid) })
     }
 
+/** Drops the folded comments [filter] refuses, and from every kept one the 楼中楼 previews it refuses. */
+internal fun filterFoldList(bytes: ByteArray, filter: CommentFilter): ByteArray =
+    ProtoMessage.edit(bytes) { reply ->
+        val upMid = reply.upMid(FoldListFields.SUBJECT_CONTROL)
+        Blocked.add(reply.removeIf(FoldListFields.REPLIES) { !filter.keeps(it, upMid) })
+        reply.messages(FoldListFields.REPLIES).forEach { dropSubReplies(it, filter, upMid) }
+    }
+
 private fun editThread(comment: ProtoMessage, edit: (ProtoMessage) -> Unit) {
     edit(comment)
     comment.messages(CommentFields.REPLIES).forEach(edit)
@@ -99,3 +112,7 @@ internal fun editDetailList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): Byt
 /** Runs [edit] on every reply of a 查看对话 page. */
 internal fun editDialogList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
     ProtoMessage.edit(bytes) { reply -> reply.messages(DialogListFields.REPLIES).forEach { editThread(it, edit) } }
+
+/** Runs [edit] on every folded comment and on any 楼中楼 previews under it. */
+internal fun editFoldList(bytes: ByteArray, edit: (ProtoMessage) -> Unit): ByteArray =
+    ProtoMessage.edit(bytes) { reply -> reply.messages(FoldListFields.REPLIES).forEach { editThread(it, edit) } }

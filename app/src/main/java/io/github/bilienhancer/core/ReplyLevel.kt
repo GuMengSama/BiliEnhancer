@@ -20,5 +20,6 @@ internal val replyLevel = Feature(
     rules = listOf(
         Rule.Moss("bilibili.main.community.reply.v1.Reply/MainList") { filterMainList(it, levelFilter(replyLevelMin.value), pinnedRoots = false) },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { filterDetailList(it, levelFilter(replyLevelMin.value)) },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/FoldList") { filterFoldList(it, levelFilter(replyLevelMin.value)) },
     ),
 )

@@ -21,6 +21,7 @@ private class BlockList(key: String, title: String, hint: String, private val te
         Rule.Moss("bilibili.main.community.reply.v1.Reply/MainList") { apply(it) { bytes, filter -> filterMainList(bytes, filter, pinnedRoots = true) } },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DetailList") { apply(it, ::filterDetailList) },
         Rule.Moss("bilibili.main.community.reply.v1.Reply/DialogList") { apply(it, ::filterDialogList) },
+        Rule.Moss("bilibili.main.community.reply.v1.Reply/FoldList") { apply(it, ::filterFoldList) },
     )
 }
 

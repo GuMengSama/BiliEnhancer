@@ -46,4 +46,26 @@ class CommentGifTest {
         assertEquals(allPictures(before).map { it.string(IMG_SRC) }, pictures.map { it.string(IMG_SRC) })
         pictures.forEach(::assertPlaysWithoutIcon)
     }
+
+    @Test
+    fun foldListUnlocksGifsOnFoldedCommentsAndSubReplies() {
+        fun picture(src: String) = proto {
+            string(IMG_SRC, src)
+            string(TOP_RIGHT_ICON, VIP_BADGE)
+            varint(PLAY_GIF, 0)
+        }
+        val fold = proto {
+            message(1) {
+                message(CONTENT) { message(PICTURES, picture("https://example.com/root.gif")) }
+                message(SUB_REPLIES) {
+                    message(CONTENT) { message(PICTURES, picture("https://example.com/sub.gif")) }
+                }
+            }
+        }
+
+        val after = ProtoMessage.parse(edit("FoldList")(fold))
+        val root = after.messages(1).single()
+        assertPlaysWithoutIcon(root.message(CONTENT)!!.messages(PICTURES).single())
+        assertPlaysWithoutIcon(root.messages(SUB_REPLIES).single().message(CONTENT)!!.messages(PICTURES).single())
+    }
 }

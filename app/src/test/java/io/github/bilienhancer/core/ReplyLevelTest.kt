@@ -7,7 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val MAIN_LIST = "bilibili.main.community.reply.v1.Reply/MainList"
+private const val FOLD_LIST = "bilibili.main.community.reply.v1.Reply/FoldList"
 
+private const val FOLD_REPLIES = 1
+private const val FOLD_SUBJECT_CONTROL = 4
 private const val REPLIES = 2
 private const val SUBJECT_CONTROL = 3
 private const val UP_TOP = 4
@@ -79,5 +82,23 @@ class ReplyLevelTest {
         val out = ProtoMessage.parse(mainByLevel(reply, 2))
         assertEquals(listOf<Long?>(7, 10, 9), roots(out))
         assertEquals(listOf<Long?>(7, 9), subReplyMids(out))
+    }
+
+    @Test
+    fun foldListDropsLowLevelCommentsAndSubRepliesWhileKeepingTheUploader() {
+        setting.value = 4
+        val fold = proto {
+            message(FOLD_SUBJECT_CONTROL, subject(7))
+            message(FOLD_REPLIES, comment(7, 1))
+            message(FOLD_REPLIES, comment(8, 2))
+            message(FOLD_REPLIES, comment(9, 5, sub(7, 1), sub(10, 2), sub(11, 4)))
+        }
+
+        val (after, blocked) = Blocked.tally { replyLevel.mossEdit(FOLD_LIST, fold) }
+        val parsed = ProtoMessage.parse(after)
+
+        assertEquals(2L, blocked)
+        assertEquals(listOf<Long?>(7, 9), parsed.messages(FOLD_REPLIES).map { it.varint(MID) })
+        assertEquals(listOf<Long?>(7, 11), subReplyMids(parsed, FOLD_REPLIES))
     }
 }
