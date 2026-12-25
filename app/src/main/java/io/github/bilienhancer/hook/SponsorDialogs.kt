@@ -341,12 +341,15 @@ internal object SponsorDialogs {
             val detail = redactUserText(result.message, userId)
             log.info("sponsor: vote type=$type category=$category -> ${result.httpCode ?: "error"}")
             onMain {
+                // For a locked segment the server answers 200 to these from an ordinary account, and changes nothing.
+                val ignored = segment.locked == 1 && type != VoteType.UPVOTE
                 val message = when {
+                    result.success && ignored -> "已提交。片段已锁定，普通账号的操作不会生效"
                     result.success -> detail
                     result.httpCode == 405 -> "已经投过票了"
                     else -> "失败（${result.httpCode ?: "网络错误"}）：$detail"
                 }
-                val duration = if (result.success && type != VoteType.UNDO && category == null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+                val duration = if (result.success && (ignored || type != VoteType.UNDO && category == null)) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                 Toast.makeText(appContext, message, duration).show()
             }
         }
@@ -728,7 +731,7 @@ internal object SponsorDialogs {
                             val detail = redactUserText(result.message, privateId)
                             log.info("sponsor: setUsername -> ${result.httpCode} $detail")
                             onMain {
-                                val msg = if (result.success) "用户名已更新" else "失败（${result.httpCode ?: "—"}）：$detail"
+                                val msg = if (result.success) detail else "失败（${result.httpCode ?: "—"}）：$detail"
                                 Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
                                 if (result.success) {
                                     safeDismiss(activity, dialog)

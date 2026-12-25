@@ -258,7 +258,7 @@ private fun UsernameSubDialog(
                                 val result = withContext(Dispatchers.IO) { SponsorHttp.setUsername(privateId, trimmed) }
                                 busy = false
                                 if (result.success) {
-                                    Toast.makeText(appContext, "用户名已更新", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(appContext, result.message, Toast.LENGTH_LONG).show()
                                     onUpdated()
                                     onDismiss()
                                 } else {

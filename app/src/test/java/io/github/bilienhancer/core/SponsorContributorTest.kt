@@ -141,7 +141,7 @@ class SponsorContributorTest {
             },
         )
         val userId = "a".repeat(36)
-        assertEquals("已撤销投票", api.vote("u1", userId, type = VoteType.UNDO).message)
+        assertEquals("已提交撤销", api.vote("u1", userId, type = VoteType.UNDO).message)
         assertEquals("已提交改分类", api.vote("u1", userId, category = "intro").message)
         for (type in listOf(VoteType.UPVOTE, VoteType.DOWNVOTE)) {
             val msg = api.vote("u1", userId, type = type).message

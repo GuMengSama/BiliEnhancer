@@ -104,8 +104,8 @@ class SponsorApi(
         }
         val successMessage = when {
             category != null -> "已提交改分类"
-            type == VoteType.UNDO -> "已撤销投票"
-            else -> "已提交投票，未提交过同类片段时可能不计票"
+            type == VoteType.UNDO -> "已提交撤销"
+            else -> "已提交投票，服务器可能不计票"
         }
         return write { address ->
             transport.execute("POST", "$address/api/voteOnSponsorTime?$query", null, userAgent, DEFAULT_TIMEOUT_MS)
@@ -117,7 +117,7 @@ class SponsorApi(
         val query = "userID=${encode(userId)}&username=${encode(username)}"
         return write { address ->
             transport.execute("POST", "$address/api/setUsername?$query", null, userAgent, DEFAULT_TIMEOUT_MS)
-        }.toWriteResult(successMessage = "用户名已更新")
+        }.toWriteResult(successMessage = "已提交用户名，以贡献统计显示的为准")
     }
 
     /** Queries contributor stats by public user ID (`GET /api/userInfo`), preferring recent write primary first. */

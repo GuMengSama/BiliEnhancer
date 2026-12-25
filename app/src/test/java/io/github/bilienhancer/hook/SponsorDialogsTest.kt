@@ -149,7 +149,7 @@ class SponsorDialogsTest {
 
         buttons.first { it.text.toString() == "撤销投票" }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("已撤销投票", ShadowToast.getTextOfLatestToast())
+        assertEquals("已提交撤销", ShadowToast.getTextOfLatestToast())
         assertTrue(urls.last().contains("type=20"))
 
         buttons.first { it.text.toString() == "👍" }.performClick()
@@ -167,6 +167,23 @@ class SponsorDialogsTest {
         assertTrue(urls.last().contains("type=0"))
 
         dialog.dismiss()
+    }
+
+    /** The server answers 200 to these from an ordinary account, and changes nothing. */
+    @Test
+    fun onALockedSegmentOnlyAnUpvotePassesForOneThatMayCount() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val dialog = showListAndWait(
+            activity,
+            listOf(RawSegment(10.0, 20.0, page.cid.toString(), "uuid-1", "sponsor", "skip", 120.0, 1, 5)),
+        )
+        val toasts = listOf("👍", "👎", "撤销投票").associateWith { label ->
+            buttonsOf(dialog.window!!.decorView).first { it.text.toString() == label }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            ShadowToast.getTextOfLatestToast()
+        }
+
+        assertEquals(setOf("👎", "撤销投票"), toasts.filterValues { "已锁定" in it }.keys)
     }
 
     @Test

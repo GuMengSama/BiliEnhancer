@@ -16,6 +16,7 @@ internal object MineIconFetch {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.instanceFollowRedirects = true
+            connection.setRequestProperty("User-Agent", "BiliEnhancer")
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
             if (connection.contentLength > MineIcons.MAX_BYTES) return null
             val out = ByteArrayOutputStream()
