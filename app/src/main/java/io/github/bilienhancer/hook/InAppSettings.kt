@@ -28,6 +28,7 @@ import io.github.bilienhancer.core.Section
 import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.SettingsStyle
 import io.github.bilienhancer.core.TextSetting
+import io.github.bilienhancer.core.VisualSetting
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.categoryByName
 import io.github.bilienhancer.core.cdnTargetTitle
@@ -35,6 +36,8 @@ import io.github.bilienhancer.core.cdnTargets
 import io.github.bilienhancer.core.choiceSummary
 import io.github.bilienhancer.core.inAppCategorySummary
 import io.github.bilienhancer.core.linesSummary
+import io.github.bilienhancer.core.minePurifySetting
+import io.github.bilienhancer.core.minePurifySummary
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.presetIndex
@@ -418,17 +421,20 @@ class InAppSettings(
         private fun visual(row: Row.Visual): Any {
             val setting = row.setting
             texts[setting.key] = text(setting.key).orEmpty()
-            val node = w.plain(screen, key(setting.key), setting.title, setting.summary(texts.getValue(setting.key)))
-            mineEditor?.let { source ->
-                editors[row.feature.key] = MineEditorController(
+            val controller = mineEditor?.let { source ->
+                MineEditorController(
                     source.snapshot() ?: MineSnapshot.defaultTemplate(),
                     MineTargets.parse(texts.getValue(setting.key)),
                     readCurrent = { MineTargets.parse(text(setting.key)) },
-                )
+                ).also { editors[row.feature.key] = it }
             }
+            val node = w.plain(screen, key(setting.key), setting.title, visualSummary(setting, texts.getValue(setting.key), controller?.snapshot))
             w.onClick(node) { guarded(Unit) { editVisual(row, node) } }
             return node
         }
+
+        private fun visualSummary(setting: VisualSetting, raw: String, snapshot: MineSnapshot?): String =
+            if (setting === minePurifySetting) minePurifySummary(raw, snapshot ?: MineSnapshot.defaultTemplate()) else setting.summary(raw)
 
         /**
          * The row's controller keeps the edit state, so a sheet only attaches to it: it opens on what the controller holds now,
@@ -442,24 +448,23 @@ class InAppSettings(
                 return
             }
             if (liveEditor != null) return
-            source.snapshot()?.let(controller::useSnapshot)
-            if (controller.refresh()) {
+            val updateSummary = {
                 val shown = MineTargets.encode(controller.saved)
                 texts[row.setting.key] = shown
-                w.summary(node, row.setting.summary(shown))
+                guarded(Unit) { w.summary(node, visualSummary(row.setting, shown, controller.snapshot)) }
             }
+            val liveSnapshot = source.snapshot()
+            if (liveSnapshot != null) controller.useSnapshot(liveSnapshot)
+            if (controller.refresh() || liveSnapshot != null) updateSummary()
             lateinit var session: MineEditorSession
             session = MineEditorSession(
                 controller, source,
                 save = { change -> saveEdit(row, controller, node, change) },
                 closed = {
                     if (liveEditor === session) liveEditor = null
-                    val shown = MineTargets.encode(controller.saved)
-                    if (texts[row.setting.key] != shown) {
-                        texts[row.setting.key] = shown
-                        guarded(Unit) { w.summary(node, row.setting.summary(shown)) }
-                    }
+                    updateSummary()
                 },
+                onSnapshot = updateSummary,
             )
             liveEditor = session
             session.loadStored()
@@ -485,7 +490,7 @@ class InAppSettings(
                             guarded(Unit) {
                                 val shown = MineTargets.encode(controller.saved)
                                 texts[row.setting.key] = shown
-                                w.summary(node, row.setting.summary(shown))
+                                w.summary(node, visualSummary(row.setting, shown, controller.snapshot))
                             }
                         }
                         else -> if (controller.textRefused(change)) guarded(Unit) { liveEditor?.let { it.redraw() } }

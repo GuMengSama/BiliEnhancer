@@ -823,4 +823,35 @@ class InAppSettingsTest {
         opened[0].toggle(podcast)
         assertEquals(Write.Text(Features.MINE_PURIFY_HIDDEN, "block:vip\n$podcast"), sent.last())
     }
+
+    @Test
+    fun visualRowSummaryUpdatesWhenTheStoredSnapshotArrives() {
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:vip\nblock:cast\nitem:bilibili://removed"
+        val source = FakeEditorSource(null)
+        val opened = ArrayList<MineEditorSession>()
+        val visual = visualRow(editorInApp(source, opened))
+        assertEquals("已隐藏 2 项", visual.summary)
+
+        visual.performClick()
+        source.storedAsks.single()(storedPage)
+        assertEquals("已隐藏 1 项", visual.summary)
+    }
+
+    @Test
+    fun visualRowSummaryCountsCreatorItemsOnceWithLiveSnapshot() {
+        val creatorPage = storedPage.copy(
+            groups = listOf(
+                io.github.bilienhancer.core.MineSnapshotGroup(
+                    "创作中心", style = 1, moduleType = 1, gwType = 0,
+                    items = listOf(
+                        io.github.bilienhancer.core.MineSnapshotItem(1L, "稿件管理", "bilibili://creator/archive"),
+                        io.github.bilienhancer.core.MineSnapshotItem(2L, "数据中心", "bilibili://creator/data"),
+                    ),
+                ),
+            ),
+        )
+        texts[Features.MINE_PURIFY_HIDDEN] = "block:creator\nitem:bilibili://creator/archive\nitem:bilibili://creator/data"
+        val liveVisual = visualRow(editorInApp(FakeEditorSource(creatorPage), ArrayList()))
+        assertEquals("已隐藏 2 项", liveVisual.summary)
+    }
 }

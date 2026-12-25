@@ -480,12 +480,12 @@ object MinePurifier {
     }
 }
 
-fun minePurifySummary(raw: String): String {
-    val count = MineTargets.parse(raw).size
+fun minePurifySummary(raw: String, snapshot: MineSnapshot = MineSnapshot.defaultTemplate()): String {
+    val count = MineLayout.markedCount(snapshot, MineTargets.parse(raw))
     return if (count == 0) "未隐藏任何模块" else "已隐藏 $count 项"
 }
 
-val minePurifySetting = VisualSetting(Features.MINE_PURIFY_HIDDEN, "自定义「我的」页面", ::minePurifySummary)
+val minePurifySetting = VisualSetting(Features.MINE_PURIFY_HIDDEN, "自定义「我的」页面") { minePurifySummary(it) }
 
 internal val minePurify = Feature(
     key = Features.MINE_PURIFY,

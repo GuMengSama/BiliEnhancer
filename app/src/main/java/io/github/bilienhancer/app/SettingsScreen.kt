@@ -91,6 +91,7 @@ import io.github.bilienhancer.core.cdnTargetTitle
 import io.github.bilienhancer.core.cdnTargets
 import io.github.bilienhancer.core.choiceNote
 import io.github.bilienhancer.core.minePurifySetting
+import io.github.bilienhancer.core.minePurifySummary
 import io.github.bilienhancer.core.modesSummary
 import io.github.bilienhancer.core.multiChoiceSummary
 import io.github.bilienhancer.core.presetIndex
@@ -334,6 +335,7 @@ fun SettingsScreen(
                             link = link,
                             broken = broken,
                             pending = pending,
+                            mineSnapshot = mineSnapshot,
                             onBack = goBack,
                             onToggle = onToggle,
                             onIntSetting = onIntSetting,
@@ -861,6 +863,7 @@ internal fun CategoryDetailPage(
     link: Link,
     broken: Set<String>,
     pending: Set<String>,
+    mineSnapshot: MineSnapshot? = null,
     onBack: () -> Unit,
     onToggle: (Feature, Boolean) -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
@@ -971,7 +974,11 @@ internal fun CategoryDetailPage(
                                 )
                                 is SettingRow.Visual -> ArrowPreference(
                                     title = row.setting.title,
-                                    summary = row.setting.summary(link.text(row.setting)),
+                                    summary = if (row.setting === minePurifySetting) {
+                                        minePurifySummary(link.text(row.setting), mineSnapshot ?: MineSnapshot.defaultTemplate())
+                                    } else {
+                                        row.setting.summary(link.text(row.setting))
+                                    },
                                     startAction = { FeatureLeadingIcon(SettingsIcons.VisualSetting, enabled = link is Link.Connected) },
                                     bottomAction = if (row.feature.key in broken) {
                                         { BrokenLine() }

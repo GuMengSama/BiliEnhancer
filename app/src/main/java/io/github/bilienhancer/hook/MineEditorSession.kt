@@ -14,6 +14,7 @@ class MineEditorSession(
     val source: MineEditorSource,
     private val save: (MineEditorChange) -> Unit,
     private val closed: () -> Unit,
+    private val onSnapshot: () -> Unit = {},
 ) {
     /** Draws the sheet again. Set by the sheet while it is open, a no-op before and after. */
     var redraw: () -> Unit = {}
@@ -37,7 +38,10 @@ class MineEditorSession(
         loading = true
         source.stored { page ->
             loading = false
-            if (page != null && !live) controller.useSnapshot(page)
+            if (page != null && !live) {
+                controller.useSnapshot(page)
+                onSnapshot()
+            }
             redraw()
         }
     }

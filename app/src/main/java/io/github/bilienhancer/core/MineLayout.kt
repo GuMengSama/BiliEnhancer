@@ -14,14 +14,19 @@ data class MineCanvasItem(
     fun clickable(connected: Boolean): Boolean = connected && tappable
 }
 
-/** A section heading with its bulk toggle: [tokens] hide the whole group, [allHidden] says which way the toggle goes. */
-data class MineSectionTitle(val text: String, val tokens: Set<String>, val allHidden: Boolean) {
+/** A section heading with its bulk toggle: [tokens] are the group's hideable items, [clearTokens] also drops any whole-group token on 全显. */
+data class MineSectionTitle(
+    val text: String,
+    val tokens: Set<String>,
+    val allHidden: Boolean,
+    val clearTokens: Set<String> = tokens,
+) {
     /** Whether the heading offers 全藏/全显 at all. */
     val bulk: Boolean get() = tokens.isNotEmpty()
 
-    /** [hidden] after the toggle: every token shown when all were hidden, else every token hidden. */
+    /** [hidden] after the toggle: every token shown when all were hidden, else every item hidden. */
     fun toggled(hidden: Set<String>): Set<String> =
-        if (allHidden) hidden - tokens else hidden + tokens
+        if (allHidden) hidden - clearTokens else hidden + tokens
 }
 
 /** One drawn piece of the Mine page, top to bottom. A block's [marked] is true only in the edit view for a hidden block. */
@@ -108,6 +113,21 @@ object MineLayout {
         override fun gwTypeOf(group: MineSnapshotGroup): Int = group.gwType
     }
 
+    /** How many blocks and items the edit view marks as 已隐藏. */
+    fun markedCount(snapshot: MineSnapshot, hidden: Set<String>): Int =
+        of(snapshot, hidden, preview = false).sumOf { block ->
+            when (block) {
+                is MineCanvasBlock.TopBar -> block.buttons.count { it.marked }
+                MineCanvasBlock.Header -> 0
+                is MineCanvasBlock.VipBanner -> if (block.marked) 1 else 0
+                is MineCanvasBlock.LiveTip -> if (block.marked) 1 else 0
+                is MineCanvasBlock.CreatorBanner -> if (block.marked) 1 else 0
+                is MineCanvasBlock.Card -> if (block.marked) 1 else 0
+                is MineCanvasBlock.Grid -> block.rows.sumOf { row -> row.count { it.marked } }
+                is MineCanvasBlock.Rows -> block.items.count { it.marked }
+            }
+        }
+
     /** The hideable tokens of [group]: its items that are not protected and can be named. */
     fun hideableTokens(group: MineSnapshotGroup): Set<String> =
         group.items.mapNotNull { item -> if (isProtectedItem(item)) null else item.token }.toSet()
@@ -168,8 +188,8 @@ object MineLayout {
         if (group.title.isBlank()) return null
         val items = hideableTokens(group)
         val allHidden = MinePurifier.hidesAllItems(group.moduleType, hidden) || items.all { it in hidden }
-        val tokens = if (group.moduleType == MinePurifier.MODULE_CREATOR && items.isNotEmpty()) items + MineBlock.CREATOR.token else items
-        return MineSectionTitle(group.title, tokens, allHidden = tokens.isNotEmpty() && allHidden)
+        val clear = if (group.moduleType == MinePurifier.MODULE_CREATOR && items.isNotEmpty()) items + MineBlock.CREATOR.token else items
+        return MineSectionTitle(group.title, items, allHidden = items.isNotEmpty() && allHidden, clearTokens = clear)
     }
 
     private fun items(group: MineSnapshotGroup, hidden: Set<String>, preview: Boolean): List<MineCanvasItem> =

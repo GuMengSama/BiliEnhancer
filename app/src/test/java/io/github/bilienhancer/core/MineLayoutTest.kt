@@ -191,4 +191,63 @@ class MineLayoutTest {
             }
         }
     }
+
+    @Test
+    fun summaryCountsOnlyWhatTheEditorMarksAsHidden() {
+        val anchor = MineSnapshotGroup(
+            "更多服务", style = 2, moduleType = 0, gwType = 0,
+            items = listOf(MineSnapshotItem(10L, "设置", SettingsPoints.MINE_PREFERENCE_URI, protected = true)),
+        )
+        val c1 = MineSnapshotItem(101L, "稿件管理", "bilibili://creator/archive")
+        val c2 = MineSnapshotItem(102L, "数据中心", "bilibili://creator/data")
+        val composeItem = MineSnapshotItem(201L, "推荐项", "bilibili://compose/item")
+        val noticeItem = MineSnapshotItem(301L, "通知项", "bilibili://notice/item")
+        val keptItem = MineSnapshotItem(401L, "我的钱包", "bilibili://bilipay/mine_wallet")
+
+        val page = MineSnapshot(
+            topBar = listOf(MineBlock.CAST),
+            hasVipBanner = false,
+            hasLiveTip = false,
+            groups = listOf(
+                MineSnapshotGroup("创作中心", style = 1, moduleType = 1, gwType = 0, items = listOf(c1, c2)),
+                MineSnapshotGroup("推荐", style = 1, moduleType = 0, gwType = 1, items = listOf(composeItem)),
+                MineSnapshotGroup("通知", style = 1, moduleType = 3, gwType = 0, items = listOf(noticeItem)),
+                MineSnapshotGroup("我的服务", style = 1, moduleType = 4, gwType = 0, items = listOf(keptItem)),
+                anchor,
+            ),
+            capturedAt = 1L,
+        )
+
+        // Bulk-hiding creator grid stores only item tokens and reports 2, not 3.
+        val controller = MineEditorController(page, emptySet())
+        val creatorTitle = controller.blocks().filterIsInstance<MineCanvasBlock.Grid>().first { it.title?.text == "创作中心" }.title!!
+        val hiddenAll = controller.bulk(creatorTitle)!!
+        assertEquals(setOf(c1.token!!, c2.token!!), hiddenAll.after)
+        assertEquals("已隐藏 2 项", minePurifySummary(MineTargets.encode(hiddenAll.after), page))
+
+        // Mixed or block-only legacy sets for creator grid still count the 2 marked items.
+        assertEquals("已隐藏 2 项", minePurifySummary("${MineBlock.CREATOR.token}\n${c1.token}\n${c2.token}", page))
+        assertEquals("已隐藏 2 项", minePurifySummary(MineBlock.CREATOR.token, page))
+
+        // Creator as a banner counts 1 when hidden.
+        val bannerPage = page.copy(groups = listOf(MineSnapshotGroup("创作中心", style = 1, moduleType = 1, gwType = 0), anchor))
+        assertEquals("已隐藏 1 项", minePurifySummary(MineBlock.CREATOR.token, bannerPage))
+
+        // Compose and notice cards with leftover item tokens count 1 per card, and 0 when only old item tokens remain.
+        assertEquals(
+            "已隐藏 2 项",
+            minePurifySummary("${MineBlock.COMPOSE.token}\n${composeItem.token}\n${MineBlock.NOTICE.token}\n${noticeItem.token}", page),
+        )
+        assertEquals("未隐藏任何模块", minePurifySummary("${composeItem.token}\n${noticeItem.token}", page))
+
+        // Items and blocks no longer present in the snapshot are not counted.
+        assertEquals(
+            "未隐藏任何模块",
+            minePurifySummary("${MineBlock.VIP_BANNER.token}\n${MineBlock.ANSWER.token}\nitem:bilibili://gone", page),
+        )
+        assertEquals(
+            "已隐藏 1 项",
+            minePurifySummary("${MineBlock.VIP_BANNER.token}\nitem:bilibili://gone\n${keptItem.token}", page),
+        )
+    }
 }
