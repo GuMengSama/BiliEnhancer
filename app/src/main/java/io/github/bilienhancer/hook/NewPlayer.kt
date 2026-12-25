@@ -137,10 +137,10 @@ internal fun Class<*>.positionOf(): Method? =
     if (isInterface) methods.firstOrNull { it.name.startsWith("getCurrentPosition") && it.parameterCount == 0 && it.returnType == Long::class.java } else null
 
 /**
- * Reads the new page until that fails once, because another Bilibili version built it differently. Then only the new page
- * goes without: a feature that failed as a whole would stop on the old page too.
+ * Reads [what], the new page or a small window, until that fails once, because another Bilibili version built it
+ * differently. Then only that part goes without: a feature that failed as a whole would stop on the old page too.
  */
-internal class NewPageReader(private val log: Logger) {
+internal class NewPageReader(private val log: Logger, private val what: String = "new page") {
     private val failed = AtomicBoolean(false)
 
     fun <T : Any> read(block: () -> T?): T? {
@@ -148,7 +148,7 @@ internal class NewPageReader(private val log: Logger) {
         return try {
             block()
         } catch (t: Throwable) {
-            if (failed.compareAndSet(false, true)) log.warn("new page: built differently, so it goes without", t)
+            if (failed.compareAndSet(false, true)) log.warn("$what: built differently, so it goes without", t)
             null
         }
     }

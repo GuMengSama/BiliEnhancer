@@ -7,6 +7,10 @@ internal object NewPage {
     private const val DRAW_SCOPE = "androidx.compose.ui.graphics.drawscope.DrawScope"
     private const val MODIFIER = "androidx.compose.ui.Modifier"
     private const val COMPOSER = "androidx.compose.runtime.Composer"
+    private const val MINI = "com.bilibili.ship.theseus2.miniplayer"
+    private const val FUNCTION0 = "kotlin.jvm.functions.Function0"
+    private const val FUNCTION1 = "kotlin.jvm.functions.Function1"
+    private const val FUNCTION2 = "kotlin.jvm.functions.Function2"
 
     /** Runs at every step of the playback and answers the progress bar's next state. */
     val progress = MethodRef("$SEEK.PlayerSeekService\$14\$1", "invokeSuspend", listOf("java.lang.Object"))
@@ -45,10 +49,16 @@ internal object NewPage {
     )
 
     /** The small window's player takes up the video in its argument, null for none. */
-    val window = MethodRef(
-        "com.bilibili.ship.theseus2.miniplayer.MiniPlayerPlaybackSession", "L",
-        listOf("com.bilibili.ship.theseus2.keel.player.TheseusPlayableImpl"),
-    )
+    val window = MethodRef("$MINI.MiniPlayerPlaybackSession", "L", listOf("com.bilibili.ship.theseus2.keel.player.TheseusPlayableImpl"))
+
+    /** Composes that window for its session, the first argument, again at every step of the playback. */
+    val windowContent = MethodRef("$MINI.MiniPlayerVertexFactoryKt", "b", listOf(
+        "$MINI.MiniPlayerPlaybackSession", "$MINI.l", "ojq1", "java.lang.String", "boolean", FUNCTION0, FUNCTION0, FUNCTION1, FUNCTION2,
+        FUNCTION0, FUNCTION0, FUNCTION1, FUNCTION1, "boolean", FUNCTION0, MODIFIER, COMPOSER, "int", "int",
+    ))
+
+    /** Composes the window's progress bar: `(changed, position, length, composer, modifier)`. */
+    val windowBar = MethodRef("$MINI.MiniPlayerVertexFactoryKt", "g", listOf("int", "long", "long", COMPOSER, MODIFIER))
 
     /** The milliseconds of a `kotlin.time.Duration`'s raw value: nanoseconds, or milliseconds when the lowest bit is set. */
     fun millis(duration: Long): Int =
@@ -90,11 +100,21 @@ internal fun newPlayerRule(seen: (step: Any, state: Any) -> Unit) = Rule.Method(
     Outcome.Transform { state -> state.also { seen(checkNotNull(call.receiver), checkNotNull(it)) } }
 }
 
-/** [playing] gets the session of the small window that is about to play a video. */
-internal fun newWindowRule(playing: (session: Any) -> Unit) = Rule.Method(NewPage.window, optional = true) { call ->
-    if (call.args[0] != null) playing(checkNotNull(call.receiver))
-    Outcome.Watched
-}
+/** [playing] gets the session of the small window that plays a video, or is about to. [marked] answers its bar's modifier. */
+internal fun newWindowRules(playing: (session: Any) -> Unit, marked: (modifier: Any) -> Any?): List<Rule.Method> = listOf(
+    Rule.Method(NewPage.window, optional = true) { call ->
+        if (call.args[0] != null) playing(checkNotNull(call.receiver))
+        Outcome.Watched
+    },
+    Rule.Method(NewPage.windowContent, optional = true) { call ->
+        playing(checkNotNull(call.args[0]))
+        Outcome.Watched
+    },
+    Rule.Method(NewPage.windowBar, optional = true) { call ->
+        val modifier = marked(checkNotNull(call.args[4]))
+        if (modifier == null) Outcome.Proceed else Outcome.Rewrite(call.args.toMutableList().also { it[4] = modifier })
+    },
+)
 
 /** [badged] gets the arguments the new page composes a title with, and answers others to put the badge in front, or null. */
 internal fun newTitleRule(badged: (loader: ClassLoader, args: List<Any?>) -> List<Any?>?) = Rule.Method(NewPage.title, optional = true) { call ->

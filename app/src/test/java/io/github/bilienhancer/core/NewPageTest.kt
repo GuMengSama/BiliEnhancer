@@ -15,6 +15,26 @@ class NewPageTest {
     private fun call(vararg args: Any?, receiver: Any = Any()) =
         Call(args.toList(), Any::class.java, args.map { Any::class.java }, javaClass.classLoader!!, javaClass, receiver)
 
+    private class Seen : Players {
+        val drawn = ArrayList<Pair<Any, BarTrack?>>()
+        val windows = ArrayList<Any>()
+
+        override fun seekBar(bar: Any, container: Any) = Unit
+        override fun functionWidget(widget: Any) = false
+        override fun progress(step: Any, state: Any) = Unit
+        override fun drawn(scope: Any, track: BarTrack?) {
+            drawn += scope to track
+        }
+        override fun oldWindow(step: Any) {
+            windows += step
+        }
+        override fun window(session: Any) {
+            windows += session
+        }
+        override fun windowBar(modifier: Any) = "marked $modifier"
+        override fun titled(loader: ClassLoader, args: List<Any?>) = args.map { "badged $it" }
+    }
+
     /** The value the host hands over, which Kotlin keeps to itself. */
     private val Duration.raw: Long get() = Duration::class.java.getDeclaredField("rawValue").apply { isAccessible = true }.getLong(this)
 
@@ -30,17 +50,9 @@ class NewPageTest {
 
     @Test
     fun aBarIsMarkedOnTheTrackItDrewAndOnlyAfterwards() {
-        val drawn = ArrayList<Pair<Any, BarTrack?>>()
-        SponsorSkip.players = object : Players {
-            override fun seekBar(bar: Any, container: Any) = Unit
-            override fun functionWidget(widget: Any) = false
-            override fun progress(step: Any, state: Any) = Unit
-            override fun drawn(scope: Any, track: BarTrack?) {
-                drawn.add(scope to track)
-            }
-            override fun window(session: Any) = Unit
-            override fun titled(loader: ClassLoader, args: List<Any?>) = null
-        }
+        val seen = Seen()
+        val drawn = seen.drawn
+        SponsorSkip.players = seen
         try {
             fun draw(ref: MethodRef, scope: String, track: () -> Unit = {}) {
                 val after = router.decide(ref, call(scope)) as Outcome.After
@@ -56,5 +68,37 @@ class NewPageTest {
             SponsorSkip.players = null
         }
         assertEquals(listOf("flat" to BarTrack(5f, 6f, 100f, 7f), "round" to BarTrack(10f, 6f, 100f, 7f), "line" to null), drawn)
+    }
+
+    @Test
+    fun aSmallWindowIsTakenUpWhileItIsOpenAndItsBarIsMarked() {
+        val seen = Seen()
+        SponsorSkip.players = seen
+        try {
+            router.decide(oldWindowStep, call(receiver = "step"))
+            router.decide(NewPage.windowContent, call("session", "state"))
+            assertEquals(listOf<Any>("step", "session"), seen.windows)
+            assertEquals(
+                Outcome.Rewrite(listOf(0, 5L, 9L, "composer", "marked modifier")),
+                router.decide(NewPage.windowBar, call(0, 5L, 9L, "composer", "modifier")),
+            )
+        } finally {
+            SponsorSkip.players = null
+        }
+    }
+
+    @Test
+    fun theTitleIsKnownBeforeTheSegmentsAreTurnedOn() {
+        val tools = Features.byKey(Features.VIDEO_TOOLS)!!
+        val config = Config(listOf(tools)).apply { reload(flags(Features.VIDEO_TOOLS to true)) }
+        SponsorSkip.players = Seen()
+        try {
+            assertEquals(
+                Outcome.Rewrite(listOf("badged title")),
+                Router(listOf(tools), config, RecordingLogger()).decide(NewPage.title, call("title")),
+            )
+        } finally {
+            SponsorSkip.players = null
+        }
     }
 }

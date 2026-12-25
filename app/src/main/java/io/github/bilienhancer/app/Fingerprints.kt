@@ -41,6 +41,7 @@ import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.STARTUP_APP_LIST_PROBE
 import io.github.bilienhancer.core.STORED_EVENT_CTOR
 import io.github.bilienhancer.core.WIDGET_SHOWN
+import io.github.bilienhancer.core.oldWindowStep
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.UsingType
@@ -133,6 +134,16 @@ object Fingerprints {
             }
         }
         put(NewPage.fullMenuLayout.id) { matcher { usingStrings("FullscreenSettingsPanel (") } }
+        put(oldWindowStep.id) {
+            matcher {
+                name("run")
+                invokeMethods {
+                    add { name("getBufferedPosition") }
+                    add { name("setSecondaryProgress") }
+                    add { name("postDelayed") }
+                }
+            }
+        }
         put(NewPage.window.id) {
             matcher {
                 declaredClass { usingStrings("player.miniplayer.destroy.0.click") }
@@ -141,6 +152,8 @@ object Fingerprints {
                 invokeMethods { add { declaredClass("androidx.compose.runtime.MutableState"); name("setValue") } }
             }
         }
+        put(NewPage.windowContent.id) { matcher { usingStrings("miniplayer.MiniPlayerContent (") } }
+        put(NewPage.windowBar.id) { matcher { usingStrings("theseus2.miniplayer.ProgressBar (") } }
         put(NewPage.title.id) { matcher { usingStrings("ugcheadline.HeadlineTitleText (") } }
         put(PlaySpeed.pressSpeed.id) { matcher { androidPressSpeed() } }
         put(PlaySpeed.kmpPressSpeed.id) { matcher { kmpPressSpeed() } }

@@ -14,6 +14,9 @@ internal interface VideoPlayer {
     /** Whether its page builds another one for the next video. */
     val perVideo: Boolean get() = false
 
+    /** Whether it plays in a small window, whose buttons show on the page behind it. */
+    val inWindow: Boolean get() = false
+
     /** Whether the host is done with it for good, where that shows. */
     val isClosed: Boolean get() = false
 

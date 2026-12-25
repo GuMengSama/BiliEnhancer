@@ -34,6 +34,7 @@ internal class SponsorManualPrompt {
         accentColor: Int,
         durationMs: Long = DURATION_MS,
         above: SponsorManualPrompt? = null,
+        atTop: Boolean = false,
         onAction: () -> Unit,
     ): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
@@ -138,10 +139,11 @@ internal class SponsorManualPrompt {
         val params = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL,
         ).apply {
             val lower = above?.shownView?.get()
-            bottomMargin = dp(CONTROLS_CLEARANCE_DP) + if (lower?.parent === root) maxOf(dp(LOWER_PROMPT_MIN_HEIGHT_DP), lower.height) + dp(Spacing.RELATED) else 0
+            val margin = dp(CONTROLS_CLEARANCE_DP) + if (lower?.parent === root) maxOf(dp(LOWER_PROMPT_MIN_HEIGHT_DP), lower.height) + dp(Spacing.RELATED) else 0
+            if (atTop) topMargin = margin else bottomMargin = margin
             marginStart = dp(Spacing.GUTTER)
             marginEnd = dp(Spacing.GUTTER)
         }

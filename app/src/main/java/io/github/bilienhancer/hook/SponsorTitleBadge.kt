@@ -11,10 +11,12 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ReplacementSpan
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.graphics.withTranslation
+import androidx.core.view.allViews
 import io.github.bilienhancer.core.SegmentCategory
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
@@ -36,18 +38,25 @@ internal class SponsorTitleBadge {
         val parent = view.parent as? ViewGroup ?: return false
         return (0 until parent.childCount).any {
             val sibling = parent.getChildAt(it)
-            sibling is ImageView && sibling.id > 0 &&
-                runCatching { sibling.resources.getResourceEntryName(sibling.id) }.getOrNull() == "arrow"
+            sibling is ImageView && nameOf(sibling) == "arrow"
         }
     }
 
     fun update(activity: Activity, enabled: Boolean) {
         if (enabled == (shown[activity] == true)) return
         if (enabled) shown[activity] = true else shown.remove(activity)
-        val view = titles[activity]?.get() ?: return
+        val view = titles[activity]?.get() ?: boundUnseen(activity) ?: return
         val replacement = decorate(view, view.text, enabled) ?: return
         view.text = replacement
     }
+
+    /** The title that got its text while nothing followed it. */
+    private fun boundUnseen(activity: Activity): TextView? =
+        activity.window.decorView.allViews.filterIsInstance<TextView>().firstOrNull { nameOf(it) == "title" && isMainTitle(it) }
+            ?.also { titles[activity] = WeakReference(it) }
+
+    private fun nameOf(view: View): String? =
+        if (view.id > 0) runCatching { view.resources.getResourceEntryName(view.id) }.getOrNull() else null
 
     private fun decorate(view: TextView, text: CharSequence, enabled: Boolean): CharSequence? {
         val badge = (text as? Spanned)?.getSpans(0, text.length, Badge::class.java)?.firstOrNull()

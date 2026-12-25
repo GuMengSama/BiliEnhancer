@@ -81,8 +81,12 @@ class SponsorPlayers(
     @Volatile private var fetchErrorLogged = false
 
     private val newPlayers = NewPageReader(log)
-    private val newWindows = NewPageReader(log)
+    private val newWindows = NewPageReader(log, "small window")
+    private val oldWindows = NewPageReader(log, "small window")
+    private var oldWindow: OldWindow? = null
     private val newBars = NewPageReader(log)
+    private val newWindowBars = NewPageReader(log, "small window")
+    private var newWindowBar: NewWindowBar? = null
     private val composeCanvas by lazy { ComposeCanvas(classLoader) }
     private val marks by lazy { MarkPainter(Resources.getSystem().displayMetrics.density) }
     private val drawnTrack = RectF()
@@ -92,6 +96,17 @@ class SponsorPlayers(
 
     override fun seekBar(bar: Any, container: Any) {
         session(container).attach(bar as View, Track.SEEK_BAR)
+    }
+
+    override fun oldWindow(step: Any) {
+        oldWindows.read {
+            val window = oldWindow ?: OldWindow(classLoader, step.javaClass).also { oldWindow = it }
+            val container = window.container(step) ?: return@read null
+            val session = session(container) { WindowPlayer(OldPlayer(api, it), oldWindows) }
+            val bar = window.bar(step)
+            sessions.values.forEach { if (it !== session) it.detach(bar) }
+            session.attach(bar, Track.LINE)
+        }
     }
 
     override fun progress(step: Any, state: Any) {
@@ -126,12 +141,19 @@ class SponsorPlayers(
         main.postDelayed({ guarded { follow(window, session) } }, WINDOW_STEP_MS)
     }
 
-    /** A page lower in the stack stands still, so the bar belongs to the open player that moved last. */
-    override fun drawn(scope: Any, track: BarTrack?) {
+    override fun windowBar(modifier: Any): Any? = newWindowBars.read {
+        val bar = newWindowBar ?: NewWindowBar(classLoader) { scope -> paint(newWindowBars, scope, null) { it.isOpenWindow } }.also { newWindowBar = it }
+        bar.over(modifier)
+    }
+
+    override fun drawn(scope: Any, track: BarTrack?) = paint(newBars, scope, track) { it.isOpen }
+
+    /** A page lower in the stack stands still, so the bar belongs to the player of [those] that moved last. */
+    private fun paint(reader: NewPageReader, scope: Any, track: BarTrack?, those: (Session) -> Boolean) {
         if (!live()) return
-        val shown = sessions.values.filter { it.isOpen }.maxByOrNull { it.movedAt }?.snapshot ?: return
+        val shown = sessions.values.filter(those).maxByOrNull { it.movedAt }?.snapshot ?: return
         if (shown.isEmpty) return
-        newBars.read {
+        reader.read {
             if (track == null) {
                 composeCanvas.size(scope).let { drawnTrack.set(0f, 0f, it.width, it.height) }
             } else {
@@ -192,10 +214,10 @@ class SponsorPlayers(
         }
     }
 
-    private fun session(container: Any): Session {
+    private fun session(container: Any, player: (Any) -> VideoPlayer = { OldPlayer(api, it) }): Session {
         val core = api.core(container)
         return sessions.getOrPut(core) {
-            Session(OldPlayer(api, container)).also { session ->
+            Session(player(container)).also { session ->
                 api.observe(core) { position, length -> onMain { session.onTick(position, length) } }
                 api.observeSeeks(core) { target -> onMain { session.sought(target) } }
             }
@@ -282,6 +304,9 @@ class SponsorPlayers(
         /** Whether this is a player the new page still uses. */
         val isOpen: Boolean get() = player is NewPlayer && !player.isClosed
 
+        /** Whether this is the new page's small window. */
+        val isOpenWindow: Boolean get() = player is NewWindow && !player.isClosed
+
         /** The new page builds a player for every video. True when it is done with this one. */
         fun endIfClosed(): Boolean {
             if (!player.isClosed) return false
@@ -298,6 +323,11 @@ class SponsorPlayers(
             view.overlay.add(bar)
             view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> bar.setBounds(0, 0, v.width, v.height) }
             bar.setBounds(0, 0, view.width, view.height)
+        }
+
+        /** [view] shows another player from now on. */
+        fun detach(view: View) {
+            if (bars.removeAll { it.get() === view }) view.overlay.clear()
         }
 
         fun hasActivity(activity: Activity): Boolean =
@@ -443,7 +473,7 @@ class SponsorPlayers(
                 skipped(distance)
                 if (report) reportViewed(uuids)
             }
-            val activity = anyActivity()
+            val activity = promptActivity()
             if (!SponsorSkip.showUndo || activity == null) {
                 commit.run()
                 return
@@ -455,6 +485,7 @@ class SponsorPlayers(
                 actionLabel = "撤销",
                 accentColor = category.color,
                 durationMs = UNDO_MS,
+                atTop = player.inWindow,
             ) {
                 guarded {
                     if (seekForReview(current, back.toLong())) main.removeCallbacks(commit)
@@ -464,7 +495,7 @@ class SponsorPlayers(
         }
 
         private fun promptManualSkip(segment: Segment) {
-            val activity = anyActivity()
+            val activity = promptActivity()
             if (activity == null) {
                 anyContext()?.let { Toast.makeText(it, "进入${segment.category.label}片段", Toast.LENGTH_SHORT).show() }
                 return
@@ -479,6 +510,7 @@ class SponsorPlayers(
                 actionLabel = "跳过",
                 accentColor = segment.category.color,
                 above = undoPrompt,
+                atTop = player.inWindow,
             ) {
                 guarded {
                     promptedSegment = null
@@ -509,7 +541,7 @@ class SponsorPlayers(
                 return true
             }
             // Late or manual highlights wait until the current skip/undo button has cleared.
-            val activity = anyActivity() ?: return false
+            val activity = promptActivity() ?: return false
             poiHandledPage = currentPage
             val gen = stateGeneration
             prompt.show(
@@ -518,6 +550,7 @@ class SponsorPlayers(
                 subtitle = SponsorContributor.formatTime(valid.timeMs.toLong()),
                 actionLabel = "空降",
                 accentColor = SegmentCategory.POI_HIGHLIGHT.color,
+                atTop = player.inWindow,
             ) {
                 guarded {
                     if (gen != stateGeneration || !live()) return@guarded
@@ -641,7 +674,17 @@ class SponsorPlayers(
         private fun anyContext(): Context? = contexts().firstOrNull()
 
         private fun anyActivity(): Activity? = contexts().firstNotNullOfOrNull(::unwrapActivity)
+
+        /** Where a button can show: a small window borrows the page behind it, which it has none of over the home screen. */
+        private fun promptActivity(): Activity? = anyActivity() ?: if (player.inWindow) pageOnScreen() else null
     }
+
+    private val topActivity by lazy {
+        runCatching { classLoader.load("com.bilibili.base.BiliContext").publicMethod("topActivity") }.getOrNull()
+    }
+
+    private fun pageOnScreen(): Activity? = runCatching { topActivity?.invoke(null) as Activity? }.getOrNull()
+        ?.takeIf { it.window.decorView.windowVisibility == View.VISIBLE }
 
     private fun logFetchError(t: Throwable) {
         if (fetchErrorLogged) return

@@ -4,6 +4,9 @@ private const val SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.P
 private const val PLAYER_CONTAINER = "tv.danmaku.biliplayerv2.PlayerContainer"
 private const val FUNCTION_WIDGET = "tv.danmaku.biliplayerv2.widget.AbsFunctionWidget"
 
+/** Moves the progress bar of the old page's small window, every second while the window is open. */
+internal val oldWindowStep = MethodRef("com.bilibili.mini.player.common.panel.widget.MiniPlayerProgress\$a", "run")
+
 /** The players of both video pages and their progress bars, which the host side watches and colors. */
 interface Players {
     /** [bar] is a seek bar widget just bound to [container]. */
@@ -12,11 +15,17 @@ interface Players {
     /** True when [widget] is the function widget of the thin progress bar, which now shows. */
     fun functionWidget(widget: Any): Boolean
 
+    /** The old page's small window is about to move its progress bar with [step]. */
+    fun oldWindow(step: Any)
+
     /** The new page's player went one [step] on, to the progress bar state [state]. */
     fun progress(step: Any, state: Any)
 
     /** The new page's small window plays through [session]. */
     fun window(session: Any)
+
+    /** The modifier for that window's progress bar instead of [modifier], null to leave it. */
+    fun windowBar(modifier: Any): Any?
 
     /** The new page drew a progress bar on [scope], with its track at [track], or all over [scope] when null. */
     fun drawn(scope: Any, track: BarTrack?)
@@ -109,8 +118,13 @@ internal val sponsorSkip = Feature(
         Rule.Method(MethodRef(FUNCTION_WIDGET, "onWidgetShow")) { call ->
             if (SponsorSkip.players?.functionWidget(checkNotNull(call.receiver)) == true) Outcome.Watched else Outcome.Proceed
         },
+        Rule.Method(oldWindowStep, optional = true) { call ->
+            SponsorSkip.players?.oldWindow(checkNotNull(call.receiver))
+            Outcome.Watched
+        },
         newPlayerRule { step, state -> SponsorSkip.players?.progress(step, state) },
-        newWindowRule { session -> SponsorSkip.players?.window(session) },
-        newTitleRule { loader, args -> SponsorSkip.players?.titled(loader, args) },
+    ) + newWindowRules(
+        playing = { session -> SponsorSkip.players?.window(session) },
+        marked = { modifier -> SponsorSkip.players?.windowBar(modifier) },
     ) + newBarRules { scope, track -> SponsorSkip.players?.drawn(scope, track) } + videoEntryRules,
 )

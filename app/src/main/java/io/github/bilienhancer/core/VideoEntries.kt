@@ -26,8 +26,12 @@ object VideoEntriesHost {
 /** Android's own method, so it has no fingerprint. */
 internal val SET_TEXT = MethodRef("android.widget.TextView", "setText", listOf("java.lang.CharSequence", "android.widget.TextView\$BufferType"))
 
-/** For every feature with an entry. The old page takes the entries in the description, the new one in its 更多 panel. */
+/**
+ * For every feature with an entry. The old page takes the entries in the description, the new one in its 更多 panel. Both
+ * pages' titles are followed here, so that the badge finds a title that was there before 空降助手 was turned on.
+ */
 internal val videoEntryRules = listOf(
+    newTitleRule { loader, args -> SponsorSkip.players?.titled(loader, args) },
     Rule.Method(SET_TEXT) { call ->
         val text = call.args[0] as? CharSequence
         val rewritten = if (text == null) null else VideoEntriesHost.entries?.rewrite(checkNotNull(call.receiver), text)

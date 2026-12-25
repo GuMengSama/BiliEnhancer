@@ -3,9 +3,15 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -14,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -24,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -118,6 +126,19 @@ class NewPageComposeTest {
             compose.onNodeWithText("视频二", substring = true).assertTextEquals("视频二")
         }
         assertEquals(emptyList<String>(), log.warns)
+    }
+
+    @Test
+    fun theSmallWindowsBarIsDrawnBeforeItsMarks() {
+        val drawn = ArrayList<String>()
+        val bar = NewWindowBar(testLoader) { drawn += "marks" }
+        val modifier = Modifier.height(2.dp)
+        assertEquals("the bar does not count as changed", bar.over(modifier), bar.over(modifier))
+        onPage({ Box(bar.over(modifier) as Modifier) { Spacer(Modifier.size(2.dp).drawBehind { drawn += "bar" }) } }) { page ->
+            drawn.clear()
+            page.window.decorView.draw(Canvas(Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)))
+            assertEquals(listOf("bar", "marks"), drawn.take(2))
+        }
     }
 
     private val layout = Class.forName("io.github.bilienhancer.fakehost.FakeFullMenuKt")

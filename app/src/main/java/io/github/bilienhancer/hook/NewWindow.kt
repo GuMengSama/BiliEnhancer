@@ -23,6 +23,8 @@ internal class NewWindow(session: Any, private val reader: NewPageReader) : Vide
 
     override val isClosed: Boolean get() = live == null
 
+    override val inWindow get() = true
+
     /** No page of its own to show anything on. */
     override val context: Context? get() = ReportSender.currentApplication()
 
@@ -98,4 +100,21 @@ internal class NewWindow(session: Any, private val reader: NewPageReader) : Vide
         /** `aid+cid` */
         val KEY = Regex("""(\d+)\+(\d+)""")
     }
+}
+
+/** The progress bar of that window, which Compose lays out from boxes. [draw] gets the scope to draw over them on. */
+internal class NewWindowBar(loader: ClassLoader, draw: (scope: Any) -> Unit) {
+    private val compose = HostCompose(loader)
+    private val drawContent = loader.load("androidx.compose.ui.graphics.drawscope.ContentDrawScope").publicMethod("drawContent")
+    private val drawWithContent =
+        loader.load("androidx.compose.ui.draw.DrawModifierKt").publicMethod("drawWithContent", compose.modifierType, compose.function(1))
+
+    /** The same one every time, or the bar would count as changed. */
+    private val drawn = compose.lambda(1) { (scope) ->
+        drawContent.callHost(scope)
+        draw(scope!!)
+    }
+
+    /** The [modifier] of the bar, to give it instead. */
+    fun over(modifier: Any): Any = drawWithContent.callHost(null, modifier, drawn)!!
 }
