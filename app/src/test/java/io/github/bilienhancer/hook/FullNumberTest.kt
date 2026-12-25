@@ -205,4 +205,67 @@ class FullNumberTest {
         val searchAfter = rig.router.applyMoss(SEARCH_BY_TYPE, searchByType)
         assertEquals("88888", ProtoMessage.parse(searchAfter).messages(6).single().message(54)!!.string(16))
     }
+
+    @Test
+    fun aiRelateAsyncExpandsAbbreviatedStatsAndPreservesPlaytime() {
+        fun statInfo(value: Long, text: String, icon: String? = null) = proto {
+            varint(Viewunite.StatInfo.VALUE, value)
+            string(Viewunite.StatInfo.TEXT, text)
+            string(Viewunite.StatInfo.PURE_TEXT, "$text 观看")
+            if (icon != null) string(Viewunite.StatInfo.ICON, icon)
+        }
+        val asyncReply = proto {
+            message(Viewunite.AIRelateAsyncReply.MODULE) {
+                message(Viewunite.AsyncModule.MODULES) {
+                    message(Viewunite.Module.RELATES) {
+                        message(Viewunite.Relates.CARDS) {
+                            message(Viewunite.RelateCard.AV) {
+                                message(Viewunite.RelateAvCard.STAT) {
+                                    message(Viewunite.Stat.VT, statInfo(12_345L, "1.2万"))
+                                    message(Viewunite.Stat.DANMAKU, statInfo(67_890L, "6.7万"))
+                                }
+                            }
+                        }
+                        message(Viewunite.Relates.CARDS) {
+                            message(Viewunite.RelateCard.BANGUMI_AV) {
+                                message(Viewunite.RelateBangumiAvCard.STAT) {
+                                    message(Viewunite.Stat.VT, statInfo(23_456L, "2.3万"))
+                                }
+                            }
+                        }
+                        message(Viewunite.Relates.CARDS) {
+                            message(Viewunite.RelateCard.AV) {
+                                message(Viewunite.RelateAvCard.STAT) {
+                                    message(Viewunite.Stat.VT, statInfo(99_999L, "9.9万", Viewunite.StatInfo.PLAYTIME_ICON))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val after = rig.router.applyMoss("$VIEW_SERVICE/AIRelateAsync", asyncReply)
+        val cards = ProtoMessage.parse(after)
+            .message(Viewunite.AIRelateAsyncReply.MODULE)!!
+            .messages(Viewunite.AsyncModule.MODULES).single()
+            .message(Viewunite.Module.RELATES)!!
+            .messages(Viewunite.Relates.CARDS)
+
+        val avStat = cards[0].message(Viewunite.RelateCard.AV)!!.message(Viewunite.RelateAvCard.STAT)!!
+        assertEquals("12345", avStat.message(Viewunite.Stat.VT)!!.string(Viewunite.StatInfo.TEXT))
+        assertEquals("12345 观看", avStat.message(Viewunite.Stat.VT)!!.string(Viewunite.StatInfo.PURE_TEXT))
+        assertEquals("67890", avStat.message(Viewunite.Stat.DANMAKU)!!.string(Viewunite.StatInfo.TEXT))
+        assertEquals(
+            "23456",
+            cards[1].message(Viewunite.RelateCard.BANGUMI_AV)!!.message(Viewunite.RelateBangumiAvCard.STAT)!!
+                .message(Viewunite.Stat.VT)!!.string(Viewunite.StatInfo.TEXT),
+        )
+        assertEquals(
+            "9.9万",
+            cards[2].message(Viewunite.RelateCard.AV)!!.message(Viewunite.RelateAvCard.STAT)!!
+                .message(Viewunite.Stat.VT)!!.string(Viewunite.StatInfo.TEXT),
+        )
+        assertSame(after, rig.router.applyMoss("$VIEW_SERVICE/AIRelateAsync", after))
+    }
 }

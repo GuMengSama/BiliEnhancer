@@ -81,6 +81,10 @@ private fun editViewEndPage(reply: ProtoMessage) {
         .forEach(::rewriteRelateCard)
 }
 
+private fun editAsync(reply: ProtoMessage) {
+    asyncRelates(reply).forEach { it.forEach(::rewriteRelateCard) }
+}
+
 private fun editSearch(reply: ProtoMessage, itemsField: Int) {
     for (item in reply.messages(itemsField)) {
         for (spec in SEARCH_CARD_SPECS) {
@@ -111,6 +115,7 @@ internal val fullNumber = Feature(
         Rule.Moss("${Viewunite.SERVICE}/View") { ProtoMessage.edit(it, ::editView) },
         Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { ProtoMessage.edit(it, ::editRelatesFeed) },
         Rule.Moss("${Viewunite.SERVICE}/ViewEndPage") { ProtoMessage.edit(it, ::editViewEndPage) },
+        Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { ProtoMessage.edit(it, ::editAsync) },
         Rule.Moss("$SEARCH_SERVICE/SearchAll") { bytes -> ProtoMessage.edit(bytes) { editSearch(it, SEARCH_ALL_ITEMS) } },
         Rule.Moss("$SEARCH_SERVICE/SearchByType") { bytes -> ProtoMessage.edit(bytes) { editSearch(it, SEARCH_BY_TYPE_ITEMS) } },
     ),
