@@ -817,20 +817,24 @@ internal object SponsorDialogs {
             if (extraWarning != null) append("\n\n").append(extraWarning)
         }
         val appContext = activity.applicationContext
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle("更换私人 ID")
             .setMessage(message)
             .setNegativeButton("取消", null)
-            .setNeutralButton("复制旧 ID") { _, _ ->
-                copyText(appContext, currentId, "已复制私人 ID，请妥善保存", sensitive = true)
-            }
+            .setNeutralButton("复制旧 ID", null)
             .setPositiveButton("确认更换") { _, _ ->
                 userIdStore.save(appContext, newId) { saved, reason ->
                     val text = if (saved) "私人 ID 已更换" else "保存失败：${redactUserText(reason, newId).ifBlank { "未知原因" }}"
                     Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
                 }
             }
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                copyText(appContext, currentId, "已复制私人 ID，请妥善保存", sensitive = true)
+            }
+        }
+        dialog.show()
     }
 
     private fun safeDismiss(activity: Activity, dialog: AlertDialog) {

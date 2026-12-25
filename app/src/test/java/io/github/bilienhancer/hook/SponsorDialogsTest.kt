@@ -3,10 +3,13 @@ package io.github.bilienhancer.hook
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 import io.github.bilienhancer.core.Bvid
 import io.github.bilienhancer.core.HttpReply
@@ -15,6 +18,7 @@ import io.github.bilienhancer.core.RawSegment
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.VideoPage
+import io.github.bilienhancer.core.Write
 import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -176,5 +180,48 @@ class SponsorDialogsTest {
         assertTrue(texts.any { it == "惊吓片段 · 静音（按跳过处理）" })
         assertTrue(texts.any { it == "恰饭 · 静音（不支持，已忽略）" })
         dialog.dismiss()
+    }
+
+    @Test
+    fun copyOldIdKeepsConfirmationOpenWithoutChangingIdOrLosingNewId() {
+        val oldId = "a".repeat(36)
+        val typedNewId = "b".repeat(36)
+        SponsorDialogs.testApi = fakeApi { _, _ ->
+            HttpReply(200, """{"userName":"alice","segmentCount":1,"viewCount":2,"minutesSaved":1.0,"vip":false,"warnings":0,"warningReason":"","banned":false}""")
+        }
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val log = RecordingLogger()
+        val writes = ArrayList<Write>()
+        val writer = ConfigWriter(log, { writes += it; PutResult(true) }, Executor { it.run() }, Executor { it.run() })
+        val userIdStore = SponsorUserIdStore(writer, log, remoteConnected = { true }, readRemote = { oldId })
+
+        SponsorDialogs.showAccount(activity, userIdStore, log)
+        shadowOf(Looper.getMainLooper()).idle()
+        val accountDialog = ShadowAlertDialog.getLatestAlertDialog()
+        shadowOf(accountDialog).clickOnItem(3) // 更换私人 ID
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val changeDialog = ShadowAlertDialog.getLatestAlertDialog()
+        val input = allViews(changeDialog.window!!.decorView).filterIsInstance<EditText>().single()
+        input.setText(typedNewId)
+        changeDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val confirmDialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(confirmDialog.isShowing)
+        confirmDialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick() // 复制旧 ID
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("dialog must stay open after copying old id", confirmDialog.isShowing)
+        assertEquals(oldId, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        assertTrue("private id must not change on copy", writes.isEmpty())
+        assertEquals(oldId, userIdStore.resolve(activity))
+
+        confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() // 确认更换
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(confirmDialog.isShowing)
+        assertEquals(typedNewId, (writes.single() as Write.Text).text)
+        assertEquals(typedNewId, userIdStore.resolve(activity))
     }
 }
