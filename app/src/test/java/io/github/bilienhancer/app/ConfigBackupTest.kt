@@ -28,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -72,6 +73,7 @@ class ConfigBackupTest {
             waitFor("the import is asked about") { asking() }
             page.onActivity { assertFalse(server in textOf(it)) }
 
+            RuntimeEnvironment.setQualifiers("w914dp-h411dp-land")
             page.recreate()
             waitFor("the import is asked about again") { asking() }
             compose.onNodeWithText("导入").performClick()

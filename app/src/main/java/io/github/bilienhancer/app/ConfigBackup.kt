@@ -195,6 +195,11 @@ internal fun BackupCard(backup: ConfigBackup, enabled: Boolean) {
             onClick = backup::import,
         )
     }
+}
+
+/** Belongs outside a lazy list: rotation can scroll the item that would hold it off the screen, and the dialog with it. */
+@Composable
+internal fun ImportDialog(backup: ConfigBackup) {
     val pending = backup.pending
     OverlayDialog(
         show = pending != null,

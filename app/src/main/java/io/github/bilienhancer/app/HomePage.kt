@@ -128,6 +128,7 @@ internal fun HomePage(
                 }
             }
         }
+        ImportDialog(backup)
     }
 }
 
