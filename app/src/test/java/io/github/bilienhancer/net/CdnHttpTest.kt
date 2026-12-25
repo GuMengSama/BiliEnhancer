@@ -2,11 +2,13 @@ package io.github.bilienhancer.net
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -80,6 +82,42 @@ class CdnHttpTest {
 
         assertNull(probe.fastest(listOf(moved, refused, whole, "not a url"), SAMPLE, 5_000))
         assertEquals("the redirect is not followed", 1L, target.count)
+    }
+
+    @Test
+    fun noMoreThanTheSampleIsReadFromANodeThatSendsTheWholeFile() {
+        val sent = AtomicLong()
+        val ended = CountDownLatch(1)
+        val file = 256L * 1024 * 1024
+        val url = on("/file") {
+            sendResponseHeaders(206, file)
+            try {
+                repeat((file / SAMPLE).toInt()) {
+                    responseBody.write(ByteArray(SAMPLE))
+                    sent.addAndGet(SAMPLE.toLong())
+                }
+            } catch (_: IOException) {
+                // The probe hung up.
+            } finally {
+                ended.countDown()
+            }
+        }
+
+        assertEquals(url, probe.fastest(listOf(url), SAMPLE, 15_000))
+        assertTrue(ended.await(20, TimeUnit.SECONDS))
+        assertTrue("only what the sockets buffer goes out beyond it: ${sent.get()}", sent.get() < file / 8)
+    }
+
+    @Test
+    fun aSampleOfUnknownLengthCountsWhenItIsWhole() {
+        fun chunked(path: String, size: Int) = on(path) {
+            sendResponseHeaders(206, 0)
+            responseBody.use { it.write(ByteArray(size)) }
+        }
+        val whole = chunked("/whole", SAMPLE)
+
+        assertEquals(whole, probe.fastest(listOf(whole), SAMPLE, 15_000))
+        assertNull(probe.fastest(listOf(chunked("/part", SAMPLE - 1)), SAMPLE, 5_000))
     }
 
     @Test

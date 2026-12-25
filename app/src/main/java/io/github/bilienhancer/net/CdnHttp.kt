@@ -34,7 +34,7 @@ class CdnHttp : CdnProbe {
         return null
     }
 
-    /** Whether the first [bytes] of [url], or all of a shorter file, arrive before the race is [over]. */
+    /** Whether the first [bytes] of [url], or all of a shorter file, arrive before the race is [over]. Reads no more than that. */
     private fun delivers(url: String, bytes: Int, timeoutMs: Long, over: AtomicBoolean): Boolean {
         var connection: HttpURLConnection? = null
         return try {
@@ -49,16 +49,17 @@ class CdnHttp : CdnProbe {
             open.setRequestProperty("User-Agent", USER_AGENT)
             open.setRequestProperty("Accept-Encoding", "identity")
             open.setRequestProperty("Range", "bytes=0-${bytes - 1}")
-            open.responseCode == HttpURLConnection.HTTP_PARTIAL && open.inputStream.use { input ->
-                val buffer = ByteArray(16 * 1024)
-                var total = 0L
-                while (!over.get()) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    total += n
-                }
-                total > 0 && total == open.contentLengthLong
+            if (open.responseCode != HttpURLConnection.HTTP_PARTIAL) return false
+            // Not closed here, as that could read on, to keep the connection for reuse.
+            val input = open.inputStream
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (total < bytes && !over.get()) {
+                val n = input.read(buffer, 0, minOf(buffer.size, bytes - total))
+                if (n < 0) break
+                total += n
             }
+            total == bytes || total > 0 && total.toLong() == open.contentLengthLong
         } catch (_: Throwable) {
             false
         } finally {
