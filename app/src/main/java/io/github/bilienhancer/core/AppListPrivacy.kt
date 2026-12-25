@@ -9,6 +9,9 @@ private const val STARTUP_APP_LIST_EVENT = "main.startup.applist.sys"
 /** The Neurons event each sign-in sends every user-installed package under, encrypted, as `applist`. */
 private const val LOGIN_APP_LIST_EVENT = "main.login.applist.sys"
 
+/** The Neurons event the device fingerprint sends, unencrypted, with every package it read at a cold start. */
+private const val FINGERPRINT_APP_LIST_EVENT = "privacy.applist"
+
 /** The header that carries up to 100 encrypted packages on the first feed request after an install or an update. */
 private const val APP_LIST_HEADER = "AppList"
 
@@ -33,10 +36,17 @@ internal val APP_LIST_UPLOAD = MethodRef(
 
 internal val ADD_HEADER = MethodRef("okhttp3.Request\$Builder", "addHeader", listOf("java.lang.String", "java.lang.String"))
 
+internal val NEURONS_TRACK = MethodRef(
+    "com.bilibili.lib.neuron.api.Neurons", "trackT",
+    listOf("boolean", "java.lang.String", "java.util.Map", "int", "kotlin.jvm.functions.Function0"),
+)
+
 private val APP_LIST_KEYS = mapOf(
     AD_APP_LIST_EVENT to setOf("applist", "cnt", "count"),
     STARTUP_APP_LIST_EVENT to setOf("applist"),
     LOGIN_APP_LIST_EVENT to setOf("applist"),
+    FINGERPRINT_APP_LIST_EVENT to
+        setOf("from_appinfo_sys", "from_appinfo_app", "from_appinfo_queryIntent", "from_appinfo_query_missing"),
 )
 
 private val APP_LIST_REPORTS = setOf(STARTUP_APP_LIST_EVENT, LOGIN_APP_LIST_EVENT)
@@ -48,10 +58,11 @@ internal fun withoutAppList(event: Any?, extras: Any?): Map<*, *>? {
 }
 
 /**
- * [INSTALLED_APPS] answers an empty list, so no report has a package to send. The reports would still go out and say
- * the device has no apps, so each is also stopped: the startup probe is never scheduled and its day mark stays, both
- * events are dropped, the header is left off, and [APP_LIST_UPLOAD] answers null, which its caller takes for a reply
- * without a trace ID: it saves its day mark and does not retry. Both queues are filtered for rows saved earlier.
+ * [INSTALLED_APPS] answers an empty list, so its reports have no package to send. They would still go out and say the
+ * device has no apps, so each is also stopped: the startup probe is never scheduled and its day mark stays, both events
+ * are dropped, the header is left off, and [APP_LIST_UPLOAD] answers null, which its caller takes for a reply
+ * without a trace ID: it saves its day mark and does not retry. The device fingerprint reads the packages another way and
+ * keeps the few it holds itself, as account risk control needs them; only its [FINGERPRINT_APP_LIST_EVENT] is dropped. Both queues are filtered for rows saved earlier.
  */
 internal val appListPrivacyRules = listOf(
     Rule.Method(INSTALLED_APPS) { Outcome.Return(emptyList<Any>()) },
@@ -70,6 +81,11 @@ internal val appListPrivacyRules = listOf(
     // Every shorter `report` ends here. A launch task scheduled before the switch was enabled may still fire.
     Rule.Method(NEURONS_REPORT_FULL, optional = true) { call ->
         if (call.args[2] !in APP_LIST_REPORTS) return@Method Outcome.Proceed
+        Blocked.add(1)
+        Outcome.Return(null)
+    },
+    Rule.Method(NEURONS_TRACK, optional = true) { call ->
+        if (call.args[1] != FINGERPRINT_APP_LIST_EVENT) return@Method Outcome.Proceed
         Blocked.add(1)
         Outcome.Return(null)
     },

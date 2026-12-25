@@ -108,4 +108,15 @@ class AppListPrivacyTest {
         assertEquals(Outcome.Return(null) to 0L, line("ad-applist", "U2FsdGVkX1%2Bencrypted"))
         assertEquals(Outcome.Proceed to 0L, line("GAd", "[GAdReport] installed"))
     }
+
+    @Test
+    fun theFingerprintsPackageReportStopsAndItsQueuedRowsLoseThePackages() {
+        val extras = mapOf("from_appinfo_sys" to "[com.android.settings]", "from_appinfo_app" to "[com.tencent.mm]",
+            "from_appinfo_queryIntent" to "[com.tencent.mm]", "from_appinfo_query_missing" to "[]", "oem_runtime_permission" to "false")
+        fun track(event: String) = rule("trackT").run(Call(listOf(false, event, extras, 1, null), Void.TYPE))
+
+        assertEquals(Outcome.Return(null) to 1L, track("privacy.applist"))
+        assertEquals(Outcome.Proceed to 0L, track("infra.setup"))
+        assertEquals(mapOf("oem_runtime_permission" to "false"), withoutAppList("privacy.applist", extras))
+    }
 }

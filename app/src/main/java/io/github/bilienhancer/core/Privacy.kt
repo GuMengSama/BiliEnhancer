@@ -104,6 +104,24 @@ private val PAGE_WORD_KEYS = mapOf(
  */
 private val SERVER_WORD_MODULES = listOf("sug-", "default-word.", "search-hot.", "search-recommend.")
 
+/** The live room's events. One opened from a search result has the searched word as its `launch_id`, else an unrelated ID. */
+private const val LIVE_PAGES = "live."
+
+/** The words taken out of the search pages' events in this process, which tell the two kinds of `launch_id` apart. */
+private object SearchedWords {
+    private const val MAX = 64
+    private val words = LinkedHashSet<Any>()
+
+    @Synchronized fun add(word: Any?) {
+        if (word == null || word == "") return
+        words.remove(word)
+        words.add(word)
+        if (words.size > MAX) words.remove(words.first())
+    }
+
+    @Synchronized operator fun contains(word: Any?): Boolean = word in words
+}
+
 /** The key the suggestion entries' events carry the search box text under. */
 private const val SEARCHBOX_CONTENT = "searchbox_content"
 
@@ -112,16 +130,21 @@ private const val DEFAULT_WORD_TYPE = "default_word_type"
 
 /**
  * The extras of a search page event without the user's words: `searchbox_content` on every one, and `query` and the
- * page's own key unless they hold a word the server offered ([SERVER_WORD_MODULES], [DEFAULT_WORD_TYPE]). Null when
- * there is nothing to take out.
+ * page's own key unless they hold a word the server offered ([SERVER_WORD_MODULES], [DEFAULT_WORD_TYPE]). A live room's
+ * event loses a `launch_id` that is one of [SearchedWords]. Null when there is nothing to take out.
  */
 internal fun withoutSearchInput(event: Any?, extras: Any?): Map<*, *>? {
     if (event !is String || extras !is Map<*, *>) return null
-    val page = SEARCH_PAGES.firstOrNull(event::startsWith) ?: return null
+    val page = SEARCH_PAGES.firstOrNull(event::startsWith)
+    if (page == null) {
+        if (!event.startsWith(LIVE_PAGES) || extras["launch_id"] !in SearchedWords) return null
+        return LinkedHashMap(extras).apply { remove("launch_id") }
+    }
     val module = event.substring(page.length)
     val userQuery = DEFAULT_WORD_TYPE !in extras && SERVER_WORD_MODULES.none(module::startsWith)
     val dropped = extras.keys.filter { it == SEARCHBOX_CONTENT || (userQuery && (it == "query" || it == PAGE_WORD_KEYS[page])) }
     if (dropped.isEmpty()) return null
+    dropped.forEach { SearchedWords.add(extras[it]) }
     return LinkedHashMap(extras).apply { dropped.forEach(::remove) }
 }
 

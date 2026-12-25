@@ -203,6 +203,19 @@ class PrivacyTest {
     }
 
     @Test
+    fun aLiveRoomOpenedFromASearchResultLosesTheSearchedWordAndKeepsOtherLaunchIds() {
+        val room = "live.live-room-detail.player.0.click"
+        withoutSearchInput("search.search-result.search-card.all.show", mapOf("query" to "主搜索的词"))
+        withoutSearchInput("live.live-search-result.subtab.card.show", mapOf("launch_id" to "直播搜索的词"))
+
+        for (word in listOf("主搜索的词", "直播搜索的词")) {
+            assertEquals(mapOf("room_id" to "1"), withoutSearchInput(room, mapOf("launch_id" to word, "room_id" to "1")))
+        }
+        assertNull(withoutSearchInput(room, mapOf("launch_id" to "1000229", "room_id" to "1")))
+        assertNull(withoutSearchInput(room, mapOf("room_id" to "1")))
+    }
+
+    @Test
     fun theHistorySearchPageViewLosesTheSearchedWord() {
         fun args(extras: Map<String, String>) = listOf(false, "main.my-history-search-result.0.0.pv", "0.0.0.0.pv", 0, 0L, extras, 1L, 1L, "page")
 
