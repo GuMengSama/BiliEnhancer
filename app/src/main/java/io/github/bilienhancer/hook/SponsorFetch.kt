@@ -5,6 +5,7 @@ import io.github.bilienhancer.core.HedgeAction
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Reply
 import io.github.bilienhancer.core.ServerRotation
+import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorBlock
 import io.github.bilienhancer.core.VideoPage
 import java.io.ByteArrayOutputStream
@@ -21,15 +22,17 @@ import java.util.concurrent.TimeUnit
  * Blocks, so never call it on the main thread.
  */
 internal object SponsorFetch {
-    private const val TIMEOUT_MS = 5_000
-    private const val MAX_BYTES = 1 shl 20
-    private const val MAX_DRAIN_BYTES = 4 * 1024
-    private const val MAX_IN_FLIGHT = 3
-    private const val MAX_ATTEMPTS = 6
-    private const val HEDGE_MS = 1_500L
+    private val default = SponsorFetcher()
 
-    private val rotation = ServerRotation(SponsorBlock.SERVERS)
-    private val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
+    fun get(bvid: String, page: VideoPage, log: Logger): String = default.get(bvid, page, log)
+}
+
+internal class SponsorFetcher(
+    servers: List<String> = SponsorBlock.SERVERS,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val hedgeMs: Long = HEDGE_MS,
+) {
+    private val rotation = ServerRotation(servers)
 
     /**
      * The bucket entries for the requested video, or `[]` when the video is absent. Starts with the healthiest preferred server and hedges up to
@@ -38,7 +41,7 @@ internal object SponsorFetch {
      * all attempted servers fail.
      */
     fun get(bvid: String, page: VideoPage, log: Logger): String {
-        val candidates = rotation.order().take(MAX_ATTEMPTS)
+        val candidates = rotation.order(clock()).take(MAX_ATTEMPTS)
         val hedge = Hedge(candidates, maxInFlight = MAX_IN_FLIGHT)
         val replies = LinkedBlockingQueue<Pair<String, Reply>>()
         val active = HashMap<String, Attempt>()
@@ -52,7 +55,7 @@ internal object SponsorFetch {
                         val attempt = Attempt(SponsorBlock.url(server, bvid), bvid, page)
                         active[server] = attempt
                         pool.execute { replies.put(server to attempt.run()) }
-                        deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
+                        deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(hedgeMs)
                     }
                     is HedgeAction.Done -> {
                         if (action.server != candidates.first()) log.info("sponsor: server ${action.server}")
@@ -64,14 +67,14 @@ internal object SponsorFetch {
                 }
                 val reply = replies.poll(maxOf(deadline - System.nanoTime(), 0), TimeUnit.NANOSECONDS)
                 if (reply == null) {
-                    deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEDGE_MS)
+                    deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(hedgeMs)
                     action = hedge.hedgeTimer()
                 } else {
                     val (server, outcome) = reply
                     active.remove(server)
                     when (outcome) {
                         is Reply.Failed -> {
-                            rotation.failed(server)
+                            rotation.failed(server, clock())
                             log.info("sponsor: $server failed (${outcome.error.message})")
                         }
                         is Reply.Found, is Reply.NoMatch, Reply.Empty -> rotation.worked(server, prefer = false)
@@ -101,6 +104,7 @@ internal object SponsorFetch {
                 conn.connectTimeout = TIMEOUT_MS
                 conn.readTimeout = TIMEOUT_MS
                 conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("User-Agent", SponsorApi.DEFAULT_USER_AGENT)
                 val code = conn.responseCode
                 var drained = true
                 val reply = when (code) {
@@ -133,33 +137,44 @@ internal object SponsorFetch {
         }
     }
 
-    private fun read(input: InputStream): String {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            out.write(buffer, 0, n)
-            if (out.size() > MAX_BYTES) throw IOException("reply over $MAX_BYTES bytes")
-        }
-        return out.toString(Charsets.UTF_8.name())
-    }
+    private companion object {
+        const val TIMEOUT_MS = 5_000
+        const val MAX_BYTES = 1 shl 20
+        const val MAX_DRAIN_BYTES = 4 * 1024
+        const val MAX_IN_FLIGHT = 3
+        const val MAX_ATTEMPTS = 6
+        const val HEDGE_MS = 1_500L
 
-    private fun drainSmall(stream: InputStream?): Boolean {
-        if (stream == null) return true
-        return try {
-            stream.use { input ->
-                val buffer = ByteArray(1024)
-                var total = 0
-                while (total <= MAX_DRAIN_BYTES) {
-                    val n = input.read(buffer)
-                    if (n < 0) return true
-                    total += n
+        val pool = Executors.newCachedThreadPool { task -> Thread(task, "sponsor-fetch").apply { isDaemon = true } }
+
+        fun read(input: InputStream): String {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                if (out.size() > MAX_BYTES) throw IOException("reply over $MAX_BYTES bytes")
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
+
+        fun drainSmall(stream: InputStream?): Boolean {
+            if (stream == null) return true
+            return try {
+                stream.use { input ->
+                    val buffer = ByteArray(1024)
+                    var total = 0
+                    while (total <= MAX_DRAIN_BYTES) {
+                        val n = input.read(buffer)
+                        if (n < 0) return true
+                        total += n
+                    }
+                    false
                 }
+            } catch (_: IOException) {
                 false
             }
-        } catch (_: IOException) {
-            false
         }
     }
 }
