@@ -456,8 +456,148 @@ class VideoToolsTest {
         )
         val opt = VideoToolsCodec.optionsFromCaptured(play).single()
         assertTrue(opt.audioUrls.isEmpty())
+        assertEquals(DownloadAudioState.UNSUPPORTED_FORMAT, opt.audioState)
         assertEquals("无兼容 AAC 音轨（仅视频）", opt.audioLabel)
         assertEquals(0L, opt.audioBandwidth)
+        assertTrue(VideoToolsCodec.formatDownloadAudioHint(opt, "Download/BiliEnhancer/").contains("无声音"))
+        assertTrue(VideoToolsCodec.formatDownloadAudioHint(opt, "Download/BiliEnhancer/").contains("格式"))
+
+        val silentPlay = playInfo(videos = listOf(video(80, "https://v80.m4s")), audios = emptyList())
+        val silentOpt = VideoToolsCodec.optionsFromCaptured(silentPlay).single()
+        assertEquals(DownloadAudioState.NO_AUDIO, silentOpt.audioState)
+        assertEquals("无音轨", silentOpt.audioLabel)
+        val silentHint = VideoToolsCodec.formatDownloadAudioHint(silentOpt, "Download/BiliEnhancer/")
+        assertTrue(silentHint.contains("无独立音轨"))
+        assertTrue(silentHint.contains("无声音"))
+    }
+
+    @Test
+    fun playUrlOptionsDistinguishNoAudioFromUnsupportedDolbyOrFlacAudio() {
+        val dolbyOnlyJson = """
+            {"code":0,"data":{"dash":{"duration":60,
+              "video":[{"id":80,"codecid":12,"bandwidth":3000000,"baseUrl":"https://v80.m4s"}],
+              "audio":[],
+              "dolby":{"type":2,"audio":[{"id":30250,"bandwidth":640000,"baseUrl":"https://dolby.m4s"}]}}}}
+        """.trimIndent()
+        val dolbyOpt = VideoToolsCodec.parsePlayUrlOptions(dolbyOnlyJson).getOrThrow().single()
+        assertTrue(dolbyOpt.audioUrls.isEmpty())
+        assertEquals(DownloadAudioState.UNSUPPORTED_FORMAT, dolbyOpt.audioState)
+        assertEquals("无兼容 AAC 音轨（仅视频）", dolbyOpt.audioLabel)
+
+        val flacOnlyJson = """
+            {"code":0,"data":{"dash":{"duration":60,
+              "video":[{"id":80,"codecid":12,"bandwidth":3000000,"baseUrl":"https://v80.m4s"}],
+              "flac":{"display":true,"audio":{"id":30251,"bandwidth":1400000,"baseUrl":"https://flac.m4s"}}}}}
+        """.trimIndent()
+        val flacOpt = VideoToolsCodec.parsePlayUrlOptions(flacOnlyJson).getOrThrow().single()
+        assertEquals(DownloadAudioState.UNSUPPORTED_FORMAT, flacOpt.audioState)
+
+        val noAudioJson = """
+            {"code":0,"data":{"dash":{"duration":60,
+              "video":[{"id":80,"codecid":12,"bandwidth":3000000,"baseUrl":"https://v80.m4s"}],
+              "audio":[]}}}
+        """.trimIndent()
+        val noAudioOpt = VideoToolsCodec.parsePlayUrlOptions(noAudioJson).getOrThrow().single()
+        assertEquals(DownloadAudioState.NO_AUDIO, noAudioOpt.audioState)
+        assertEquals("无音轨", noAudioOpt.audioLabel)
+    }
+
+    @Test
+    fun multiPartMetaAndFileNamesCarryPartNumberAndTitleWithinFilesystemLimits() {
+        val webJson = """
+            {"code":0,"data":{
+              "aid":170001,"cid":101,"bvid":"BV1xx411c7mD","title":"系列教程","pic":"http://i0.hdslb.com/a.jpg",
+              "owner":{"mid":99},
+              "pages":[
+                {"cid":101,"page":1,"part":"第一章：准备"},
+                {"cid":202,"page":2,"part":"第二章/实战?"}
+              ]}}
+        """.trimIndent()
+        val webMeta = VideoToolsCodec.parseWebViewMeta(webJson)!!
+        assertEquals(2, webMeta.parts.size)
+        val part2 = webMeta.multiPartFor(202L)!!
+        assertEquals(2, part2.page)
+        assertEquals("第二章/实战?", part2.part)
+        assertEquals("P2 · 第二章/实战?", VideoToolsCodec.formatPartLabel(part2.page, part2.part))
+
+        // ViewReply protobuf also parses ViewUgcAny.pages; single-part videos return null from multiPartFor.
+        val realSingle = VideoToolsCodec.parseViewReply(fixture("moss/bilibili.app.viewunite.v1.View_View/plain-1.bin"))!!
+        assertEquals(1, realSingle.parts.size)
+        assertNull(realSingle.multiPartFor(realSingle.cid))
+
+        val multiProto = ProtoMessage.build { reply ->
+            reply.addMessage(Viewunite.ViewReply.ARC, ProtoMessage.build { arc ->
+                arc.setVarint(Viewunite.Arc.AID, 170001L)
+                arc.setVarint(Viewunite.Arc.CID, 101L)
+                arc.setString(Viewunite.Arc.BVID, "BV1xx411c7mD")
+                arc.setString(Viewunite.Arc.TITLE, "多P合集")
+            })
+            reply.addMessage(Viewunite.ViewReply.SUPPLEMENT, ProtoMessage.build { any ->
+                any.setString(Playerunite.AnyMessage.TYPE_URL, "type.googleapis.com/bilibili.app.viewunite.ugcanymodel.ViewUgcAny")
+                any.addMessage(Playerunite.AnyMessage.VALUE, ProtoMessage.build { ugc ->
+                    ugc.addMessage(5, ProtoMessage.build { p -> p.setVarint(1, 101L); p.setString(2, "上集") })
+                    ugc.addMessage(5, ProtoMessage.build { p -> p.setVarint(1, 202L); p.setString(2, "下集") })
+                })
+            })
+        }
+        val protoMeta = VideoToolsCodec.parseViewReply(multiProto)!!
+        assertEquals(VideoPartInfo(202L, 2, "下集"), protoMeta.multiPartFor(202L))
+
+        // Single-part names stay identical; multi-part names include part number and sanitized part title.
+        assertEquals(
+            "系列教程_BV1xx411c7mD_1080P_HEVC.mp4",
+            VideoToolsCodec.buildExportFileName("系列教程", "BV1xx411c7mD", 80, 12),
+        )
+        assertEquals(
+            "系列教程_P2_第二章_实战_BV1xx411c7mD_1080P_HEVC.mp4",
+            VideoToolsCodec.buildExportFileName("系列教程", "BV1xx411c7mD", 80, 12, part2.page, part2.part),
+        )
+        assertEquals(
+            "系列教程_P2_BV1xx411c7mD_1080P_HEVC.mp4",
+            VideoToolsCodec.buildExportFileName("系列教程", "BV1xx411c7mD", 80, 12, 2, ""),
+        )
+        // Very long CJK/emoji title + part title stays valid and well under Android's 255-byte filename limit.
+        val longName = VideoToolsCodec.buildExportFileName(
+            title = "很长的中文标题".repeat(20) + "😀".repeat(20),
+            bvid = "BV1xx411c7mD",
+            qn = 127,
+            codecId = 12,
+            partNumber = 123,
+            partTitle = "超长分P名称/非法:字符?".repeat(15),
+        )
+        assertTrue(longName.endsWith("_BV1xx411c7mD_8K_HEVC.mp4"))
+        assertTrue(longName.contains("_P123_"))
+        assertFalse(longName.any { it in "\\/:*?\"<>|" })
+        assertTrue("UTF-8 bytes=${longName.toByteArray().size}", longName.toByteArray(Charsets.UTF_8).size <= 200)
+    }
+
+    @Test
+    fun mp4MuxSupportFollowsOfficialAndroidSdkThresholds() {
+        fun opt(qn: Int, codecId: Int) = DownloadOption(
+            qn = qn,
+            description = VideoToolsCodec.qualityLabel(qn),
+            codecId = codecId,
+            width = 1920,
+            height = 1080,
+            bandwidth = 1_000_000L,
+            frameRate = "30",
+            sizeBytes = 0L,
+            videoUrls = listOf("https://v.m4s"),
+            audioUrls = emptyList(),
+            audioLabel = "无音轨",
+            audioBandwidth = 0L,
+        )
+        // AVC & HEVC are supported across all module-supported Android versions (API 28+).
+        assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(80, 7), sdkInt = 28))
+        assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(120, 12), sdkInt = 28))
+        // Dolby Vision MP4 muxing requires API 33 (Android 13).
+        assertNotNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(126, 12), sdkInt = 32))
+        assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(126, 12), sdkInt = 33))
+        // AV1 MP4 muxing requires API 34 (Android 14).
+        assertNotNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(80, 13), sdkInt = 33))
+        assertNull(VideoToolsCodec.mp4MuxUnsupportedReason(opt(80, 13), sdkInt = 34))
+        // Dolby Vision + AV1 on API 33 is still rejected because AV1 requires API 34.
+        assertTrue(VideoToolsCodec.mp4MuxUnsupportedReason(opt(126, 13), sdkInt = 33)!!.contains("AV1"))
     }
 
     @Test

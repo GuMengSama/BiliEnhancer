@@ -29,6 +29,7 @@ import io.github.bilienhancer.core.CapturedPlayInfo
 import io.github.bilienhancer.core.DownloadOption
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Spacing
+import io.github.bilienhancer.core.VideoPartInfo
 import io.github.bilienhancer.core.VideoToolsCodec
 import io.github.bilienhancer.net.BiliWebHttp
 import io.github.bilienhancer.net.DownloadCancelHandle
@@ -246,8 +247,16 @@ internal object VideoToolsDialogs {
         val ui = WeakReference(DownloadUi(activity, ctx.bvid))
         io.execute {
             val cookies = VideoDownloadExporter.readHostCookies(appContext)
-            val meta = ctx.meta ?: BiliWebHttp.fetchViewMeta(ctx.bvid, cookies)?.also(tracker::onViewMeta)
+            val cachedMeta = ctx.meta
+            val needsWebMeta = cachedMeta == null ||
+                (ctx.cid > 0L && (cachedMeta.parts.isEmpty() || cachedMeta.parts.none { it.cid == ctx.cid }))
+            val meta = if (needsWebMeta) {
+                BiliWebHttp.fetchViewMeta(ctx.bvid, cookies)?.also(tracker::onViewMeta) ?: cachedMeta
+            } else {
+                cachedMeta
+            }
             val cid = ctx.cid.takeIf { it > 0L } ?: meta?.cid ?: 0L
+            val part = meta?.multiPartFor(cid)
             val webOptions = if (cid > 0L) {
                 BiliWebHttp.fetchPlayUrlOptions(ctx.bvid, cid, cookies)
             } else {
@@ -256,7 +265,7 @@ internal object VideoToolsDialogs {
             val options = webOptions.getOrNull()?.takeIf { it.isNotEmpty() }
                 ?: ctx.playInfo?.let(VideoToolsCodec::optionsFromCaptured).orEmpty()
             val error = webOptions.exceptionOrNull()?.message ?: "未找到可用的 DASH 视频流"
-            main.post { ui.get()?.showOptions(meta?.title.orEmpty(), options, error, log) }
+            main.post { ui.get()?.showOptions(meta?.title.orEmpty(), part, options, error, log) }
         }
     }
 
@@ -303,13 +312,18 @@ internal object VideoToolsDialogs {
 
         fun attach(job: ActiveDownloadJob) {
             if (!visible) return
+            val partSuffix = if (job.partNumber > 0) " · P${job.partNumber}" else ""
+            dialog.setTitle("下载视频 · ${job.bvid}$partSuffix")
             if (job.bvid != bvid) {
-                dialog.setTitle("下载视频 · ${job.bvid}")
                 buttonList.removeAllViews()
             }
             if (buttonList.childCount == 0) {
                 audioHint.visibility = View.VISIBLE
-                audioHint.text = job.title.ifBlank { job.bvid }
+                val partLabel = VideoToolsCodec.formatPartLabel(job.partNumber, job.partTitle)
+                audioHint.text = buildString {
+                    append(job.title.ifBlank { job.bvid })
+                    if (partLabel.isNotEmpty()) append(" · ").append(partLabel)
+                }
                 buttonList.addView(Button(activity).apply {
                     text = job.description
                     isEnabled = false
@@ -332,20 +346,25 @@ internal object VideoToolsDialogs {
             if (!running) attached = null
         }
 
-        fun showOptions(title: String, options: List<DownloadOption>, error: String, log: Logger) {
+        fun showOptions(title: String, part: VideoPartInfo?, options: List<DownloadOption>, error: String, log: Logger) {
             if (!visible) return
             activeDownload?.let {
                 attach(it)
                 return
+            }
+            if (part != null) {
+                dialog.setTitle("下载视频 · $bvid · P${part.page}")
             }
             if (options.isEmpty()) {
                 statusText.text = "解析失败：$error"
                 return
             }
             val first = options.first()
+            val partLabel = if (part != null) VideoToolsCodec.formatPartLabel(part.page, part.part) else ""
             statusText.text = buildString {
                 append("共 ").append(options.size).append(" 个可选流")
                 if (title.isNotEmpty()) append(" · ").append(title)
+                if (partLabel.isNotEmpty()) append("\n当前分 P：").append(partLabel)
             }
             audioHint.visibility = View.VISIBLE
             val destination = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || VideoDownloadExporter.checkLegacyStorageAccess(activity)) {
@@ -353,12 +372,9 @@ internal object VideoToolsDialogs {
             } else {
                 "应用专属下载目录（未授予存储权限）"
             }
-            audioHint.text = if (first.audioUrls.isNotEmpty()) {
-                "混流音轨：${first.audioLabel}（${VideoToolsCodec.formatBitrate(first.audioBandwidth)}） · 输出至 $destination"
-            } else {
-                "该视频无独立音轨，将直接导出视频 MP4 至 $destination"
-            }
+            audioHint.text = VideoToolsCodec.formatDownloadAudioHint(first, destination)
             for (option in options) {
+                val unsupported = VideoToolsCodec.mp4MuxUnsupportedReason(option, Build.VERSION.SDK_INT)
                 val button = Button(activity).apply {
                     isAllCaps = false
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -374,9 +390,24 @@ internal object VideoToolsDialogs {
                             if (option.sizeBytes > 0L) add("约 ${VideoToolsCodec.formatBytes(option.sizeBytes)}")
                         }
                         append(details.joinToString(" · ").ifEmpty { "导出 MP4" })
+                        if (unsupported != null) append("\n").append(unsupported)
                     }
-                    setOnClickListener {
-                        attach(activeDownload ?: startDownloadTask(activity.applicationContext, bvid, title, option, log))
+                    if (unsupported != null) {
+                        isEnabled = false
+                    } else {
+                        setOnClickListener {
+                            attach(
+                                activeDownload ?: startDownloadTask(
+                                    activity.applicationContext,
+                                    bvid,
+                                    title,
+                                    part?.page ?: 0,
+                                    part?.part.orEmpty(),
+                                    option,
+                                    log,
+                                ),
+                            )
+                        }
                     }
                 }
                 buttonList.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -386,7 +417,13 @@ internal object VideoToolsDialogs {
         }
     }
 
-    private class ActiveDownloadJob(val bvid: String, val title: String, val description: String) {
+    private class ActiveDownloadJob(
+        val bvid: String,
+        val title: String,
+        val partNumber: Int,
+        val partTitle: String,
+        val description: String,
+    ) {
         val cancelHandle = DownloadCancelHandle()
         val userCancelled = AtomicBoolean(false)
         val status = AtomicReference("准备下载 $description…")
@@ -427,10 +464,12 @@ internal object VideoToolsDialogs {
         appContext: Context,
         bvid: String,
         title: String,
+        partNumber: Int,
+        partTitle: String,
         option: DownloadOption,
         log: Logger,
     ): ActiveDownloadJob {
-        val job = ActiveDownloadJob(bvid, title, option.description)
+        val job = ActiveDownloadJob(bvid, title, partNumber, partTitle, option.description)
         activeDownload = job
         io.execute {
             val message = try {
@@ -470,7 +509,14 @@ internal object VideoToolsDialogs {
             if (cancelled()) throw DownloadCancelledException()
             downloadStreams(job, option, videoTemp, audioTemp)
             job.update("正在混流合成 MP4…")
-            val fileName = VideoToolsCodec.buildExportFileName(job.title, job.bvid, option.qn, option.codecId)
+            val fileName = VideoToolsCodec.buildExportFileName(
+                job.title,
+                job.bvid,
+                option.qn,
+                option.codecId,
+                job.partNumber,
+                job.partTitle,
+            )
             val expectAudio = option.audioUrls.isNotEmpty()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return VideoDownloadExporter.muxVideoDirectlyToDownloads(context, fileName, cancelled) { descriptor ->

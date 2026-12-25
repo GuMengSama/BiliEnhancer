@@ -60,6 +60,13 @@ data class CapturedPlayInfo(
     val audios: List<AudioStreamInfo>,
 )
 
+/** One part entry in a multi-P video (`ViewUgcAny.pages` or `/x/web-interface/view` `data.pages`). */
+data class VideoPartInfo(
+    val cid: Long,
+    val page: Int,
+    val part: String,
+)
+
 /** Passively captured or fetched video metadata from `Viewunite/View` or `/x/web-interface/view`. */
 data class CapturedVideoMeta(
     val aid: Long,
@@ -68,7 +75,19 @@ data class CapturedVideoMeta(
     val title: String,
     val coverUrl: String,
     val upMid: Long,
-)
+    val parts: List<VideoPartInfo> = emptyList(),
+) {
+    /** Returns the part info for [targetCid] only when this video has multiple parts. */
+    fun multiPartFor(targetCid: Long): VideoPartInfo? =
+        if (parts.size > 1 && targetCid > 0L) parts.firstOrNull { it.cid == targetCid } else null
+}
+
+/** Whether a [DownloadOption] has a muxable AAC audio track, no audio track at all, or only non-MP4 audio formats. */
+enum class DownloadAudioState {
+    COMPATIBLE,
+    NO_AUDIO,
+    UNSUPPORTED_FORMAT,
+}
 
 /** One selectable DASH video+audio download tier presented in the download dialog. */
 data class DownloadOption(
@@ -84,6 +103,7 @@ data class DownloadOption(
     val audioUrls: List<String>,
     val audioLabel: String,
     val audioBandwidth: Long,
+    val audioState: DownloadAudioState = if (audioUrls.isNotEmpty()) DownloadAudioState.COMPATIBLE else DownloadAudioState.NO_AUDIO,
 )
 
 data class AiSummaryPart(
@@ -175,6 +195,11 @@ object VideoToolsCodec {
     private const val AUDIO_ID_DOLBY = 30250
     private const val AUDIO_ID_FLAC = 30251
     private val NON_AAC_AUDIO_CODECS = setOf(3, 5, 6)
+    private const val VIEW_UGC_ANY_PAGES = 5
+    private const val PAGE_CID = 1
+    private const val PAGE_PART = 2
+    private const val DOLBY_VISION_MIN_MUXER_SDK = 33
+    private const val AV1_MIN_MUXER_SDK = 34
 
     private val BVID_REGEX = Regex("""BV1[a-zA-Z0-9]{9}""")
     private val AID_URI_REGEX = Regex("""(?i)(?:^|[^a-z0-9])av([0-9]+)""")
@@ -447,6 +472,7 @@ object VideoToolsCodec {
         val title = arc.string(Viewunite.Arc.TITLE).orEmpty().trim()
         val owner = reply.message(Viewunite.ViewReply.OWNER)
         val upMid = owner?.varint(Viewunite.Owner.MID) ?: 0L
+        val parts = decodeViewParts(reply)
         return CapturedVideoMeta(
             aid = aid,
             cid = cid,
@@ -454,7 +480,19 @@ object VideoToolsCodec {
             title = title,
             coverUrl = cover,
             upMid = upMid,
+            parts = parts,
         )
+    }
+
+    private fun decodeViewParts(reply: ProtoMessage): List<VideoPartInfo> {
+        val supplement = reply.message(Viewunite.ViewReply.SUPPLEMENT) ?: return emptyList()
+        val typeUrl = supplement.string(Playerunite.AnyMessage.TYPE_URL).orEmpty()
+        if (!typeUrl.endsWith("ViewUgcAny")) return emptyList()
+        val ugc = supplement.message(Playerunite.AnyMessage.VALUE) ?: return emptyList()
+        return ugc.messages(VIEW_UGC_ANY_PAGES).mapIndexedNotNull { index, page ->
+            val cid = page.varint(PAGE_CID) ?: 0L
+            if (cid <= 0L) null else VideoPartInfo(cid, index + 1, page.string(PAGE_PART).orEmpty().trim())
+        }
     }
 
     /** Parses `/x/web-interface/view` JSON reply. */
@@ -472,6 +510,7 @@ object VideoToolsCodec {
         val title = data.optString("title").trim()
         val owner = data.optJSONObject("owner")
         val upMid = owner?.optLong("mid", 0L) ?: 0L
+        val parts = parseWebViewParts(data.optJSONArray("pages"))
         return CapturedVideoMeta(
             aid = aid,
             cid = cid,
@@ -479,7 +518,21 @@ object VideoToolsCodec {
             title = title,
             coverUrl = cover,
             upMid = upMid,
+            parts = parts,
         )
+    }
+
+    private fun parseWebViewParts(array: JSONArray?): List<VideoPartInfo> {
+        if (array == null || array.length() == 0) return emptyList()
+        return buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val cid = obj.optLong("cid", 0L)
+                if (cid <= 0L) continue
+                val page = obj.optInt("page", 0).takeIf { it > 0 } ?: (i + 1)
+                add(VideoPartInfo(cid, page, obj.optString("part").trim()))
+            }
+        }
     }
 
     /** Parses `/x/player/wbi/playurl` or `/x/player/playurl` JSON into ordered DASH [DownloadOption]s. */
@@ -506,7 +559,16 @@ object VideoToolsCodec {
         // Prefer standard AAC audio from `dash.audio` (highest bandwidth) for universal Android MediaMuxer MP4 compatibility.
         val audio = bestStandardAudio(dash.optJSONArray("audio"))
         val audioUrls = audio?.allUrls.orEmpty()
-        val audioLabel = audio?.label ?: "无音轨"
+        val audioState = when {
+            audio != null -> DownloadAudioState.COMPATIBLE
+            hasAnyDashAudio(dash) -> DownloadAudioState.UNSUPPORTED_FORMAT
+            else -> DownloadAudioState.NO_AUDIO
+        }
+        val audioLabel = when (audioState) {
+            DownloadAudioState.COMPATIBLE -> audio!!.label
+            DownloadAudioState.UNSUPPORTED_FORMAT -> "无兼容 AAC 音轨（仅视频）"
+            DownloadAudioState.NO_AUDIO -> "无音轨"
+        }
         val audioBandwidth = audio?.bandwidth ?: 0L
 
         val videos = dash.optJSONArray("video") ?: error("未找到可用视频流")
@@ -537,6 +599,7 @@ object VideoToolsCodec {
                     audioUrls = audioUrls,
                     audioLabel = audioLabel,
                     audioBandwidth = audioBandwidth,
+                    audioState = audioState,
                 ),
             )
         }
@@ -557,7 +620,17 @@ object VideoToolsCodec {
             .mapNotNull { a -> liveUrls(a.allUrls, nowSec).takeIf { it.isNotEmpty() }?.let { a to it } }
             .maxByOrNull { (a, _) -> a.bandwidth }
         val audioUrls = audio?.second.orEmpty()
-        val audioLabel = audio?.first?.label ?: if (play.audios.isEmpty()) "无音轨" else "无兼容 AAC 音轨（仅视频）"
+        val hasUnsupportedAudio = play.audios.any { !isAacAudio(it.id, it.codecId) && liveUrls(it.allUrls, nowSec).isNotEmpty() }
+        val audioState = when {
+            audio != null -> DownloadAudioState.COMPATIBLE
+            hasUnsupportedAudio -> DownloadAudioState.UNSUPPORTED_FORMAT
+            else -> DownloadAudioState.NO_AUDIO
+        }
+        val audioLabel = when (audioState) {
+            DownloadAudioState.COMPATIBLE -> audio!!.first.label
+            DownloadAudioState.UNSUPPORTED_FORMAT -> "无兼容 AAC 音轨（仅视频）"
+            DownloadAudioState.NO_AUDIO -> "无音轨"
+        }
         val audioBandwidth = audio?.first?.bandwidth ?: 0L
         val audioSize = audio?.first?.sizeBytes ?: 0L
 
@@ -578,9 +651,25 @@ object VideoToolsCodec {
                 audioUrls = audioUrls,
                 audioLabel = audioLabel,
                 audioBandwidth = audioBandwidth,
+                audioState = audioState,
             )
         }
         return sortAndDeduplicateOptions(options)
+    }
+
+    private fun hasAnyDashAudio(dash: JSONObject): Boolean {
+        fun arrayHasStream(array: JSONArray?): Boolean {
+            if (array == null) return false
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                if (extractJsonUrls(obj).isNotEmpty()) return true
+            }
+            return false
+        }
+        if (arrayHasStream(dash.optJSONArray("audio"))) return true
+        if (arrayHasStream(dash.optJSONObject("dolby")?.optJSONArray("audio"))) return true
+        val flacAudio = dash.optJSONObject("flac")?.optJSONObject("audio")
+        return flacAudio != null && extractJsonUrls(flacAudio).isNotEmpty()
     }
 
     private fun isAacAudio(id: Int, codecId: Int): Boolean =
@@ -819,9 +908,45 @@ object VideoToolsCodec {
         else -> "$bytes B"
     }
 
-    /** Produces a safe MP4 base filename (without extension). */
-    fun buildExportFileName(title: String, bvid: String, qn: Int, codecId: Int): String {
-        val cleanTitle = sanitizeFileName(title, maxLen = 40)
+    /** Formats the audio/destination hint shown in the download picker before starting a download. */
+    fun formatDownloadAudioHint(option: DownloadOption, destination: String): String = when (option.audioState) {
+        DownloadAudioState.COMPATIBLE ->
+            "混流音轨：${option.audioLabel}（${formatBitrate(option.audioBandwidth)}） · 输出至 $destination"
+        DownloadAudioState.NO_AUDIO ->
+            "该视频无独立音轨，导出的 MP4 将无声音 · 输出至 $destination"
+        DownloadAudioState.UNSUPPORTED_FORMAT ->
+            "音轨格式无法封装进 MP4，导出的 MP4 将无声音 · 输出至 $destination"
+    }
+
+    /**
+     * Returns why Android's platform `MediaMuxer` on [sdkInt] cannot mux [option] into MP4, or null when supported.
+     * Thresholds follow Android SDK `MediaMuxer.addTrack`: Dolby Vision requires API 33 and AV1 requires API 34.
+     */
+    fun mp4MuxUnsupportedReason(option: DownloadOption, sdkInt: Int): String? = when {
+        option.codecId == 13 && sdkInt < AV1_MIN_MUXER_SDK -> "当前系统不支持 AV1 封装 MP4（需 Android 14+）"
+        option.qn == 126 && sdkInt < DOLBY_VISION_MIN_MUXER_SDK -> "当前系统不支持杜比视界封装 MP4（需 Android 13+）"
+        else -> null
+    }
+
+    /** Formats a multi-P part label for display in dialogs, or empty for single-part videos. */
+    fun formatPartLabel(partNumber: Int, partTitle: String): String {
+        if (partNumber <= 0) return ""
+        val clean = partTitle.trim()
+        return if (clean.isNotEmpty()) "P$partNumber · $clean" else "P$partNumber"
+    }
+
+    /**
+     * Produces a safe MP4 filename. Single-part videos keep the original `title_bvid_tier_codec.mp4` shape;
+     * multi-part videos (`partNumber > 0`) include `P<n>` and the sanitized part title within filesystem limits.
+     */
+    fun buildExportFileName(
+        title: String,
+        bvid: String,
+        qn: Int,
+        codecId: Int,
+        partNumber: Int = 0,
+        partTitle: String = "",
+    ): String {
         val tier = when (qn) {
             127 -> "8K"
             126 -> "Dolby"
@@ -837,15 +962,45 @@ object VideoToolsCodec {
             else -> "QN$qn"
         }
         val codec = videoCodecShort(codecId).replace(" ", "")
-        return if (cleanTitle.isNotEmpty()) "${cleanTitle}_${bvid}_${tier}_$codec.mp4" else "${bvid}_${tier}_$codec.mp4"
+        if (partNumber <= 0) {
+            val cleanTitle = sanitizeFileName(title, maxLen = 40)
+            return if (cleanTitle.isNotEmpty()) "${cleanTitle}_${bvid}_${tier}_$codec.mp4" else "${bvid}_${tier}_$codec.mp4"
+        }
+        val cleanTitle = sanitizeFileName(title, maxLen = 30, maxBytes = 90)
+        val cleanPart = sanitizeFileName(partTitle, maxLen = 20, maxBytes = 60)
+        val partSegment = if (cleanPart.isNotEmpty() && !cleanPart.equals(cleanTitle, ignoreCase = true)) {
+            "P${partNumber}_$cleanPart"
+        } else {
+            "P$partNumber"
+        }
+        val prefix = if (cleanTitle.isNotEmpty()) "${cleanTitle}_$partSegment" else partSegment
+        return "${prefix}_${bvid}_${tier}_$codec.mp4"
     }
 
-    fun sanitizeFileName(raw: String, maxLen: Int = 40): String {
+    fun sanitizeFileName(raw: String, maxLen: Int = 40, maxBytes: Int = 120): String {
         val cleaned = raw.trim()
             .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
             .replace(Regex("""\s+"""), " ")
             .trim('.', ' ', '_')
-        return if (cleaned.length <= maxLen) cleaned else cleaned.take(maxLen).trimEnd('.', ' ', '_')
+        if (cleaned.isEmpty()) return ""
+        val out = StringBuilder(cleaned.length.coerceAtMost(maxLen))
+        var bytes = 0
+        var i = 0
+        while (i < cleaned.length) {
+            val cp = cleaned.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val utf8Bytes = when {
+                cp <= 0x7F -> 1
+                cp <= 0x7FF -> 2
+                cp <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (out.length + charCount > maxLen || bytes + utf8Bytes > maxBytes) break
+            out.appendCodePoint(cp)
+            bytes += utf8Bytes
+            i += charCount
+        }
+        return out.toString().trimEnd('.', ' ', '_')
     }
 
     fun extractBvidFromText(text: String?): String? =
