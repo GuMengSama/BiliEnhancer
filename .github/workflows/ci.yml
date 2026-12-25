@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['*.md', '.github/wiki/**', '.github/logo*']
   pull_request:
+    paths-ignore: ['*.md', '.github/wiki/**', '.github/logo*']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -28,6 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      # Every JVM here starts cold and lives for one build, so on two cores the optimizing compiler costs more than it
+      # returns. Without it the code cache defaults to 48 MB, hence its usual size.
+      JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=240m
       FOR_SIGNING: ${{ github.ref == 'refs/heads/main' || github.event_name == 'push' }}
     steps:
       - name: Set artifact revision
@@ -42,6 +47,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+      # The Android runtime Robolectric downloads while the tests run, 220 MB that the Gradle cache does not cover.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
       - run: ./gradlew testReleaseUnitTest assembleRelease -x lintVitalRelease
       - name: Upload unit test results
         if: ${{ !cancelled() }}
@@ -78,6 +88,9 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # As in build.
+      JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=240m
     steps:
       - uses: actions/checkout@v7
         with:
