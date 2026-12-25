@@ -24,6 +24,10 @@ private const val ORIGIN_LOG_KEY = "origin_log"
 /** The Neurons events Bugly's crash callback (`infra.crash`) and BLCrash's reports (`infra.xcrash`) go out as. */
 private val CRASH_EVENTS = setOf("infra.crash", "infra.xcrash")
 
+/** The entry points of [CRASH_EVENTS]. A fresh event reaches the KMP queue without passing [NEURON_EVENT_CTOR]. */
+internal val CRASH_TRACKS = listOf("trackCrash", "trackXCrash", "trackXCrashInCurrentProcess")
+    .map { MethodRef("com.bilibili.lib.neuron.api.Neurons", it, listOf("java.util.Map", "kotlin.jvm.functions.Function0")) }
+
 /** The tombstone sections, each a `Name:` line and its text up to a blank line, that hold the history and the address. */
 private val NAVIGATION_SECTIONS = setOf("PageHistory:", "extra_webview_url:")
 
@@ -161,5 +165,9 @@ internal val crashNavigationPrivacy = Feature(
         },
         replayRule(NEURON_EVENT_CTOR, ::withoutCrashNavigation),
         replayRule(STORED_EVENT_CTOR, ::withoutCrashNavigation),
-    ),
+    ) + CRASH_TRACKS.map { track ->
+        Rule.Method(track, optional = true) { call ->
+            withoutNavigation(call.args[0])?.let { Outcome.Rewrite(listOf(it, call.args[1])) } ?: Outcome.Proceed
+        }
+    },
 )

@@ -9,10 +9,7 @@ private val PERMISSION_STATUS_KEYS = setOf(
     "ad_recommend_access",
 )
 
-/**
- * The overload every map report ends in. The launch task calls `report(…, "001538", 1)`, which reaches it without passing
- * the four-argument [NEURONS_REPORT].
- */
+/** The overload every shorter `report` ends in. */
 internal val NEURONS_REPORT_FULL = MethodRef(
     "com.bilibili.lib.neuron.api.Neurons", "report",
     listOf("boolean", "int", "java.lang.String", "java.util.Map", "java.lang.String", "int", "boolean"),

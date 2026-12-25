@@ -8,6 +8,7 @@ import io.github.bilienhancer.core.KMP_CARRIER
 import io.github.bilienhancer.core.UI_REPORT_BODY
 import io.github.bilienhancer.core.INFO_EYES_UPLOAD
 import io.github.bilienhancer.core.INSTALLED_APPS
+import io.github.bilienhancer.core.CRASH_TRACKS
 import io.github.bilienhancer.core.KNEURON_PAGE_VIEW
 import io.github.bilienhancer.core.SharePrivacy
 import io.github.bilienhancer.core.FakeWifi
@@ -16,7 +17,6 @@ import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.NEURON_LOGGER_INFO
 import io.github.bilienhancer.core.STORY_SHOWN_IDS
 import io.github.bilienhancer.core.NEURONS_PAGE_VIEWS
-import io.github.bilienhancer.core.NEURONS_REPORT
 import io.github.bilienhancer.core.NEURONS_REPORT_FULL
 import io.github.bilienhancer.core.NEURONS_TRACK
 import io.github.bilienhancer.core.PlaySpeed
@@ -484,11 +484,11 @@ object Fingerprints {
                 paramCount(1..2)
             }
         }
-        for (report in listOf(NEURONS_REPORT, NEURONS_REPORT_FULL)) put(report.id) {
+        put(NEURONS_REPORT_FULL.id) {
             matcher {
                 declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
                 name("report")
-                paramTypes(*report.params.toTypedArray())
+                paramTypes(*NEURONS_REPORT_FULL.params.toTypedArray())
                 modifiers(Modifier.STATIC)
             }
         }
@@ -497,6 +497,14 @@ object Fingerprints {
                 declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
                 name("trackT")
                 paramTypes(*NEURONS_TRACK.params.toTypedArray())
+                modifiers(Modifier.STATIC)
+            }
+        }
+        for (track in CRASH_TRACKS) put(track.id) {
+            matcher {
+                declaredClass { usingStrings("infra.statistics.custom", "external_num1") }
+                name(track.name)
+                paramTypes(*track.params.toTypedArray())
                 modifiers(Modifier.STATIC)
             }
         }

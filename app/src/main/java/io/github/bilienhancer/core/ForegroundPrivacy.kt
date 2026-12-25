@@ -77,7 +77,7 @@ internal fun scrubForegroundEvent(event: Any) {
 }
 
 /**
- * Each time the app comes to the foreground, the main process's launch task reports the Android ID, IMEI, Wi-Fi MAC,
+ * Each time the app comes to the foreground, the main process's launch task and the DAU SDK report the Android ID, IMEI, Wi-Fi MAC,
  * OAID, DRM ID, local buvid and whether a VPN is on: to Neurons under [FOREGROUND_EVENTS], to InfoEyes as task
  * [FOREGROUND_TASK], and to BLog under [FOREGROUND_LOG_TAG], whose files the app can upload.
  *
@@ -95,7 +95,8 @@ internal val foregroundPrivacy = Feature(
     category = Category.PRIVACY,
     topic = Topic.PRIVACY_STATISTICS,
     rules = listOf(
-        Rule.Method(NEURONS_REPORT) { call ->
+        // The launch task and the DAU SDK report through different overloads, which all end in this one.
+        Rule.Method(NEURONS_REPORT_FULL) { call ->
             val extras = withoutForegroundIds(call.args[2], call.args[3]) ?: return@Method Outcome.Proceed
             Blocked.add(1)
             Outcome.Rewrite(call.args.toMutableList().also { it[3] = extras })

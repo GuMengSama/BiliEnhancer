@@ -1,9 +1,5 @@
 package io.github.bilienhancer.core
 
-internal val NEURONS_REPORT = MethodRef(
-    "com.bilibili.lib.neuron.api.Neurons", "report", listOf("boolean", "int", "java.lang.String", "java.util.Map"),
-)
-
 private const val EVENT_MODEL = "com.bilibili.lib.neuron.core.model.EventModel"
 
 /**

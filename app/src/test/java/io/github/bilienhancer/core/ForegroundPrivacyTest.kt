@@ -10,6 +10,8 @@ class ForegroundPrivacyTest {
 
     private fun Rule.Method.run(call: Call): Pair<Outcome, Long> = Blocked.tally { decide(call) }
 
+    private fun report(event: String, extras: Map<String, String>?) = listOf(true, 4, event, extras, "001538", 1, false)
+
     private fun foregroundMap() = hashMapOf(
         "openudid" to "android-id", "idfa" to "imei", "mac" to "02:11:22:33:44:55", "oaid" to "oaid",
         "session_id" to "session", "drmid" to "drm", "local_buvid" to "XY123", "is_open_vpn" to "1",
@@ -22,9 +24,10 @@ class ForegroundPrivacyTest {
         for (event in listOf("app.active.startup-infra.sys", "app.active.startup-copy.sys")) {
             val host = foregroundMap()
 
-            val (outcome, blocked) = rule("report").run(Call(listOf(true, 4, event, host), Void.TYPE))
+            assertEquals("every overload ends in this one", 7, rule("report").target.params.size)
+            val (outcome, blocked) = rule("report").run(Call(report(event, host), Void.TYPE))
 
-            assertEquals(Outcome.Rewrite(listOf(true, 4, event, scrubbed)), outcome)
+            assertEquals(Outcome.Rewrite(report(event, scrubbed)), outcome)
             assertEquals(1L, blocked)
             assertEquals("android-id", host["openudid"])
         }
@@ -33,9 +36,9 @@ class ForegroundPrivacyTest {
     @Test
     fun otherReportsAndScrubbedOnesPassUntouched() {
         val report = rule("report")
-        assertEquals(Outcome.Proceed to 0L, report.run(Call(listOf(true, 4, "app.active.access-status.sys", foregroundMap()), Void.TYPE)))
-        assertEquals(Outcome.Proceed to 0L, report.run(Call(listOf(true, 4, "app.active.startup-infra.sys", scrubbed), Void.TYPE)))
-        assertEquals(Outcome.Proceed to 0L, report.run(Call(listOf(true, 4, "app.active.startup-infra.sys", null), Void.TYPE)))
+        assertEquals(Outcome.Proceed to 0L, report.run(Call(report("app.active.access-status.sys", foregroundMap()), Void.TYPE)))
+        assertEquals(Outcome.Proceed to 0L, report.run(Call(report("app.active.startup-infra.sys", scrubbed), Void.TYPE)))
+        assertEquals(Outcome.Proceed to 0L, report.run(Call(report("app.active.startup-infra.sys", null), Void.TYPE)))
     }
 
     @Test

@@ -145,6 +145,16 @@ class CrashNavigationPrivacyTest {
     }
 
     @Test
+    fun aFreshCrashEventGoesOutWithoutTheLastRoute() {
+        val map = mapOf("deeplink" to "bilibili://video/1", "error_stack" to "keep")
+        for (name in listOf("trackCrash", "trackXCrash", "trackXCrashInCurrentProcess")) {
+            val track = rule("Neurons", name)
+            assertEquals(name, Outcome.Rewrite(listOf(map + ("deeplink" to ""), null)), track.decide(Call(listOf(map, null), Void.TYPE)))
+            assertEquals(name, Outcome.Proceed, track.decide(Call(listOf(map - "deeplink", null), Void.TYPE)))
+        }
+    }
+
+    @Test
     fun originLogLosesTheSectionsToo() {
         val log = "Crash type: 'native'\n\nPageHistory:\n$history\nlogcat:\nI/x: y"
         assertEquals("Crash type: 'native'\n\nPageHistory:\n\nlogcat:\nI/x: y", withoutNavigation(mapOf("origin_log" to log))?.get("origin_log"))
