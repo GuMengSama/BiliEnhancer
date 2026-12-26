@@ -2,53 +2,49 @@
 
 ## 从源码构建
 
-需要 JDK 21、Android SDK Platform 37 和 Android NDK `29.0.14206865`。用 `ANDROID_HOME` 或 `local.properties` 里的 `sdk.dir` 指定 SDK 路径。
+环境要求：JDK 21、Android SDK Platform 37、Android NDK `29.0.14206865`。
 
 ```bash
 ./gradlew assembleRelease                  # 构建 release APK
-./gradlew testReleaseUnitTest lintRelease  # 单元测试和 lint，与 CI 一致
+./gradlew testReleaseUnitTest lintRelease  # 运行单元测试与 lint（与 CI 一致）
 ```
 
-APK 输出到 `app/build/outputs/apk/release/app-release.apk`。本地构建默认使用 debug 密钥，不能与 Releases 上的 APK 互相覆盖安装。要用正式密钥签名，设置环境变量 `SIGNING_STORE_FILE`（密钥库路径）和 `SIGNING_PASSWORD`。
+产物输出在 `app/build/outputs/apk/release/app-release.apk`。本地默认使用 debug 签名，无法直接覆盖 Releases 版本；如需使用正式密钥签名，设置环境变量 `SIGNING_STORE_FILE` 和 `SIGNING_PASSWORD`。
 
-另有两个开发用的构建类型：
+其他构建变体：
 
-- `assembleDebug`：开启「记录网络路由」后，把 gRPC 原始回包存进哔哩哔哩缓存目录的 `bilienhancer-dump/`，用来制作测试夹具。
-- `assembleEmpty`：不安装任何 hook 的空模块，用作冷启动耗时的对照基线。
-
-## 设计
-
-- **改数据，不藏 View。** 在 `GrpcEngine` 按字段号改写 protobuf 回包，广告进入界面前就被移除，Java 和 KMP 两套界面同时生效。
-- **单项失败不连累其他功能。** hook 点找不到或规则抛出异常时，只停用这一项并放行原数据，原因显示在「运行状态」页。
-- **类名变化时自动找回。** 按名称找不到 hook 点时，在模块自己的进程里用 DexKit 按特征扫描并缓存结果。
-- **冷启动开销小。** 启动时只安装已开启功能和设置入口的 hook，其余约 5 秒后在后台补装。关闭全部可选功能时，主线程占用约 51 ms（Pixel 8 模拟器，8 次冷启动的中位数）。
+- `assembleDebug`：开启「记录网络路由」后，会将 gRPC 原始回包转存到哔哩哔哩缓存目录的 `bilienhancer-dump/`，用于制作测试夹具。
+- `assembleEmpty`：不安装任何 hook 的空壳模块，用作冷启动耗时对照基线。
 
 ## 代码结构
 
-源码在 `app/src/main/java/io/github/bilienhancer/` 下：
+源码位于 `app/src/main/java/io/github/bilienhancer/`：
 
-| 目录 | 运行位置 | 内容 |
+| 目录 | 运行进程 | 职责 |
 | --- | --- | --- |
-| `core/` | 两个进程共用 | 功能注册表、规则和过滤函数。不依赖 Xposed 和 Android 界面 API，可直接在 JVM 上测试。 |
-| `hook/` | 哔哩哔哩进程 | 模块入口 `BiliEnhancerModule`、各类改写入口、哔哩哔哩内的设置页和状态上报。 |
-| `app/` | BiliEnhancer 进程 | 设置界面、配置通道和 DexKit 扫描。 |
+| `core/` | 共用 | 功能定义、过滤与改写规则。不依赖 Xposed 与 Android UI API，可直接在 JVM 上运行单元测试 |
+| `hook/` | 哔哩哔哩 | 模块入口 `BiliEnhancerModule`、hook 适配层、宿主内设置页与状态上报 |
+| `app/` | BiliEnhancer | 独立设置界面、配置通道与 DexKit 扫描 |
 
-每个功能都在 `core/Features.kt` 的 `Features.all` 里登记，设置页开关、配置读取和诊断信息都由它生成。`build-logic/` 里的 Gradle 插件把界面代码拆进 `assets/ui.jar`，哔哩哔哩进程不加载它。
+所有功能在 `core/Features.kt` 的 `Features.all` 统一注册，设置页开关、配置读取和运行状态诊断均由此生成。`build-logic/` 中的 Gradle 插件会将 UI 代码拆入 `assets/ui.jar`，宿主进程不加载该部分代码。
 
-## 持续集成与发布
+## 核心设计
 
-推送到 `main`、提交 Pull Request 或手动运行都会触发 [CI](.github/workflows/ci.yml)，产物保留 14 天。只有 `main` 和发布标签生成正式签名的 APK；PR 和其他分支的 APK 使用临时 debug 密钥，不能覆盖正式版。
+- **数据层改写**：主要在 `GrpcEngine` 中按字段号修改 protobuf 回包，内容在进入界面前即被处理，Java 与 KMP 界面同时生效。
+- **单点故障隔离**：hook 点定位失败或规则抛出异常时仅停用该项并放行原数据，原因记录在「运行状态」页。
+- **特征定位兜底**：类名变动导致按名查找失败时，由模块进程通过 DexKit 按特征扫描并缓存结果。
+- **按需与延迟挂载**：启动时仅挂载已启用功能和设置入口的 hook，其余在后台延迟补装以减少冷启动开销。
 
-发布新版本：
+## CI 与发布
 
-1. 在 `app/build.gradle.kts` 里增大 `versionCode`，修改 `versionName`，合入 `main`。
-2. 推送等于 `v` 加 `versionName` 的标签，例如 `git tag v0.1.0 && git push origin v0.1.0`，由[发布流程](.github/workflows/release.yml)创建 GitHub Release。
+推送 `main`、提交 PR 或手动触发均会运行 [CI](.github/workflows/ci.yml)（产物保留 14 天）。仅 `main` 与发布标签使用正式签名，PR 和其他分支使用临时 debug 签名。
 
-签名需要两个仓库 Secret：
+发布步骤：
 
-| Secret | 内容 |
-| --- | --- |
-| `SIGNING_KEYSTORE_BASE64` | PKCS12 密钥库的 base64 编码，密钥别名为 `bilienhancer`。 |
-| `SIGNING_PASSWORD` | 密钥库和密钥的密码。 |
+1. 在 `app/build.gradle.kts` 中递增 `versionCode` 并更新 `versionName`，合入 `main`。
+2. 推送对应标签（如 `git tag v0.1.0 && git push origin v0.1.0`），由 [Release 工作流](.github/workflows/release.yml)自动构建、签名并创建 GitHub Release。
 
-更换密钥时须同步更新 CI 中的证书指纹 `EXPECTED_SHA256`。仓库写入者可以修改工作流，开放协作前应保护 `main`、发布标签和签名环境。
+正式签名依赖以下仓库 Secrets（更换密钥时需同步更新 `.github/workflows/ci.yml` 中的 `EXPECTED_SHA256`）：
+
+- `SIGNING_KEYSTORE_BASE64`：PKCS12 密钥库的 base64 编码（alias 为 `bilienhancer`）
+- `SIGNING_PASSWORD`：密钥库及密钥密码
