@@ -77,7 +77,7 @@ class HostRuntime(
         module, log, Features.all, config, remoteConfig::string,
         configWriter, moduleApp,
         mineEditor = minePurify,
-        openSponsorAccount = { activity -> SponsorDialogs.showAccount(activity, sponsorUserIdStore, log) },
+        openSponsorAccount = { activity -> AccountWindow(activity, sponsorUserIdStore, log).show() },
     )
     private val sponsorPlayers by lazy {
         SponsorPlayers(
@@ -114,20 +114,13 @@ class HostRuntime(
                     VideoToolsDialogs.showDownload(activity, videoToolsTracker, log)
                 },
                 descLinkEntry("AI 总结", "original-text-line@500", log, { router.live(Features.VIDEO_TOOLS) && VideoTools.aiSummaryEnabled }) { activity ->
-                    VideoToolsDialogs.showAiSummary(activity, videoToolsTracker, log)
+                    showAiSummary(activity, videoToolsTracker, log)
                 },
                 descLinkEntry("空降助手", "skip-beginning-end-line@500", log, { router.live(Features.SPONSOR_SKIP) }) { activity ->
-                    SponsorDialogs.showSegmentList(
-                        activity = activity,
-                        snapshot = sponsorPlayers.currentSnapshot(activity),
-                        skippedMs = counts[SPONSOR_SKIPPED_MS],
-                        seekTo = { page, position -> sponsorPlayers.seekTo(activity, page, position) },
-                        fetchSegments = sponsorPlayers::fetchSegments,
-                        livePositionFor = { page -> sponsorPlayers.livePositionFor(activity, page) },
-                        userIdStore = sponsorUserIdStore,
-                        onSubmitted = { sponsorPlayers.refreshPage(it.page) },
-                        log = log,
-                    )
+                    when (val page = sponsorPlayers.review(activity)) {
+                        null -> activity.toast("先播放一个视频，再打开空降助手")
+                        else -> SegmentsWindow(activity, page, counts[SPONSOR_SKIPPED_MS], sponsorUserIdStore, log).show()
+                    }
                 },
             ),
         )

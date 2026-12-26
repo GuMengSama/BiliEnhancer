@@ -2,8 +2,6 @@ package io.github.bilienhancer.hook
 
 import android.app.Activity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import io.github.bilienhancer.core.Bvid
 import io.github.bilienhancer.core.CapturedPlayInfo
 import io.github.bilienhancer.core.CapturedVideoMeta
@@ -108,20 +106,17 @@ internal class VideoToolsTracker(
         val live = livePlaybackOf(activity)
         val livePage = live?.page ?: fallbackSnapshot(activity)?.page
         if (livePage == null && synchronized(lock) { boundPlayers[activity] }?.perVideo == true) return null
-        val intentIdentity = extractFromIntent(activity)
-        val viewBvid = if (livePage == null && intentIdentity.bvid == null) extractBvidFromViews(activity) else null
+        val intentIdentity = identityIn(activity)
 
         synchronized(lock) {
             val aid = livePage?.aid
                 ?: intentIdentity.aid?.takeIf { it in Bvid.AIDS }
                 ?: intentIdentity.bvid?.let { metaByBvid[it]?.aid }
-                ?: viewBvid?.let { metaByBvid[it]?.aid }
                 ?: 0L
 
             val bvid = when {
                 aid in Bvid.AIDS -> Bvid.of(aid)
                 intentIdentity.bvid != null -> intentIdentity.bvid
-                viewBvid != null -> viewBvid
                 else -> return null
             }
 
@@ -173,45 +168,18 @@ internal class VideoToolsTracker(
 
     private class IntentIdentity(val bvid: String?, val aid: Long?, val cid: Long?)
 
-    private fun extractFromIntent(activity: Activity): IntentIdentity {
-        val intent = activity.intent ?: return IntentIdentity(null, null, null)
-        var bvid: String? = null
-        for (key in listOf("bvid", "bv_id", "video_bvid", "url", "link")) {
-            val value = runCatching { intent.getStringExtra(key) }.getOrNull()
-            VideoToolsCodec.extractBvidFromText(value)?.let {
-                bvid = it
-                break
-            }
-        }
-        val dataStr = intent.data?.toString()
-        if (bvid == null) {
-            bvid = VideoToolsCodec.extractBvidFromText(dataStr)
-        }
-        val extraAid = runCatching { intent.getLongExtra("aid", 0L) }.getOrDefault(0L)
-            .takeIf { it > 0L }
-            ?: runCatching { intent.getStringExtra("aid")?.toLongOrNull() }.getOrNull()?.takeIf { it > 0L }
-            ?: VideoToolsCodec.extractAidFromUri(dataStr)
-        val extraCid = runCatching { intent.getLongExtra("cid", 0L) }.getOrDefault(0L)
-            .takeIf { it > 0L }
-            ?: runCatching { intent.getStringExtra("cid")?.toLongOrNull() }.getOrNull()?.takeIf { it > 0L }
-        return IntentIdentity(bvid, extraAid, extraCid)
-    }
-
-    private fun extractBvidFromViews(activity: Activity): String? {
-        val decor = activity.window?.decorView as? ViewGroup ?: return null
-        return findBvidInTree(decor)
-    }
-
-    private fun findBvidInTree(view: View): String? {
-        if (view is TextView) {
-            VideoToolsCodec.extractBvidFromText(view.text?.toString())?.let { return it }
-        }
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findBvidInTree(view.getChildAt(i))?.let { return it }
-            }
-        }
-        return null
+    /** What the Intent that opened [activity] says about the video. */
+    private fun identityIn(activity: Activity): IntentIdentity {
+        val intent = activity.intent
+        val link = intent?.dataString
+        @Suppress("DEPRECATION")
+        fun extra(key: String) = runCatching { intent?.extras?.get(key)?.toString() }.getOrNull()
+        fun id(key: String) = extra(key)?.toLongOrNull()?.takeIf { it > 0 }
+        return IntentIdentity(
+            bvid = VideoToolsCodec.extractBvidFromText(extra("bvid")) ?: VideoToolsCodec.extractBvidFromText(link),
+            aid = id("aid") ?: VideoToolsCodec.extractAidFromUri(link),
+            cid = id("cid"),
+        )
     }
 
     private companion object {

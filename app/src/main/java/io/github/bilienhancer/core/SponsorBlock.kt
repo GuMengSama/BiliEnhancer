@@ -117,7 +117,6 @@ object SponsorBlock {
     const val DURATION_TOLERANCE_MS = 2_000
 
     private const val MAX_SECONDS = Int.MAX_VALUE / 1000
-    private val HEX_DIGITS = "0123456789abcdef".toCharArray()
 
     fun url(server: String, bvid: String): String = "$server/api/skipSegments/${sha256Hex(bvid).take(4)}"
 
@@ -179,22 +178,12 @@ object SponsorBlock {
      * Parses every raw segment of [bvid] (all categories and action types) from a hash-prefix reply, optionally
      * filtered to [cid] (blank [cid] keeps all). Used for the segment list dialog and duplicate detection.
      */
-    fun parseAll(json: String, bvid: String, cid: String = ""): List<RawSegment> {
-        val videos = JSONArray(json)
-        val out = ArrayList<RawSegment>()
-        for (v in 0 until videos.length()) {
-            val video = videos.optJSONObject(v) ?: continue
-            if (video.optString("videoID") != bvid) continue
-            val entries = video.optJSONArray("segments") ?: continue
-            for (e in 0 until entries.length()) {
-                val entry = entries.optJSONObject(e) ?: continue
-                val entryCid = entry.optString("cid")
-                if (cid.isNotEmpty() && entryCid.isNotEmpty() && entryCid != cid) continue
-                rawSegmentOf(entry)?.let(out::add)
-            }
-        }
-        return out.sortedBy { it.startSec }
-    }
+    fun parseAll(json: String, bvid: String, cid: String = ""): List<RawSegment> = JSONArray(json).objects()
+        .filter { video -> video.optString("videoID") == bvid }
+        .flatMap { video -> video.optJSONArray("segments").objects() }
+        .filter { entry -> cid.isEmpty() || entry.optString("cid") in setOf("", cid) }
+        .mapNotNull(::rawSegmentOf)
+        .sortedBy { it.startSec }
 
     private fun segmentOf(entry: JSONObject): Segment? {
         val category = SegmentCategory.of(entry.optString("category")) ?: return null
@@ -227,23 +216,17 @@ object SponsorBlock {
         return Highlight(timeMs, uuid, durationMsOf(entry))
     }
 
+    /** Null for an entry that names no stretch of a video, not even an empty one. */
     private fun rawSegmentOf(entry: JSONObject): RawSegment? {
-        val span = entry.optJSONArray("segment") ?: return null
-        if (span.length() < 2) return null
-        val start = span.optDouble(0, Double.NaN)
-        val end = span.optDouble(1, Double.NaN)
-        if (!start.isFinite() || !end.isFinite() || start < 0 || end < start) return null
-        val dur = entry.optDouble("videoDuration", 0.0).takeIf { it.isFinite() && it > 0 } ?: 0.0
-        return RawSegment(
-            startSec = start,
-            endSec = end,
-            cid = entry.optString("cid"),
-            uuid = entry.optString("UUID"),
-            category = entry.optString("category"),
-            actionType = entry.optString("actionType", ACTION_SKIP),
-            videoDurationSec = dur,
-            locked = entry.optInt("locked", 0),
-            votes = entry.optInt("votes", 0),
+        val span = entry.optJSONArray("segment")
+        val start = span?.optDouble(0) ?: Double.NaN
+        val end = span?.optDouble(1) ?: Double.NaN
+        val isStretch = start >= 0 && end >= start && end.isFinite()
+        return if (!isStretch) null else RawSegment(
+            uuid = entry.optString("UUID"), cid = entry.optString("cid"),
+            category = entry.optString("category"), actionType = entry.optString("actionType", ACTION_SKIP),
+            startSec = start, endSec = end, videoDurationSec = entry.optDouble("videoDuration", 0.0).coerceAtLeast(0.0),
+            votes = entry.optInt("votes"), locked = entry.optInt("locked"),
         )
     }
 
@@ -253,16 +236,7 @@ object SponsorBlock {
         return Math.round(dur * 1000).toInt()
     }
 
-    internal fun sha256Hex(text: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
-        val out = CharArray(digest.size * 2)
-        for (i in digest.indices) {
-            val value = digest[i].toInt() and 0xFF
-            out[i * 2] = HEX_DIGITS[value ushr 4]
-            out[i * 2 + 1] = HEX_DIGITS[value and 0x0F]
-        }
-        return String(out)
-    }
+    internal fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).toHexString()
 }
 
 /**

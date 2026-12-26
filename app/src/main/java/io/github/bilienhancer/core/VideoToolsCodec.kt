@@ -1,9 +1,7 @@
 package io.github.bilienhancer.core
 
-import java.net.URLEncoder
-import java.security.MessageDigest
+import java.io.IOException
 import java.util.Locale
-import java.util.TreeMap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -106,87 +104,23 @@ data class DownloadOption(
     val audioState: DownloadAudioState = if (audioUrls.isNotEmpty()) DownloadAudioState.COMPATIBLE else DownloadAudioState.NO_AUDIO,
 )
 
-data class AiSummaryPart(
-    val timestampSec: Long,
-    val content: String,
-)
+/** The picture formats Bilibili keeps covers in. */
+enum class CoverFormat(val extension: String, val mime: String) {
+    JPEG("jpg", "image/jpeg"),
+    PNG("png", "image/png"),
+    WEBP("webp", "image/webp"),
+    GIF("gif", "image/gif"),
+    ;
 
-data class AiSummarySection(
-    val title: String,
-    val timestampSec: Long,
-    val parts: List<AiSummaryPart>,
-)
-
-data class AiSummaryResult(
-    val summary: String,
-    val sections: List<AiSummarySection>,
-)
-
-sealed interface AiSummaryOutcome {
-    data class Success(val result: AiSummaryResult) : AiSummaryOutcome
-    data class Unavailable(val reason: String) : AiSummaryOutcome
-    data class Error(val message: String) : AiSummaryOutcome
+    companion object {
+        fun of(address: String): CoverFormat {
+            val path = address.substringBefore('?')
+            return entries.firstOrNull { path.endsWith(".${it.extension}", ignoreCase = true) } ?: JPEG
+        }
+    }
 }
 
-/** Pure-JVM Bilibili WBI query signer (matches web-interface/nav mixin key derivation). */
-object WbiSigner {
-    private val MIXIN_KEY_ENC_TAB = intArrayOf(
-        46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35,
-        27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
-        37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4,
-        22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
-    )
-
-    fun extractKey(url: String): String? =
-        url.substringAfterLast('/', "").substringBefore('.').takeIf { it.isNotEmpty() }
-
-    fun mixinKey(imgUrl: String, subUrl: String): String? {
-        val img = extractKey(imgUrl) ?: return null
-        val sub = extractKey(subUrl) ?: return null
-        val raw = img + sub
-        val mixed = buildString(32) {
-            for (idx in MIXIN_KEY_ENC_TAB) {
-                if (idx < raw.length && length < 32) append(raw[idx])
-            }
-        }
-        return mixed.takeIf { it.length == 32 }
-    }
-
-    fun parseMixinKeyFromNav(navJson: String): String? {
-        val wbiImg = runCatching { JSONObject(navJson) }.getOrNull()
-            ?.optJSONObject("data")
-            ?.optJSONObject("wbi_img")
-            ?: return null
-        return mixinKey(wbiImg.optString("img_url"), wbiImg.optString("sub_url"))
-    }
-
-    fun signQuery(params: Map<String, String>, mixinKey: String, wtsSec: Long): String {
-        val sorted = TreeMap<String, String>(params)
-        sorted["wts"] = wtsSec.toString()
-        val queryWithoutSign = sorted.entries.joinToString("&") { (k, v) ->
-            val clean = v.filterNot { it in "!'()*" }
-            "${encodeRfc3986(k)}=${encodeRfc3986(clean)}"
-        }
-        val wRid = md5Hex(queryWithoutSign + mixinKey)
-        return "$queryWithoutSign&w_rid=$wRid"
-    }
-
-    private fun encodeRfc3986(value: String): String =
-        URLEncoder.encode(value, "UTF-8").replace("+", "%20").replace("%7E", "~")
-
-    /** Whether a WBI reply's numeric `code` is `-403` / `-352`, meaning the mixin key is stale or the signature was rejected. */
-    fun isSignatureRejected(json: String): Boolean {
-        val code = runCatching { JSONObject(json) }.getOrNull()?.optInt("code", 0) ?: return false
-        return code == -403 || code == -352
-    }
-
-    private fun md5Hex(input: String): String =
-        MessageDigest.getInstance("MD5")
-            .digest(input.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-}
-
-/** Pure-JVM codecs and formatting helpers for video stats, cover, DASH download, and AI summary. */
+/** Pure-JVM codecs and formatting helpers for video stats, cover, and DASH download. */
 object VideoToolsCodec {
     /** DASH + HDR + 4K + Dolby Audio + Dolby Vision + 8K + AV1 capability flags. */
     const val MAX_FNVAL = 16 or 64 or 128 or 256 or 512 or 1024 or 2048
@@ -220,14 +154,6 @@ object VideoToolsCodec {
         64 to "720P 高清",
         32 to "480P 清晰",
         16 to "360P 流畅",
-    )
-
-    private val MIME_BY_EXTENSION = mapOf(
-        "jpg" to "image/jpeg",
-        "jpeg" to "image/jpeg",
-        "png" to "image/png",
-        "webp" to "image/webp",
-        "gif" to "image/gif",
     )
 
     /** Passively parses a `playerunite.v1.PlayViewUniteReply`; null on any malformed (including nested) bytes. */
@@ -468,7 +394,7 @@ object VideoToolsCodec {
             if (aid in Bvid.AIDS) Bvid.of(aid) else ""
         }
         if (bvid.isEmpty() && aid <= 0L) return null
-        val cover = normalizeCoverUrl(arc.string(Viewunite.Arc.COVER).orEmpty())
+        val cover = fullSizeCover(arc.string(Viewunite.Arc.COVER).orEmpty())
         val title = arc.string(Viewunite.Arc.TITLE).orEmpty().trim()
         val owner = reply.message(Viewunite.ViewReply.OWNER)
         val upMid = owner?.varint(Viewunite.Owner.MID) ?: 0L
@@ -506,7 +432,7 @@ object VideoToolsCodec {
             if (aid in Bvid.AIDS) Bvid.of(aid) else ""
         }
         if (bvid.isEmpty() && aid <= 0L) return null
-        val cover = normalizeCoverUrl(data.optString("pic"))
+        val cover = fullSizeCover(data.optString("pic"))
         val title = data.optString("title").trim()
         val owner = data.optJSONObject("owner")
         val upMid = owner?.optLong("mid", 0L) ?: 0L
@@ -535,77 +461,65 @@ object VideoToolsCodec {
         }
     }
 
-    /** Parses `/x/player/wbi/playurl` or `/x/player/playurl` JSON into ordered DASH [DownloadOption]s. */
-    fun parsePlayUrlOptions(json: String): Result<List<DownloadOption>> = runCatching {
-        val root = JSONObject(json)
-        val code = root.optInt("code", -1)
-        if (code != 0) {
-            val msg = root.optString("message").ifBlank { "获取播放流失败" }
-            error("接口错误 ($code)：$msg")
-        }
-        val data = root.optJSONObject("data") ?: error("播放流返回为空")
-        val dash = data.optJSONObject("dash") ?: error("当前视频无可用的 DASH 流")
-        val durationSec = dash.optLong("duration", data.optLong("timelength", 0L) / 1000L)
+    /** What can be downloaded of a video, best first, by the [reply] of `/x/player/wbi/playurl` or `/x/player/playurl`. */
+    fun parsePlayUrlOptions(reply: String): Result<List<DownloadOption>> = runCatching {
+        val root = JSONObject(reply)
+        val refusal = root.optInt("code", -1)
+        if (refusal != 0) throw IOException(listOf("B 站返回 $refusal", root.optString("message")).filter(String::isNotBlank).joinToString("，"))
+        val data = root.optJSONObject("data") ?: JSONObject()
+        val dash = data.optJSONObject("dash") ?: JSONObject()
+        val names = tierNames(data)
+        val (aac, other) = dash.optJSONArray("audio").objects().map(::webAudio).filter { it.allUrls.isNotEmpty() }.partition { isAacAudio(it.id, it.codecId) }
+        val premium = dash.optJSONObject("dolby")?.optJSONArray("audio").objects() + listOfNotNull(dash.optJSONObject("flac")?.optJSONObject("audio"))
+        optionsOf(
+            videos = dash.optJSONArray("video").objects().map { webVideo(it, names) },
+            aac = aac,
+            hasOtherAudio = other.isNotEmpty() || premium.any { webUrls(it).isNotEmpty() },
+            durationSec = dash.optLong("duration", data.optLong("timelength") / 1000),
+        ).ifEmpty { throw IOException("B 站没有给出可以下载的视频流") }
+    }
 
-        val qnDesc = HashMap<Int, String>()
-        val acceptQ = data.optJSONArray("accept_quality")
-        val acceptD = data.optJSONArray("accept_description")
-        if (acceptQ != null && acceptD != null) {
-            for (i in 0 until minOf(acceptQ.length(), acceptD.length())) {
-                qnDesc[acceptQ.optInt(i)] = acceptD.optString(i)
-            }
-        }
+    /** What Bilibili calls each quality this video comes in. */
+    private fun tierNames(data: JSONObject): Map<Int, String> {
+        val tiers = data.optJSONArray("accept_quality") ?: return emptyMap()
+        val names = data.optJSONArray("accept_description") ?: return emptyMap()
+        return List(tiers.length()) { tiers.optInt(it) to names.optString(it) }.toMap()
+    }
 
-        // Prefer standard AAC audio from `dash.audio` (highest bandwidth) for universal Android MediaMuxer MP4 compatibility.
-        val audio = bestStandardAudio(dash.optJSONArray("audio"))
-        val audioUrls = audio?.allUrls.orEmpty()
-        val audioState = when {
-            audio != null -> DownloadAudioState.COMPATIBLE
-            hasAnyDashAudio(dash) -> DownloadAudioState.UNSUPPORTED_FORMAT
-            else -> DownloadAudioState.NO_AUDIO
-        }
-        val audioLabel = when (audioState) {
-            DownloadAudioState.COMPATIBLE -> audio!!.label
-            DownloadAudioState.UNSUPPORTED_FORMAT -> "无兼容 AAC 音轨（仅视频）"
-            DownloadAudioState.NO_AUDIO -> "无音轨"
-        }
-        val audioBandwidth = audio?.bandwidth ?: 0L
+    private fun webVideo(stream: JSONObject, names: Map<Int, String>): VideoStreamInfo {
+        val urls = webUrls(stream)
+        val tier = stream.optInt("id")
+        return VideoStreamInfo(
+            quality = tier,
+            description = names[tier].orEmpty(),
+            format = "",
+            bandwidth = stream.optLong("bandwidth"),
+            width = stream.optInt("width"),
+            height = stream.optInt("height"),
+            codecId = stream.optInt("codecid"),
+            frameRate = stream.optString("frameRate").ifBlank { stream.optString("frame_rate") },
+            sizeBytes = stream.optLong("size"),
+            baseUrl = urls.firstOrNull().orEmpty(),
+            backupUrls = urls.drop(1),
+        )
+    }
 
-        val videos = dash.optJSONArray("video") ?: error("未找到可用视频流")
-        val parsed = ArrayList<DownloadOption>(videos.length())
-        for (i in 0 until videos.length()) {
-            val v = videos.optJSONObject(i) ?: continue
-            val qn = v.optInt("id", 0)
-            val urls = extractJsonUrls(v)
-            if (urls.isEmpty()) continue
-            val codecId = v.optInt("codecid", 0)
-            val width = v.optInt("width", 0)
-            val height = v.optInt("height", 0)
-            val bandwidth = v.optLong("bandwidth", 0L)
-            val frameRate = v.optString("frameRate").ifBlank { v.optString("frame_rate") }
-            val sizeBytes = estimateSizeBytes(v.optLong("size", 0L), bandwidth + audioBandwidth, durationSec)
-            val desc = qnDesc[qn]?.takeIf { it.isNotBlank() } ?: qualityLabel(qn)
-            parsed.add(
-                DownloadOption(
-                    qn = qn,
-                    description = desc,
-                    codecId = codecId,
-                    width = width,
-                    height = height,
-                    bandwidth = bandwidth,
-                    frameRate = frameRate,
-                    sizeBytes = sizeBytes,
-                    videoUrls = urls,
-                    audioUrls = audioUrls,
-                    audioLabel = audioLabel,
-                    audioBandwidth = audioBandwidth,
-                    audioState = audioState,
-                ),
-            )
-        }
-        val ordered = sortAndDeduplicateOptions(parsed)
-        if (ordered.isEmpty()) error("未解析到有效画质")
-        ordered
+    private fun webAudio(stream: JSONObject): AudioStreamInfo {
+        val urls = webUrls(stream)
+        return AudioStreamInfo(
+            id = stream.optInt("id"),
+            bandwidth = stream.optLong("bandwidth"),
+            codecId = stream.optInt("codecid"),
+            sizeBytes = stream.optLong("size"),
+            baseUrl = urls.firstOrNull().orEmpty(),
+            backupUrls = urls.drop(1),
+        )
+    }
+
+    /** Every address of a [stream], the preferred one first. The site spells the names both ways. */
+    private fun webUrls(stream: JSONObject): List<String> {
+        val backups = listOf("backupUrl", "backup_url").mapNotNull(stream::optJSONArray).flatMap { list -> List(list.length()) { list.optString(it) } }
+        return (listOf(stream.optString("baseUrl"), stream.optString("base_url")) + backups).map(String::trim).filter(String::isNotEmpty).distinct()
     }
 
     /**
@@ -614,62 +528,41 @@ object VideoToolsCodec {
      * the option is video-only rather than failing after the whole video downloads.
      */
     fun optionsFromCaptured(play: CapturedPlayInfo, nowSec: Long = System.currentTimeMillis() / 1000L): List<DownloadOption> {
-        val durationSec = play.durationMs / 1000L
-        val audio = play.audios
-            .filter { isAacAudio(it.id, it.codecId) }
-            .mapNotNull { a -> liveUrls(a.allUrls, nowSec).takeIf { it.isNotEmpty() }?.let { a to it } }
-            .maxByOrNull { (a, _) -> a.bandwidth }
-        val audioUrls = audio?.second.orEmpty()
-        val hasUnsupportedAudio = play.audios.any { !isAacAudio(it.id, it.codecId) && liveUrls(it.allUrls, nowSec).isNotEmpty() }
-        val audioState = when {
-            audio != null -> DownloadAudioState.COMPATIBLE
-            hasUnsupportedAudio -> DownloadAudioState.UNSUPPORTED_FORMAT
-            else -> DownloadAudioState.NO_AUDIO
-        }
-        val audioLabel = when (audioState) {
-            DownloadAudioState.COMPATIBLE -> audio!!.first.label
-            DownloadAudioState.UNSUPPORTED_FORMAT -> "无兼容 AAC 音轨（仅视频）"
-            DownloadAudioState.NO_AUDIO -> "无音轨"
-        }
-        val audioBandwidth = audio?.first?.bandwidth ?: 0L
-        val audioSize = audio?.first?.sizeBytes ?: 0L
+        fun live(urls: List<String>): Pair<String, List<String>> = liveUrls(urls, nowSec).let { it.firstOrNull().orEmpty() to it.drop(1) }
+        val videos = play.videos.map { video -> live(video.allUrls).let { (base, backups) -> video.copy(baseUrl = base, backupUrls = backups) } }
+        val audios = play.audios.map { audio -> live(audio.allUrls).let { (base, backups) -> audio.copy(baseUrl = base, backupUrls = backups) } }
+        val (aac, other) = audios.filter { it.allUrls.isNotEmpty() }.partition { isAacAudio(it.id, it.codecId) }
+        return optionsOf(videos, aac, other.isNotEmpty(), play.durationMs / 1000L)
+    }
 
-        val options = play.videos.mapNotNull { v ->
-            val urls = liveUrls(v.allUrls, nowSec)
-            if (urls.isEmpty()) return@mapNotNull null
-            val rawSize = if (v.sizeBytes > 0L) v.sizeBytes + audioSize else 0L
+    /** Pairs each of the [videos] that has an address with the best of the [aac] tracks. */
+    private fun optionsOf(videos: List<VideoStreamInfo>, aac: List<AudioStreamInfo>, hasOtherAudio: Boolean, durationSec: Long): List<DownloadOption> {
+        val audio = aac.maxByOrNull { it.bandwidth }
+        val (state, label) = when {
+            audio != null -> DownloadAudioState.COMPATIBLE to audio.label
+            hasOtherAudio -> DownloadAudioState.UNSUPPORTED_FORMAT to "无兼容 AAC 音轨（仅视频）"
+            else -> DownloadAudioState.NO_AUDIO to "无音轨"
+        }
+        val audioBandwidth = audio?.bandwidth ?: 0L
+        val options = videos.filter { it.allUrls.isNotEmpty() }.map { video ->
+            val reported = if (video.sizeBytes > 0L) video.sizeBytes + (audio?.sizeBytes ?: 0L) else 0L
             DownloadOption(
-                qn = v.quality,
-                description = v.description.ifBlank { qualityLabel(v.quality) },
-                codecId = v.codecId,
-                width = v.width,
-                height = v.height,
-                bandwidth = v.bandwidth,
-                frameRate = v.frameRate,
-                sizeBytes = estimateSizeBytes(rawSize, v.bandwidth + audioBandwidth, durationSec),
-                videoUrls = urls,
-                audioUrls = audioUrls,
-                audioLabel = audioLabel,
+                qn = video.quality,
+                description = video.description.ifBlank { qualityLabel(video.quality) },
+                codecId = video.codecId,
+                width = video.width,
+                height = video.height,
+                bandwidth = video.bandwidth,
+                frameRate = video.frameRate,
+                sizeBytes = estimateSizeBytes(reported, video.bandwidth + audioBandwidth, durationSec),
+                videoUrls = video.allUrls,
+                audioUrls = audio?.allUrls.orEmpty(),
+                audioLabel = label,
                 audioBandwidth = audioBandwidth,
-                audioState = audioState,
+                audioState = state,
             )
         }
         return sortAndDeduplicateOptions(options)
-    }
-
-    private fun hasAnyDashAudio(dash: JSONObject): Boolean {
-        fun arrayHasStream(array: JSONArray?): Boolean {
-            if (array == null) return false
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                if (extractJsonUrls(obj).isNotEmpty()) return true
-            }
-            return false
-        }
-        if (arrayHasStream(dash.optJSONArray("audio"))) return true
-        if (arrayHasStream(dash.optJSONObject("dolby")?.optJSONArray("audio"))) return true
-        val flacAudio = dash.optJSONObject("flac")?.optJSONObject("audio")
-        return flacAudio != null && extractJsonUrls(flacAudio).isNotEmpty()
     }
 
     private fun isAacAudio(id: Int, codecId: Int): Boolean =
@@ -678,42 +571,6 @@ object VideoToolsCodec {
     private fun liveUrls(urls: List<String>, nowSec: Long): List<String> = urls.filter { url ->
         val deadline = DEADLINE_REGEX.find(url)?.groupValues?.get(1)?.toLongOrNull()
         deadline == null || deadline > nowSec + DEADLINE_MARGIN_SEC
-    }
-
-    private fun bestStandardAudio(array: JSONArray?): AudioStreamInfo? {
-        if (array == null || array.length() == 0) return null
-        val items = ArrayList<AudioStreamInfo>(array.length())
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val urls = extractJsonUrls(obj)
-            if (urls.isEmpty()) continue
-            val id = obj.optInt("id", 0)
-            val codecId = obj.optInt("codecid", 0)
-            if (!isAacAudio(id, codecId)) continue
-            items.add(
-                AudioStreamInfo(
-                    id = id,
-                    bandwidth = obj.optLong("bandwidth", 0L),
-                    codecId = codecId,
-                    sizeBytes = obj.optLong("size", 0L),
-                    baseUrl = urls.first(),
-                    backupUrls = urls.drop(1),
-                ),
-            )
-        }
-        return items.maxByOrNull { it.bandwidth }
-    }
-
-    private fun extractJsonUrls(obj: JSONObject): List<String> = buildList {
-        val base = obj.optString("baseUrl").ifBlank { obj.optString("base_url") }.trim()
-        if (base.isNotEmpty()) add(base)
-        val backups = obj.optJSONArray("backupUrl") ?: obj.optJSONArray("backup_url")
-        if (backups != null) {
-            for (i in 0 until backups.length()) {
-                val u = backups.optString(i).trim()
-                if (u.isNotEmpty() && u !in this) add(u)
-            }
-        }
     }
 
     private fun sortAndDeduplicateOptions(options: List<DownloadOption>): List<DownloadOption> =
@@ -752,108 +609,11 @@ object VideoToolsCodec {
         else -> 0L
     }
 
-    /** Parses `/x/web-interface/view/conclusion/get` JSON reply. */
-    fun parseAiSummary(json: String): AiSummaryOutcome {
-        val root = runCatching { JSONObject(json) }.getOrNull()
-            ?: return AiSummaryOutcome.Error("AI 总结响应格式无效")
-        val apiCode = root.optInt("code", Int.MIN_VALUE)
-        if (apiCode != 0) {
-            val msg = root.optString("message").ifBlank { "请求失败" }
-            return AiSummaryOutcome.Error("接口返回错误 ($apiCode)：$msg")
-        }
-        val data = root.optJSONObject("data")
-            ?: return AiSummaryOutcome.Unavailable("接口未返回总结数据")
-        val dataCode = data.optInt("code", 0)
-        if (dataCode != 0) {
-            val reason = when (dataCode) {
-                1 -> "该视频暂不支持或尚未生成 AI 总结（可能缺少语音或字幕）"
-                -1 -> "该视频不支持 AI 总结"
-                else -> "暂无 AI 总结 (code=$dataCode)"
-            }
-            return AiSummaryOutcome.Unavailable(reason)
-        }
-        val modelResult = data.optJSONObject("model_result")
-            ?: return AiSummaryOutcome.Unavailable("该视频暂无 AI 总结内容")
-        val summary = modelResult.optString("summary").trim()
-        val outlineArr = modelResult.optJSONArray("outline")
-        val sections = buildList {
-            if (outlineArr != null) {
-                for (i in 0 until outlineArr.length()) {
-                    val sec = outlineArr.optJSONObject(i) ?: continue
-                    val title = sec.optString("title").trim()
-                    val ts = sec.optLong("timestamp", 0L)
-                    val partsArr = sec.optJSONArray("part_outline")
-                    val parts = buildList {
-                        if (partsArr != null) {
-                            for (j in 0 until partsArr.length()) {
-                                val p = partsArr.optJSONObject(j) ?: continue
-                                val text = p.optString("content").trim()
-                                if (text.isNotEmpty()) {
-                                    add(AiSummaryPart(p.optLong("timestamp", 0L), text))
-                                }
-                            }
-                        }
-                    }
-                    if (title.isNotEmpty() || parts.isNotEmpty()) {
-                        add(AiSummarySection(title, ts, parts))
-                    }
-                }
-            }
-        }
-        return if (summary.isEmpty() && sections.isEmpty()) {
-            AiSummaryOutcome.Unavailable("该视频暂无可用的 AI 总结内容")
-        } else {
-            AiSummaryOutcome.Success(AiSummaryResult(summary, sections))
-        }
+    /** Where the picture at [address] is in full size: without the `@...` that asks the CDN for a smaller one, and over https. */
+    fun fullSizeCover(address: String): String {
+        val location = address.trim().substringBefore('@').substringAfter("//")
+        return if (location.isEmpty()) "" else "https://$location"
     }
-
-    fun formatAiSummaryText(result: AiSummaryResult): String = buildString {
-        if (result.summary.isNotEmpty()) {
-            appendLine("【内容摘要】")
-            appendLine(result.summary)
-        }
-        if (result.sections.isNotEmpty()) {
-            if (isNotEmpty()) appendLine()
-            appendLine("【分段大纲】")
-            for (sec in result.sections) {
-                if (sec.title.isNotEmpty()) {
-                    appendLine("[${formatTimestamp(sec.timestampSec)}] ${sec.title}")
-                }
-                for (part in sec.parts) {
-                    appendLine("  · [${formatTimestamp(part.timestampSec)}] ${part.content}")
-                }
-            }
-        }
-    }.trim()
-
-    fun formatTimestamp(seconds: Long): String {
-        val safe = seconds.coerceAtLeast(0L)
-        val hours = safe / 3600L
-        val mins = (safe % 3600L) / 60L
-        val secs = safe % 60L
-        return if (hours > 0L) {
-            String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
-        } else {
-            String.format(Locale.US, "%02d:%02d", mins, secs)
-        }
-    }
-
-    /** Upgrades scheme to https and strips CDN resize suffix after `@`. */
-    fun normalizeCoverUrl(raw: String): String {
-        val bare = raw.trim().substringBefore('@')
-        if (bare.isEmpty()) return ""
-        return when {
-            bare.startsWith("//") -> "https:$bare"
-            bare.startsWith("http://") -> "https://" + bare.removePrefix("http://")
-            else -> bare
-        }
-    }
-
-    fun coverExtension(url: String): String =
-        url.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.US)
-            .takeIf { it in MIME_BY_EXTENSION } ?: "jpg"
-
-    fun coverMime(extension: String): String = MIME_BY_EXTENSION[extension.lowercase(Locale.US)] ?: "image/jpeg"
 
     fun qualityLabel(qn: Int): String = QUALITY_NAMES[qn] ?: if (qn > 0) "QN $qn" else "未知"
 

@@ -76,3 +76,7 @@
 ## 声明
 
 BiliEnhancer 为第三方模块，与哔哩哔哩官方无关。
+
+## 许可证
+
+Copyright (C) 2026 GuMengSama。本项目以 [GPL-3.0](LICENSE) 许可证开源，修改后再发布需提供源码并沿用同一许可证。

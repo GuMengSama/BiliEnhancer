@@ -193,7 +193,7 @@ sealed interface Write {
                 is MultiChoiceSetting -> (value as? String)?.takeIf { it.isBlank() || setting.parse(it).isNotEmpty() }?.let { Text(key, it) }
                 is ModesSetting -> (value as? String)?.takeIf { it.isBlank() || setting.stored(it).isNotEmpty() }?.let { Text(key, it) }
                 is VisualSetting -> (value as? String)?.let { Text(key, it) }
-                is AccountSetting -> (value as? String)?.trim()?.takeIf(SponsorContributor::isStorableUserId)?.let { Text(key, it) }
+                is AccountSetting -> (value as? String)?.trim()?.takeIf { it.isEmpty() || PrivateId.fault(it) == null }?.let { Text(key, it) }
             }
         }
     }

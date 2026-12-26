@@ -145,24 +145,6 @@ class VideoToolsTest {
     }
 
     @Test
-    fun wbiSignerMatchesDocumentedBilibiliVector() {
-        val imgUrl = "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png"
-        val subUrl = "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"
-        val mixin = WbiSigner.mixinKey(imgUrl, subUrl)
-        assertEquals("ea1db124af3c7062474693fa704f4ff8", mixin)
-
-        val navJson = """{"code":0,"data":{"wbi_img":{"img_url":"$imgUrl","sub_url":"$subUrl"}}}"""
-        assertEquals(mixin, WbiSigner.parseMixinKeyFromNav(navJson))
-
-        val signed = WbiSigner.signQuery(
-            params = mapOf("foo" to "114", "bar" to "514", "zab" to "1919810"),
-            mixinKey = mixin!!,
-            wtsSec = 1702204169L,
-        )
-        assertEquals("bar=514&foo=114&wts=1702204169&zab=1919810&w_rid=8f6f2b5b3d485fe1886cec6a0be8c5d4", signed)
-    }
-
-    @Test
     fun parsesPlayUrlOptionsSortedByQualityAndCodecWithBackupUrls() {
         val json = """
             {
@@ -199,50 +181,6 @@ class VideoToolsTest {
         assertEquals(13, options[1].codecId)
         assertEquals(120, options[2].qn)
         assertEquals(80, options[3].qn)
-    }
-
-    @Test
-    fun parsesAiSummarySuccessUnavailableAndErrorAndFormatsPlainText() {
-        val okJson = """
-            {
-              "code": 0,
-              "data": {
-                "code": 0,
-                "model_result": {
-                  "summary": "本期视频介绍核心架构。",
-                  "outline": [
-                    {
-                      "title": "背景与目标",
-                      "timestamp": 12,
-                      "part_outline": [
-                        {"timestamp": 15, "content": "梳理现状"},
-                        {"timestamp": 75, "content": "给出方案"}
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
-        """.trimIndent()
-
-        val outcome = VideoToolsCodec.parseAiSummary(okJson)
-        assertTrue(outcome is AiSummaryOutcome.Success)
-        val res = (outcome as AiSummaryOutcome.Success).result
-        assertEquals("本期视频介绍核心架构。", res.summary)
-        assertEquals(1, res.sections.size)
-        assertEquals(2, res.sections[0].parts.size)
-
-        val formatted = VideoToolsCodec.formatAiSummaryText(res)
-        assertTrue(formatted.contains("【内容摘要】"))
-        assertTrue(formatted.contains("[00:12] 背景与目标"))
-        assertTrue(formatted.contains("· [01:15] 给出方案"))
-
-        val unavail = VideoToolsCodec.parseAiSummary("""{"code":0,"data":{"code":1}}""")
-        assertTrue(unavail is AiSummaryOutcome.Unavailable)
-
-        val err = VideoToolsCodec.parseAiSummary("""{"code":-403,"message":"访问权限不足"}""")
-        assertTrue(err is AiSummaryOutcome.Error)
-        assertTrue((err as AiSummaryOutcome.Error).message.contains("-403"))
     }
 
     private fun mossRule(suffix: String): Rule.Moss =
@@ -402,16 +340,6 @@ class VideoToolsTest {
     }
 
     @Test
-    fun wbiSignerKeepsTildeUnescapedLikeEncodeUriComponent() {
-        val signed = WbiSigner.signQuery(mapOf("q" to "a~b c"), "ea1db124af3c7062474693fa704f4ff8", 1702204169L)
-        assertTrue(signed, signed.startsWith("q=a~b%20c&wts=1702204169&w_rid="))
-        assertTrue(WbiSigner.isSignatureRejected("""{"code":-352,"message":"风控校验失败"}"""))
-        assertTrue(WbiSigner.isSignatureRejected("""{"code":-403,"message":"访问权限不足"}"""))
-        assertFalse(WbiSigner.isSignatureRejected("""{"code":0,"message":"-403"}"""))
-        assertFalse(WbiSigner.isSignatureRejected("not json"))
-    }
-
-    @Test
     fun unknownHigherQnSortsAboveKnownTopTier() {
         val json = """
             {"code":0,"data":{"dash":{"duration":10,
@@ -504,6 +432,14 @@ class VideoToolsTest {
         val noAudioOpt = VideoToolsCodec.parsePlayUrlOptions(noAudioJson).getOrThrow().single()
         assertEquals(DownloadAudioState.NO_AUDIO, noAudioOpt.audioState)
         assertEquals("无音轨", noAudioOpt.audioLabel)
+    }
+
+    @Test
+    fun aVideoThatCannotBeDownloadedSaysWhy() {
+        fun failure(reply: String) = VideoToolsCodec.parsePlayUrlOptions(reply).exceptionOrNull()?.message
+        assertEquals("B 站返回 -404，啥都木有", failure("""{"code":-404,"message":"啥都木有"}"""))
+        assertEquals("B 站没有给出可以下载的视频流", failure("""{"code":0,"data":{"durl":[{"url":"https://v.flv"}]}}"""))
+        assertEquals("B 站没有给出可以下载的视频流", failure("""{"code":0,"data":{"dash":{"video":[{"id":80,"codecid":7}]}}}"""))
     }
 
     @Test
@@ -609,14 +545,15 @@ class VideoToolsTest {
     fun normalizesCoverUrlsSanitizesFileNamesAndExtractsIds() {
         assertEquals(
             "https://i0.hdslb.com/bfs/archive/abc.jpg",
-            VideoToolsCodec.normalizeCoverUrl("http://i0.hdslb.com/bfs/archive/abc.jpg@640w_400h.webp"),
+            VideoToolsCodec.fullSizeCover("http://i0.hdslb.com/bfs/archive/abc.jpg@640w_400h.webp"),
         )
         assertEquals(
             "https://i0.hdslb.com/bfs/archive/abc.png",
-            VideoToolsCodec.normalizeCoverUrl("//i0.hdslb.com/bfs/archive/abc.png"),
+            VideoToolsCodec.fullSizeCover("//i0.hdslb.com/bfs/archive/abc.png"),
         )
-        assertEquals("png", VideoToolsCodec.coverExtension("https://i0.hdslb.com/bfs/archive/abc.png?x=1"))
-        assertEquals("image/png", VideoToolsCodec.coverMime("png"))
+        assertEquals("", VideoToolsCodec.fullSizeCover(" "))
+        assertEquals(CoverFormat.PNG, CoverFormat.of("https://i0.hdslb.com/bfs/archive/abc.PNG?x=1"))
+        assertEquals(CoverFormat.JPEG, CoverFormat.of("https://i0.hdslb.com/bfs/archive/abc"))
 
         assertEquals(
             "Hello_World_BV1xx411c7mD_8K_HEVC.mp4",
@@ -625,7 +562,6 @@ class VideoToolsTest {
         assertEquals("BV1xx411c7mD", VideoToolsCodec.extractBvidFromText("https://www.bilibili.com/video/BV1xx411c7mD?p=1"))
         assertEquals(170001L, VideoToolsCodec.extractAidFromUri("bilibili://video/av170001"))
         assertNull(VideoToolsCodec.extractBvidFromText("no id here"))
-        assertEquals("1:01:05", VideoToolsCodec.formatTimestamp(3665))
     }
 
     @Test

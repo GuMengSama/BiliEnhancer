@@ -1,13 +1,9 @@
 package io.github.bilienhancer.net
 
 import io.github.bilienhancer.core.HttpReply
-import io.github.bilienhancer.core.NewSegment
 import io.github.bilienhancer.core.PreSendIOException
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorTransport
-import io.github.bilienhancer.core.SponsorUserInfo
-import io.github.bilienhancer.core.VoteType
-import io.github.bilienhancer.core.WriteResult
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -19,30 +15,13 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
 /**
- * Process-shared SponsorBlock HTTP facade backed by [HttpURLConnection], kept outside `core/` so `core/` stays
- * strictly free of blocking network I/O while both `hook/` and `app/` share one implementation.
+ * The [SponsorApi] over [HttpURLConnection] that `hook/` and `app/` share. It is not in `core/`, which has no blocking
+ * network I/O.
  */
 object SponsorHttp {
     /** Tests replace this so that they never reach the real server. */
     @Volatile
     internal var api = SponsorApi(transport = DefaultSponsorTransport)
-
-    fun reportViewed(uuid: String): Boolean = api.reportViewed(uuid)
-
-    fun submitSegments(
-        bvid: String,
-        cid: String,
-        userId: String,
-        videoDurationSec: Double,
-        segments: List<NewSegment>,
-    ): WriteResult = api.submitSegments(bvid, cid, userId, videoDurationSec, segments)
-
-    fun vote(uuid: String, userId: String, type: VoteType? = null, category: String? = null): WriteResult =
-        api.vote(uuid, userId, type, category)
-
-    fun setUsername(userId: String, username: String): WriteResult = api.setUsername(userId, username)
-
-    fun getUserInfo(publicUserId: String): Result<SponsorUserInfo> = api.getUserInfo(publicUserId)
 }
 
 private object DefaultSponsorTransport : SponsorTransport {

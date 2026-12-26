@@ -116,6 +116,23 @@ class SponsorAccountRebuildTest {
     }
 
     @Test
+    fun theOldIdIsCopiedOnlyOnceTheRebuiltPageHasIt() = onPage { page ->
+        openAccount()
+        compose.onNodeWithText("更换私人 ID").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput(NEW)
+        compose.onNodeWithText("保存").performClick()
+        page.onActivity { it.leaving = { stored = "" } }
+        page.recreate()
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        compose.onNodeWithText("复制旧 ID").performClick()
+        assertNull(clipboard.primaryClip)
+
+        compose.runOnIdle { stored = OLD }
+        compose.onNodeWithText("复制旧 ID").performClick()
+        assertEquals(OLD, clipboard.primaryClip!!.getItemAt(0).text.toString())
+    }
+
+    @Test
     fun aChangeThatIsSavedWhileThePageRotatesClosesItsDialog() = onPage { page ->
         openAccount()
         compose.onNodeWithText("更换私人 ID").performClick()

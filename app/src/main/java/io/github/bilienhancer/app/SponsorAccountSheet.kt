@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,13 +31,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.core.AccountSetting
-import io.github.bilienhancer.core.IdChangeCheck
+import io.github.bilienhancer.core.Contributor
+import io.github.bilienhancer.core.PrivateId
 import io.github.bilienhancer.core.PutResult
-import io.github.bilienhancer.core.SponsorApi
-import io.github.bilienhancer.core.SponsorContributor
-import io.github.bilienhancer.core.SponsorUserInfo
+import io.github.bilienhancer.core.Sent
 import io.github.bilienhancer.core.Spacing
-import io.github.bilienhancer.core.UserIdCheck
+import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.net.SponsorHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,14 +49,12 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
-
 private sealed interface AccountSubDialog {
     data object None : AccountSubDialog
     data object Username : AccountSubDialog
     data object ShowPrivateId : AccountSubDialog
     data object ChangePrivateId : AccountSubDialog
-    data class ConfirmChange(val newId: String, val warning: String?) : AccountSubDialog
+    data class ConfirmChange(val newId: String) : AccountSubDialog
 }
 
 private val SubDialogSaver = Saver<AccountSubDialog, ArrayList<String>>(
@@ -66,7 +64,7 @@ private val SubDialogSaver = Saver<AccountSubDialog, ArrayList<String>>(
             AccountSubDialog.Username -> arrayListOf("username")
             AccountSubDialog.ShowPrivateId -> arrayListOf("show")
             AccountSubDialog.ChangePrivateId -> arrayListOf("change")
-            is AccountSubDialog.ConfirmChange -> arrayListOf("confirm", dialog.newId, dialog.warning.orEmpty())
+            is AccountSubDialog.ConfirmChange -> arrayListOf("confirm", dialog.newId)
         }
     },
     restore = { saved ->
@@ -74,9 +72,7 @@ private val SubDialogSaver = Saver<AccountSubDialog, ArrayList<String>>(
             "username" -> AccountSubDialog.Username
             "show" -> AccountSubDialog.ShowPrivateId
             "change" -> AccountSubDialog.ChangePrivateId
-            "confirm" -> saved.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let {
-                AccountSubDialog.ConfirmChange(it, saved.getOrNull(2)?.takeIf { w -> w.isNotEmpty() })
-            } ?: AccountSubDialog.None
+            "confirm" -> AccountSubDialog.ConfirmChange(saved[1])
             else -> AccountSubDialog.None
         }
     },
@@ -84,7 +80,7 @@ private val SubDialogSaver = Saver<AccountSubDialog, ArrayList<String>>(
 
 private sealed interface AccountStats {
     data object Loading : AccountStats
-    data class Loaded(val publicId: String, val info: SponsorUserInfo) : AccountStats
+    data class Loaded(val publicId: String, val info: Contributor) : AccountStats
     data class Failed(val publicId: String, val error: String) : AccountStats
 }
 
@@ -100,9 +96,11 @@ internal fun SponsorAccountPreference(
     val scope = rememberCoroutineScope()
     var showMain by rememberSaveable { mutableStateOf(false) }
     var subDialog by rememberSaveable(stateSaver = SubDialogSaver) { mutableStateOf<AccountSubDialog>(AccountSubDialog.None) }
+    // Empty for a moment after Android rebuilt the page: buttons that use the id wait for it.
     var activeId by remember(storedPrivateId) { mutableStateOf(storedPrivateId.trim()) }
     var reloadSeq by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf<AccountStats>(AccountStats.Loading) }
+    SideEffect { PrivateId.remember(activeId) }
 
     ArrowPreference(
         title = setting.title,
@@ -111,7 +109,7 @@ internal fun SponsorAccountPreference(
         enabled = enabled,
         onClick = {
             // Conditional, so neither a generated id nor a stale one replaces an id imported while this page was showing.
-            val id = storedPrivateId.trim().ifEmpty { activeId.trim() }.ifEmpty { SponsorContributor.generateUserId() }
+            val id = storedPrivateId.trim().ifEmpty { activeId.trim() }.ifEmpty { PrivateId.random() }
             onSavePrivateId(id, true) { result ->
                 activeId = result.kept?.trim() ?: if (result.saved) id else return@onSavePrivateId
                 reloadSeq++
@@ -126,12 +124,12 @@ internal fun SponsorAccountPreference(
         val targetId = activeId
         stats = AccountStats.Loading
         val (publicId, result) = withContext(Dispatchers.IO) {
-            val pub = SponsorContributor.publicUserId(targetId)
-            pub to SponsorHttp.getUserInfo(pub)
+            val pub = PrivateId.publicId(targetId)
+            pub to SponsorHttp.api.contributor(pub)
         }
         stats = result.fold(
             onSuccess = { AccountStats.Loaded(publicId, it) },
-            onFailure = { AccountStats.Failed(publicId, redactAccountError(it.message, targetId)) },
+            onFailure = { AccountStats.Failed(publicId, SponsorApi.redact(it.message ?: it.javaClass.simpleName, targetId)) },
         )
     }
 
@@ -152,20 +150,20 @@ internal fun SponsorAccountPreference(
                 AnimatedContent(stats, Modifier.fillMaxWidth(), label = "stats") { current ->
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
                         when (current) {
-                            AccountStats.Loading -> WaitingText("正在获取贡献统计…")
+                            AccountStats.Loading -> WaitingText("正在查询你的贡献…")
                             is AccountStats.Failed -> {
-                                Text("获取失败：${current.error}", fontSize = 14.sp, color = MiuixTheme.colorScheme.error)
+                                Text("没有查到你的贡献：${current.error}", fontSize = 14.sp, color = MiuixTheme.colorScheme.error)
                                 Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
                             }
                             is AccountStats.Loaded -> {
-                                Text(SponsorContributor.formatUserInfo(current.info), fontSize = 14.sp)
+                                Text(current.info.describe(), fontSize = 14.sp)
                                 Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
                             }
                         }
                     }
                 }
-                if (SponsorContributor.checkUserId(activeId) == UserIdCheck.BELOW_SERVER_MINIMUM) {
-                    Text(SponsorContributor.SHORT_ID_WARNING, fontSize = 12.5.sp, color = Tone.Warn.color())
+                if (PrivateId.isWeak(activeId)) {
+                    Text(PrivateId.WEAK_NOTE, fontSize = 12.5.sp, color = Tone.Warn.color())
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
@@ -175,11 +173,12 @@ internal fun SponsorAccountPreference(
                         onClick = {
                             val idToHash = activeId
                             scope.launch {
-                                val pub = withContext(Dispatchers.Default) { SponsorContributor.publicUserId(idToHash) }
-                                copyToClipboard(appContext, pub, "已复制公开 ID", sensitive = false)
+                                val pub = withContext(Dispatchers.Default) { PrivateId.publicId(idToHash) }
+                                appContext.copy(pub, "公开 ID 已复制")
                             }
                         },
                         modifier = Modifier.weight(1f),
+                        enabled = activeId.isNotEmpty(),
                     )
                     TextButton(
                         "设置用户名",
@@ -225,7 +224,7 @@ internal fun SponsorAccountPreference(
         show = subDialog is AccountSubDialog.ChangePrivateId,
         currentId = activeId,
         onDismiss = { subDialog = AccountSubDialog.None },
-        onRequestConfirm = { newId, warning -> subDialog = AccountSubDialog.ConfirmChange(newId, warning) },
+        onRequestConfirm = { subDialog = AccountSubDialog.ConfirmChange(it) },
     )
 
     val confirm = subDialog as? AccountSubDialog.ConfirmChange
@@ -237,7 +236,6 @@ internal fun SponsorAccountPreference(
         show = confirm != null,
         currentId = activeId,
         newId = confirm?.newId.orEmpty(),
-        warning = confirm?.warning,
         onDismiss = { subDialog = AccountSubDialog.None },
         onApply = { newId ->
             onSavePrivateId(newId, false) { result ->
@@ -245,7 +243,7 @@ internal fun SponsorAccountPreference(
                 activeId = newId
                 subDialog = AccountSubDialog.None
                 reloadSeq++
-                Toast.makeText(appContext, "私人 ID 已更换", Toast.LENGTH_SHORT).show()
+                Toast.makeText(appContext, "私人 ID 换好了", Toast.LENGTH_SHORT).show()
             }
         },
     )
@@ -277,7 +275,7 @@ private fun UsernameSubDialog(
                 name = it
                 error = null
             },
-            label = "1–64 个字符",
+            label = "1 到 64 个字",
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -285,30 +283,29 @@ private fun UsernameSubDialog(
         Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton("取消", { if (!busy) onDismiss() }, Modifier.weight(1f), enabled = !busy)
             TextButton(
-                if (busy) "提交中…" else "保存",
+                if (busy) "正在发送…" else "保存",
                 onClick = {
                     val trimmed = name.trim()
                     when {
-                        trimmed.isEmpty() || trimmed.length > 64 -> error = "用户名需为 1–64 个字符"
-                        trimmed == privateId -> error = "用户名不能与私人 ID 相同"
+                        trimmed.length !in 1..64 -> error = "要有 1 到 64 个字"
+                        PrivateId.isIn(trimmed) -> error = PrivateId.EXPOSED_NOTE
                         else -> {
                             busy = true
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) { SponsorHttp.setUsername(privateId, trimmed) }
+                                val sent = withContext(Dispatchers.IO) { SponsorHttp.api.rename(trimmed, privateId) }
                                 busy = false
-                                if (result.success) {
-                                    Toast.makeText(appContext, result.message, Toast.LENGTH_LONG).show()
+                                error = sent.problem
+                                if (sent == Sent.Accepted) {
+                                    Toast.makeText(appContext, "用户名已发出，过一会儿生效", Toast.LENGTH_LONG).show()
                                     onUpdated()
                                     onDismiss()
-                                } else {
-                                    error = "失败（${result.httpCode ?: "—"}）：${redactAccountError(result.message, privateId)}"
                                 }
                             }
                         }
                     }
                 },
                 modifier = Modifier.weight(1f),
-                enabled = !busy,
+                enabled = !busy && privateId.isNotEmpty(),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
@@ -324,8 +321,8 @@ private fun PrivateIdSubDialog(
     val appContext = LocalContext.current.applicationContext
     OverlayDialog(
         show = show,
-        title = "查看 / 备份私人 ID",
-        summary = "私人 ID 相当于密码，别人拿到就能冒充你提交和投票，请勿分享。",
+        title = "你的私人 ID",
+        summary = PrivateId.SECRET_NOTE,
         onDismissRequest = onDismiss,
     ) {
         Text(privateId, fontSize = 13.5.sp, fontFamily = FontFamily.Monospace)
@@ -334,10 +331,11 @@ private fun PrivateIdSubDialog(
             TextButton(
                 "复制",
                 onClick = {
-                    copyToClipboard(appContext, privateId, "已复制私人 ID，请妥善保存", sensitive = true)
+                    appContext.copy(privateId, PrivateId.COPIED_NOTE, secret = true)
                     onDismiss()
                 },
                 modifier = Modifier.weight(1f),
+                enabled = privateId.isNotEmpty(),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
@@ -349,7 +347,7 @@ private fun ChangePrivateIdSubDialog(
     show: Boolean,
     currentId: String,
     onDismiss: () -> Unit,
-    onRequestConfirm: (String, String?) -> Unit,
+    onRequestConfirm: (String) -> Unit,
 ) {
     var typed by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -363,7 +361,7 @@ private fun ChangePrivateIdSubDialog(
     OverlayDialog(
         show = show,
         title = "更换私人 ID",
-        summary = "可沿用浏览器插件等其他平台的私人 ID，让贡献合并到同一账号。至少 ${SponsorContributor.MIN_USER_ID_LENGTH} 个字符，不能包含空格。",
+        summary = PrivateId.IMPORT_NOTE,
         onDismissRequest = onDismiss,
     ) {
         TextField(
@@ -372,7 +370,7 @@ private fun ChangePrivateIdSubDialog(
                 typed = it
                 error = null
             },
-            label = "粘贴其他平台的私人 ID",
+            label = "别处的私人 ID",
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -380,18 +378,16 @@ private fun ChangePrivateIdSubDialog(
         Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(
                 "随机生成",
-                onClick = { onRequestConfirm(SponsorContributor.generateUserId(), null) },
+                onClick = { onRequestConfirm(PrivateId.random()) },
                 modifier = Modifier.weight(1f),
             )
             TextButton("取消", onDismiss, Modifier.weight(1f))
             TextButton(
                 "保存",
                 onClick = {
-                    when (val check = SponsorContributor.checkNewUserId(currentId, typed)) {
-                        IdChangeCheck.Unchanged -> onDismiss()
-                        is IdChangeCheck.Rejected -> error = check.message
-                        is IdChangeCheck.Ready -> onRequestConfirm(check.newId, check.warning)
-                    }
+                    val id = typed.trim()
+                    error = PrivateId.fault(id)
+                    if (id == currentId) onDismiss() else if (error == null) onRequestConfirm(id)
                 },
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -405,21 +401,21 @@ private fun ConfirmChangeSubDialog(
     show: Boolean,
     currentId: String,
     newId: String,
-    warning: String?,
     onDismiss: () -> Unit,
     onApply: (String) -> Unit,
 ) {
     val appContext = LocalContext.current.applicationContext
     OverlayDialog(show = show, title = "确认更换私人 ID", onDismissRequest = onDismiss) {
-        Text("更换后，之前的提交与投票将不再属于这个设备，除非你保留旧 ID 并在以后换回。请先备份旧 ID。", fontSize = 14.sp)
-        if (warning != null) {
-            Text(warning, Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.5.sp, color = Tone.Warn.color())
+        Text(PrivateId.CHANGE_NOTE, fontSize = 14.sp)
+        if (show && PrivateId.isWeak(newId)) {
+            Text(PrivateId.WEAK_NOTE, Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.5.sp, color = Tone.Warn.color())
         }
         Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(
                 "复制旧 ID",
-                onClick = { copyToClipboard(appContext, currentId, "已复制私人 ID，请妥善保存", sensitive = true) },
+                onClick = { appContext.copy(currentId, PrivateId.COPIED_NOTE, secret = true) },
                 modifier = Modifier.weight(1f),
+                enabled = currentId.isNotEmpty(),
             )
             TextButton("取消", onDismiss, Modifier.weight(1f))
             TextButton(
@@ -432,20 +428,11 @@ private fun ConfirmChangeSubDialog(
     }
 }
 
-private fun redactAccountError(message: String?, privateId: String): String {
-    val raw = message?.takeIf { it.isNotBlank() } ?: return ""
-    val out = SponsorApi.redactCredentials(raw)
-    return if (privateId.isNotEmpty() && privateId in out) out.replace(privateId, "***") else out
-}
-
-private fun copyToClipboard(context: Context, text: String, toastMessage: String, sensitive: Boolean) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+/** Copies [text] and says [done]. Android keeps a [secret] out of its clipboard preview. */
+private fun Context.copy(text: String, done: String, secret: Boolean = false) {
     val clip = ClipData.newPlainText("BiliEnhancer", text)
-    if (sensitive) {
-        clip.description.extras = PersistableBundle().apply {
-            putBoolean(EXTRA_IS_SENSITIVE, true)
-        }
-    }
-    clipboard.setPrimaryClip(clip)
-    Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+    // ClipDescription.EXTRA_IS_SENSITIVE, which Android only names from 13 on.
+    if (secret) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    Toast.makeText(this, done, Toast.LENGTH_SHORT).show()
 }

@@ -11,7 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import io.github.bilienhancer.core.VideoToolsCodec
+import io.github.bilienhancer.core.CoverFormat
 import io.github.bilienhancer.net.DownloadCancelledException
 import java.io.File
 import java.io.FileDescriptor
@@ -114,18 +114,17 @@ internal object VideoDownloadExporter {
         }
     }
 
-    fun exportCoverToPictures(context: Context, bytes: ByteArray, bvid: String, extension: String): Result<String> = runCatching {
-        val fileName = "$bvid.$extension"
-        val mime = VideoToolsCodec.coverMime(extension)
+    fun exportCoverToPictures(context: Context, bytes: ByteArray, bvid: String, format: CoverFormat): Result<String> = runCatching {
+        val fileName = "$bvid.${format.extension}"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             savePending(
                 context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                Environment.DIRECTORY_PICTURES, fileName, mime, { false },
+                Environment.DIRECTORY_PICTURES, fileName, format.mime, { false },
             ) { resolver, uri ->
                 (resolver.openOutputStream(uri) ?: throw IOException("无法打开输出流")).use { it.write(bytes) }
             }
         } else {
-            saveLegacy(context, Environment.DIRECTORY_PICTURES, fileName, mime) { it.writeBytes(bytes) }
+            saveLegacy(context, Environment.DIRECTORY_PICTURES, fileName, format.mime) { it.writeBytes(bytes) }
         }
     }
 
@@ -213,24 +212,6 @@ internal object VideoDownloadExporter {
             }
         }
     }
-
-    /** Reads the host Bilibili account's web Cookie header (`SESSDATA=...; bili_jct=...`), or empty if logged out. */
-    fun readHostCookies(context: Context): String = runCatching {
-        val accountsClass = context.classLoader.loadClass("com.bilibili.lib.accounts.BiliAccounts")
-        val accounts = accountsClass.getMethod("get", Context::class.java).invoke(null, context) ?: return@runCatching ""
-        val cookieInfo = accountsClass.getMethod("getAccountCookie").invoke(accounts) ?: return@runCatching ""
-        val cookies = cookieInfo.javaClass.getField("cookies").get(cookieInfo) as? List<*> ?: return@runCatching ""
-        val pairs = LinkedHashMap<String, String>()
-        for (bean in cookies) {
-            if (bean == null) continue
-            val name = bean.javaClass.getField("name").get(bean)?.toString()?.trim()
-            val value = bean.javaClass.getField("value").get(bean)?.toString()?.trim()
-            if (!name.isNullOrBlank() && !value.isNullOrBlank()) {
-                pairs[name] = value
-            }
-        }
-        pairs.entries.joinToString("; ") { "${it.key}=${it.value}" }
-    }.getOrDefault("")
 
     private fun uniqueFile(dir: File, fileName: String): File {
         val base = File(dir, fileName)

@@ -22,10 +22,10 @@ import io.github.bilienhancer.core.SegmentCategory
 import io.github.bilienhancer.core.SegmentMode
 import io.github.bilienhancer.core.Skipper
 import io.github.bilienhancer.core.SponsorBlock
-import io.github.bilienhancer.core.SponsorContributor
 import io.github.bilienhancer.core.SponsorPlayback
 import io.github.bilienhancer.core.SponsorSkip
 import io.github.bilienhancer.core.Step
+import io.github.bilienhancer.core.Timecode
 import io.github.bilienhancer.core.VideoPage
 import io.github.bilienhancer.net.SponsorHttp
 import java.lang.ref.WeakReference
@@ -41,6 +41,19 @@ internal data class PlaybackSnapshot(
     val bvid: String,
     val positionMs: Long,
     val durationMs: Long,
+)
+
+/** The page that a contributor window is about: [start] is how it played when the window opened, the rest asks the player now. */
+internal class ReviewedPage(
+    val start: PlaybackSnapshot,
+    /** Null once the player went on to another page. */
+    val position: () -> Long?,
+    /** Whether the player could go there. */
+    val seek: (ms: Long) -> Boolean,
+    /** Blocks. */
+    val segments: () -> Result<List<RawSegment>>,
+    /** Has the marks of this page looked up again, after new ones were sent in. */
+    val refresh: () -> Unit,
 )
 
 /**
@@ -176,6 +189,19 @@ class SponsorPlayers(
     internal fun currentSnapshot(activity: Activity): PlaybackSnapshot? {
         val target = sessions.values.firstOrNull { it.hasActivity(activity) } ?: return null
         return target.currentSnapshot()
+    }
+
+    /** What plays in [activity], for the contributor windows. Null when nothing does. */
+    internal fun review(activity: Activity): ReviewedPage? {
+        val start = currentSnapshot(activity) ?: return null
+        val page = start.page
+        return ReviewedPage(
+            start,
+            position = { livePositionFor(activity, page) },
+            seek = { seekTo(activity, page, it) },
+            segments = { fetchSegments(page) },
+            refresh = { refreshPage(page) },
+        )
     }
 
     /** Returns the live playback position of [expectedPage] inside [activity], or null if the page changed. */
@@ -498,7 +524,7 @@ class SponsorPlayers(
             val shown = undoPrompt.show(
                 activity = activity,
                 title = if (category == SegmentCategory.POI_HIGHLIGHT) "已空降精彩片段" else "已跳过${category.label}",
-                subtitle = "跳过时长 ${SponsorContributor.formatTime(distance)}",
+                subtitle = "跳过时长 ${Timecode.precise(distance)}",
                 actionLabel = "撤销",
                 accentColor = category.color,
                 durationMs = UNDO_MS,
@@ -518,7 +544,7 @@ class SponsorPlayers(
                 return
             }
             promptedSegment = segment
-            val range = "${SponsorContributor.formatTime(segment.start.toLong())} – ${SponsorContributor.formatTime(segment.end.toLong())}"
+            val range = "${Timecode.precise(segment.start.toLong())} – ${Timecode.precise(segment.end.toLong())}"
             val gen = stateGeneration
             prompt.show(
                 activity = activity,
@@ -564,7 +590,7 @@ class SponsorPlayers(
             prompt.show(
                 activity = activity,
                 title = SegmentCategory.POI_HIGHLIGHT.label,
-                subtitle = SponsorContributor.formatTime(valid.timeMs.toLong()),
+                subtitle = Timecode.precise(valid.timeMs.toLong()),
                 actionLabel = "空降",
                 accentColor = SegmentCategory.POI_HIGHLIGHT.color,
                 atTop = player.inWindow,
@@ -588,7 +614,7 @@ class SponsorPlayers(
                 if (uuid.isBlank()) continue
                 reporter.execute {
                     try {
-                        SponsorHttp.reportViewed(uuid)
+                        SponsorHttp.api.reportViewed(uuid)
                     } catch (_: Throwable) {
                     }
                 }

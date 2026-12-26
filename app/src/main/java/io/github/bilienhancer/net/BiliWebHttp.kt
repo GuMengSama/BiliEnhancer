@@ -1,10 +1,10 @@
 package io.github.bilienhancer.net
 
-import io.github.bilienhancer.core.AiSummaryOutcome
+import io.github.bilienhancer.core.AiSummary
 import io.github.bilienhancer.core.CapturedVideoMeta
 import io.github.bilienhancer.core.DownloadOption
 import io.github.bilienhancer.core.VideoToolsCodec
-import io.github.bilienhancer.core.WbiSigner
+import io.github.bilienhancer.core.WbiKey
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -79,10 +79,27 @@ object BiliWebHttp {
     private const val PROGRESS_INTERVAL_NS = 100_000_000L
     private const val MAX_JSON_BYTES = 2 * 1024 * 1024
     private const val MAX_COVER_BYTES = 16 * 1024 * 1024
-    private const val WBI_TTL_MS = 60 * 60 * 1000L
+    private const val WBI_KEEP_NS = 3_600_000_000_000L
 
-    @Volatile private var cachedMixinKey: String? = null
-    @Volatile private var cachedMixinAtMs: Long = 0L
+    /** Counts the bytes of a download, and tells [report] the percentage of [total] now and then. It is -1 when the server gave no total. */
+    private class Progress(private val total: Long, private val report: (percent: Int) -> Unit) {
+        var done = 0L
+            private set
+        private var toldNs: Long? = null
+
+        fun add(bytes: Int) {
+            done += bytes
+            val now = System.nanoTime()
+            val isDue = toldNs?.let { now - it >= PROGRESS_INTERVAL_NS } ?: true
+            if (!isDue && done != total) return
+            toldNs = now
+            report(if (total > 0L) (done * 100 / total).toInt().coerceAtMost(100) else -1)
+        }
+    }
+
+    private class HeldKey(val key: WbiKey, val sinceNs: Long)
+
+    @Volatile private var wbiKey: HeldKey? = null
 
     /** A bounded GET's outcome: the body, or why there is none (HTTP status, timeout, I/O error). */
     private sealed interface HttpBytesResult {
@@ -133,19 +150,12 @@ object BiliWebHttp {
         return Result.failure(IOException("获取播放流失败：$legacyError（WBI 接口：$wbiError）"))
     }
 
-    /** Fetches official AI video summary and outline via WBI-signed `/x/web-interface/view/conclusion/get`. */
-    fun fetchAiSummary(bvid: String, cid: Long, upMid: Long, cookies: String): AiSummaryOutcome {
-        if (cookies.isBlank()) {
-            return AiSummaryOutcome.Error("未检测到登录 Cookie，请先登录 B 站账号")
-        }
-        val params = mapOf(
-            "bvid" to bvid,
-            "cid" to cid.toString(),
-            "up_mid" to upMid.toString(),
-        )
-        return when (val res = getWbiSigned(CONCLUSION_URL, params, cookies)) {
-            is HttpBytesResult.Ok -> VideoToolsCodec.parseAiSummary(res.text())
-            is HttpBytesResult.Failure -> AiSummaryOutcome.Error("请求 AI 总结接口失败：${res.reason}")
+    /** Bilibili's AI summary of page [cid] of [bvid], a video by [upMid]. The site only answers a signed-in account. */
+    fun fetchAiSummary(bvid: String, cid: Long, upMid: Long, cookies: String): Result<AiSummary> {
+        val query = mapOf("bvid" to bvid, "cid" to "$cid", "up_mid" to "$upMid")
+        return when (val reply = getWbiSigned(CONCLUSION_URL, query, cookies)) {
+            is HttpBytesResult.Ok -> AiSummary.parse(reply.text())
+            is HttpBytesResult.Failure -> Result.failure(IOException("没有拿到 AI 总结：${reply.reason}"))
         }
     }
 
@@ -161,7 +171,7 @@ object BiliWebHttp {
         urls: List<String>,
         dest: File,
         cancel: DownloadCancelHandle,
-        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
+        onProgress: (percent: Int) -> Unit,
     ) {
         if (urls.isEmpty()) throw IOException("缺少流下载地址")
         var lastError: IOException? = null
@@ -187,7 +197,7 @@ object BiliWebHttp {
         urlStr: String,
         dest: File,
         cancel: DownloadCancelHandle,
-        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
+        onProgress: (percent: Int) -> Unit,
     ) {
         val conn = URL(urlStr).openConnection() as? HttpURLConnection ?: throw IOException("非 HTTP 下载地址")
         var completed = false
@@ -203,35 +213,20 @@ object BiliWebHttp {
                 if (code !in 200..299) throw IOException("HTTP $code")
                 val total = conn.contentLengthLong
                 dest.parentFile?.mkdirs()
-                var readTotal = 0L
-                conn.inputStream.buffered(STREAM_BUFFER_BYTES).use { input ->
-                    FileOutputStream(dest).buffered(STREAM_BUFFER_BYTES).use { output ->
-                        val buffer = ByteArray(STREAM_BUFFER_BYTES)
-                        var reportedBytes = -1L
-                        var lastPercent = -1
-                        var lastReportNs = 0L
-                        while (true) {
+                val progress = Progress(total, onProgress)
+                conn.inputStream.use { input ->
+                    FileOutputStream(dest).use { output ->
+                        val chunk = ByteArray(STREAM_BUFFER_BYTES)
+                        var size = input.read(chunk)
+                        while (size >= 0) {
+                            output.write(chunk, 0, size)
+                            progress.add(size)
                             if (cancel.isCancelled()) throw DownloadCancelledException()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            output.write(buffer, 0, n)
-                            readTotal += n
-                            val pct = if (total > 0L) ((readTotal * 100L) / total).toInt().coerceIn(0, 100) else -1
-                            val now = System.nanoTime()
-                            val first = reportedBytes < 0L
-                            val finished = total > 0L && readTotal >= total
-                            val due = now - lastReportNs >= PROGRESS_INTERVAL_NS && (total <= 0L || pct != lastPercent)
-                            if (first || finished || due) {
-                                lastPercent = pct
-                                lastReportNs = now
-                                reportedBytes = readTotal
-                                onProgress(pct, readTotal, total)
-                            }
+                            size = input.read(chunk)
                         }
-                        output.flush()
-                        if (total <= 0L && reportedBytes != readTotal) onProgress(-1, readTotal, total)
                     }
                 }
+                val readTotal = progress.done
                 if (total > 0L && readTotal != total) throw IOException("下载不完整 ($readTotal/$total)")
                 if (dest.length() <= 0L) throw IOException("下载文件为空")
                 completed = true
@@ -241,44 +236,24 @@ object BiliWebHttp {
         }
     }
 
-    /** GETs [baseUrl] with WBI-signed [params]; on a `-403` / `-352` reply, refreshes the mixin key and retries once. */
+    /** GETs [baseUrl] with [params] signed. When the site refuses the signature, tries once more with a key it just handed out. */
     private fun getWbiSigned(baseUrl: String, params: Map<String, String>, cookies: String): HttpBytesResult {
-        val first = requestSigned(baseUrl, params, cookies, resolveMixinKey(cookies))
-        if (first !is HttpBytesResult.Ok || !WbiSigner.isSignatureRejected(first.text())) return first
-        invalidateMixinKey()
-        val retry = requestSigned(baseUrl, params, cookies, resolveMixinKey(cookies))
-        return if (retry is HttpBytesResult.Ok) retry else first
-    }
-
-    private fun requestSigned(
-        baseUrl: String,
-        params: Map<String, String>,
-        cookies: String,
-        mixin: Result<String>,
-    ): HttpBytesResult {
-        val key = mixin.getOrElse { return HttpBytesResult.Failure("获取 WBI 签名密钥失败：${it.message}") }
-        val query = WbiSigner.signQuery(params, key, System.currentTimeMillis() / 1000L)
-        return getBytes("$baseUrl?$query", cookies, MAX_JSON_BYTES)
-    }
-
-    private fun resolveMixinKey(cookies: String): Result<String> {
-        val now = System.currentTimeMillis()
-        cachedMixinKey?.let { key ->
-            if (now - cachedMixinAtMs < WBI_TTL_MS) return Result.success(key)
+        fun ask(held: HeldKey?): HttpBytesResult {
+            val key = held?.key ?: newWbiKey(cookies).getOrElse { return HttpBytesResult.Failure("没有拿到签名密钥，${it.message}") }
+            return getBytes("$baseUrl?${key.sign(params, System.currentTimeMillis() / 1000)}", cookies, MAX_JSON_BYTES)
         }
-        val nav = when (val res = getBytes(NAV_URL, cookies, MAX_JSON_BYTES)) {
-            is HttpBytesResult.Ok -> res.text()
-            is HttpBytesResult.Failure -> return Result.failure(IOException(res.reason))
-        }
-        val key = WbiSigner.parseMixinKeyFromNav(nav) ?: return Result.failure(IOException("nav 响应缺少 wbi_img"))
-        cachedMixinKey = key
-        cachedMixinAtMs = now
-        return Result.success(key)
+        val first = ask(wbiKey?.takeIf { System.nanoTime() - it.sinceNs < WBI_KEEP_NS })
+        if (first !is HttpBytesResult.Ok || !WbiKey.isRefusal(first.text())) return first
+        wbiKey = null
+        return ask(null) as? HttpBytesResult.Ok ?: first
     }
 
-    private fun invalidateMixinKey() {
-        cachedMixinKey = null
-        cachedMixinAtMs = 0L
+    private fun newWbiKey(cookies: String): Result<WbiKey> = when (val nav = getBytes(NAV_URL, cookies, MAX_JSON_BYTES)) {
+        is HttpBytesResult.Failure -> Result.failure(IOException(nav.reason))
+        is HttpBytesResult.Ok -> when (val key = WbiKey.fromNav(nav.text())) {
+            null -> Result.failure(IOException("B 站的回复里没有它"))
+            else -> Result.success(key).also { wbiKey = HeldKey(key, System.nanoTime()) }
+        }
     }
 
     private fun getBytes(url: String, cookies: String, maxBytes: Int): HttpBytesResult {

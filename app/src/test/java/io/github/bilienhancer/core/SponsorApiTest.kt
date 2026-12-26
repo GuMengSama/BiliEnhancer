@@ -9,145 +9,71 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SponsorContributorTest {
-    @Test
-    fun userIdValidationAndGenerationMatchServerRules() {
-        val generated = SponsorContributor.generateUserId()
-        assertEquals(SponsorContributor.GENERATED_USER_ID_LENGTH, generated.length)
-        assertEquals(UserIdCheck.OK, SponsorContributor.checkUserId(generated))
-        assertEquals(UserIdCheck.TOO_SHORT, SponsorContributor.checkUserId("abc"))
-        assertEquals(UserIdCheck.INVALID_CHARACTERS, SponsorContributor.checkUserId("abcd efgh"))
-        assertEquals(UserIdCheck.BELOW_SERVER_MINIMUM, SponsorContributor.checkUserId("abcd"))
-        assertEquals(UserIdCheck.BELOW_SERVER_MINIMUM, SponsorContributor.checkUserId("a".repeat(29)))
-        assertEquals(UserIdCheck.OK, SponsorContributor.checkUserId("a".repeat(30)))
+class SponsorApiTest {
+    private val me = "a".repeat(36)
 
-        assertTrue(SponsorContributor.isStorableUserId(""))
-        assertTrue(SponsorContributor.isStorableUserId("abcd"))
-        assertFalse(SponsorContributor.isStorableUserId("abc"))
-        assertFalse(SponsorContributor.isStorableUserId("ab cd ef"))
-
-        assertEquals(IdChangeCheck.Unchanged, SponsorContributor.checkNewUserId("abcd", " abcd "))
-        assertTrue(SponsorContributor.checkNewUserId("abcd", "ab") is IdChangeCheck.Rejected)
-        val shortReady = SponsorContributor.checkNewUserId("abcd", "efgh") as IdChangeCheck.Ready
-        assertNotNull(shortReady.warning)
-        val fullReady = SponsorContributor.checkNewUserId("abcd", "a".repeat(36)) as IdChangeCheck.Ready
-        assertNull(fullReady.warning)
+    /** One server that writes go to, and what it was asked, apart from its role. */
+    private class Recorder(private val answer: HttpReply = HttpReply(200, "")) {
+        val asked = ArrayList<Pair<String, String?>>()
+        val api = SponsorApi(servers = listOf("https://p1.test"), primaryHint = "https://p1.test", transport = { method, url, body, _, _ ->
+            if (url.endsWith("/api/capabilities")) HttpReply(200, """{"role":"primary","readOnly":false}""")
+            else answer.also { asked += "$method ${url.removePrefix("https://p1.test/api/")}" to body }
+        })
     }
 
     @Test
-    fun publicUserIdIsDeterministic64CharLowercaseHex() {
-        val pub1 = SponsorContributor.publicUserId("test-private-user-id-1234567890")
-        val pub2 = SponsorContributor.publicUserId("test-private-user-id-1234567890")
-        assertEquals(pub1, pub2)
-        assertEquals(64, pub1.length)
-        assertTrue(pub1.all { it in '0'..'9' || it in 'a'..'f' })
+    fun everyKindOfVoteAsksForWhatItMeans() {
+        val server = Recorder()
+        for (vote in listOf(Vote.Up, Vote.Down, Vote.Undo, Vote.Move("intro"))) assertEquals(Sent.Accepted, server.api.vote("u&1", vote, me))
+        val start = "POST voteOnSponsorTime?UUID=u%261&userID=$me&"
+        assertEquals(listOf("type=1", "type=0", "type=20", "category=intro").map { start + it to null }, server.asked)
     }
 
     @Test
-    fun timeFormatAndParseRoundTrip() {
-        assertEquals("0:00.0", SponsorContributor.formatTime(0))
-        assertEquals("1:23.5", SponsorContributor.formatTime(83_500))
-        assertEquals("10:05.2", SponsorContributor.formatTime(605_240))
-        assertEquals(42.5, SponsorContributor.parseTime("42.5")!!, 1e-6)
-        assertEquals(83.5, SponsorContributor.parseTime("1:23.5")!!, 1e-6)
-        assertEquals(3661.2, SponsorContributor.parseTime("1:01:01.2")!!, 1e-6)
-        assertNull(SponsorContributor.parseTime(""))
-        assertNull(SponsorContributor.parseTime("1:65"))
-        assertNull(SponsorContributor.parseTime("1:2:3:4"))
-        assertNull(SponsorContributor.parseTime("-5"))
-    }
+    fun aSubmissionCarriesTheVideoItsLengthAndEverySegment() {
+        val server = Recorder()
+        val segments = listOf(NewSegment(1.5, 20.0, "sponsor", "skip"), NewSegment(0.0, 0.0, "exclusive_access", "full"))
+        assertEquals(Sent.Accepted, server.api.submit("BV1xx411c7mD", 42, 100.25, segments, me))
 
-    @Test
-    fun submissionValidationChecksMinDurationPoiCoverageAndJumpscareAction() {
-        val sponsor = SponsorContributor.categoryOf("sponsor")!!
-        val padding = SponsorContributor.categoryOf("padding")!!
-        val poi = SponsorContributor.categoryOf("poi_highlight")!!
-        val jumpscare = SponsorContributor.categoryOf("jumpscare")!!
-
-        val tooShort = SponsorContributor.validateSubmission(listOf(SegmentDraft(sponsor, "skip", "10", "10.5")), 100.0)
-        assertNotNull(tooShort.error)
-
-        val earlyPoi = SponsorContributor.validateSubmission(listOf(SegmentDraft(poi, "poi", "1.5", "1.5")), 100.0)
-        assertNotNull(earlyPoi.error)
-        val validPoi = SponsorContributor.validateSubmission(listOf(SegmentDraft(poi, "poi", "25", "25")), 100.0)
-        assertNull(validPoi.error)
-        assertEquals(listOf(NewSegment(25.0, 25.0, "poi_highlight", "poi")), validPoi.segments)
-
-        val overCoverage = SponsorContributor.validateSubmission(listOf(SegmentDraft(sponsor, "skip", "0", "85")), 100.0)
-        assertNotNull(overCoverage.error)
-
-        val paddingOk = SponsorContributor.validateSubmission(listOf(SegmentDraft(padding, "skip", "0", "90")), 100.0)
-        assertNull(paddingOk.error)
-
-        assertEquals(listOf("mute"), jumpscare.submittableActions)
-        val jumpscareOk = SponsorContributor.validateSubmission(listOf(SegmentDraft(jumpscare, "mute", "12", "15")), 100.0)
-        assertNull(jumpscareOk.error)
-        assertEquals("mute", jumpscareOk.segments.single().actionType)
-    }
-
-    @Test
-    fun duplicateDetectionCatchesHighOverlapFullAndNearbyPoi() {
-        val existing = listOf(
-            RawSegment(10.0, 30.0, "1", "u1", "sponsor", "skip", 100.0, 0, 5),
-            RawSegment(50.0, 50.0, "1", "u2", "poi_highlight", "poi", 100.0, 0, 2),
+        val (request, body) = server.asked.single()
+        assertEquals("POST skipSegments", request)
+        val sent = JSONObject(body!!)
+        assertEquals(
+            listOf("BV1xx411c7mD", "42", me, "BiliEnhancer", "100.25"),
+            listOf("videoID", "cid", "userID", "userAgent", "videoDuration").map { "${sent.get(it)}" },
         )
-        assertNotNull(SponsorContributor.findDuplicateWarning(listOf(NewSegment(11.0, 29.0, "sponsor", "skip")), existing))
-        assertNull(SponsorContributor.findDuplicateWarning(listOf(NewSegment(35.0, 50.0, "sponsor", "skip")), existing))
-        assertNotNull(SponsorContributor.findDuplicateWarning(listOf(NewSegment(51.0, 51.0, "poi_highlight", "poi")), existing))
-        assertNull(SponsorContributor.findDuplicateWarning(listOf(NewSegment(60.0, 60.0, "poi_highlight", "poi")), existing))
-    }
-
-    @Test
-    fun changeableCategoriesExcludeFullAndPoiAndMatchSameActionType() {
-        val forSkip = SponsorContributor.changeableCategories("sponsor", "skip").map { it.key }
-        assertTrue("intro" in forSkip)
-        assertFalse("sponsor" in forSkip)
-        assertFalse("poi_highlight" in forSkip)
-        assertFalse("exclusive_access" in forSkip)
-
-        assertEquals(emptyList<CategorySpec>(), SponsorContributor.changeableCategories("sponsor", "full"))
-        assertEquals(emptyList<CategorySpec>(), SponsorContributor.changeableCategories("selfpromo", "full"))
-        assertEquals(emptyList<CategorySpec>(), SponsorContributor.changeableCategories("poi_highlight", "poi"))
-    }
-
-    @Test
-    fun actionLabelDistinguishesSkippedJumpscareMuteFromIgnoredMute() {
-        assertEquals("静音（按跳过处理）", SponsorContributor.actionLabel("mute", "jumpscare"))
-        assertEquals("静音（不支持，已忽略）", SponsorContributor.actionLabel("mute", "sponsor"))
-        assertEquals("静音（不支持，已忽略）", SponsorContributor.actionLabel("mute", "intro"))
-        assertEquals("跳过", SponsorContributor.actionLabel("skip", "sponsor"))
-        assertEquals("整段标签", SponsorContributor.actionLabel("full", "sponsor"))
-        assertEquals("精彩时刻", SponsorContributor.actionLabel("poi", "poi_highlight"))
-    }
-
-    @Test
-    fun voteMessagesDistinguishUndoCategoryChangeAndTentativeVote() {
-        val api = SponsorApi(
-            servers = listOf("https://p1.test"),
-            primaryHint = "https://p1.test",
-            transport = { _, url, _, _, _ ->
-                if (url.endsWith("/api/capabilities")) {
-                    HttpReply(200, """{"role":"primary","readOnly":false}""")
-                } else {
-                    HttpReply(200, "")
-                }
-            },
-        )
-        val userId = "a".repeat(36)
-        assertEquals("已提交撤销", api.vote("u1", userId, type = VoteType.UNDO).message)
-        assertEquals("已提交改分类", api.vote("u1", userId, category = "intro").message)
-        for (type in listOf(VoteType.UPVOTE, VoteType.DOWNVOTE)) {
-            val msg = api.vote("u1", userId, type = type).message
-            assertFalse(msg, msg.contains("投票成功"))
-            assertTrue(msg, msg.contains("已提交") && msg.contains("不计票"))
+        val marks = sent.getJSONArray("segments").objects().map { mark ->
+            val times = mark.getJSONArray("segment")
+            NewSegment(times.getDouble(0), times.getDouble(1), mark.getString("category"), mark.getString("actionType"))
         }
+        assertEquals(segments, marks)
+    }
+
+    @Test
+    fun aNameIsSentWithTheIdItBelongsTo() {
+        val server = Recorder(HttpReply(400, "taken by $me"))
+        assertEquals(Sent.Refused(400, "taken by ***"), server.api.rename("小明 1", me))
+        assertEquals("POST setUsername?userID=$me&username=%E5%B0%8F%E6%98%8E+1", server.asked.single().first)
+    }
+
+    @Test
+    fun aLookupAsksForEverythingItReads() {
+        val server = Recorder(HttpReply(200, """{"userName":"","segmentCount":0,"warnings":2,"warningReason":"乱标","banned":true}"""))
+        val text = server.api.contributor("pub").getOrThrow().describe()
+        assertTrue(text, listOf("还没有用户名", "2 次警告：乱标", "被封禁").all { it in text })
+        assertTrue(server.asked.single().first.startsWith("GET userInfo?publicUserID=pub&values=%5B%22userName%22%2C"))
+    }
+
+    @Test
+    fun aPublicIdInPlaceOfANameIsNoName() {
+        val server = Recorder(HttpReply(200, """{"userName":"pub","segmentCount":0}"""))
+        assertEquals("", server.api.contributor("pub").getOrThrow().name)
     }
 
     @Test
@@ -168,13 +94,13 @@ class SponsorContributorTest {
                 }
             },
         )
-        val res = api.vote("uuid-1", "a".repeat(36), type = VoteType.UPVOTE)
-        assertTrue(res.success)
+        val res = api.vote("uuid-1", Vote.Up, me)
+        assertEquals(Sent.Accepted, res)
         assertTrue(calls.any { it.startsWith("POST https://primary.test/api/voteOnSponsorTime") })
 
         calls.clear()
-        val res2 = api.vote("uuid-2", "a".repeat(36), type = VoteType.DOWNVOTE)
-        assertTrue(res2.success)
+        val res2 = api.vote("uuid-2", Vote.Down, me)
+        assertEquals(Sent.Accepted, res2)
         assertFalse(calls.any { "mirror.test" in it })
     }
 
@@ -194,9 +120,8 @@ class SponsorContributorTest {
                 }
             },
         )
-        val r502 = api5xx.vote("u1", "a".repeat(36), type = VoteType.UPVOTE)
-        assertFalse(r502.success)
-        assertEquals(502, r502.httpCode)
+        val r502 = api5xx.vote("u1", Vote.Up, me)
+        assertEquals(Sent.Refused(502, "bad gateway"), r502)
         assertFalse("must not retry p2 on 502", calls.any { "p2.test" in it })
 
         calls.clear()
@@ -213,7 +138,7 @@ class SponsorContributorTest {
                 }
             },
         )
-        assertFalse(apiTimeout.vote("u1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertTrue(apiTimeout.vote("u1", Vote.Up, me) is Sent.Unanswered)
         assertFalse("must not retry p2 on post-send read timeout", calls.any { "p2.test" in it })
 
         calls.clear()
@@ -231,7 +156,7 @@ class SponsorContributorTest {
                 }
             },
         )
-        assertTrue(apiConnect.vote("u1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertEquals(Sent.Accepted, apiConnect.vote("u1", Vote.Up, me))
         assertTrue(calls.any { it.startsWith("POST https://p2.test/api/voteOnSponsorTime") })
     }
 
@@ -273,9 +198,8 @@ class SponsorContributorTest {
                 }
             },
         )
-        val info = api.getUserInfo("pub123").getOrThrow()
-        assertEquals("alice", info.userName)
-        assertTrue(SponsorContributor.formatUserInfo(info).contains("alice"))
+        val info = api.contributor("pub123").getOrThrow()
+        assertEquals("alice\n提交过 7 个片段，别人跳过它们 42 次，一共省下 12.5 分钟\nVIP 用户", info.describe())
         assertEquals(3, calls.size)
 
         val api400 = SponsorApi(
@@ -285,7 +209,7 @@ class SponsorContributorTest {
                 if (url.startsWith("https://p1.test")) HttpReply(400, "bad id") else HttpReply(200, "{}")
             },
         )
-        assertTrue(api400.getUserInfo("bad").isFailure)
+        assertTrue(api400.contributor("bad").isFailure)
     }
 
     @Test
@@ -303,7 +227,7 @@ class SponsorContributorTest {
                 }
             },
         )
-        assertFalse(api.vote("uuid-1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertTrue(api.vote("uuid-1", Vote.Up, me) is Sent.Unanswered)
         assertTrue(calls.none { it.startsWith("POST ") })
         assertTrue(calls.none { "mirror.test" in it })
     }
@@ -324,7 +248,7 @@ class SponsorContributorTest {
                 }
             },
         )
-        assertFalse(ssl.vote("u1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertTrue(ssl.vote("u1", Vote.Up, me) is Sent.Unanswered)
         assertTrue(sslCalls.none { it.startsWith("https://p2.test/api/voteOnSponsorTime") })
 
         val calls = ArrayList<String>()
@@ -342,7 +266,7 @@ class SponsorContributorTest {
                 }
             },
         )
-        assertTrue(api.vote("u1", "a".repeat(36), type = VoteType.UPVOTE).success)
+        assertEquals(Sent.Accepted, api.vote("u1", Vote.Up, me))
         assertTrue(calls.any { it.startsWith("https://p2.test/api/voteOnSponsorTime") })
     }
 
@@ -362,9 +286,8 @@ class SponsorContributorTest {
                 }
             },
         )
-        val res = api.vote("u1", "a".repeat(36), type = VoteType.UPVOTE)
-        assertFalse(res.success)
-        assertEquals(405, res.httpCode)
+        val res = api.vote("u1", Vote.Up, me)
+        assertEquals(405, (res as Sent.Refused).code)
         assertTrue(calls.none { it.startsWith("https://p2.test/api/voteOnSponsorTime") })
     }
 
@@ -381,13 +304,13 @@ class SponsorContributorTest {
                 }
             },
         )
-        val res = api.vote("uuid-1", secret, type = VoteType.UPVOTE)
-        assertFalse(res.success)
-        assertFalse(res.message.contains(secret))
-        assertTrue(res.message.contains("\"userID\":\"***\""))
-        assertTrue(res.message.contains("userID=***"))
-        assertTrue(res.message.contains("privateUserId=***"))
-        assertTrue(res.message.contains("publicUserID=abc123"))
+        val res = api.vote("uuid-1", Vote.Up, secret)
+        val message = res.problem!!
+        assertFalse(message.contains(secret))
+        assertTrue(message.contains("\"userID\":\"***\""))
+        assertTrue(message.contains("userID=***"))
+        assertTrue(message.contains("privateUserId=***"))
+        assertTrue(message.contains("publicUserID=abc123"))
     }
 
     @Test

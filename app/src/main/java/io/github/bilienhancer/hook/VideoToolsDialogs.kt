@@ -2,10 +2,7 @@ package io.github.bilienhancer.hook
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -25,8 +22,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.bilienhancer.core.AiSummaryOutcome
 import io.github.bilienhancer.core.CapturedPlayInfo
+import io.github.bilienhancer.core.CoverFormat
 import io.github.bilienhancer.core.DownloadOption
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Spacing
@@ -47,7 +44,6 @@ import java.util.concurrent.atomic.AtomicReference
  * Native host-side dialogs for Video Tools:
  * - 「视频数据」: original cover preview + gallery save/URL copy + current video/audio stream stats + available tiers
  * - 「下载视频」: DASH tier picker up to 8K + parallel video/audio download + MediaMuxer MP4 export to Downloads
- * - 「AI 视频总结」: official WBI conclusion summary + clickable timestamp outline + clipboard copy
  */
 internal object VideoToolsDialogs {
     private val main = Handler(Looper.getMainLooper())
@@ -56,7 +52,6 @@ internal object VideoToolsDialogs {
     private const val PREVIEW_MAX_EDGE = 1080
     private const val PREVIEW_MAX_PIXELS = 1080L * 1920
     private const val FOREGROUND_HINT = "下载期间请保持哔哩哔哩在前台，切后台可能被系统中断"
-    private val ACCENT_COLOR = Color.parseColor("#FB7299")
 
     fun showVideoStats(
         activity: Activity,
@@ -67,14 +62,14 @@ internal object VideoToolsDialogs {
         if (activity.isFinishing || activity.isDestroyed) return
         val ctx = tracker.resolve(activity)
         if (ctx == null) {
-            toast(activity, "请先播放视频，再打开视频数据")
+            activity.toast("先播放一个视频，再看视频数据")
             return
         }
 
-        val dark = isNightMode(activity)
+        val dark = activity.isNight
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
+            setPadding(activity.px(Spacing.SURFACE), activity.px(Spacing.RELATED), activity.px(Spacing.SURFACE), activity.px(Spacing.PART))
         }
 
         val titleText = ctx.meta?.title?.takeIf { it.isNotEmpty() }
@@ -85,7 +80,7 @@ internal object VideoToolsDialogs {
                     textSize = 15f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextIsSelectable(true)
-                    setPadding(0, 0, 0, dp(activity, Spacing.TIGHT))
+                    setPadding(0, 0, 0, activity.px(Spacing.TIGHT))
                 },
             )
         }
@@ -128,7 +123,7 @@ internal object VideoToolsDialogs {
                 showDownload(activity, tracker, log)
             }
         if (aiSummaryEnabled) {
-            builder.setNeutralButton("AI 视频总结") { _, _ ->
+            builder.setNeutralButton("AI 总结") { _, _ ->
                 showAiSummary(activity, tracker, log)
             }
         }
@@ -139,7 +134,7 @@ internal object VideoToolsDialogs {
 
         // Fetch cover (preferring cached coverUrl from ViewReply, else web-interface/view)
         io.execute {
-            val cookies = VideoDownloadExporter.readHostCookies(appContext)
+            val cookies = hostCookies(appContext)
             val meta = ctx.meta?.takeIf { it.coverUrl.isNotEmpty() }
                 ?: BiliWebHttp.fetchViewMeta(ctx.bvid, cookies)?.also(tracker::onViewMeta)
             val coverUrl = meta?.coverUrl.orEmpty()
@@ -154,10 +149,10 @@ internal object VideoToolsDialogs {
                     coverStatus.text = "状态：获取封面失败"
                     return@post
                 }
-                val ext = VideoToolsCodec.coverExtension(coverUrl)
+                val format = CoverFormat.of(coverUrl)
                 val dims = bitmap?.let { "${it.width}×${it.height}" }.orEmpty()
                 coverStatus.text = buildString {
-                    append("格式：").append(ext.uppercase())
+                    append("格式：").append(format.name)
                     if (dims.isNotEmpty()) append(" · ").append(dims)
                     append(" · ").append(VideoToolsCodec.formatBytes(bytes.size.toLong()))
                 }
@@ -169,8 +164,8 @@ internal object VideoToolsDialogs {
                             setImageBitmap(bitmap)
                         },
                         LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                            topMargin = dp(activity, Spacing.TIGHT)
-                            bottomMargin = dp(activity, Spacing.PART)
+                            topMargin = activity.px(Spacing.TIGHT)
+                            bottomMargin = activity.px(Spacing.PART)
                         },
                     )
                 }
@@ -182,7 +177,7 @@ internal object VideoToolsDialogs {
                         addView(
                             compactButton(activity, if (canSaveCoverToGallery) "保存到相册" else "保存到应用目录") {
                                 io.execute {
-                                    val saved = VideoDownloadExporter.exportCoverToPictures(appContext, bytes, ctx.bvid, ext)
+                                    val saved = VideoDownloadExporter.exportCoverToPictures(appContext, bytes, ctx.bvid, format)
                                     main.post {
                                         val msg = saved.fold(
                                             onSuccess = { "已保存到 $it" },
@@ -192,11 +187,11 @@ internal object VideoToolsDialogs {
                                     }
                                 }
                             },
-                            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(activity, Spacing.RELATED) },
+                            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = activity.px(Spacing.RELATED) },
                         )
                         addView(
                             compactButton(activity, "复制链接") {
-                                copyText(appContext, coverUrl, "已复制封面链接")
+                                appContext.copy(coverUrl, "封面链接已复制")
                             },
                             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
                         )
@@ -211,7 +206,7 @@ internal object VideoToolsDialogs {
         // If PlayViewUnite wasn't captured yet (e.g. feature enabled mid-session), fall back to web playurl
         if (ctx.playInfo == null) {
             io.execute {
-                val cookies = VideoDownloadExporter.readHostCookies(appContext)
+                val cookies = hostCookies(appContext)
                 val resolvedCid = ctx.cid.takeIf { it > 0L }
                     ?: BiliWebHttp.fetchViewMeta(ctx.bvid, cookies)?.also(tracker::onViewMeta)?.cid
                     ?: 0L
@@ -254,13 +249,13 @@ internal object VideoToolsDialogs {
             if (interruptedNotice != null) {
                 Toast.makeText(appContext, interruptedNotice, Toast.LENGTH_LONG).show()
             } else {
-                toast(activity, "请先播放视频，再打开下载")
+                activity.toast("先播放一个视频，再打开下载")
             }
             return
         }
         val ui = WeakReference(DownloadUi(activity, ctx.bvid, interruptedNotice))
         io.execute {
-            val cookies = VideoDownloadExporter.readHostCookies(appContext)
+            val cookies = hostCookies(appContext)
             val cachedMeta = ctx.meta
             val needsWebMeta = cachedMeta == null ||
                 (ctx.cid > 0L && (cachedMeta.parts.isEmpty() || cachedMeta.parts.none { it.cid == ctx.cid }))
@@ -302,19 +297,19 @@ internal object VideoToolsDialogs {
         private val bvid: String,
         interruptedNotice: String? = null,
     ) {
-        private val dark = isNightMode(activity)
+        private val dark = activity.isNight
         private val interruptedBanner = TextView(activity).apply {
             text = interruptedNotice.orEmpty()
             textSize = 13f
             setTextColor(ACCENT_COLOR)
             visibility = if (interruptedNotice != null) View.VISIBLE else View.GONE
-            setPadding(0, 0, 0, dp(activity, Spacing.RELATED))
+            setPadding(0, 0, 0, activity.px(Spacing.RELATED))
         }
         private val statusText = TextView(activity).apply {
             text = "正在解析 $bvid 的可用画质…"
             textSize = 13f
             setTextColor(secondaryColor(dark))
-            setPadding(0, 0, 0, dp(activity, Spacing.TIGHT))
+            setPadding(0, 0, 0, activity.px(Spacing.TIGHT))
         }
         private val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
             visibility = View.GONE
@@ -323,12 +318,12 @@ internal object VideoToolsDialogs {
             textSize = 12f
             setTextColor(secondaryColor(dark))
             visibility = View.GONE
-            setPadding(0, 0, 0, dp(activity, Spacing.PART - Spacing.RELATED))
+            setPadding(0, 0, 0, activity.px(Spacing.PART - Spacing.RELATED))
         }
         private val buttonList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         private val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
+            setPadding(activity.px(Spacing.SURFACE), activity.px(Spacing.RELATED), activity.px(Spacing.SURFACE), activity.px(Spacing.PART))
             addView(interruptedBanner)
             addView(statusText)
             addView(progressBar, MATCH_PARENT, WRAP_CONTENT)
@@ -425,7 +420,7 @@ internal object VideoToolsDialogs {
                 val button = Button(activity).apply {
                     isAllCaps = false
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setPadding(dp(activity, Spacing.PART), dp(activity, Spacing.RELATED), dp(activity, Spacing.PART), dp(activity, Spacing.RELATED))
+                    setPadding(activity.px(Spacing.PART), activity.px(Spacing.RELATED), activity.px(Spacing.PART), activity.px(Spacing.RELATED))
                     text = buildString {
                         append(option.description)
                         if (option.codecId > 0) append(" · ").append(VideoToolsCodec.videoCodecShort(option.codecId))
@@ -458,7 +453,7 @@ internal object VideoToolsDialogs {
                     }
                 }
                 buttonList.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = dp(activity, Spacing.RELATED)
+                    topMargin = activity.px(Spacing.RELATED)
                 })
             }
         }
@@ -594,7 +589,7 @@ internal object VideoToolsDialogs {
         val failure = AtomicReference<Throwable?>(null)
         fun download(urls: List<String>, dest: File) {
             try {
-                BiliWebHttp.downloadStream(urls, dest, job.cancelHandle) { percent, _, _ ->
+                BiliWebHttp.downloadStream(urls, dest, job.cancelHandle) { percent ->
                     synchronized(job) {
                         if (dest == videoTemp) videoPct = percent else audioPct = percent
                         if (!job.cancelHandle.isCancelled()) job.update(downloadProgress(videoPct, audioPct))
@@ -611,129 +606,6 @@ internal object VideoToolsDialogs {
         if (job.userCancelled.get()) throw DownloadCancelledException()
         failure.get()?.let { throw it }
         if (job.cancelHandle.isCancelled()) throw DownloadCancelledException()
-    }
-
-    fun showAiSummary(
-        activity: Activity,
-        tracker: VideoToolsTracker,
-        log: Logger,
-    ) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        val ctx = tracker.resolve(activity)
-        if (ctx == null) {
-            toast(activity, "请先播放视频，再查看 AI 总结")
-            return
-        }
-
-        val dark = isNightMode(activity)
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
-        }
-        val statusLine = infoLine(activity, "正在拉取 AI 视频总结…", dark)
-        container.addView(statusLine)
-
-        val copyable = AtomicReference<String?>(null)
-        val appContext = activity.applicationContext
-
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("AI 视频总结 · ${ctx.bvid}")
-            .setView(ScrollView(activity).apply { addView(container) })
-            .setNegativeButton("关闭", null)
-            .setPositiveButton("复制总结", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val text = copyable.get()
-                if (!text.isNullOrBlank()) {
-                    copyText(appContext, text, "已复制 AI 总结")
-                } else {
-                    toast(appContext, "暂无可复制内容")
-                }
-            }
-        }
-        dialog.show()
-
-        io.execute {
-            val cookies = VideoDownloadExporter.readHostCookies(appContext)
-            val needMeta = ctx.cid <= 0L || (ctx.meta?.upMid ?: 0L) <= 0L
-            val meta = if (needMeta) {
-                BiliWebHttp.fetchViewMeta(ctx.bvid, cookies)?.also(tracker::onViewMeta) ?: ctx.meta
-            } else {
-                ctx.meta
-            }
-            val cid = ctx.cid.takeIf { it > 0L } ?: meta?.cid ?: 0L
-            val upMid = meta?.upMid ?: 0L
-
-            val outcome = when {
-                cookies.isBlank() -> AiSummaryOutcome.Error("未检测到登录 Cookie，请先登录 B 站账号")
-                cid <= 0L || upMid <= 0L -> AiSummaryOutcome.Error("获取视频元数据（cid / up_mid）失败")
-                else -> BiliWebHttp.fetchAiSummary(ctx.bvid, cid, upMid, cookies)
-            }
-            log.info("video tools: ai summary -> ${outcome.javaClass.simpleName}")
-
-            main.post {
-                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
-                when (outcome) {
-                    is AiSummaryOutcome.Success -> {
-                        fun seek(timestampSec: Long, timestamp: String) {
-                            when {
-                                timestampSec !in 0L..(Int.MAX_VALUE / 1000L) -> toast(appContext, "时间点超出可跳转范围")
-                                tracker.seekTo(activity, ctx.bvid, cid, timestampSec * 1000L) -> toast(appContext, "已跳转到 $timestamp")
-                                else -> toast(appContext, "播放内容已切换或播放器不可用，已跳过跳转")
-                            }
-                        }
-                        val res = outcome.result
-                        copyable.set(VideoToolsCodec.formatAiSummaryText(res))
-                        statusLine.text = meta?.title?.takeIf { it.isNotEmpty() } ?: "已获取 AI 视频总结（点击时间点可跳转）"
-                        if (res.summary.isNotEmpty()) {
-                            container.addView(sectionHeading(activity, "内容摘要"))
-                            container.addView(
-                                TextView(activity).apply {
-                                    text = res.summary
-                                    textSize = 14f
-                                    setTextIsSelectable(true)
-                                    setLineSpacing(dp(activity, 3).toFloat(), 1f)
-                                },
-                            )
-                        }
-                        if (res.sections.isNotEmpty()) {
-                            container.addView(sectionHeading(activity, "分段大纲（点击时间可跳转）"))
-                            for (sec in res.sections) {
-                                if (sec.title.isNotEmpty()) {
-                                    val ts = VideoToolsCodec.formatTimestamp(sec.timestampSec)
-                                    container.addView(
-                                        TextView(activity).apply {
-                                            text = "[$ts] ${sec.title}"
-                                            textSize = 14f
-                                            setTypeface(typeface, Typeface.BOLD)
-                                            setTextColor(ACCENT_COLOR)
-                                            setPadding(0, dp(activity, Spacing.RELATED), 0, 0)
-                                            setOnClickListener { seek(sec.timestampSec, ts) }
-                                        },
-                                    )
-                                }
-                                for (part in sec.parts) {
-                                    val ts = VideoToolsCodec.formatTimestamp(part.timestampSec)
-                                    container.addView(
-                                        TextView(activity).apply {
-                                            text = "· [$ts] ${part.content}"
-                                            textSize = 13f
-                                            setLineSpacing(dp(activity, 2).toFloat(), 1f)
-                                            setPadding(dp(activity, Spacing.RELATED), dp(activity, Spacing.TIGHT), 0, dp(activity, Spacing.TIGHT))
-                                            setOnClickListener { seek(part.timestampSec, ts) }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    is AiSummaryOutcome.Unavailable -> statusLine.text = outcome.reason
-                    is AiSummaryOutcome.Error -> statusLine.text = outcome.message
-                }
-            }
-        }
     }
 
     private fun renderPlayInfo(activity: Activity, container: LinearLayout, play: CapturedPlayInfo, dark: Boolean) {
@@ -838,21 +710,21 @@ internal object VideoToolsDialogs {
         textSize = 15f
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(ACCENT_COLOR)
-        setPadding(0, dp(context, Spacing.PART), 0, dp(context, Spacing.TIGHT))
+        setPadding(0, context.px(Spacing.PART), 0, context.px(Spacing.TIGHT))
     }
 
     private fun subHeading(context: Context, title: String) = TextView(context).apply {
         text = title
         textSize = 14f
         setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(context, Spacing.RELATED), 0, dp(context, Spacing.TIGHT))
+        setPadding(0, context.px(Spacing.RELATED), 0, context.px(Spacing.TIGHT))
     }
 
     private fun statRow(context: Context, label: String, value: String) = TextView(context).apply {
         text = "$label：$value"
         textSize = 13.5f
         setTextIsSelectable(true)
-        setPadding(0, dp(context, Spacing.TIGHT), 0, dp(context, Spacing.TIGHT))
+        setPadding(0, context.px(Spacing.TIGHT), 0, context.px(Spacing.TIGHT))
     }
 
     private fun infoLine(context: Context, text: String, dark: Boolean) = TextView(context).apply {
@@ -860,19 +732,13 @@ internal object VideoToolsDialogs {
         textSize = 13f
         setTextColor(secondaryColor(dark))
         setTextIsSelectable(true)
-        setPadding(0, dp(context, Spacing.TIGHT), 0, dp(context, Spacing.TIGHT))
+        setPadding(0, context.px(Spacing.TIGHT), 0, context.px(Spacing.TIGHT))
     }
 
     private fun compactButton(context: Context, label: String, onClick: () -> Unit) = Button(context).apply {
         text = label
         isAllCaps = false
         setOnClickListener { onClick() }
-    }
-
-    private fun copyText(context: Context, text: String, toastMessage: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("BiliEnhancer", text))
-        toast(context, toastMessage)
     }
 
     private fun deleteQuietly(file: File) {
@@ -882,16 +748,6 @@ internal object VideoToolsDialogs {
         }
     }
 
-    private fun toast(context: Context, message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun isNightMode(context: Context): Boolean =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-
     private fun secondaryColor(dark: Boolean): Int =
         if (dark) Color.rgb(185, 185, 192) else Color.rgb(95, 95, 102)
-
-    private fun dp(context: Context, value: Int): Int =
-        (value * context.resources.displayMetrics.density + 0.5f).toInt()
 }

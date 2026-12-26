@@ -9,6 +9,9 @@ internal object QualityRanges {
     private const val UNITED = "com.bilibili.ship.theseus2.united"
     private const val FLOW = "kotlinx.coroutines.flow.MutableStateFlow"
     private const val STATE = "androidx.compose.runtime.MutableState"
+
+    /** 4K. Everything above it is HDR or 8K. */
+    private const val BEST_WITHOUT_HDR = 120
     val strategy = MethodRef("$UNITED.page.videoquality.QualityStrategyService", "a")
     val initial = MethodRef(strategy.className, "n", listOf("iz13"))
     // f(boolean) and h(boolean) share the (boolean)->void shape on QualityStrategyService; logical names force DexKit fingerprint lookup.
@@ -91,7 +94,7 @@ internal object QualityRanges {
             }
             Outcome.After {
                 val _ = runCatching {
-                    if (qn > 0) fixFlows(flows, qn) else clampFlows(flows, 120)
+                    if (qn > 0) pinFlows(flows, qn) else edit(flows) { it.cappedAt(BEST_WITHOUT_HDR) }
                 }
             }
         },
@@ -127,12 +130,12 @@ internal object QualityRanges {
         return runCatching { field.apply { isAccessible = true }.getBoolean(screen) }.getOrNull()
     }
 
-    // Legacy ranges are contiguous [min..max], so avoidHdr caps at 4K SDR (120) rather than spanning HDR 125/126/129.
+    // Legacy ranges are contiguous [min..max], so avoidHdr caps at 4K SDR rather than spanning HDR 125/126/129.
     private fun legacyTarget(fullscreen: Boolean): Int {
         val target = VideoQuality.target(fullscreen)
         if (target > 0) return target
         if (!VideoQuality.highest.value) return 0
-        return if (VideoQuality.avoidHdr.value) 120 else 129
+        return if (VideoQuality.avoidHdr.value) BEST_WITHOUT_HDR else 129
     }
 
     private fun Any.read(method: String): Any? = javaClass.getMethod(method).apply { isAccessible = true }.invoke(this)
@@ -154,8 +157,8 @@ internal object QualityRanges {
             return null
         }
         val qn = selected(service, fullscreen)
-            ?: return if (VideoQuality.avoidHdr.value && original != null) clampedRange(original, 120) ?: original else original
-        return (if (original != null) fixedRange(original, qn) else templateRange(service, type, qn)) ?: original
+            ?: return if (VideoQuality.avoidHdr.value && original != null) QualitySpan(original).cappedAt(BEST_WITHOUT_HDR) else original
+        return if (original != null) QualitySpan(original).at(qn) else templateRange(service, type, qn)
     }
 
     private fun isSteered(player: Any): Boolean = synchronized(steered) {
@@ -192,7 +195,7 @@ internal object QualityRanges {
     private fun templateRange(service: Any, type: Class<*>, qn: Int): Any? = service.javaClass.declaredFields.firstNotNullOfOrNull { field ->
         if (Modifier.isStatic(field.modifiers) || field.type.name != STATE) null
         else runCatching {
-            field.apply { isAccessible = true }.get(service)?.read("getValue")?.takeIf(type::isInstance)?.let { fixedRange(it, qn) }
+            field.apply { isAccessible = true }.get(service)?.read("getValue")?.takeIf(type::isInstance)?.let { QualitySpan(it).at(qn) }
         }.getOrNull()
     }
 
@@ -222,77 +225,63 @@ internal object QualityRanges {
     private fun Any.hasUrl() = !(read("getBaseUrl") as? String).isNullOrBlank() ||
         (read("getBackupUrl") as? List<*>)?.any { it is String && it.isNotBlank() } == true
 
-    private fun fixedRange(original: Any, qn: Int): Any? = buildRange(original, qn, qn)
+    /** A range of the host's from one quality to another. The host has a class of its own around the number of a quality. */
+    private class QualitySpan(private val range: Any) {
+        private val ends = listOf("getStart", "getEndInclusive").map { checkNotNull(range.read(it)) }
+        private val quality = ends.map { it.javaClass }.distinct().single()
 
-    private fun buildRange(original: Any, minQn: Int, maxQn: Int): Any? {
-        val start = original.read("getStart") ?: return null
-        val end = original.read("getEndInclusive") ?: return null
-        if (start.javaClass != end.javaClass) return null
-        val qualityCtor = start.javaClass.getDeclaredConstructor(Int::class.javaPrimitiveType).apply { isAccessible = true }
-        val lower = qualityCtor.newInstance(minQn)
-        val upper = if (minQn == maxQn) lower else qualityCtor.newInstance(maxQn)
-        val constructor = original.javaClass.declaredConstructors.singleOrNull { ctor ->
-            ctor.parameterCount == 2 && ctor.parameterTypes.all { it.isInstance(lower) }
-        } ?: return null
-        constructor.isAccessible = true
-        return constructor.newInstance(lower, upper)
+        /** The host's range of [qn] alone. */
+        fun at(qn: Int): Any = between(qn, qn)
+
+        /** This range without what is over [top]. The largest number is the host's word for no limit, and stays. */
+        fun cappedAt(top: Int): Any {
+            val number = quality.declaredFields.single { !Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType }
+            number.isAccessible = true
+            val (from, to) = ends.map(number::getInt)
+            return if (to <= top || to == Int.MAX_VALUE) range else between(minOf(from, top), top)
+        }
+
+        private fun between(from: Int, to: Int): Any {
+            val wrap = quality.getDeclaredConstructor(Int::class.javaPrimitiveType)
+            val span = range.javaClass.declaredConstructors.single { made -> made.parameterCount == 2 && made.parameterTypes.all { it.isAssignableFrom(quality) } }
+            wrap.isAccessible = true
+            span.isAccessible = true
+            return span.newInstance(wrap.newInstance(from), wrap.newInstance(to))
+        }
     }
-
-    private fun Any.qnValue(): Int? = javaClass.declaredFields.singleOrNull {
-        !Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType
-    }?.apply { isAccessible = true }?.getInt(this)
-
-    private fun clampedRange(original: Any, maxQn: Int): Any? {
-        val startQn = original.read("getStart")?.qnValue() ?: return null
-        val endQn = original.read("getEndInclusive")?.qnValue() ?: return null
-        if (endQn <= maxQn || endQn == Int.MAX_VALUE) return original
-        return buildRange(original, minOf(startQn, maxQn), maxQn)
-    }
-
-    private fun fixFlows(flows: List<Any>, qn: Int) = updateFlows(flows, pin = true) { fixedRange(it, qn) }
-
-    private fun clampFlows(flows: List<Any>, maxQn: Int) = updateFlows(flows) { clampedRange(it, maxQn) }
 
     private fun unpinFlows(flows: List<Any>) {
         for (flow in flows) {
-            val entry = pinnedFlows.remove(flow) ?: continue
-            val current = runCatching { flow.read("getValue") }.getOrNull()
-            if (current == entry.second && entry.first != entry.second) {
-                val _ = runCatching {
-                    flow.javaClass.getMethod("setValue", Any::class.java).apply { isAccessible = true }.invoke(flow, entry.first)
-                }
-            }
+            val (host, ours) = pinnedFlows.remove(flow) ?: continue
+            val _ = runCatching { if (host != ours && flow.read("getValue") == ours) flow.put(host) }
         }
     }
 
-    private fun updateFlows(flows: List<Any>, pin: Boolean = false, transform: (Any) -> Any?) {
+    /** Has [flows] play [qn] and nothing else, and remembers what the host had in them. */
+    private fun pinFlows(flows: List<Any>, qn: Int) {
+        for (change in edit(flows) { it.at(qn) }) {
+            pinnedFlows.compute(change.flow) { _, pinned -> (if (pinned?.second == change.old) pinned.first else change.old) to change.new }
+        }
+    }
+
+    private class Change(val flow: Any, val old: Any, val new: Any)
+
+    /** Replaces the range in each of [flows], or in none of them when one refuses. Passes over a flow that holds no range we understand. */
+    private fun edit(flows: List<Any>, edit: (QualitySpan) -> Any): List<Change> {
         val changes = flows.mapNotNull { flow ->
-            val old = runCatching { flow.read("getValue") }.getOrNull() ?: return@mapNotNull null
-            val range = runCatching { transform(old) }.getOrNull() ?: return@mapNotNull null
-            val setter = runCatching {
-                flow.javaClass.getMethod("setValue", Any::class.java).apply { isAccessible = true }
-            }.getOrNull() ?: return@mapNotNull null
-            Triple(flow, setter, old to range)
+            runCatching {
+                val old = checkNotNull(flow.read("getValue"))
+                Change(flow, old, edit(QualitySpan(old)))
+            }.getOrNull()
         }
-        try {
-            for ((flow, setter, values) in changes) {
-                if (values.first != values.second) setter.invoke(flow, values.second)
-            }
-        } catch (failure: Throwable) {
-            for ((flow, setter, values) in changes) {
-                val _ = runCatching { setter.invoke(flow, values.first) }
-            }
-            throw failure
+        if (changes.all { change -> runCatching { if (change.new != change.old) change.flow.put(change.new) }.isSuccess }) return changes
+        for (change in changes) {
+            val _ = runCatching { change.flow.put(change.old) }
         }
-        if (pin) {
-            synchronized(pinnedFlows) {
-                for ((flow, _, values) in changes) {
-                    val (old, range) = values
-                    val existing = pinnedFlows[flow]
-                    val hostValue = if (existing != null && existing.second == old) existing.first else old
-                    pinnedFlows[flow] = hostValue to range
-                }
-            }
-        }
+        return emptyList()
+    }
+
+    private fun Any.put(value: Any) {
+        val _ = javaClass.getMethod("setValue", Any::class.java).apply { isAccessible = true }.invoke(this, value)
     }
 }

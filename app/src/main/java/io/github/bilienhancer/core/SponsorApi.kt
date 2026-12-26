@@ -5,6 +5,7 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.URLEncoder
 import java.net.UnknownHostException
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -31,12 +32,80 @@ fun interface SponsorTransport {
  */
 class PreSendIOException(cause: IOException) : IOException(cause.message, cause)
 
+/** What one contributor says about a segment that somebody sent in. */
+sealed interface Vote {
+    data object Up : Vote
+    data object Down : Vote
+    data object Undo : Vote
+
+    /** The segment is right, but belongs to the category [key]. */
+    data class Move(val key: String) : Vote
+}
+
+/** What became of something we sent to the servers. The details never hold the private ID. */
+sealed interface Sent {
+    data object Accepted : Sent
+
+    /** A server answered no, with the HTTP status [code]. */
+    data class Refused(val code: Int, val detail: String) : Sent
+
+    /** No server answered, so it may not have arrived. */
+    data class Unanswered(val detail: String) : Sent
+
+    /** For the log, which gets no details: they can name the video. */
+    val outcome: String get() = when (this) {
+        Accepted -> "accepted"
+        is Refused -> "refused with $code"
+        is Unanswered -> "unanswered"
+    }
+
+    /** What went wrong, for the person. Null when nothing did. */
+    val problem: String? get() = when (this) {
+        Accepted -> null
+        is Refused -> "服务器没有收下（$code）" + detail.explained()
+        is Unanswered -> "服务器没有回应" + detail.explained()
+    }
+
+    private fun String.explained() = if (isBlank()) "" else "：$this"
+}
+
+/** What the database tells everyone about a contributor. */
+class Contributor(
+    val name: String, val segments: Int, val views: Long, val savedMinutes: Double,
+    val isVip: Boolean, val warnings: Int, val warning: String, val isBanned: Boolean,
+) {
+    /** A few lines of text about them. */
+    fun describe(): String = listOfNotNull(
+        name.ifBlank { "还没有用户名" },
+        "提交过 $segments 个片段，别人跳过它们 $views 次，一共省下 ${"%.1f".format(Locale.ROOT, savedMinutes)} 分钟",
+        "VIP 用户".takeIf { isVip },
+        "收到 $warnings 次警告：$warning".takeIf { warnings > 0 },
+        "这个账号被封禁了".takeIf { isBanned },
+    ).joinToString("\n")
+
+    companion object {
+        internal val FIELDS = listOf("userName", "segmentCount", "viewCount", "minutesSaved", "vip", "warnings", "warningReason", "banned")
+
+        /** The database gives the public ID as the name of someone who has not chosen one. */
+        internal fun parse(json: JSONObject, publicId: String) = Contributor(
+            name = json.optString("userName").takeIf { it != publicId }.orEmpty(),
+            segments = json.optInt("segmentCount"),
+            views = json.optLong("viewCount"),
+            savedMinutes = json.optDouble("minutesSaved", 0.0),
+            isVip = json.optBoolean("vip"),
+            warnings = json.optInt("warnings"),
+            warning = json.optString("warningReason"),
+            isBanned = json.optBoolean("banned"),
+        )
+    }
+}
+
 /**
  * Pure-JVM SponsorBlock API client shared across host and module-app processes.
  *
- * - Reads (`getUserInfo`): follow [ServerRotation] with exponential backoff, preferring the last write primary so
+ * - Reads (`contributor`): follow [ServerRotation] with exponential backoff, preferring the last write primary so
  *   username updates appear immediately.
- * - Writes (`reportViewed`, `submitSegments`, `vote`, `setUsername`): only ever go to [trustedWriteServers]. A
+ * - Writes (`reportViewed`, `submit`, `vote`, `rename`): only ever go to [trustedWriteServers]. A
  *   capabilities probe can downgrade a trusted server to read-only; it can never authorize an untrusted mirror.
  *   Fail over ONLY on [PreSendIOException] or a pre-send connect/DNS/route error, or on `405` whose JSON `error` is
  *   `read_only_mirror` (never on 5xx, read timeouts, or a post-send [SSLException]).
@@ -71,83 +140,49 @@ class SponsorApi(
     private val mutations = AtomicLong()
     @Volatile private var lastWritePrimary: String? = null
 
-    /** Reports one skipped view (`POST /api/viewedVideoSponsorTime?UUID=...`) to a primary node. */
-    fun reportViewed(uuid: String): Boolean {
-        if (uuid.isBlank()) return false
-        return write { address ->
-            transport.execute("POST", "$address/api/viewedVideoSponsorTime?UUID=${encode(uuid)}", null, userAgent, DEFAULT_TIMEOUT_MS)
-        }.map { it.isSuccessful }.getOrDefault(false)
-    }
+    /** Counts one more skip of the segment [uuid]. Returns whether a server took it. */
+    fun reportViewed(uuid: String): Boolean =
+        uuid.isNotBlank() && post("viewedVideoSponsorTime?" + query("UUID" to uuid)) == Sent.Accepted
 
-    /** Submits one or more segments (`POST /api/skipSegments`). */
-    fun submitSegments(
-        bvid: String,
-        cid: String,
-        userId: String,
-        videoDurationSec: Double,
-        segments: List<NewSegment>,
-    ): WriteResult {
-        val payload = SponsorContributor.buildSubmitPayload(bvid, cid, userId, userAgent, videoDurationSec, segments)
-        return write { address ->
-            transport.execute("POST", "$address/api/skipSegments", payload, userAgent, DEFAULT_TIMEOUT_MS)
-        }.toWriteResult(successMessage = "提交成功")
-    }
-
-    /** Votes or changes category on a segment (`POST /api/voteOnSponsorTime`). */
-    fun vote(uuid: String, userId: String, type: VoteType? = null, category: String? = null): WriteResult {
-        require((type == null) != (category == null)) { "vote needs either type or category" }
-        val query = buildString {
-            append("UUID=").append(encode(uuid))
-            append("&userID=").append(encode(userId))
-            if (type != null) append("&type=").append(type.code)
-            if (category != null) append("&category=").append(encode(category))
+    /** Sends in [segments] of page [cid] of [bvid], which lasts [lengthSec], 0 when unknown. */
+    fun submit(bvid: String, cid: Long, lengthSec: Double, segments: List<NewSegment>, privateId: String): Sent {
+        val marks = segments.map { new ->
+            JSONObject(mapOf("segment" to JSONArray(listOf(new.startSec, new.endSec)), "category" to new.category, "actionType" to new.actionType))
         }
-        val successMessage = when {
-            category != null -> "已提交改分类"
-            type == VoteType.UNDO -> "已提交撤销"
-            else -> "已提交投票，服务器可能不计票"
+        val submission = JSONObject()
+            .put("videoID", bvid).put("cid", "$cid").put("videoDuration", lengthSec)
+            .put("userID", privateId).put("userAgent", userAgent)
+            .put("segments", JSONArray(marks))
+        return post("skipSegments", submission.toString(), privateId)
+    }
+
+    fun vote(uuid: String, vote: Vote, privateId: String): Sent {
+        val choice = when (vote) {
+            Vote.Up -> "type" to "1"
+            Vote.Down -> "type" to "0"
+            Vote.Undo -> "type" to "20"
+            is Vote.Move -> "category" to vote.key
         }
-        return write { address ->
-            transport.execute("POST", "$address/api/voteOnSponsorTime?$query", null, userAgent, DEFAULT_TIMEOUT_MS)
-        }.toWriteResult(successMessage = successMessage, duplicateMessage = "已经投过票了")
+        return post("voteOnSponsorTime?" + query("UUID" to uuid, "userID" to privateId, choice), privateId = privateId)
     }
 
-    /** Updates contributor username (`POST /api/setUsername`). */
-    fun setUsername(userId: String, username: String): WriteResult {
-        val query = "userID=${encode(userId)}&username=${encode(username)}"
-        return write { address ->
-            transport.execute("POST", "$address/api/setUsername?$query", null, userAgent, DEFAULT_TIMEOUT_MS)
-        }.toWriteResult(successMessage = "已提交用户名，以贡献统计显示的为准")
-    }
+    /** Gives the contributor the public [name]. */
+    fun rename(name: String, privateId: String): Sent =
+        post("setUsername?" + query("userID" to privateId, "username" to name), privateId = privateId)
 
-    /** Queries contributor stats by public user ID (`GET /api/userInfo`), preferring recent write primary first. */
-    fun getUserInfo(publicUserId: String): Result<SponsorUserInfo> {
-        val values = JSONArray(
-            listOf("userName", "segmentCount", "viewCount", "minutesSaved", "vip", "warnings", "warningReason", "banned"),
-        ).toString()
-        val query = "publicUserID=${encode(publicUserId)}&values=${encode(values)}"
-        val order = userInfoOrder(clock())
-        var lastError: Throwable = IOException("无法连接空降助手服务器")
-        for (address in order) {
+    /** Looks up a contributor by public ID. Asks the server that last took a write first, so a new name shows at once. */
+    fun contributor(publicId: String): Result<Contributor> {
+        val path = "userInfo?" + query("publicUserID" to publicId, "values" to JSONArray(Contributor.FIELDS).toString())
+        var lastError: Throwable = IOException("没有一台服务器回应")
+        for (address in userInfoOrder(clock())) {
             try {
-                val reply = transport.execute("GET", "$address/api/userInfo?$query", null, userAgent, DEFAULT_TIMEOUT_MS)
-                if (reply.code >= 500) {
-                    rotation.failed(address, clock())
-                    lastError = IOException("HTTP ${reply.code}")
-                    continue
-                }
-                if (!reply.isSuccessful) {
-                    rotation.worked(address, prefer = false)
-                    return Result.failure(IOException(redactCredentials(reply.body.trim().ifBlank { "HTTP ${reply.code}" })))
-                }
-                val parsed = SponsorContributor.parseUserInfo(reply.body)
+                val reply = transport.execute("GET", "$address/api/$path", null, userAgent, DEFAULT_TIMEOUT_MS)
+                if (reply.code >= 500) throw IOException("HTTP ${reply.code}")
+                // Not JSON although it says 200, as from the login page of a public Wi-Fi: that is no answer either.
+                val found = if (reply.isSuccessful) Result.success(Contributor.parse(JSONObject(reply.body), publicId)) else Result.failure(IOException(detail(reply)))
                 rotation.worked(address, prefer = false)
-                return Result.success(parsed)
-            } catch (e: IOException) {
-                rotation.failed(address, clock())
-                lastError = e
+                return found
             } catch (e: Exception) {
-                // Malformed JSON / captive portal HTML on 200: try the next healthy node.
                 rotation.failed(address, clock())
                 lastError = e
             }
@@ -161,10 +196,17 @@ class SponsorApi(
         return if (preferred in base) listOf(preferred) + base.filterNot { it == preferred } else base
     }
 
-    private fun write(call: (address: String) -> HttpReply): Result<HttpReply> {
+    private fun post(path: String, body: String? = null, privateId: String = ""): Sent {
+        fun safe(text: String) = redact(text, privateId).take(MAX_DETAIL)
+        val reply = runCatching { write(path, body).getOrThrow() }
+            .getOrElse { return Sent.Unanswered(safe(it.message ?: it.javaClass.simpleName)) }
+        return if (reply.isSuccessful) Sent.Accepted else Sent.Refused(reply.code, safe(reply.body.trim()))
+    }
+
+    private fun write(path: String, body: String?): Result<HttpReply> {
         val now = clock()
         val ordered = writeCandidates(now)
-        var lastError: Throwable = IOException("没有可写入的空降助手主站")
+        var lastError: Throwable = IOException("没有一台能写入")
         for (address in ordered) {
             if (address !in trustedWriteServers) continue
             val probe = resolveRole(address, now)
@@ -172,7 +214,7 @@ class SponsorApi(
             if (probe == ProbeResult.MIRROR || probe == ProbeResult.READ_ONLY) continue
             if (probe == ProbeResult.UNKNOWN && address != primaryHint) continue
             try {
-                val reply = call(address)
+                val reply = transport.execute("POST", "$address/api/$path", body, userAgent, DEFAULT_TIMEOUT_MS)
                 if (reply.code == 405 && isReadOnlyMirror(reply.body)) {
                     val ttl = if (address == primaryHint) TRANSIENT_TTL_MS else MIRROR_TTL_MS
                     remember(address, if (address == primaryHint) NodeRole.READ_ONLY else NodeRole.MIRROR, ttl)
@@ -258,26 +300,26 @@ class SponsorApi(
 
     private fun fetchCapabilities(address: String): ProbeFetch = try {
         val reply = transport.execute("GET", "$address/api/capabilities", null, userAgent, PROBE_TIMEOUT_MS)
-        if (!reply.isSuccessful) {
-            ProbeFetch.Ready(NodeRole.UNKNOWN, TRANSIENT_TTL_MS)
-        } else {
-            val role = when (SponsorContributor.parseCapabilityRole(reply.body)) {
-                SponsorContributor.CapabilityRole.PRIMARY -> NodeRole.PRIMARY
-                SponsorContributor.CapabilityRole.READ_ONLY_PRIMARY -> NodeRole.READ_ONLY
-                SponsorContributor.CapabilityRole.MIRROR -> NodeRole.MIRROR
-                SponsorContributor.CapabilityRole.UNKNOWN -> NodeRole.UNKNOWN
-            }
-            val ttl = when (role) {
-                NodeRole.PRIMARY, NodeRole.MIRROR -> MIRROR_TTL_MS
-                NodeRole.READ_ONLY, NodeRole.UNKNOWN -> TRANSIENT_TTL_MS
-            }
-            ProbeFetch.Ready(role, ttl)
+        val role = if (reply.isSuccessful) roleIn(reply.body) else NodeRole.UNKNOWN
+        val ttl = when (role) {
+            NodeRole.PRIMARY, NodeRole.MIRROR -> MIRROR_TTL_MS
+            NodeRole.READ_ONLY, NodeRole.UNKNOWN -> TRANSIENT_TTL_MS
         }
+        ProbeFetch.Ready(role, ttl)
     } catch (e: IOException) {
         rotation.failed(address, clock())
         ProbeFetch.Failed(isProbePreSend(e))
     } catch (_: Exception) {
         ProbeFetch.Failed(preSend = false)
+    }
+
+    private fun roleIn(body: String): NodeRole {
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        return when (json?.optString("role")) {
+            "primary" -> if (json.optBoolean("readOnly")) NodeRole.READ_ONLY else NodeRole.PRIMARY
+            "mirror" -> NodeRole.MIRROR
+            else -> NodeRole.UNKNOWN
+        }
     }
 
     private fun publishProbe(address: String, startedAt: Long, startedSeq: Long, fetch: ProbeFetch): ProbeResult {
@@ -345,26 +387,10 @@ class SponsorApi(
         false
     }
 
-    private fun Result<HttpReply>.toWriteResult(
-        successMessage: String,
-        duplicateMessage: String? = null,
-    ): WriteResult = fold(
-        onSuccess = { reply ->
-            when {
-                reply.isSuccessful -> WriteResult(true, reply.code, successMessage)
-                reply.code == 405 && duplicateMessage != null -> WriteResult(false, 405, duplicateMessage)
-                else -> WriteResult(false, reply.code, clipped(reply.body, reply.code))
-            }
-        },
-        onFailure = { WriteResult(false, null, redactCredentials(it.message ?: it.javaClass.simpleName)) },
-    )
+    private fun detail(reply: HttpReply): String = redactCredentials(reply.body.trim()).take(MAX_DETAIL).ifEmpty { "HTTP ${reply.code}" }
 
-    private fun clipped(body: String, code: Int): String {
-        val redacted = redactCredentials(body.trim())
-        return redacted.take(300).ifBlank { "HTTP $code" }
-    }
-
-    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+    private fun query(vararg parts: Pair<String, String>): String =
+        parts.joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, "UTF-8")}" }
 
     companion object {
         const val MIRROR_TTL_MS = 6 * 60 * 60_000L
@@ -373,11 +399,16 @@ class SponsorApi(
         const val DEFAULT_TIMEOUT_MS = 10_000
         const val READ_ONLY_MIRROR = "read_only_mirror"
         const val DEFAULT_USER_AGENT = "BiliEnhancer"
+        private const val MAX_DETAIL = 300
 
         private val USER_ID_QUERY = Regex("(?<![A-Za-z])userID=[^&\\s\"'<>]+")
         private val USER_ID_JSON = Regex("(?<![A-Za-z])\"userID\"\\s*:\\s*\"[^\"]*\"")
         private val PRIVATE_USER_ID = Regex("(?<![A-Za-z])privateUserId[=:][^&\\s\"'<>]+")
         private val PRIVATE_USER_ID_JSON = Regex("(?<![A-Za-z])\"privateUserId\"\\s*:\\s*\"[^\"]*\"")
+
+        /** [text] without credentials, and without [privateId] wherever it turns up. */
+        fun redact(text: String, privateId: String): String =
+            redactCredentials(text).let { if (privateId.isEmpty()) it else it.replace(privateId, "***") }
 
         /** Strips private `userID` / `privateUserId` values from a message before it is logged or shown. */
         fun redactCredentials(text: String): String {

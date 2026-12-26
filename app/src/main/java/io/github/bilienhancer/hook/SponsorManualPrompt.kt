@@ -5,7 +5,10 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -40,129 +43,86 @@ internal class SponsorManualPrompt {
         atTop: Boolean = false,
         onAction: () -> Unit,
     ): Boolean {
-        if (activity.isFinishing || activity.isDestroyed) return false
+        if (activity.isGone) return false
         dismiss()
-        val root = activity.findViewById<ViewGroup>(android.R.id.content)
-            ?: activity.window?.decorView as? ViewGroup
-            ?: return false
-
-        fun dp(v: Int): Int = (v * activity.resources.displayMetrics.density + 0.5f).toInt()
-
-        val prompt = LinearLayout(activity)
-        val shown = WeakReference<View>(prompt)
-        fun onTap(action: () -> Unit) = View.OnClickListener {
+        val screen = activity.findViewById<ViewGroup>(android.R.id.content) ?: return false
+        val capsule = LinearLayout(activity)
+        val shown = WeakReference<View>(capsule)
+        fun leaving(action: () -> Unit) = View.OnClickListener {
             if (shownView === shown) {
                 dismiss()
                 action()
             }
         }
+        capsule.fill(twoLines(title, subtitle), actionLabel, accentColor, act = leaving(onAction), close = leaving {})
 
-        prompt.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            elevation = dp(12).toFloat()
-            setPadding(dp(Spacing.INSET), dp(Spacing.PART), dp(Spacing.INSET), dp(Spacing.PART))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(22).toFloat()
-                setColor(BACKGROUND_COLOR)
-            }
-            setOnClickListener(onTap(onAction))
-        }
+        val below = above?.shownView?.get()?.takeIf { it.parent === screen }
+        val taken = below?.let { maxOf(activity.px(LOWER_PROMPT_MIN_HEIGHT_DP), it.height) + activity.px(Spacing.RELATED) } ?: 0
+        val offset = activity.px(CONTROLS_CLEARANCE_DP) + taken
+        val gutter = activity.px(Spacing.GUTTER)
+        val place = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or if (atTop) Gravity.TOP else Gravity.BOTTOM)
+        if (atTop) place.setMargins(gutter, offset, gutter, 0) else place.setMargins(gutter, 0, gutter, offset)
+        screen.addView(capsule, place)
 
-        val dot = View(activity).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(accentColor or 0xFF000000.toInt())
-            }
-        }
-
-        val textColumn = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(
-                TextView(activity).apply {
-                    text = title
-                    textSize = 13f
-                    maxWidth = dp(180)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    setTextColor(Color.WHITE)
-                },
-            )
-            addView(
-                TextView(activity).apply {
-                    text = subtitle
-                    textSize = 11f
-                    maxWidth = dp(180)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    setTextColor(SECONDARY_TEXT_COLOR)
-                },
-            )
-        }
-
-        val actionButton = TextView(activity).apply {
-            text = actionLabel
-            textSize = 13f
-            gravity = Gravity.CENTER
-            minWidth = dp(54)
-            minHeight = dp(32)
-            setPadding(dp(Spacing.PART), 0, dp(Spacing.PART), 0)
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(ACTION_BACKGROUND_COLOR)
-            }
-            setOnClickListener(onTap(onAction))
-        }
-
-        val closeButton = TextView(activity).apply {
-            text = "×"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            minWidth = dp(28)
-            minHeight = dp(32)
-            setTextColor(SECONDARY_TEXT_COLOR)
-            setOnClickListener(onTap {})
-        }
-
-        prompt.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(Spacing.TIGHT) })
-        prompt.addView(
-            textColumn,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(Spacing.RELATED)
-            },
-        )
-        prompt.addView(actionButton)
-        prompt.addView(
-            closeButton,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(Spacing.RELATED)
-            },
-        )
-
-        val params = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL,
-        ).apply {
-            val lower = above?.shownView?.get()
-            val margin = dp(CONTROLS_CLEARANCE_DP) + if (lower?.parent === root) maxOf(dp(LOWER_PROMPT_MIN_HEIGHT_DP), lower.height) + dp(Spacing.RELATED) else 0
-            if (atTop) topMargin = margin else bottomMargin = margin
-            marginStart = dp(Spacing.GUTTER)
-            marginEnd = dp(Spacing.GUTTER)
-        }
-
-        root.addView(prompt, params)
-        prompt.alpha = 0f
-        prompt.translationY = dp(if (atTop) -Spacing.INSET else Spacing.INSET).toFloat()
-        prompt.animate().alpha(1f).translationY(0f).setDuration(ENTER_MS).setInterpolator(DecelerateInterpolator())
+        capsule.alpha = 0f
+        capsule.translationY = activity.px(if (atTop) -Spacing.INSET else Spacing.INSET).toFloat()
+        capsule.animate().alpha(1f).translationY(0f).setDuration(ENTER_MS).setInterpolator(DecelerateInterpolator())
         shownView = shown
         val hide = Runnable(::dismiss)
         dismissRunnable = hide
         main.postDelayed(hide, durationMs)
         return true
+    }
+
+    /** A dot in the color of the category, what it is about, the button, and a cross. The whole capsule works like the button. */
+    private fun LinearLayout.fill(about: CharSequence, actionLabel: String, accentColor: Int, act: View.OnClickListener, close: View.OnClickListener) {
+        gravity = Gravity.CENTER_VERTICAL
+        background = pill(BACKGROUND_COLOR)
+        elevation = context.px(Spacing.RELATED).toFloat()
+        setPaddingRelative(context.px(Spacing.INSET), context.px(Spacing.RELATED), context.px(Spacing.TIGHT), context.px(Spacing.RELATED))
+        setOnClickListener(act)
+
+        val dot = View(context)
+        dot.background = pill(accentColor or OPAQUE)
+        addView(dot, LinearLayout.LayoutParams(context.px(DOT_DP), context.px(DOT_DP)))
+        label(about).apply {
+            maxLines = 2
+            maxWidth = context.px(TEXT_MAX_WIDTH_DP)
+            setPaddingRelative(context.px(Spacing.RELATED), 0, context.px(Spacing.PART), 0)
+        }
+        label(actionLabel).apply {
+            background = pill(ACCENT_COLOR)
+            setPadding(context.px(Spacing.INSET), context.px(Spacing.RELATED), context.px(Spacing.INSET), context.px(Spacing.RELATED))
+            setOnClickListener(act)
+        }
+        label("×").apply {
+            textSize = CROSS_SP
+            setTextColor(FAINT_TEXT_COLOR)
+            setPadding(context.px(Spacing.PART), context.px(Spacing.RELATED), context.px(Spacing.PART), context.px(Spacing.RELATED))
+            setOnClickListener(close)
+        }
+    }
+
+    private fun LinearLayout.label(text: CharSequence): TextView = TextView(context).also {
+        it.text = text
+        it.textSize = TEXT_SP
+        it.setTextColor(Color.WHITE)
+        addView(it)
+    }
+
+    private fun twoLines(title: String, detail: String): CharSequence = SpannableStringBuilder(title).apply {
+        if (detail.isEmpty()) return@apply
+        append("\n")
+        val start = length
+        append(detail)
+        setSpan(RelativeSizeSpan(DETAIL_SCALE), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(ForegroundColorSpan(FAINT_TEXT_COLOR), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** Round at both ends, whatever its height. */
+    private fun pill(color: Int) = GradientDrawable().apply {
+        cornerRadius = Float.MAX_VALUE
+        setColor(color)
     }
 
     /** Fades the prompt out. */
@@ -195,9 +155,14 @@ internal class SponsorManualPrompt {
 
         /** Height assumed for a prompt below that has not been laid out yet. */
         const val LOWER_PROMPT_MIN_HEIGHT_DP = 56
+        const val DOT_DP = 8
+        const val TEXT_MAX_WIDTH_DP = 180
+        const val TEXT_SP = 13f
+        const val CROSS_SP = 16f
+        const val DETAIL_SCALE = 0.85f
+        const val OPAQUE = 0xFF shl 24
         const val BACKGROUND_COLOR = 0xE0222226.toInt()
-        const val SECONDARY_TEXT_COLOR = 0xCCFFFFFF.toInt()
-        const val ACTION_BACKGROUND_COLOR = 0xFFFB7299.toInt()
+        const val FAINT_TEXT_COLOR = 0xCCFFFFFF.toInt()
         const val DURATION_MS = 8_000L
         const val ENTER_MS = 200L
         const val EXIT_MS = 150L

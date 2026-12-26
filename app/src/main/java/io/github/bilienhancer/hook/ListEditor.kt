@@ -238,7 +238,7 @@ private class LeadingGap(private val gap: Int, private val rtl: Boolean) : Repla
     }
 }
 
-private fun EditText.doOnTextChanged(action: () -> Unit) {
+internal fun EditText.doOnTextChanged(action: () -> Unit) {
     addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
 

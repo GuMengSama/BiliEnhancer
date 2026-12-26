@@ -483,6 +483,19 @@ class VideoQualityTest {
         assertSame(Outcome.Proceed, router.decide(QualityRanges.legacy, Call(missingScreen, Void.TYPE)))
     }
 
+    @Test fun aLegacyFlowThatRefusesLeavesTheOthersAlone() {
+        class Refusing(private val held: Any) {
+            fun getValue() = held
+            fun setValue(value: Any) = check(value == held)
+        }
+        val original = Quality(16)..Quality(32)
+        val first = Flow(original)
+        fun update() = (router.decide(QualityRanges.legacy, Call(listOf(false, first, Refusing(original), null, null, null, null, LegacyScreen(false), 0f, false, false), Void.TYPE)) as Outcome.After).action()
+        enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.half.key to 10))
+        update()
+        assertEquals(original, first.value)
+    }
+
     @Test fun legacyReadsRenamedScreenStateAndUpdatesRemainingFlowWhenOneIsNull() {
         enable(VideoQuality.highest.key to false, ints = mapOf(VideoQuality.half.key to 10, VideoQuality.full.key to 9))
         val nullFlow = Flow(null)
