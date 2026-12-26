@@ -9,6 +9,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -18,10 +19,12 @@ import java.lang.ref.WeakReference
 /**
  * Floating capsule prompt shown near the bottom of the video activity for manual-skip segments and POI highlights.
  * Holds only weak references to the shown View so it never retains a finished Activity.
+ * [shownView] is the prompt that takes taps. One on its way out has left it already, and swallows them.
  */
 internal class SponsorManualPrompt {
     private val main = Handler(Looper.getMainLooper())
     private var shownView: WeakReference<View>? = null
+    private var leavingView: WeakReference<View>? = null
     private var dismissRunnable: Runnable? = null
 
     val isShowing: Boolean get() = shownView?.get()?.parent != null
@@ -45,7 +48,16 @@ internal class SponsorManualPrompt {
 
         fun dp(v: Int): Int = (v * activity.resources.displayMetrics.density + 0.5f).toInt()
 
-        val prompt = LinearLayout(activity).apply {
+        val prompt = LinearLayout(activity)
+        val shown = WeakReference<View>(prompt)
+        fun onTap(action: () -> Unit) = View.OnClickListener {
+            if (shownView === shown) {
+                dismiss()
+                action()
+            }
+        }
+
+        prompt.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
@@ -55,10 +67,7 @@ internal class SponsorManualPrompt {
                 cornerRadius = dp(22).toFloat()
                 setColor(BACKGROUND_COLOR)
             }
-            setOnClickListener {
-                dismiss()
-                onAction()
-            }
+            setOnClickListener(onTap(onAction))
         }
 
         val dot = View(activity).apply {
@@ -105,10 +114,7 @@ internal class SponsorManualPrompt {
                 cornerRadius = dp(16).toFloat()
                 setColor(ACTION_BACKGROUND_COLOR)
             }
-            setOnClickListener {
-                dismiss()
-                onAction()
-            }
+            setOnClickListener(onTap(onAction))
         }
 
         val closeButton = TextView(activity).apply {
@@ -118,7 +124,7 @@ internal class SponsorManualPrompt {
             minWidth = dp(28)
             minHeight = dp(32)
             setTextColor(SECONDARY_TEXT_COLOR)
-            setOnClickListener { dismiss() }
+            setOnClickListener(onTap {})
         }
 
         prompt.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(Spacing.TIGHT) })
@@ -149,23 +155,34 @@ internal class SponsorManualPrompt {
         }
 
         root.addView(prompt, params)
-        val weakPrompt = WeakReference<View>(prompt)
-        shownView = weakPrompt
-        val hide = Runnable {
-            weakPrompt.get()?.let(::removeFromParent)
-            if (shownView === weakPrompt) shownView = null
-            dismissRunnable = null
-        }
+        prompt.alpha = 0f
+        prompt.translationY = dp(if (atTop) -Spacing.INSET else Spacing.INSET).toFloat()
+        prompt.animate().alpha(1f).translationY(0f).setDuration(ENTER_MS).setInterpolator(DecelerateInterpolator())
+        shownView = shown
+        val hide = Runnable(::dismiss)
         dismissRunnable = hide
         main.postDelayed(hide, durationMs)
         return true
     }
 
+    /** Fades the prompt out. */
     fun dismiss() {
+        val view = release() ?: return
+        leavingView?.get()?.let(::removeFromParent)
+        leavingView = WeakReference(view)
+        view.animate().alpha(0f).setDuration(EXIT_MS).withEndAction { removeFromParent(view) }
+    }
+
+    /** Takes the prompt away at once, for when the video it is about is gone. */
+    fun remove() {
+        release()?.let(::removeFromParent)
+        leavingView?.get()?.let(::removeFromParent)
+    }
+
+    private fun release(): View? {
         dismissRunnable?.let(main::removeCallbacks)
         dismissRunnable = null
-        shownView?.get()?.let(::removeFromParent)
-        shownView = null
+        return shownView?.get().also { shownView = null }
     }
 
     private fun removeFromParent(view: View) {
@@ -182,5 +199,7 @@ internal class SponsorManualPrompt {
         const val SECONDARY_TEXT_COLOR = 0xCCFFFFFF.toInt()
         const val ACTION_BACKGROUND_COLOR = 0xFFFB7299.toInt()
         const val DURATION_MS = 8_000L
+        const val ENTER_MS = 200L
+        const val EXIT_MS = 150L
     }
 }

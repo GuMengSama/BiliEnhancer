@@ -1,14 +1,30 @@
 package io.github.bilienhancer.app
 
 import android.os.Build
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateBounds
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,6 +73,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bilienhancer.R
@@ -105,7 +124,10 @@ import io.github.bilienhancer.core.textSummary
 import io.github.bilienhancer.net.CdnTest
 import io.github.bilienhancer.net.ServerCheck
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -286,24 +308,57 @@ fun SettingsScreen(
         textStyles = remember { compactTextStyles() },
     ) {
         val settingsScroll = MiuixScrollBehavior()
-        val active = when (val current = page) {
-            Page.Home, Page.Settings, Page.MineEditor, is Page.Status -> current
-            is Page.CategoryPage -> if (section(Features.all, current.category) == null) Page.Settings else current
+        val active by remember {
+            derivedStateOf {
+                when (val current = page) {
+                    Page.Home, Page.Settings, Page.MineEditor, is Page.Status -> current
+                    is Page.CategoryPage -> if (section(Features.all, current.category) == null) Page.Settings else current
+                }
+            }
         }
         val back = active.back(root)
         val goBack = { back?.let { page = it } ?: onExit() }
-        BackHandler(enabled = back != null) { goBack() }
-        Box(Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = active,
-                transitionSpec = {
-                    if (targetState.depth >= initialState.depth) {
-                        slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 4 } + fadeOut()
-                    } else {
-                        slideInHorizontally { -it / 4 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
+        var pull by remember { mutableStateOf<Pull?>(null) }
+        val pulling by remember { derivedStateOf { pull != null } }
+        PredictiveBackHandler(enabled = back != null) { gesture ->
+            val from = active
+            try {
+                gesture.collect { if (back != null) pull = Pull(from, back, it.progress) }
+                // An entry from Bilibili can open another page under the gesture. That page stays.
+                if (active == from) goBack()
+            } finally {
+                pull = null
+            }
+        }
+        // The pages follow [active] and [pull] and never the other way round, so no gesture can leave them half way or hold up a page.
+        val shown = remember { SeekableTransitionState(active) }
+        LaunchedEffect(shown) {
+            snapshotFlow { active to pull?.takeIf { it.from == active } }.collectLatest { (page, pull) ->
+                when {
+                    pull != null -> shown.seekTo(pull.progress, pull.to)
+                    shown.currentState != page -> shown.animateTo(page)
+                    // The gesture was given up, or back came before the page was all in: the way so far runs backwards.
+                    shown.targetState != page -> {
+                        coroutineScope { animate(shown.fraction, 0f) { fraction, _ -> launch { shown.seekTo(fraction) } } }
+                        shown.snapTo(page)
                     }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            rememberTransition(shown, label = "page").AnimatedContent(
+                transitionSpec = {
+                    // A pulled page stays under the finger, so it moves evenly.
+                    val move: FiniteAnimationSpec<IntOffset> =
+                        if (pulling) tween(easing = LinearEasing) else spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                    val slide = if (targetState.depth >= initialState.depth) {
+                        slideInHorizontally(move) { it } togetherWith slideOutHorizontally(move) { -it / 4 }
+                    } else {
+                        slideInHorizontally(move) { -it / 4 } togetherWith slideOutHorizontally(move) { it }
+                    }
+                    // The deeper page is on top both ways, or the page that back returns to would cover the one that leaves.
+                    slide.apply { targetContentZIndex = targetState.depth.toFloat() }
                 },
-                label = "page",
             ) { target ->
                 when (target) {
                     Page.Home -> HomePage(
@@ -357,12 +412,22 @@ fun SettingsScreen(
                 }
             }
             val barPage = active is Page.Settings || active is Page.CategoryPage
-            if (barPage && pending.isNotEmpty() && pending != dismissed) {
-                RestartBar(pending.size, { dismissed = pending }, Modifier.align(Alignment.BottomCenter))
+            AnimatedContent(
+                // Null for no bar. The state, unlike the live count, keeps its number while the bar leaves.
+                targetState = pending.size.takeIf { barPage && it > 0 && pending != dismissed },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                transitionSpec = { slideInVertically { it } + fadeIn() togetherWith slideOutVertically { it } + fadeOut() using null },
+                contentKey = { it != null },
+                label = "restart bar",
+            ) { count ->
+                if (count != null) RestartBar(count, { dismissed = pending })
             }
         }
     }
 }
+
+/** A back gesture that has pulled [from] aside by [progress], with [to] behind it. */
+private data class Pull(val from: Page, val to: Page, val progress: Float)
 
 /** Shows the entries of a [LinesSetting] and opens a dialog to add them one at a time and remove any of them. */
 @Composable
@@ -424,34 +489,40 @@ private fun LinesPreference(
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
-        if (refused) Text(stringResource(R.string.lines_rejected), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
         val view = EntriesView(entries, typed, expanded)
         val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-        when {
-            entries.isEmpty() -> Text(stringResource(R.string.lines_none), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 14.sp, color = summaryColor)
-            view.filtering -> Text(stringResource(R.string.lines_matched, view.total, view.shown.size), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.sp, color = summaryColor)
-            else -> Text(stringResource(R.string.lines_total, view.total), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.sp, color = summaryColor)
-        }
-        if (view.filtering && view.shown.isEmpty()) {
-            Text(stringResource(R.string.lines_no_match), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 14.sp, color = summaryColor)
-        } else if (view.shown.isNotEmpty()) {
-            FlowRow(
-                Modifier.padding(top = Spacing.RELATED.dp).heightIn(max = CHIPS_MAX_HEIGHT).verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
-                verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
-            ) {
-                for (entry in view.shown) {
-                    EntryChip(entry, view.matchStart(entry), view.query.length, broken = setting.rejects(entry)) { draft = LinesSetting.text(entries - entry) }
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            if (refused) Text(stringResource(R.string.lines_rejected), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+            when {
+                entries.isEmpty() -> Text(stringResource(R.string.lines_none), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 14.sp, color = summaryColor)
+                view.filtering -> Text(stringResource(R.string.lines_matched, view.total, view.shown.size), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.sp, color = summaryColor)
+                else -> Text(stringResource(R.string.lines_total, view.total), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 12.sp, color = summaryColor)
+            }
+            if (view.filtering && view.shown.isEmpty()) {
+                Text(stringResource(R.string.lines_no_match), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 14.sp, color = summaryColor)
+            } else if (view.shown.isNotEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(top = Spacing.RELATED.dp).heightIn(max = CHIPS_MAX_HEIGHT).verticalScroll(rememberScrollState())) {
+                    LookaheadScope {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                            for (entry in view.shown) {
+                                key(entry) {
+                                    EntryChip(entry, view.matchStart(entry), view.query.length, broken = setting.rejects(entry), Modifier.animateBounds(this@LookaheadScope)) {
+                                        draft = LinesSetting.text(entries - entry)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        if (view.toggles) {
-            Text(
-                if (expanded) stringResource(R.string.lines_collapse) else stringResource(R.string.lines_expand, view.total),
-                Modifier.padding(top = Spacing.RELATED.dp).clickable { expanded = !expanded },
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.primary,
-            )
+            if (view.toggles) {
+                Text(
+                    if (expanded) stringResource(R.string.lines_collapse) else stringResource(R.string.lines_expand, view.total),
+                    Modifier.padding(top = Spacing.RELATED.dp).clickable { expanded = !expanded },
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            }
         }
         Row(Modifier.padding(top = Spacing.PART.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
             TextButton(stringResource(R.string.cancel), { editing = false }, Modifier.weight(1f))
@@ -556,7 +627,9 @@ private fun ServerCheckPreference(
         },
     )
     OverlayDialog(show = testing, title = item.title, onDismissRequest = { testing = false }) {
-        Text(result ?: stringResource(R.string.server_check_running), fontSize = 14.sp, lineHeight = 22.sp)
+        AnimatedContent(result, Modifier.fillMaxWidth(), label = "server check") { text ->
+            if (text == null) WaitingText(stringResource(R.string.server_check_running)) else Text(text, fontSize = 14.sp, lineHeight = 22.sp)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && servers.values.any(LAN_ADDRESS::containsMatchIn)) {
             Text(stringResource(R.string.server_check_lan), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
@@ -602,16 +675,32 @@ private fun CdnTestPreference(
     ) {
         Column {
             // The list gets the height that the title and the button leave.
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                // Without a key, both lists compile to the same group, and a region's row keeps the speed of the node's row before it.
-                key(node) {
-                    if (node == null) {
-                        for (speed in report?.speeds.orEmpty()) DialogRow(speed.node.label, speed.label) { picked = speed.node }
+            AnimatedContent(
+                node,
+                Modifier.weight(1f, fill = false),
+                transitionSpec = {
+                    val side = if (targetState == null) -1 else 1
+                    slideInHorizontally { side * it } + fadeIn() togetherWith slideOutHorizontally { -side * it } + fadeOut()
+                },
+                label = "cdn",
+            ) { target ->
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (target == null) {
+                        LookaheadScope {
+                            Column {
+                                for (speed in report?.speeds.orEmpty()) {
+                                    key(speed.node.key) { DialogRow(speed.node.label, Modifier.animateBounds(this@LookaheadScope), speed.label) { if (picked == null) picked = speed.node } }
+                                }
+                            }
+                        }
                     } else {
                         for ((label, regions) in cdnTargets()) {
                             DialogRow(label) {
-                                testing = false
-                                for (region in regions) onPick(region, node.key)
+                                // The list still takes taps while it slides away.
+                                if (testing && picked == target) {
+                                    testing = false
+                                    for (region in regions) onPick(region, target.key)
+                                }
                             }
                         }
                     }
@@ -627,8 +716,8 @@ private fun CdnTestPreference(
 }
 
 @Composable
-private fun DialogRow(label: String, value: String = "", onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).defaultMinSize(minHeight = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun DialogRow(label: String, modifier: Modifier = Modifier, value: String = "", onClick: () -> Unit) {
+    Row(modifier.fillMaxWidth().clickable(onClick = onClick).defaultMinSize(minHeight = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), fontSize = 15.sp)
         Text(value, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
@@ -642,7 +731,9 @@ private val LAN_ADDRESS = Regex("""://(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d
  * A [broken] one, a regex that does not compile, is drawn in the error color.
  */
 @Composable
-private fun EntryChip(entry: String, matchStart: Int, matchLength: Int, broken: Boolean, onRemove: () -> Unit) {
+private fun EntryChip(entry: String, matchStart: Int, matchLength: Int, broken: Boolean, modifier: Modifier, onRemove: () -> Unit) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { alpha.animateTo(1f) }
     val color = if (broken) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface
     val highlight = SpanStyle(color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     val label = buildAnnotatedString {
@@ -650,7 +741,8 @@ private fun EntryChip(entry: String, matchStart: Int, matchLength: Int, broken: 
         if (matchStart >= 0) addStyle(highlight, matchStart, matchStart + matchLength)
     }
     Row(
-        Modifier
+        modifier
+            .graphicsLayer { this.alpha = alpha.value }
             .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
             .clickable(onClick = onRemove)
             .heightIn(min = CHIP_MIN_HEIGHT)
@@ -890,6 +982,7 @@ internal fun CategoryDetailPage(
                                 is SettingRow.Toggle -> SwitchPreference(
                                     checked = link.isOn(row.feature),
                                     onCheckedChange = { onToggle(row.feature, it) },
+                                    modifier = Modifier.animateContentSize(),
                                     title = row.feature.title,
                                     summary = row.feature.summary,
                                     startAction = { FeatureLeadingIcon(featureIcon(row.feature.key), enabled = link is Link.Connected) },
@@ -1036,9 +1129,9 @@ private fun RowScope.RestartBadge(enabled: Boolean) {
 }
 
 @Composable
-private fun RestartBar(count: Int, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+private fun RestartBar(count: Int, onDismiss: () -> Unit) {
     Row(
-        modifier
+        Modifier
             .navigationBarsPadding()
             .padding(Spacing.GUTTER.dp)
             .fillMaxWidth()

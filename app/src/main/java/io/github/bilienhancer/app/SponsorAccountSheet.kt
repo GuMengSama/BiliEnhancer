@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -148,15 +149,19 @@ internal fun SponsorAccountPreference(
             verticalArrangement = Arrangement.spacedBy(Spacing.PART.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
-                when (val current = stats) {
-                    AccountStats.Loading -> Text("正在获取贡献统计…", fontSize = 14.sp, color = summaryColor)
-                    is AccountStats.Failed -> {
-                        Text("获取失败：${current.error}", fontSize = 14.sp, color = MiuixTheme.colorScheme.error)
-                        Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
-                    }
-                    is AccountStats.Loaded -> {
-                        Text(SponsorContributor.formatUserInfo(current.info), fontSize = 14.sp)
-                        Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+                AnimatedContent(stats, Modifier.fillMaxWidth(), label = "stats") { current ->
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                        when (current) {
+                            AccountStats.Loading -> WaitingText("正在获取贡献统计…")
+                            is AccountStats.Failed -> {
+                                Text("获取失败：${current.error}", fontSize = 14.sp, color = MiuixTheme.colorScheme.error)
+                                Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+                            }
+                            is AccountStats.Loaded -> {
+                                Text(SponsorContributor.formatUserInfo(current.info), fontSize = 14.sp)
+                                Text("公开 ID：${current.publicId}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = summaryColor)
+                            }
+                        }
                     }
                 }
                 if (SponsorContributor.checkUserId(activeId) == UserIdCheck.BELOW_SERVER_MINIMUM) {

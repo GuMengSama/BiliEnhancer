@@ -5,7 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -216,8 +222,9 @@ private fun Summary(state: ModuleState, report: StoredReport?, rescan: Rescan) {
     Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
         Column(Modifier.fillMaxWidth().padding(Spacing.INSET.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(look.tone.color())
-                Text(look.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
+                val tone by animateColorAsState(look.tone.color(), tween(400))
+                StatusDot(tone)
+                AnimatedContent(look.title, Modifier.weight(1f), label = "state") { Text(it, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface) }
             }
             Text(
                 if (report == null) look.summary else
@@ -227,8 +234,11 @@ private fun Summary(state: ModuleState, report: StoredReport?, rescan: Rescan) {
                 fontSize = 14.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            DiagnosticsText.rescan(context, rescan, report)?.let {
-                Text(it, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            // Keyed by kind, so asking again while waiting changes nothing on the page.
+            AnimatedContent(rescan, Modifier.fillMaxWidth(), contentKey = { it::class }, label = "rescan") { shown ->
+                val text = DiagnosticsText.rescan(context, shown, report) ?: return@AnimatedContent
+                val line = Modifier.padding(top = Spacing.TIGHT.dp)
+                if (shown is Rescan.Waiting) WaitingText(text, line) else Text(text, line, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
     }
@@ -299,8 +309,15 @@ private fun Disclosure(text: String, open: Boolean, modifier: Modifier = Modifie
     val color = MiuixTheme.colorScheme.primary
     Row(modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontSize = 13.sp, color = color)
-        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(16.dp).rotate(if (open) 180f else 0f), tint = color)
+        FoldArrow(Icons.Rounded.KeyboardArrowDown, open, degrees = 180f, tint = color, Modifier.size(16.dp))
     }
+}
+
+/** The arrow of a row that unfolds, turned by [degrees] while the row is [open]. */
+@Composable
+internal fun FoldArrow(icon: ImageVector, open: Boolean, degrees: Float, tint: Color, modifier: Modifier = Modifier) {
+    val angle by animateFloatAsState(if (open) degrees else 0f, label = "fold arrow")
+    Icon(icon, contentDescription = null, modifier.graphicsLayer { rotationZ = angle }, tint = tint)
 }
 
 @Composable
@@ -316,7 +333,7 @@ private fun PointsCard(points: List<PointReport>) {
         ) {
             Text(DiagnosticsText.points(context, points), Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
             if (faulty.isNotEmpty()) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = summary)
+                FoldArrow(Icons.Rounded.KeyboardArrowDown, open, degrees = 180f, tint = summary, Modifier.size(20.dp))
             }
         }
         AnimatedVisibility(open && faulty.isNotEmpty()) {

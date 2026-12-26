@@ -1,7 +1,14 @@
 package io.github.bilienhancer.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -127,20 +135,26 @@ private fun ModuleState.openLabel() =
 
 @Composable
 private fun StatusCard(modifier: Modifier, onOpen: (() -> Unit)?, colors: CardColors = CardDefaults.defaultColors(), content: @Composable ColumnScope.() -> Unit) {
-    if (onOpen == null) {
-        Card(modifier, colors = colors, content = content)
-    } else {
-        Card(modifier, colors = colors, pressFeedbackType = PressFeedbackType.Sink, onClick = onOpen, content = content)
-    }
+    Card(modifier, colors = colors, pressFeedbackType = if (onOpen == null) PressFeedbackType.None else PressFeedbackType.Sink, onClick = onOpen, content = content)
+}
+
+private val ModuleState.hasReport get() = this !is ModuleState.Inactive && this !is ModuleState.Waiting
+
+/** Fades from one state to the next only where the card's words differ, not on every report. */
+@Composable
+private fun StateText(state: ModuleState, modifier: Modifier = Modifier, content: @Composable (ModuleState) -> Unit) {
+    AnimatedContent(state, modifier, contentKey = { (it as? ModuleState.Degraded)?.broken?.size ?: it }, label = "state") { content(it) }
 }
 
 /** The status card in the style the user picked, then the info card. The status card opens [onOpenStatus] once there is a report. */
 internal fun LazyListScope.statusCards(link: Link, diagnostics: Diagnostics?, state: ModuleState, onOpenStatus: () -> Unit) {
-    val onOpen = onOpenStatus.takeUnless { state is ModuleState.Inactive || state is ModuleState.Waiting }
+    val onOpen = onOpenStatus.takeIf { state.hasReport }
     item("status") {
-        when (StatusCardStyle.of(link.value(Appearance.STATUS_CARD))) {
-            StatusCardStyle.GLOW -> GlowStatus(state, onOpen)
-            StatusCardStyle.BENTO -> BentoStatus(state, diagnostics, onOpen)
+        AnimatedContent(StatusCardStyle.of(link.value(Appearance.STATUS_CARD)), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status card") { style ->
+            when (style) {
+                StatusCardStyle.GLOW -> GlowStatus(state, onOpen)
+                StatusCardStyle.BENTO -> BentoStatus(state, diagnostics, onOpen)
+            }
         }
     }
     item("info") { InfoCard(link, diagnostics) }
@@ -152,18 +166,21 @@ private fun GlowStatus(state: ModuleState, onOpen: (() -> Unit)?) {
     val accent by animateColorAsState(look.tone.color(), tween(400))
     StatusCard(Modifier.padding(Spacing.GUTTER.dp), onOpen) {
         Row(Modifier.fillMaxWidth().glow(accent).padding(Spacing.INSET.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(look.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
-                Text(look.summary, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                if (onOpen != null) {
-                    val label = if (state is ModuleState.Degraded) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    Row(
-                        Modifier.padding(top = Spacing.PART.dp).background(label.copy(alpha = 0.13f), CircleShape)
-                            .heightIn(min = CHIP_MIN_HEIGHT).padding(start = Spacing.PART.dp, end = Spacing.RELATED.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(state.openLabel(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = label)
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(16.dp), tint = label)
+            StateText(state, Modifier.weight(1f)) { shown ->
+                val text = shown.look()
+                Column(Modifier.fillMaxWidth()) {
+                    Text(text.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
+                    Text(text.summary, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    if (shown.hasReport) {
+                        val label = if (shown is ModuleState.Degraded) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        Row(
+                            Modifier.padding(top = Spacing.PART.dp).background(label.copy(alpha = 0.13f), CircleShape)
+                                .heightIn(min = CHIP_MIN_HEIGHT).padding(start = Spacing.PART.dp, end = Spacing.RELATED.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(shown.openLabel(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = label)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(16.dp), tint = label)
+                        }
                     }
                 }
             }
@@ -194,7 +211,7 @@ private fun StatusOrb(color: Color, icon: ImageVector, modifier: Modifier = Modi
         modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = color, spotColor = color).background(color, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, Modifier.size(30.dp), tint = Color.White)
+        Crossfade(icon, label = "status icon") { Icon(it, contentDescription = null, Modifier.size(30.dp), tint = Color.White) }
     }
 }
 
@@ -208,15 +225,18 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
         StatusCard(Modifier.weight(1f).fillMaxHeight(), onOpen, CardDefaults.defaultColors(color = Color.Transparent)) {
             Column(Modifier.fillMaxSize().gradient(accent, second).padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(look.icon, contentDescription = null, Modifier.size(24.dp), tint = Color.White)
+                    Crossfade(look.icon, label = "status icon") { Icon(it, contentDescription = null, Modifier.size(24.dp), tint = Color.White) }
                 }
-                Column(Modifier.padding(top = Spacing.PART.dp)) {
-                    Text(look.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(look.brief, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
-                    if (onOpen != null) {
-                        Row(Modifier.padding(top = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(state.openLabel(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(14.dp), tint = Color.White)
+                StateText(state, Modifier.padding(top = Spacing.PART.dp)) { shown ->
+                    val text = shown.look()
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(text.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(text.brief, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
+                        if (shown.hasReport) {
+                            Row(Modifier.padding(top = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(shown.openLabel(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(14.dp), tint = Color.White)
+                            }
                         }
                     }
                 }
@@ -226,13 +246,19 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
             Column(Modifier.fillMaxSize().padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     Caption(stringResource(R.string.bento_blocked))
-                    Text(
-                        blocked?.sumOf { it.second }?.toString() ?: stringResource(R.string.value_none),
-                        Modifier.padding(top = Spacing.TIGHT.dp),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
+                    AnimatedContent(
+                        blocked?.sumOf { it.second },
+                        Modifier.fillMaxWidth().padding(top = Spacing.TIGHT.dp),
+                        transitionSpec = { slideInVertically { it } + fadeIn() togetherWith slideOutVertically { -it } + fadeOut() },
+                        label = "blocked",
+                    ) { total ->
+                        Text(
+                            total?.toString() ?: stringResource(R.string.value_none),
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
                 Column(Modifier.padding(top = Spacing.PART.dp), verticalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
                     if (blocked == null) Caption(stringResource(R.string.bento_no_data))
@@ -268,6 +294,16 @@ private fun Modifier.gradient(from: Color, to: Color) = drawBehind {
 @Composable
 private fun Caption(text: String) {
     Text(text, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+}
+
+/** [text] behind a spinner, for what the user waits for. */
+@Composable
+internal fun WaitingText(text: String, modifier: Modifier = Modifier) {
+    val color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        InfiniteProgressIndicator(Modifier.padding(end = Spacing.RELATED.dp), color, size = 14.dp, strokeWidth = 1.5.dp, orbitingDotSize = 1.5.dp)
+        Text(text, fontSize = 14.sp, color = color)
+    }
 }
 
 @Composable

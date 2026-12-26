@@ -1,5 +1,12 @@
 package io.github.bilienhancer.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -113,14 +119,22 @@ fun MinePurifyPage(
                 SectionTitle(if (previewMode) "" else "点击模块切换隐藏")
             }
             item("canvas") {
-                MineCanvas(
-                    snapshot,
-                    hiddenTokens,
-                    previewMode,
-                    isConnected,
-                    onToggleToken = ::toggleToken,
-                    onApplyHidden = ::applyHidden,
-                )
+                AnimatedContent(
+                    targetState = previewMode,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) togetherWith fadeOut(tween(150))).using(SizeTransform { _, _ -> tween(200) })
+                    },
+                    label = "Mine preview",
+                ) { preview ->
+                    MineCanvas(
+                        snapshot,
+                        hiddenTokens,
+                        preview,
+                        isConnected,
+                        onToggleToken = ::toggleToken,
+                        onApplyHidden = ::applyHidden,
+                    )
+                }
             }
         }
     }
@@ -128,8 +142,10 @@ fun MinePurifyPage(
 
 @Composable
 private fun SegmentedPill(text: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainerHigh
-    val fg = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val colors = MiuixTheme.colorScheme
+    val duration = if (selected) 200 else 150
+    val bg by animateColorAsState(if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHigh, tween(duration))
+    val fg by animateColorAsState(if (selected) colors.primary else colors.onSurfaceVariantSummary, tween(duration))
     Box(
         Modifier
             .clip(RoundedCornerShape(12.dp))

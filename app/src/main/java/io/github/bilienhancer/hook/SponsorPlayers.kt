@@ -269,7 +269,7 @@ class SponsorPlayers(
             override fun onViewAttachedToWindow(v: View) = Unit
 
             override fun onViewDetachedFromWindow(v: View) {
-                main.post { guarded { dismissButtons() } }
+                main.post { guarded { removeButtons() } }
             }
         }
 
@@ -340,12 +340,12 @@ class SponsorPlayers(
             if (!bars.removeAll { it.get() === view }) return
             view.overlay.clear()
             view.removeOnAttachStateChangeListener(closing)
-            dismissButtons()
+            removeButtons()
         }
 
-        private fun dismissButtons() {
-            prompt.dismiss()
-            undoPrompt.dismiss()
+        private fun removeButtons() {
+            prompt.remove()
+            undoPrompt.remove()
         }
 
         fun hasActivity(activity: Activity): Boolean =
@@ -465,12 +465,11 @@ class SponsorPlayers(
             retryAt = 0L
             loaded = false
             firstStep = true
-            undoPrompt.dismiss()
+            removeButtons()
             playback = SponsorPlayback()
             reviewTarget = null
             poiHandledPage = null
             promptedSegment = null
-            prompt.dismiss()
             applyMarks(Marks.NONE, forceSkipperReset = true)
         }
 

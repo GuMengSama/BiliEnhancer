@@ -22,21 +22,29 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
+import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.doOnAttach
+import androidx.core.view.doOnDetach
+import androidx.core.view.doOnLayout
 import io.github.bilienhancer.core.MineCanvasBlock
 import io.github.bilienhancer.core.MineCanvasItem
 import io.github.bilienhancer.core.MineLayout
 import io.github.bilienhancer.core.MineSectionTitle
 import io.github.bilienhancer.core.Spacing
+import java.lang.ref.WeakReference
 
 /** The Mine page visual editor as a bottom sheet over the host's settings activity, built from plain views in the host's own context. */
 internal object MineEditorDialog {
     fun show(activity: Activity, session: MineEditorSession) {
+        if (activity.isFinishing || activity.isDestroyed) return session.close()
         MineEditorSheet(activity, session).show()
     }
 }
@@ -109,11 +117,25 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
     private val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private val p = Palette.of(dark)
 
-    private val dialog = Dialog(
+    private var closed = false
+    private val sheet by lazy { root() }
+    private val dialog: Dialog = object : Dialog(
         activity,
         if (dark) android.R.style.Theme_DeviceDefault_Dialog_NoActionBar else android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar,
-    )
-    private val canvas = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    ) {
+        override fun dismiss() {
+            if (closed) return
+            close()
+            if (activity.isFinishing || activity.isDestroyed || !sheet.isLaidOut || !sheet.isAttachedToWindow) return super.dismiss()
+            // The edit is over. The window stays only to show the sheet leave, and what is under it takes the taps.
+            window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            sheet.animate().translationY(sheet.height.toFloat()).setDuration(200).setInterpolator(AccelerateInterpolator())
+                .withEndAction { super.dismiss() }.start()
+        }
+    }
+    private var canvas = newCanvas()
+    private val cells = HashMap<String, FrameLayout>()
     private val editTab = label("编辑", 13f, p.text)
     private val previewTab = label("预览", 13f, p.text)
     private val minimalButton = label("一键极简", 13f, p.text)
@@ -129,9 +151,20 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
 
     fun show() {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(root(), ViewGroup.LayoutParams(MATCH, MATCH))
-        dialog.setOnDismissListener { session.close() }
+        dialog.setContentView(sheet, ViewGroup.LayoutParams(MATCH, MATCH))
+        dialog.setCanceledOnTouchOutside(true)
+        sheet.doOnLayout {
+            it.translationY = it.height.toFloat()
+            it.animate().translationY(0f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
+        }
+        sheet.doOnAttach {
+            it.doOnDetach { view ->
+                view.animate().cancel()
+                close()
+            }
+        }
         dialog.window?.apply {
+            setWindowAnimations(0)
             setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             setDimAmount(0.5f)
             setGravity(Gravity.BOTTOM)
@@ -140,6 +173,13 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         session.redraw = ::render
         render()
         dialog.show()
+    }
+
+    private fun close() {
+        if (closed) return
+        closed = true
+        waiting.clear()
+        session.close()
     }
 
     private fun root(): View {
@@ -194,18 +234,31 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         return sheet
     }
 
+    private fun newCanvas() = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        background = pill(p.surface, 16f)
+        round(this, 16f)
+        setPadding(dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET))
+    }
+
     private fun setPreview(on: Boolean) {
         if (controller.preview == on) return
         controller.preview = on
+        val old = canvas
+        val parent = old.parent as ViewGroup
+        parent.overlay.add(old)
+        old.doOnDetach { it.animate().cancel() }
+        old.animate().alpha(0f).setDuration(150).withEndAction { parent.overlay.remove(old) }.start()
+        canvas = newCanvas()
+        parent.addView(canvas)
+        cells.clear()
         render()
+        canvas.fade(0f, 1f)
     }
 
     private fun render() {
         waiting.clear()
         canvas.removeAllViews()
-        canvas.background = pill(p.surface, 16f)
-        round(canvas, 16f)
-        canvas.setPadding(dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET), dpi(Spacing.INSET))
         for (block in controller.blocks()) canvas.addView(view(block), LinearLayout.LayoutParams(MATCH, WRAP))
         styleControls()
         unsyncedHint.visibility = if (session.unsynced) View.VISIBLE else View.GONE
@@ -242,7 +295,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             gravity = Gravity.END
         }
         for (button in bar.buttons) {
-            val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle, tint = p.text), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked) { toggle(button.token) }
+            val cell = hideable(icon(button.icon, 24, p.text, button.block.shortTitle, tint = p.text), FrameLayout.LayoutParams(dpi(42), dpi(42), Gravity.CENTER), button.marked, button.token)
             row.addView(cell, LinearLayout.LayoutParams(dpi(42), dpi(42)))
         }
         return row
@@ -328,7 +381,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         left.addView(sub, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dpi(Spacing.TIGHT) })
         body.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
         body.addView(pinkPill("大会员中心", false))
-        val cell = hideable(body, FrameLayout.LayoutParams(MATCH, MATCH), banner.marked) { toggle(banner.token) }
+        val cell = hideable(body, FrameLayout.LayoutParams(MATCH, MATCH), banner.marked, banner.token)
         round(cell, 10f)
         return framed(cell, dpi(54))
     }
@@ -341,7 +394,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         }
         body.addView(label("直播提醒横幅", 14f, p.text).apply { strike(tip.marked) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         body.addView(Glyph(activity, false, p.secondary), LinearLayout.LayoutParams(dpi(16), dpi(16)))
-        val cell = hideable(body, FrameLayout.LayoutParams(MATCH, WRAP), tip.marked) { toggle(tip.token) }
+        val cell = hideable(body, FrameLayout.LayoutParams(MATCH, WRAP), tip.marked, tip.token)
         round(cell, 8f)
         return framed(cell, WRAP)
     }
@@ -377,7 +430,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         }
         body.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
         body.addView(pinkPill(banner.buttonText, true))
-        val cell = hideable(body, FrameLayout.LayoutParams(MATCH, WRAP), banner.marked) { toggle(banner.token) }
+        val cell = hideable(body, FrameLayout.LayoutParams(MATCH, WRAP), banner.marked, banner.token)
         round(cell, 8f)
         return framed(cell, WRAP)
     }
@@ -388,7 +441,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             setPadding(dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART), dpi(Spacing.PART))
             strike(card.marked)
         }
-        val cell = hideable(title, FrameLayout.LayoutParams(MATCH, WRAP), card.marked) { toggle(card.token) }
+        val cell = hideable(title, FrameLayout.LayoutParams(MATCH, WRAP), card.marked, card.token)
         round(cell, 8f)
         return framed(cell, WRAP)
     }
@@ -424,7 +477,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(Spacing.TIGHT) },
         )
-        return hideable(content, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER), item.marked, item.tappable) { item.token?.let(::toggle) }
+        return hideable(content, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER), item.marked, item.token.takeIf { item.tappable })
     }
 
     private fun rows(rows: MineCanvasBlock.Rows): View {
@@ -448,7 +501,7 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dpi(Spacing.PART) },
         )
         content.addView(Glyph(activity, false, p.secondary), LinearLayout.LayoutParams(dpi(18), dpi(18)))
-        return hideable(content, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER_VERTICAL), item.marked, item.tappable) { item.token?.let(::toggle) }
+        return hideable(content, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER_VERTICAL), item.marked, item.token.takeIf { item.tappable })
     }
 
     private fun sectionTitle(title: MineSectionTitle): View {
@@ -485,17 +538,32 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
         render()
     }
 
-    /** [content] dimmed with the small 已隐藏 tag at the top right when [marked]. The tap runs [onClick] in the edit view only. */
-    private fun hideable(content: View, params: FrameLayout.LayoutParams, marked: Boolean, tappable: Boolean = true, onClick: () -> Unit): FrameLayout {
+    /** Resume from what was on screen, including a tap that reversed a fade or a save that was refused. */
+    private fun hideable(content: View, params: FrameLayout.LayoutParams, marked: Boolean, token: String?): FrameLayout {
         val cell = FrameLayout(activity)
-        if (marked) content.alpha = 0.3f
+        val previous = if (token != null && !controller.preview) {
+            cell.setOnClickListener { toggle(token) }
+            cells.put(token, cell)
+        } else null
         cell.addView(content, params)
-        if (marked) {
+        content.fade(previous?.getChildAt(0)?.alpha, if (marked) 0.3f else 1f)
+        val tagAlpha = previous?.getChildAt(1)?.alpha ?: 0f
+        if (marked || tagAlpha > 0f) {
             val tag = tag("已隐藏", 9f, Color.WHITE, Spacing.TIGHT).apply { background = pill(0xFF999999.toInt(), 6f) }
             cell.addView(tag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
+            if (marked) tag.fade(if (previous == null) null else tagAlpha, 1f)
+            else tag.fade(tagAlpha, 0f) { cell.removeView(tag) }
         }
-        if (tappable && !controller.preview) cell.setOnClickListener { onClick() }
         return cell
+    }
+
+    private fun View.fade(from: Float?, to: Float, end: Runnable? = null) {
+        alpha = from ?: to
+        if (alpha == to) return
+        doOnAttach {
+            it.doOnDetach { view -> view.animate().cancel() }
+            animate().alpha(to).setDuration(if (to > alpha) 200 else 150).withEndAction(end).start()
+        }
     }
 
     /** A banner or card on the replica page: [Spacing.GUTTER] below the block above; the canvas inset holds the sides. */
@@ -545,9 +613,11 @@ private class MineEditorSheet(private val activity: Activity, private val sessio
             }
         }
         if (requested.add(key)) {
+            val owner = WeakReference(this)
             session.source.icon(key) { loaded ->
-                icons[key] = loaded
-                waiting.remove(key)?.forEach { it(loaded) }
+                val sheet = owner.get() ?: return@icon
+                sheet.icons[key] = loaded
+                sheet.waiting.remove(key)?.forEach { it(loaded) }
             }
         }
         return cell ?: image

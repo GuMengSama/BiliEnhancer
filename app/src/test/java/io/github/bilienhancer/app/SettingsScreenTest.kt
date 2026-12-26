@@ -3,16 +3,19 @@ package io.github.bilienhancer.app
 import android.app.Application
 import android.content.ComponentName
 import android.os.Bundle
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -52,6 +55,7 @@ class SettingsScreenTest {
         shownReport = null
         shownRescan = Rescan.Idle
         shownEntry = AppEntry.HOME
+        shownEntrySeq = 0
     }
 
     @Test
@@ -84,6 +88,24 @@ class SettingsScreenTest {
             assertEquals("a page opened later still knows", 1, shown(hint))
             shownReport = reportOf(startedWith = restartStamps(Features.all, after.flags()))
             assertEquals("Bilibili started with it", 0, shown(hint))
+        }
+    }
+
+    @Test
+    fun theRestartHintKeepsItsNumberWhileItLeaves() {
+        shownEntry = AppEntry.SETTINGS
+        val before = linkTo()
+        shownLink = before
+        shownReport = reportOf(startedWith = restartStamps(Features.all, before.flags()))
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            shownLink = linkTo(mapOf(Features.HIDE_BOTTOM_BAR to true))
+            assertEquals(1, shown("1 项改动需重启哔哩哔哩生效"))
+            compose.mainClock.autoAdvance = false
+            shownLink = before
+            compose.mainClock.advanceTimeBy(100)
+            assertEquals(1, shown("1 项改动需重启哔哩哔哩生效"))
+            compose.mainClock.autoAdvance = true
+            assertEquals(0, shown("1 项改动需重启哔哩哔哩生效"))
         }
     }
 
@@ -122,6 +144,107 @@ class SettingsScreenTest {
         assertEquals("更新于 2026-12-24 23:05", DiagnosticsText.updated(app, at(24, 23), now = at(25, 0)))
     }
 
+    @Test
+    fun aBackGestureShowsThePageBehindAndLeavesOnlyOnceItIsFinished() {
+        shownEntry = AppEntry.SETTINGS
+        ActivityScenario.launch(ScreenActivity::class.java).use { screen ->
+            compose.onAllNodesWithText("启动与更新").onFirst().performClick()
+            compose.waitForIdle()
+            assertEquals(0, shown("隐私保护"))
+
+            pull(screen, 0.4f)
+            assertEquals(1, shown("隐私保护"))
+            screen.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+            compose.waitForIdle()
+            assertEquals(0, shown("隐私保护"))
+
+            pull(screen, 0.4f)
+            screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            assertEquals(1, shown("隐私保护"))
+        }
+    }
+
+    @Test
+    fun backBeforeThePageIsAllInReturnsToThePageBefore() {
+        shownEntry = AppEntry.SETTINGS
+        ActivityScenario.launch(ScreenActivity::class.java).use { screen ->
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.onAllNodesWithText("启动与更新").onFirst().performClick()
+            compose.mainClock.advanceTimeBy(100)
+            screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertEquals(1, shown("隐私保护"))
+            assertEquals(1, shown("启动与更新"))
+        }
+    }
+
+    @Test
+    fun aGestureGivenUpBeforeTheNextFrameLeavesThePageWhereItWas() {
+        shownEntry = AppEntry.SETTINGS
+        ActivityScenario.launch(ScreenActivity::class.java).use { screen ->
+            compose.onAllNodesWithText("启动与更新").onFirst().performClick()
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            pull(screen, 0.4f)
+            screen.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertEquals(0, shown("隐私保护"))
+            compose.onNodeWithText("屏蔽开屏广告").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aFinishedGestureGoesBackAtOnceEvenWhileThePageWasStillComingIn() {
+        shownEntry = AppEntry.SETTINGS
+        ActivityScenario.launch(ScreenActivity::class.java).use { screen ->
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.onAllNodesWithText("启动与更新").onFirst().performClick()
+            compose.mainClock.advanceTimeBy(112)
+            pull(screen, 0.4f)
+            compose.mainClock.advanceTimeBy(64)
+            screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.mainClock.advanceTimeBy(64)
+            screen.recreate()
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertEquals(1, shown("隐私保护"))
+            assertEquals(0, shown("屏蔽开屏广告"))
+        }
+    }
+
+    @Test
+    fun aPageOpenedFromBilibiliDuringAGestureStays() {
+        shownEntry = AppEntry.SETTINGS
+        ActivityScenario.launch(ScreenActivity::class.java).use { screen ->
+            compose.onAllNodesWithText("启动与更新").onFirst().performClick()
+            compose.waitForIdle()
+            pull(screen, 0.4f)
+            shownEntry = AppEntry.MINE_EDITOR
+            shownEntrySeq++
+            compose.waitForIdle()
+            assertEquals(1, shown("编辑视图"))
+            assertEquals(0, shown("屏蔽开屏广告"))
+            screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            assertEquals(1, shown("编辑视图"))
+        }
+    }
+
+    private fun pull(screen: ActivityScenario<ScreenActivity>, progress: Float) {
+        screen.onActivity {
+            it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+            it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT))
+        }
+        // Hands the gesture over without drawing a frame.
+        compose.mainClock.scheduler.runCurrent()
+        if (compose.mainClock.autoAdvance) compose.waitForIdle()
+    }
+
     private fun linkTo(on: Map<String, Boolean> = emptyMap(), texts: Map<String, String> = emptyMap()) =
         Link.Connected(FrameworkInfo("test", "1", 1), on, texts = texts)
 
@@ -137,7 +260,7 @@ class SettingsScreenTest {
             super.onCreate(savedInstanceState)
             setContent {
                 SettingsScreen(
-                    link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, backup = backup,
+                    link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, entrySeq = shownEntrySeq, backup = backup,
                     onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onRescan = {}, onSimulateRename = { _, _ -> },
                 )
             }
@@ -149,5 +272,6 @@ class SettingsScreenTest {
         var shownReport by mutableStateOf<StoredReport?>(null)
         var shownRescan by mutableStateOf<Rescan>(Rescan.Idle)
         var shownEntry by mutableStateOf(AppEntry.HOME)
+        var shownEntrySeq by mutableStateOf(0)
     }
 }

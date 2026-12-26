@@ -1,5 +1,10 @@
 package io.github.bilienhancer.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,10 +28,10 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -141,13 +146,14 @@ private fun Hideable(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable () -> Unit,
 ) {
+    val opacity = animateFloatAsState(if (marked) HIDDEN_ALPHA else 1f, tween(if (marked) 150 else 200))
     Box(modifier) {
-        Box(Modifier.fillMaxSize().alpha(if (marked) HIDDEN_ALPHA else 1f), contentAlignment = contentAlignment) { content() }
-        if (marked) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }, contentAlignment = contentAlignment) { content() }
+        AnimatedVisibility(marked, Modifier.align(Alignment.TopEnd), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
             HostTag(
                 "已隐藏",
                 Spacing.TIGHT,
-                Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(6.dp)).background(Color(0xFF999999)),
+                Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF999999)),
                 fontSize = 9.sp,
                 color = Color.White,
             )

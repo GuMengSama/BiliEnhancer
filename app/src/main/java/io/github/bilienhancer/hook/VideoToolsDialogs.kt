@@ -21,6 +21,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -40,7 +41,6 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -283,6 +283,20 @@ internal object VideoToolsDialogs {
         }
     }
 
+    internal data class DownloadStatus(val message: String, val percent: Int = -1) {
+        fun render(text: TextView, bar: ProgressBar) {
+            text.text = message
+            bar.isIndeterminate = percent < 0
+            if (percent >= 0) bar.setProgress(percent, true)
+        }
+    }
+
+    internal fun downloadProgress(video: Int, audio: Int?): DownloadStatus {
+        fun label(percent: Int): String = if (percent >= 0) "$percent%" else "下载中"
+        val suffix = if (audio != null) " / 音频 ${label(audio)}" else ""
+        return DownloadStatus("下载中：视频 ${label(video)}$suffix", minOf(video, audio ?: video))
+    }
+
     private class DownloadUi(
         private val activity: Activity,
         private val bvid: String,
@@ -302,6 +316,9 @@ internal object VideoToolsDialogs {
             setTextColor(secondaryColor(dark))
             setPadding(0, 0, 0, dp(activity, Spacing.TIGHT))
         }
+        private val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            visibility = View.GONE
+        }
         private val audioHint = TextView(activity).apply {
             textSize = 12f
             setTextColor(secondaryColor(dark))
@@ -314,6 +331,7 @@ internal object VideoToolsDialogs {
             setPadding(dp(activity, Spacing.SURFACE), dp(activity, Spacing.RELATED), dp(activity, Spacing.SURFACE), dp(activity, Spacing.PART))
             addView(interruptedBanner)
             addView(statusText)
+            addView(progressBar, MATCH_PARENT, WRAP_CONTENT)
             addView(audioHint)
             addView(buttonList)
         }
@@ -363,7 +381,9 @@ internal object VideoToolsDialogs {
         fun render(job: ActiveDownloadJob) {
             if (attached !== job || !visible) return
             val running = activeDownload === job
-            statusText.text = if (running && job.userCancelled.get()) "正在取消下载…" else job.status.get()
+            val status = if (running && job.userCancelled.get()) DownloadStatus("正在取消下载…") else job.status.get()
+            progressBar.visibility = if (running) View.VISIBLE else View.GONE
+            status.render(statusText, progressBar)
             cancelButton.visibility = if (running) View.VISIBLE else View.GONE
             cancelButton.isEnabled = running && !job.userCancelled.get()
             for (index in 0 until buttonList.childCount) {
@@ -453,7 +473,7 @@ internal object VideoToolsDialogs {
     ) {
         val cancelHandle = DownloadCancelHandle()
         val userCancelled = AtomicBoolean(false)
-        val status = AtomicReference("准备下载 $description…")
+        val status = AtomicReference(DownloadStatus("准备下载 $description…"))
         private val listeners = mutableListOf<WeakReference<DownloadUi>>()
 
         fun attach(ui: DownloadUi) {
@@ -471,12 +491,12 @@ internal object VideoToolsDialogs {
             notifyListeners()
         }
 
-        fun update(message: String) {
-            if (status.getAndSet(message) != message) main.post { notifyListeners() }
+        fun update(next: DownloadStatus) {
+            if (status.getAndSet(next) != next) main.post { notifyListeners() }
         }
 
         fun finish(message: String) {
-            status.set(message)
+            status.set(DownloadStatus(message))
             activeDownload = null
             notifyListeners()
             listeners.clear()
@@ -543,7 +563,7 @@ internal object VideoToolsDialogs {
         try {
             if (cancelled()) throw DownloadCancelledException()
             downloadStreams(job, option, videoTemp, audioTemp)
-            job.update("正在混流合成 MP4…")
+            job.update(DownloadStatus("正在混流合成 MP4…"))
             val fileName = VideoToolsCodec.buildExportFileName(
                 job.title,
                 job.bvid,
@@ -561,7 +581,7 @@ internal object VideoToolsDialogs {
             val muxed = VideoMediaMuxer.mux(videoTemp, audioTemp, muxTemp, expectAudio, cancelled, log).getOrThrow()
             deleteQuietly(videoTemp)
             audioTemp?.let(::deleteQuietly)
-            job.update("正在导出至下载目录…")
+            job.update(DownloadStatus("正在导出至下载目录…"))
             return VideoDownloadExporter.exportVideoToDownloads(context, muxed, fileName, cancelled).getOrThrow()
         } finally {
             VideoDownloadExporter.clearDownloadTemp(tempDir)
@@ -569,17 +589,15 @@ internal object VideoToolsDialogs {
     }
 
     private fun downloadStreams(job: ActiveDownloadJob, option: DownloadOption, videoTemp: File, audioTemp: File?) {
-        val videoPct = AtomicInteger(0)
-        val audioPct = AtomicInteger(0)
+        var videoPct = -1
+        var audioPct = if (audioTemp != null) -1 else null
         val failure = AtomicReference<Throwable?>(null)
-        fun label(percent: Int): String = if (percent >= 0) "$percent%" else "下载中"
-        fun download(urls: List<String>, dest: File, progress: AtomicInteger) {
+        fun download(urls: List<String>, dest: File) {
             try {
                 BiliWebHttp.downloadStream(urls, dest, job.cancelHandle) { percent, _, _ ->
-                    progress.set(percent)
-                    if (!job.cancelHandle.isCancelled()) {
-                        val audio = if (audioTemp != null) " / 音频 ${label(audioPct.get())}" else ""
-                        job.update("下载中：视频 ${label(videoPct.get())}$audio")
+                    synchronized(job) {
+                        if (dest == videoTemp) videoPct = percent else audioPct = percent
+                        if (!job.cancelHandle.isCancelled()) job.update(downloadProgress(videoPct, audioPct))
                     }
                 }
             } catch (error: Throwable) {
@@ -587,8 +605,8 @@ internal object VideoToolsDialogs {
                 job.cancelHandle.cancel()
             }
         }
-        val audio = audioTemp?.let { CompletableFuture.runAsync({ download(option.audioUrls, it, audioPct) }, io) }
-        download(option.videoUrls, videoTemp, videoPct)
+        val audio = audioTemp?.let { CompletableFuture.runAsync({ download(option.audioUrls, it) }, io) }
+        download(option.videoUrls, videoTemp)
         audio?.join()
         if (job.userCancelled.get()) throw DownloadCancelledException()
         failure.get()?.let { throw it }

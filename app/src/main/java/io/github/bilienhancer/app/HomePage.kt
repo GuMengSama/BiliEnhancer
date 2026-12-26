@@ -3,6 +3,11 @@ package io.github.bilienhancer.app
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -221,32 +225,29 @@ private fun HostEntryCard(connected: Boolean, onClick: () -> Unit) {
 private fun GuideRow(icon: ImageVector, accent: Color, title: Int, body: Int, action: Pair<Int, () -> Unit>? = null) {
     var open by rememberSaveable(title) { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    BasicComponent(
-        title = stringResource(title),
-        startAction = { CategoryIconBadge(icon, accent, Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
-        endActions = {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.rotate(if (open) 90f else 0f), tint = summary)
-        },
-        bottomAction = if (open) {
-            {
-                Column(Modifier.padding(start = GUIDE_TEXT_INDENT)) {
-                    Text(stringResource(body), Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 13.sp, lineHeight = 21.sp, color = summary)
-                    action?.let { (text, onClick) ->
-                        Text(
-                            stringResource(text),
-                            Modifier.padding(top = Spacing.TIGHT.dp).clickable(onClick = onClick).padding(vertical = Spacing.TIGHT.dp),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.primary,
-                        )
-                    }
+    // The body is not a bottomAction: Miuix puts a gap above one even while it is folded away.
+    Column(Modifier.clickable { open = !open }.padding(bottom = (Spacing.INSET - Spacing.PART).dp)) {
+        BasicComponent(
+            title = stringResource(title),
+            startAction = { CategoryIconBadge(icon, accent, Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
+            endActions = { FoldArrow(Icons.AutoMirrored.Rounded.KeyboardArrowRight, open, degrees = 90f, tint = summary) },
+            insideMargin = PaddingValues(start = Spacing.INSET.dp, top = Spacing.INSET.dp, end = Spacing.INSET.dp, bottom = Spacing.PART.dp),
+        )
+        AnimatedVisibility(open, enter = fadeIn() + expandVertically(expandFrom = Alignment.Top), exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)) {
+            Column(Modifier.padding(start = Spacing.INSET.dp + GUIDE_TEXT_INDENT, end = Spacing.INSET.dp, bottom = Spacing.PART.dp)) {
+                Text(stringResource(body), fontSize = 13.sp, lineHeight = 21.sp, color = summary)
+                action?.let { (text, onClick) ->
+                    Text(
+                        stringResource(text),
+                        Modifier.padding(top = Spacing.TIGHT.dp).clickable(onClick = onClick).padding(vertical = Spacing.TIGHT.dp),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
                 }
             }
-        } else {
-            null
-        },
-        onClick = { open = !open },
-    )
+        }
+    }
 }
 
 /** The icon badge and its gap, so the unfolded text lines up under the title. */

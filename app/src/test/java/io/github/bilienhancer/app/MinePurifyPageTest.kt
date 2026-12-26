@@ -9,11 +9,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.Features
@@ -47,6 +50,39 @@ class MinePurifyPageTest {
     fun registerActivity() {
         RuntimeEnvironment.setQualifiers("w411dp-h1200dp-port")
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, HostActivity::class.java))
+    }
+
+    @Test
+    fun reversingTheFadeSavesImmediatelyAndPreviewRemovesOnlyHiddenBlocks() {
+        RuntimeEnvironment.setQualifiers("w411dp-h650dp-port")
+        HostActivity.saves.clear()
+        HostActivity.hidden = ""
+        ActivityScenario.launch(HostActivity::class.java).use {
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithText("成为大会员").performClick()
+            compose.mainClock.advanceTimeBy(64)
+            compose.onNodeWithText("成为大会员").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(listOf(MineBlock.VIP_BANNER.token, ""), HostActivity.saves)
+            compose.mainClock.autoAdvance = true
+            compose.onNodeWithText("已隐藏").assertDoesNotExist()
+
+            compose.onNodeWithText("成为大会员").performClick()
+            compose.onNodeWithText("已隐藏").assertExists()
+            val edit = compose.onNodeWithText("编辑视图")
+            val initial = edit.fetchSemanticsNode().boundsInRoot.top
+            compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, 24f)) }
+            val top = edit.fetchSemanticsNode().boundsInRoot.top
+            assertTrue(top < initial)
+            compose.onNodeWithText("预览效果").performClick()
+            compose.onNodeWithText("成为大会员").assertDoesNotExist()
+            compose.onNodeWithText("直播提醒横幅").assertExists()
+            assertEquals(top, edit.fetchSemanticsNode().boundsInRoot.top)
+            edit.performClick()
+            compose.onNodeWithText("成为大会员").assertExists()
+            compose.onNodeWithText("已隐藏").assertExists()
+        }
     }
 
     @Test
