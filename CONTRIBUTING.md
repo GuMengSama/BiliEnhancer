@@ -13,7 +13,7 @@
 
 其他构建变体：
 
-- `assembleDebug`：开启「记录网络路由」后，会将 gRPC 原始回包转存到哔哩哔哩缓存目录的 `bilienhancer-dump/`，用于制作测试夹具。夹具里的账号、设备和网络标识统一用等长占位值，由 `FixturePlaceholderTest` 检查。
+- `assembleDebug`：开启「记录网络路由」后，会将 gRPC 原始回包转存到哔哩哔哩缓存目录的 `bilienhancer-dump/`，用于制作测试夹具。夹具只留规则会读的字段和少量其他字段，不带播放地址；其中的账号、设备和网络标识统一用等长占位值，由 `FixturePlaceholderTest` 检查。
 - `assembleEmpty`：不安装任何 hook 的空壳模块，用作冷启动耗时对照基线。
 
 ## 代码结构

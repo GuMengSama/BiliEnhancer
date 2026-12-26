@@ -35,6 +35,7 @@ private val REQUEST = Regex("""(\d{13}q\d+a\d+a\d+a\d+q\d+)""")
 private val BLOB = Regex("""((?:[A-Za-z0-9+/_-]++|%(?:25)*2[BbFf])++)""")
 private val ESCAPED_PLUS = Regex("%(?:25)*2[Bb]")
 private val ESCAPED_SLASH = Regex("%(?:25)*2[Ff]")
+private val PLAYBACK = Regex("""(player_preload|backup_urls)""")
 private val POST = Regex("""(?:opus/detail/|opus_)(\d+)""")
 private val ACCOUNT = Regex("""${START}mid$EQ(\d+)""")
 private val PLACEHOLDER_ID = Regex("""[1-9]0{3,}\d{0,3}""")
@@ -67,6 +68,7 @@ class FixturePlaceholderTest {
         check("track ID", ROUTER, ZEROS::matches)
         check("request ID", REQUEST) { false }
         check("encoded data", BLOB) { it.length < 40 || !isEncodedData(it) }
+        check("playback data", PLAYBACK) { false }
         check("post", POST, PLACEHOLDER_ID::matches)
         check("mid", ACCOUNT) { it in UPLOADERS || PLACEHOLDER_ID.matches(it) }
     }
@@ -159,6 +161,18 @@ class FixturePlaceholderTest {
         }
     }
 
+    /** Field 6 of a user video's supplement lists the people who paid its uploader. */
+    @Test
+    fun videoPagesNameNoSupporters() {
+        val pages = fixtures.filter { it.parentFile.name.endsWith("View_View") }
+        assertTrue("no video pages", pages.isNotEmpty())
+        val named = pages.filter { page ->
+            val supplement = ProtoMessage.parse(page.readBytes()).message(Viewunite.ViewReply.SUPPLEMENT)
+            supplement?.string(1)?.endsWith("ViewUgcAny") == true && supplement.message(2)?.has(6) == true
+        }
+        assertEquals(emptyList<String>(), named.map { it.name })
+    }
+
     @Test
     fun feedAndSearchIdsArePlaceholders() {
         for (file in fixtures.filter { "Dynamic_" in it.parentFile.name }) {
@@ -171,6 +185,9 @@ class FixturePlaceholderTest {
             assertTrue("${file.relativeTo(root)} field 2", Regex("0*").matches(ProtoMessage.parse(bytes).string(2).orEmpty()))
             val after = checkNotNull(texts(bytes)).zipWithNext().filter { it.first == "qv_id" }.map { it.second }
             assertTrue("${file.relativeTo(root)} qv_id", after.all(ZEROS::matches))
+            if (file.parentFile.name.endsWith("SearchAll")) {
+                assertTrue("${file.relativeTo(root)} track IDs", ProtoMessage.parse(bytes).messages(4).all { Regex("0*").matches(it.string(6).orEmpty()) })
+            }
         }
     }
 
@@ -192,6 +209,8 @@ class FixturePlaceholderTest {
             "IP：Hunan" to "IP location",
             "IP属地：湖南" to "IP location",
             "pbaes.aBc-_9" to "ad track",
+            "bilibili://video/1?cid=2&player_preload=%7B%7D" to "playback data",
+            "https://live.bilibili.com/1?area_id=2&backup_urls=%5B%5D" to "playback data",
             "bilibili://opus/detail/123456789012" to "post",
             "related_0.router-related-1-ab2cd.1700000000000.1" to "track ID",
             "1700000000000q10a1a2a3q4" to "request ID",
