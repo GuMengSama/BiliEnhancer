@@ -943,11 +943,11 @@ private fun SettingsPage(
 private fun AppearancePreference(setting: IntSetting, icon: ImageVector, link: Link, onIntSetting: (IntSetting, Int) -> Unit) {
     OverlayDropdownPreference(
         items = setting.values.map(setting.label),
-        selectedIndex = link.value(setting) - setting.values.first,
+        selectedIndex = setting.values.indexOf(link.value(setting)),
         title = setting.title,
         startAction = { CategoryIconBadge(icon, appearanceAccentColor(), Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
         enabled = link is Link.Connected,
-        onSelectedIndexChange = { onIntSetting(setting, setting.values.first + it) },
+        onSelectedIndexChange = { onIntSetting(setting, setting.values[it]) },
     )
 }
 
@@ -1005,12 +1005,12 @@ internal fun CategoryDetailPage(
                                 )
                                 is SettingRow.Choice -> OverlayDropdownPreference(
                                     items = row.setting.values.map(row.setting.label),
-                                    selectedIndex = link.value(row.setting) - row.setting.values.first,
+                                    selectedIndex = row.setting.values.indexOf(link.value(row.setting)),
                                     title = row.setting.title,
                                     summary = choiceNote(row.setting, link.value(row.setting), link::text),
                                     startAction = { FeatureLeadingIcon(SettingsIcons.ChoiceSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
                                     enabled = link is Link.Connected && link.isOn(row.feature),
-                                    onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values.first + it) },
+                                    onSelectedIndexChange = { onIntSetting(row.setting, row.setting.values[it]) },
                                 )
                                 is SettingRow.Lines -> LinesPreference(
                                     setting = row.setting,

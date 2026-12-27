@@ -3,6 +3,7 @@ package io.github.bilienhancer.app
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Rule
+import io.github.bilienhancer.core.LIST_ATTACHED
 import io.github.bilienhancer.core.SET_TEXT
 import io.github.bilienhancer.core.SettingsPoints
 import org.junit.Assert.assertEquals
@@ -22,7 +23,7 @@ class FingerprintsTest {
 
     @Test
     fun everyBilibiliOwnedHookPointHasOneAndTheLibraryOnesDoNot() {
-        assertEquals(hookPointIds - setOf(AdapterKind.REST.id, AdapterKind.KX.id, SET_TEXT.id), Fingerprints.all.keys)
+        assertEquals(hookPointIds - setOf(AdapterKind.REST.id, AdapterKind.KX.id, SET_TEXT.id, LIST_ATTACHED.id), Fingerprints.all.keys)
     }
 
     @Test

@@ -62,7 +62,7 @@ class Config(private val features: List<Feature>) {
     private fun read(setting: Setting, flags: FlagSource): Read =
         when (setting) {
             is IntSetting -> {
-                val value = flags.getInt(setting.key, setting.default).takeIf { it in setting.values } ?: setting.default
+                val value = setting.accept(flags.getInt(setting.key, setting.default))
                 Read(setting.value != value) { setting.value = value }
             }
             is LinesSetting -> {

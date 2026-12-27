@@ -194,17 +194,22 @@ class ServerCheckItem(override val key: String, override val title: String) : Fe
 class CdnTestItem(override val key: String, override val title: String, val summary: String) : FeatureItem
 
 /**
- * A whole number in [values] that tunes its feature, saved under [key]. The host's [Config] keeps [value] current.
+ * One of the whole numbers [values], which tunes its feature, saved under [key]. The host's [Config] keeps [value] current.
  * [needs] gives the server a value does nothing without.
  */
 class IntSetting(
     override val key: String,
     override val title: String,
-    val values: IntRange,
+    values: IntProgression,
     val default: Int,
     val needs: (Int) -> TextSetting? = { null },
     val label: (Int) -> String,
 ) : Setting {
+    val values: List<Int> = values.toList()
+
+    /** What a [stored] number counts as: one that is no longer offered, as the default. */
+    fun accept(stored: Int): Int = if (stored in values) stored else default
+
     init {
         require(default in values) { "default $default outside $values" }
     }

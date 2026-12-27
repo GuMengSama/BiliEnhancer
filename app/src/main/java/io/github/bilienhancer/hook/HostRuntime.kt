@@ -4,9 +4,11 @@ import android.app.Activity
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.view.ViewGroup
 import android.widget.Toast
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.core.BlockCounts
+import io.github.bilienhancer.core.CardListHost
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
@@ -168,6 +170,9 @@ class HostRuntime(
             config.subscribe(sponsorPlayers::refreshTitleBadges)
             VideoTools.observer = videoToolsTracker
             VideoEntriesHost.entries = videoDescLinks
+        }
+        step("card lists") {
+            CardListHost.style = { list -> styleCards(list as ViewGroup) { router.fail(Features.FLOATING_CARDS, it) } }
         }
         step("live links") { guardLiveLinks(module, log) { router.live(Features.SEARCH_INPUT_REPORT) } }
         step("region unlock") { startRegionUnlock(classLoader, hostVersionCode) { router.live(Features.REGION_UNLOCK) } }

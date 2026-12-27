@@ -102,7 +102,7 @@ class PlaySpeedTest {
     @Test
     fun theCustomSpeedIsWhatALongPressPlaysAt() {
         val setting = longPressSpeed.setting as IntSetting
-        assertEquals(listOf("0.5x", "3x"), listOf(setting.values.first, setting.values.last).map(setting.label))
+        assertEquals(listOf("0.5x", "3x"), listOf(setting.values.first(), setting.values.last()).map(setting.label))
         assertEquals("1.25x", setting.label(5))
         for (point in listOf(PlaySpeed.pressSpeed, PlaySpeed.kmpPressSpeed)) assertEquals(Outcome.Return(3f), decide(longPressSpeed, point, null))
     }

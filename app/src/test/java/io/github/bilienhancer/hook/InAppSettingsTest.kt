@@ -697,6 +697,17 @@ class InAppSettingsTest {
         assertTrue(toasts.isEmpty())
     }
 
+    @Test
+    fun aNumberThatGoesUpInStepsIsSavedAsShown() {
+        val gap = row(page(inApp = true, category = Category.HOME.name), "floating_cards_gap")
+        answers.add(3)
+        gap.performClick()
+        assertEquals(listOf("卡片间距|8 dp,12 dp,16 dp,20 dp|1"), shown)
+        assertEquals("20 dp", gap.summary)
+        flush()
+        assertEquals(listOf<Write>(Write.Number("floating_cards_gap", 20)), sent)
+    }
+
     private class FakeEditorSource(val shot: MineSnapshot?) : MineEditorSource {
         /** Asks for the module app's stored page that are not answered yet. */
         val storedAsks = ArrayList<(MineSnapshot?) -> Unit>()

@@ -23,6 +23,14 @@ import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import kotlin.math.ceil
 
+/** What [view] draws, which HWUI keeps up to date. */
+@SuppressLint("BlockedPrivateApi", "SoonBlockedPrivateApi", "DiscouragedPrivateApi")
+internal fun renderNodeOf(view: View): RenderNode? = runCatching {
+    View::class.java.getDeclaredField("mRenderNode").apply { isAccessible = true }.get(view) as? RenderNode
+}.getOrNull()
+
+internal fun isLowRam(context: Context) = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
+
 /**
  * Frosted glass for the background of [bar]: what [content], a sibling of [bar], shows behind it, blurred, tinted and cut to a capsule.
  *
@@ -213,13 +221,6 @@ internal class GlassDrawable(private val content: View, private val bar: View) :
         const val SOLID_ALPHA = 0xEB shl 24
         const val LIGHT_RIM = 0x16000000
         const val DARK_RIM = 0x26FFFFFF
-
-        @SuppressLint("BlockedPrivateApi", "SoonBlockedPrivateApi", "DiscouragedPrivateApi")
-        fun renderNodeOf(view: View): RenderNode? = runCatching {
-            View::class.java.getDeclaredField("mRenderNode").apply { isAccessible = true }.get(view) as? RenderNode
-        }.getOrNull()
-
-        fun isLowRam(context: Context) = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
 
         @RequiresApi(Build.VERSION_CODES.S)
         fun newBlurNode(density: Float) = RenderNode("glass").apply {

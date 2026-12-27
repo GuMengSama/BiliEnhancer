@@ -53,7 +53,7 @@ class EndPageTest {
 
     @Test
     fun theAllScopeKeepsTheFullscreenListsEmptyWhenCardsArriveLate() {
-        scope.value = scope.values.last
+        scope.value = scope.values.last()
         for (widget in fullscreenPages()) {
             show(widget)
             assertEquals(widget.javaClass.name, setOf("replay", "share"), widget.view.shown())
@@ -64,7 +64,7 @@ class EndPageTest {
 
     @Test
     fun otherWidgetsAreLeftAlone() {
-        scope.value = scope.values.last
+        scope.value = scope.values.last()
         assertEquals(Outcome.Proceed, show(Any()))
         assertEquals(Outcome.Proceed, show(null))
     }
@@ -94,7 +94,7 @@ class EndPageTest {
     @Test
     fun aComposedEndScreenLosesItsCardsAndCountdownInTheScopeOnly() {
         for (all in listOf(false, true)) {
-            scope.value = if (all) scope.values.last else scope.values.first
+            scope.value = if (all) scope.values.last() else scope.values.first()
             for (scene in Scene.entries) {
                 val hidden = all || scene == Scene.HALF_SCREEN
                 assertEquals("$scene $all", if (hidden) bare(scene) else Outcome.Proceed, compose(scene))
@@ -105,7 +105,7 @@ class EndPageTest {
 
     @Test
     fun aCountdownWithoutCardsIsTakenOffToo() {
-        scope.value = scope.values.last
+        scope.value = scope.values.last()
         val args = state(Scene.VERTICAL_FULLSCREEN, cards = emptyList<Any>(), first = null)
         val left = (ask(NewPage.endState, *args) as Outcome.Rewrite).args
         assertEquals(null, left.last())
@@ -123,7 +123,7 @@ class EndPageTest {
     @Test
     fun aBangumisEndScreenLosesItsCardsInTheScopeOnly() {
         for (all in listOf(false, true)) {
-            scope.value = if (all) scope.values.last else scope.values.first
+            scope.value = if (all) scope.values.last() else scope.values.first()
             for (layout in Layout.entries) {
                 ask(NewPage.bangumiEnd, layout, "continuation")
                 // The coroutine goes on without its layout.

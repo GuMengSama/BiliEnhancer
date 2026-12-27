@@ -10,6 +10,7 @@ object Features {
     const val HIDE_GAME_CENTER = "hide_game_center"
     const val HIDE_BOTTOM_BAR = "hide_bottom_bar"
     const val FLOATING_BOTTOM_BAR = "floating_bottom_bar"
+    const val FLOATING_CARDS = "floating_cards"
     const val FEED_AD = "feed_ad"
     const val FEED_FILTER = "feed_filter"
     const val FEED_KEYWORD = "feed_keyword"
@@ -82,6 +83,7 @@ object Features {
         hideGameCenter,
         hideBottomBar,
         floatingBottomBar,
+        floatingCards,
         feedAd,
         feedFilter,
         feedKeyword,
@@ -152,7 +154,7 @@ fun restartStamps(features: List<Feature>, flags: FlagSource): Map<String, Strin
     features.filter { it.needsRestart && !it.alwaysOn }.associate { feature ->
         val settings = feature.allSettings.map { setting ->
             when (setting) {
-                is IntSetting -> flags.getInt(setting.key, setting.default)
+                is IntSetting -> setting.accept(flags.getInt(setting.key, setting.default))
                 is BoolSetting -> flags.getBoolean(setting.key, setting.default)
                 else -> flags.getString(setting.key, null).orEmpty()
             }

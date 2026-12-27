@@ -532,8 +532,8 @@ class InAppSettings(
             w.onClick(node) {
                 guarded(Unit) {
                     val labels = setting.values.map(setting.label)
-                    prompts.pick(activity, setting.title, labels, numbers.getValue(setting.key) - setting.values.first) { index ->
-                        val value = setting.values.first + index
+                    prompts.pick(activity, setting.title, labels, setting.values.indexOf(numbers.getValue(setting.key))) { index ->
+                        val value = setting.values[index]
                         save(Write.Number(setting.key, value), value, node, numbers, onSaved = { saved(value) }) { summaryOf(setting, it) }
                     }
                 }

@@ -183,7 +183,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun storedValue(prefs: SharedPreferences, setting: IntSetting): Int =
         try {
-            prefs.getInt(setting.key, setting.default).takeIf { it in setting.values } ?: setting.default
+            setting.accept(prefs.getInt(setting.key, setting.default))
         } catch (_: ClassCastException) {
             setting.default
         }

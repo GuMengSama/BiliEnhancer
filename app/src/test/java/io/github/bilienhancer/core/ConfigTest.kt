@@ -164,6 +164,11 @@ class ConfigTest {
         assertTrue(setOf(stamps(true, "home"), stamps(true, "publish"), stamps(false, "home")).size == 3)
         assertEquals("a setting of a feature that is off changes nothing", stamps(false, "home"), stamps(false, "publish"))
 
+        fun gap(stored: Int) =
+            restartStamps(Features.all, flags(mapOf(Features.FLOATING_CARDS to true), ints = mapOf("floating_cards_gap" to stored)))[Features.FLOATING_CARDS]
+        assertEquals("a number that is no longer offered counts as the default", gap(cardGap.default), gap(11))
+        assertTrue(gap(cardGap.default) != gap(20))
+
         val config = Config(Features.all)
         assertEquals(null, config.startedWith)
         config.reload(flags(Features.SPLASH_AD to true))

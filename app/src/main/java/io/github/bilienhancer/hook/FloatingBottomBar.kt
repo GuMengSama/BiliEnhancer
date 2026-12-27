@@ -25,7 +25,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-private fun View.named(name: String): View? {
+internal fun View.named(name: String): View? {
     val id = resources.hostResourceId(name, "id", context.packageName)
     return if (id == 0) null else findViewById(id)
 }
@@ -312,7 +312,7 @@ private class FloatingBottomBar(
                 button.clipToOutline = true
                 resize(button, buttonSize, buttonSize)
                 for (name in buttonParts) button.named(name)?.let { resize(it, buttonSize, buttonSize) }
-                button.named("publish_plus")?.let { resize(it, dp(18), dp(18)) }
+                button.named("publish_plus")?.let { resize(it, dp(20), dp(20)) }
             }
         }
 
