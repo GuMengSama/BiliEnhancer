@@ -29,6 +29,7 @@ class SettingsEntry(
     private val inApp: InAppSettings,
     private val moduleApp: ModuleApp,
     private val minePurify: MinePurifyHook? = null,
+    private val onMainFrame: (View) -> Unit = {},
     private val viewContext: (View) -> Context? = View::getContext,
     private val findView: (View, Int) -> View? = View::findViewById,
     private val appContext: () -> Context? = ReportSender.Companion::currentApplication,
@@ -249,6 +250,7 @@ class SettingsEntry(
             val result = chain.proceed()
             val fragment = chain.thisObject ?: return result
             val root = chain.getArg(0) as? View ?: return result
+            onMainFrame(root)
             try {
                 val id = root.resources.hostResourceId(SettingsPoints.AVATAR_LAYOUT_ID, "id", viewContext(root)?.packageName)
                 val avatar = if (id != 0) findView(root, id) else null

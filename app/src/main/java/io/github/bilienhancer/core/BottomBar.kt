@@ -57,3 +57,14 @@ internal val hideBottomBar = Feature(
         Rule.Method(MethodRef(MAIN_RESOURCE_MANAGER, "e", listOf("int", "java.util.List")), decide = ::dropBottomTabs),
     ),
 )
+
+internal val floatingBottomBar = Feature(
+    key = Features.FLOATING_BOTTOM_BAR,
+    title = "悬浮底栏",
+    summary = "底栏变为悬浮毛玻璃胶囊，可左右滑动切换",
+    category = Category.HOME,
+    topic = Topic.HOME_ENTRY,
+    defaultOn = false,
+    needsRestart = true,
+    rules = listOf(Rule.Method(SettingsPoints.MAIN_FRAME_VIEW_CREATED) { Outcome.Watched }),
+)

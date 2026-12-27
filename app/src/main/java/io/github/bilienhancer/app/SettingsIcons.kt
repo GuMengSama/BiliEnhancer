@@ -91,6 +91,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.FAKE_WIFI -> SettingsIcons.Cast
     Features.HIDE_GAME_CENTER -> SettingsIcons.Gamepad
     Features.HIDE_BOTTOM_BAR -> SettingsIcons.LayoutDashboard
+    Features.FLOATING_BOTTOM_BAR -> SettingsIcons.Layers
     Features.TEEN_POPUP -> SettingsIcons.ShieldCheck
     Features.HOME_POPUP -> SettingsIcons.BellOff
     Features.UPDATE_CHECK -> SettingsIcons.Download

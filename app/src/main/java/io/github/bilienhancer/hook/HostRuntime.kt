@@ -126,7 +126,10 @@ class HostRuntime(
         )
     }
     private val settingsPoints: List<HookPoint> =
-        SettingsEntry(module, log, inApp, moduleApp, minePurify = minePurify) { remoteConfig.connected }.points
+        SettingsEntry(
+            module, log, inApp, moduleApp, minePurify = minePurify,
+            onMainFrame = { bindFloatingBottomBar(it, router) },
+        ) { remoteConfig.connected }.points
     private val ownedPointIds: Set<String> = settingsPoints.mapTo(HashSet()) { it.id }
     internal val points: List<HookPoint> =
         listOf(MossAdapter(module, router, log, dump), RestAdapter(module, router, log), KxAdapter(module, router, log)) +
