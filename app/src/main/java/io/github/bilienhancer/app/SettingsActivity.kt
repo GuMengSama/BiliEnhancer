@@ -10,11 +10,14 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.AccountSetting
@@ -59,6 +62,10 @@ class SettingsActivity : ComponentActivity() {
         requestReport()
     }
 
+    private val updates by viewModels<Updates> {
+        viewModelFactory { initializer { Updates(getSharedPreferences(Updates.PREFS, MODE_PRIVATE), SessionInstaller(applicationContext)) } }
+    }
+
     private val onChannelChanged = {
         refreshLink()
         runDebugCommands()
@@ -88,6 +95,7 @@ class SettingsActivity : ComponentActivity() {
                 report = report,
                 rescan = rescan,
                 backup = backup,
+                updates = updates,
                 entry = entry,
                 entrySeq = entrySeq,
                 mineSnapshot = mineSnapshot,

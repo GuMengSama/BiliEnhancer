@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,10 +78,12 @@ internal fun HomePage(
     state: ModuleState,
     list: LazyListState,
     backup: ConfigBackup,
+    updates: Updates,
     onOpenStatus: () -> Unit,
     onOpenSettings: () -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
 ) {
+    LaunchedEffect(updates) { updates.onHomeShown() }
     val context = LocalContext.current
     val about = appearanceAccentColor()
     val guide = CategoryGroup.GENERAL.accentColor()
@@ -119,6 +122,7 @@ internal fun HomePage(
             item("about-title") { SectionTitle(stringResource(R.string.about_title), textColor = titleColor) }
             item("about") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
+                    UpdateRows(updates)
                     ArrowPreference(
                         title = stringResource(R.string.about_project_title),
                         startAction = { CategoryIconBadge(SettingsIcons.GitBranch, about, Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
@@ -133,6 +137,7 @@ internal fun HomePage(
             }
         }
         ImportDialog(backup)
+        UpdateDialog(updates)
     }
 }
 
@@ -262,7 +267,7 @@ private fun openHost(context: Context) {
     }
 }
 
-private fun openUrl(context: Context, url: String) {
+internal fun openUrl(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (_: Exception) {

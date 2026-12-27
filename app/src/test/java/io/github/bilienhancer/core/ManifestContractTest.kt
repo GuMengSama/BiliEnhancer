@@ -27,12 +27,12 @@ class ManifestContractTest {
     }
 
     @Test
-    fun manifestRequestsOnlyInternetPermission() {
+    fun manifestRequestsOnlyInternetAndInstallingItsUpdate() {
         val permissions = Regex("""<uses-permission\s+android:name="([^"]+)"\s*/>""")
             .findAll(manifest)
             .map { it.groupValues[1] }
             .toList()
-        assertEquals(listOf("android.permission.INTERNET"), permissions)
+        assertEquals(listOf("android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES"), permissions)
     }
 
     /** A parse server on this device or a private network may be plain http, which the target SDK blocks unless a config allows it. */

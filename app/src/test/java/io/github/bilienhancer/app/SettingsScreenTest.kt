@@ -255,12 +255,13 @@ class SettingsScreenTest {
 
     class ScreenActivity : ComponentActivity() {
         private val backup = ConfigBackup(this) {}
+        private val updates by lazy { Updates(getSharedPreferences(Updates.PREFS, MODE_PRIVATE), { error("no install here") }, fetch = { error("no update check here") }) }
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
                 SettingsScreen(
-                    link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, entrySeq = shownEntrySeq, backup = backup,
+                    link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, entrySeq = shownEntrySeq, backup = backup, updates = updates,
                     onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onRescan = {}, onSimulateRename = { _, _ -> },
                 )
             }
