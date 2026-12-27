@@ -611,7 +611,7 @@ class InAppSettings(
         const val KEY_PREFIX = "bilienhancer:"
         const val RESTART_SUFFIX = "（重启生效）"
         const val RESTART_TOAST = "重启哔哩哔哩后生效"
-        const val APPEARANCE_TITLE = "外观"
+        const val APPEARANCE_TITLE = "模块界面"
     }
 }
 

@@ -18,7 +18,7 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
     val kind = when (category) {
         Category.STARTUP -> BadgeKind.STARTUP
         Category.PRIVACY -> BadgeKind.PRIVACY
-        Category.DISPLAY -> BadgeKind.DISPLAY
+        Category.APPEARANCE -> BadgeKind.APPEARANCE
         Category.DEBUG -> BadgeKind.DEBUG
         Category.HOME -> BadgeKind.HOME
         Category.SEARCH -> BadgeKind.SEARCH
@@ -40,7 +40,7 @@ private enum class BadgeKind {
     STATUS,
     STARTUP,
     PRIVACY,
-    DISPLAY,
+    APPEARANCE,
     DEBUG,
     HOME,
     SEARCH,
@@ -58,7 +58,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
     val density = res?.displayMetrics?.density?.takeIf { it > 0f } ?: 1f
     val dark = ((res?.configuration?.uiMode ?: 0) and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val accent = when (kind) {
-        BadgeKind.STARTUP, BadgeKind.PRIVACY, BadgeKind.DISPLAY, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
+        BadgeKind.STARTUP, BadgeKind.PRIVACY, BadgeKind.APPEARANCE, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
         BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.REGION, BadgeKind.STORY, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
         BadgeKind.STATUS, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
@@ -132,11 +132,18 @@ private class BadgeDrawable(
                 scratchPath.lineTo(16f, 11f)
                 canvas.drawPath(scratchPath, strokePaint)
             }
-            BadgeKind.DISPLAY -> {
-                canvas.drawLine(4f, 9f, 20f, 9f, strokePaint)
-                canvas.drawLine(4f, 15f, 20f, 15f, strokePaint)
-                canvas.drawLine(10f, 3f, 8f, 21f, strokePaint)
-                canvas.drawLine(16f, 3f, 14f, 21f, strokePaint)
+            BadgeKind.APPEARANCE -> {
+                scratchPath.reset()
+                scratchPath.moveTo(12f, 3f)
+                scratchPath.lineTo(14f, 10f)
+                scratchPath.lineTo(21f, 12f)
+                scratchPath.lineTo(14f, 14f)
+                scratchPath.lineTo(12f, 21f)
+                scratchPath.lineTo(10f, 14f)
+                scratchPath.lineTo(3f, 12f)
+                scratchPath.lineTo(10f, 10f)
+                scratchPath.close()
+                canvas.drawPath(scratchPath, strokePaint)
             }
             BadgeKind.DEBUG -> {
                 scratchPath.reset()

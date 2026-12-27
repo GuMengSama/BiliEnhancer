@@ -33,7 +33,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun Category.icon(): ImageVector = when (this) {
     Category.STARTUP -> SettingsIcons.Power
     Category.PRIVACY -> SettingsIcons.Lock
-    Category.DISPLAY -> SettingsIcons.Hash
+    Category.APPEARANCE -> SettingsIcons.Sparkle
     Category.DEBUG -> SettingsIcons.Terminal
     Category.HOME -> SettingsIcons.Home
     Category.SEARCH -> SettingsIcons.Search
@@ -612,6 +612,13 @@ object SettingsIcons {
         moveTo(4f, 15f); lineTo(20f, 15f)
         moveTo(10f, 3f); lineTo(8f, 21f)
         moveTo(16f, 3f); lineTo(14f, 21f)
+    }
+
+    val Sparkle: ImageVector = outlineIcon("Sparkle") {
+        moveTo(12f, 3f)
+        lineTo(14f, 10f); lineTo(21f, 12f); lineTo(14f, 14f); lineTo(12f, 21f)
+        lineTo(10f, 14f); lineTo(3f, 12f); lineTo(10f, 10f)
+        close()
     }
 
     val Palette: ImageVector = outlineIcon("Palette") {

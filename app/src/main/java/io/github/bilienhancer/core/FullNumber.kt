@@ -101,7 +101,8 @@ private fun editSearch(reply: ProtoMessage, itemsField: Int) {
 internal val fullNumber = Feature(
     key = Features.FULL_NUMBER,
     title = "完整数字显示",
-    category = Category.DISPLAY,
+    category = Category.PLAYER,
+    topic = Topic.PLAYER_NUMBER,
     defaultOn = false,
     rules = listOf(
         Rule.Method(MethodRef(LOCALIZATION_FORMAT, "a", listOf(LOCALIZATION_RULE, "long", "int", "boolean"))) { call ->

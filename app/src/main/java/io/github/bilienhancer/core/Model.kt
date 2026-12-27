@@ -12,11 +12,11 @@ enum class CategoryGroup(val title: String) {
 enum class Category(val title: String, val summary: String, val group: CategoryGroup) {
     STARTUP("启动与更新", "开屏广告 · 青少年提醒 · 检查更新", CategoryGroup.GENERAL),
     PRIVACY("隐私保护", "剪贴板 · 搜索 · 分享 · 应用列表 · 广告 · 推送 · 权限与行为统计 · 崩溃报告", CategoryGroup.GENERAL),
-    DISPLAY("显示", "完整数字显示", CategoryGroup.GENERAL),
+    APPEARANCE("外观", "悬浮底栏 · 视频卡片", CategoryGroup.GENERAL),
     DEBUG("调试", "网络路由日志", CategoryGroup.GENERAL),
-    HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏", CategoryGroup.PAGE),
+    HOME("首页", "推荐流 · 热门 · 弹窗 · 游戏中心 · 底栏入口", CategoryGroup.PAGE),
     SEARCH("搜索", "搜索结果广告", CategoryGroup.PAGE),
-    PLAYER("视频播放", "画质与码率 · 倍速 · 恰饭 · 相关推荐过滤 · 下载与数据 · 后台、小窗、投屏与番剧缓存", CategoryGroup.PAGE),
+    PLAYER("视频播放", "画质与码率 · 倍速 · 恰饭 · 相关推荐过滤 · 下载与数据 · 后台、小窗、投屏与番剧缓存 · 完整数字", CategoryGroup.PAGE),
     REGION("番剧解锁", "解析服务器 · 账号密钥 · CDN", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
@@ -39,6 +39,7 @@ enum class Topic(val title: String, val category: Category) {
     PLAYER_SPEED("倍速", Category.PLAYER),
     PLAYER_BACKGROUND("后台、小窗与投屏", Category.PLAYER),
     PLAYER_DOWNLOAD("下载与缓存", Category.PLAYER),
+    PLAYER_NUMBER("信息显示", Category.PLAYER),
     REGION_SERVER("解析服务器", Category.REGION),
     REGION_CDN("CDN", Category.REGION),
 }

@@ -213,7 +213,7 @@ class InAppSettingsTest {
     @Test
     fun aCategoryPageTitlesOneGroupPerTopicAndLeavesAShortCategoryUntitled() {
         fun titles(category: Category) = groups(page(inApp = true, category = category.name)).map { it.title }
-        assertEquals(listOf("推广与弹窗", "相关推荐", "片段跳过", "画质与网络", "倍速", "后台、小窗与投屏", "下载与缓存"), titles(Category.PLAYER))
+        assertEquals(listOf("推广与弹窗", "相关推荐", "片段跳过", "画质与网络", "倍速", "后台、小窗与投屏", "下载与缓存", "信息显示"), titles(Category.PLAYER))
         assertEquals(listOf("解析服务器", "CDN"), titles(Category.REGION))
         assertEquals(listOf(null), titles(Category.COMMENTS))
     }
@@ -699,7 +699,7 @@ class InAppSettingsTest {
 
     @Test
     fun aNumberThatGoesUpInStepsIsSavedAsShown() {
-        val gap = row(page(inApp = true, category = Category.HOME.name), "floating_cards_gap")
+        val gap = row(page(inApp = true, category = Category.APPEARANCE.name), "floating_cards_gap")
         answers.add(3)
         gap.performClick()
         assertEquals(listOf("卡片间距|8 dp,12 dp,16 dp,20 dp|1"), shown)
