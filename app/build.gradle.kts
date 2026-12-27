@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.bilienhancer"
-        minSdk = 28
+        minSdk = 29
         targetSdk = 37
         versionCode = 2
         versionName = "1.0.0"

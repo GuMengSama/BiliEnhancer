@@ -1,35 +1,24 @@
 package io.github.bilienhancer.hook
 
-import android.Manifest
-import android.annotation.TargetApi
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
-import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import io.github.bilienhancer.core.CoverFormat
 import io.github.bilienhancer.net.DownloadCancelledException
 import java.io.File
 import java.io.FileDescriptor
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Exports muxed MP4 videos and cover images to public storage via Scoped Storage (`MediaStore`) on Android 10+
- * and public directories on Android 9, and reads Bilibili's logged-in account cookie header.
+ * Exports muxed MP4 videos and cover images to public storage via Scoped Storage (`MediaStore`), and reads Bilibili's logged-in account cookie header.
  */
 internal object VideoDownloadExporter {
     private const val SUB_DIR = "BiliEnhancer"
-    private const val TEMP_PREFIX = ".bilienhancer_"
-    private const val TEMP_SUFFIX = ".tmp"
     private const val MARKER_NAME = "in_progress.marker"
 
-    @TargetApi(Build.VERSION_CODES.Q)
     fun muxVideoDirectlyToDownloads(
         context: Context,
         fileName: String,
@@ -49,7 +38,6 @@ internal object VideoDownloadExporter {
         }
     }
 
-    @TargetApi(Build.VERSION_CODES.Q)
     private fun savePending(
         resolver: ContentResolver,
         collection: Uri,
@@ -88,72 +76,13 @@ internal object VideoDownloadExporter {
         return "$relativePath/${actualName ?: fileName}"
     }
 
-    fun checkLegacyStorageAccess(context: Context): Boolean =
-        context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-
-    fun exportVideoToDownloads(
-        context: Context,
-        sourceMp4: File,
-        fileName: String,
-        cancelled: () -> Boolean,
-    ): Result<String> = runCatching {
-        if (sourceMp4.length() <= 0L) throw IOException("源视频文件不存在")
-        saveLegacy(context, Environment.DIRECTORY_DOWNLOADS, fileName, "video/mp4") { dest ->
-            FileInputStream(sourceMp4).use { input ->
-                FileOutputStream(dest).use { output ->
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        if (cancelled()) throw DownloadCancelledException()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
-            if (cancelled()) throw DownloadCancelledException()
-        }
-    }
-
     fun exportCoverToPictures(context: Context, bytes: ByteArray, bvid: String, format: CoverFormat): Result<String> = runCatching {
         val fileName = "$bvid.${format.extension}"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            savePending(
-                context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                Environment.DIRECTORY_PICTURES, fileName, format.mime, { false },
-            ) { resolver, uri ->
-                (resolver.openOutputStream(uri) ?: throw IOException("无法打开输出流")).use { it.write(bytes) }
-            }
-        } else {
-            saveLegacy(context, Environment.DIRECTORY_PICTURES, fileName, format.mime) { it.writeBytes(bytes) }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun saveLegacy(context: Context, directory: String, fileName: String, mime: String, write: (File) -> Unit): String {
-        val public = checkLegacyStorageAccess(context)
-        val base = if (public) {
-            Environment.getExternalStoragePublicDirectory(directory)
-        } else {
-            context.getExternalFilesDir(directory) ?: throw IOException("应用外部存储不可用")
-        }
-        val dir = File(base, SUB_DIR)
-        val dest = writeToDirAtomically(dir, fileName, write)
-        if (public) MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mime), null)
-        return dest.absolutePath
-    }
-
-    /** Writes into a hidden temporary file in [dir] and renames it to a unique final name once complete. */
-    internal fun writeToDirAtomically(dir: File, fileName: String, write: (File) -> Unit): File {
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建导出目录")
-        val temp = File.createTempFile(TEMP_PREFIX, TEMP_SUFFIX, dir)
-        try {
-            write(temp)
-            val dest = uniqueFile(dir, fileName)
-            if (!temp.renameTo(dest)) throw IOException("无法重命名导出文件")
-            return dest
-        } catch (error: Throwable) {
-            temp.delete()
-            throw error
+        savePending(
+            context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            Environment.DIRECTORY_PICTURES, fileName, format.mime, { false },
+        ) { resolver, uri ->
+            (resolver.openOutputStream(uri) ?: throw IOException("无法打开输出流")).use { it.write(bytes) }
         }
     }
 
@@ -188,41 +117,5 @@ internal object VideoDownloadExporter {
         } else {
             "上次下载因应用被关闭或回收而中断，已清理下载缓存"
         }
-    }
-
-    /** Cleans hidden `.bilienhancer_*.tmp` files left in [dir] after an interrupted legacy export. */
-    internal fun cleanStaleTempFiles(dir: File) {
-        if (!dir.isDirectory) return
-        dir.listFiles()?.forEach { file ->
-            if (file.isFile && file.name.startsWith(TEMP_PREFIX) && file.name.endsWith(TEMP_SUFFIX)) {
-                try {
-                    file.delete()
-                } catch (_: Throwable) {
-                }
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    fun cleanLegacyTempFiles(context: Context) {
-        runCatching {
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { cleanStaleTempFiles(File(it, SUB_DIR)) }
-            if (checkLegacyStorageAccess(context)) {
-                cleanStaleTempFiles(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_DIR))
-            }
-        }
-    }
-
-    private fun uniqueFile(dir: File, fileName: String): File {
-        val base = File(dir, fileName)
-        if (!base.exists()) return base
-        val dot = fileName.lastIndexOf('.')
-        val stem = if (dot > 0) fileName.substring(0, dot) else fileName
-        val ext = if (dot > 0) fileName.substring(dot) else ""
-        for (i in 1..99) {
-            val candidate = File(dir, "${stem}_$i$ext")
-            if (!candidate.exists()) return candidate
-        }
-        return File(dir, "${stem}_${System.currentTimeMillis()}$ext")
     }
 }

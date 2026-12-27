@@ -20,21 +20,6 @@ internal object VideoMediaMuxer {
     private const val INITIAL_AUDIO_BUFFER_BYTES = 512 * 1024
     private const val MAX_BUFFER_BYTES = 16 * 1024 * 1024
 
-    fun mux(
-        videoFile: File,
-        audioFile: File?,
-        outFile: File,
-        expectAudio: Boolean,
-        cancelled: () -> Boolean,
-        log: Logger,
-    ): Result<File> = muxTracks(videoFile, audioFile, expectAudio, cancelled, log) {
-        outFile.parentFile?.mkdirs()
-        MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-    }.mapCatching {
-        if (outFile.length() <= 0L) throw IOException("混流输出的 MP4 文件为空")
-        outFile
-    }.onFailure { quietly { outFile.delete() } }
-
     fun muxToFd(
         videoFile: File,
         audioFile: File?,
@@ -42,17 +27,6 @@ internal object VideoMediaMuxer {
         expectAudio: Boolean,
         cancelled: () -> Boolean,
         log: Logger,
-    ): Result<Unit> = muxTracks(videoFile, audioFile, expectAudio, cancelled, log) {
-        MediaMuxer(outFd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-    }
-
-    private fun muxTracks(
-        videoFile: File,
-        audioFile: File?,
-        expectAudio: Boolean,
-        cancelled: () -> Boolean,
-        log: Logger,
-        createMuxer: () -> MediaMuxer,
     ): Result<Unit> = runCatching {
         if (cancelled()) throw DownloadCancelledException()
         if (videoFile.length() <= 0L) throw IOException("视频临时文件缺失")
@@ -85,7 +59,7 @@ internal object VideoMediaMuxer {
             val minPts = minOf(firstVideoPts, firstAudioPts)
             val ptsOffset = if (minPts < 0L) Math.negateExact(minPts) else 0L
 
-            muxer = createMuxer()
+            muxer = MediaMuxer(outFd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val video = Track(videoExtractor, addTrack(muxer, videoFormat), videoFormat, INITIAL_VIDEO_BUFFER_BYTES)
             val audio = audioFormat?.let {
                 Track(audioExtractor!!, addTrack(muxer, it), it, INITIAL_AUDIO_BUFFER_BYTES)

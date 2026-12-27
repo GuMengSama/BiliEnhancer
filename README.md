@@ -4,7 +4,7 @@
 
 哔哩哔哩 Android 客户端 Xposed 模块。支持去广告、内容与评论过滤、播放增强、空降助手、番剧地区解锁、隐私保护与界面精简。
 
-[![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
+[![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![libxposed API 101+](https://img.shields.io/badge/libxposed%20API-101%2B-F57C00)](https://github.com/libxposed/api)
 [![哔哩哔哩 9.25.0](https://img.shields.io/badge/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9-9.25.0-FB7299?logo=bilibili&logoColor=white)](#兼容性)
 
@@ -23,7 +23,7 @@
 ## 兼容性
 
 - **客户端**：仅支持国内版 `tv.danmaku.bili`（不支持 HD 版与国际版）。已在 9.24.0、9.25.0 实测，其他版本若部分 hook 点失效会自动跳过，不影响其余功能。
-- **系统与架构**：Android 9+，`arm64-v8a`。
+- **系统与架构**：Android 10+，`arm64-v8a`。
 - **Xposed 框架**：需支持 libxposed API 101+：
 
 | 框架 | 最低版本 | 需要 Root | 实测系统 |

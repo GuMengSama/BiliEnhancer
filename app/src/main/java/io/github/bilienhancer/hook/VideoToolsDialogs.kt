@@ -169,13 +169,11 @@ internal object VideoToolsDialogs {
                         },
                     )
                 }
-                val canSaveCoverToGallery = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-                    VideoDownloadExporter.checkLegacyStorageAccess(activity)
                 coverBox.addView(
                     LinearLayout(activity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(
-                            compactButton(activity, if (canSaveCoverToGallery) "保存到相册" else "保存到应用目录") {
+                            compactButton(activity, "保存到相册") {
                                 io.execute {
                                     val saved = VideoDownloadExporter.exportCoverToPictures(appContext, bytes, ctx.bvid, format)
                                     main.post {
@@ -197,9 +195,6 @@ internal object VideoToolsDialogs {
                         )
                     },
                 )
-                if (!canSaveCoverToGallery) {
-                    coverBox.addView(infoLine(activity, "未授予存储权限，封面将保存到应用专属图片目录", dark))
-                }
             }
         }
 
@@ -241,9 +236,6 @@ internal object VideoToolsDialogs {
         }
         val appContext = activity.applicationContext
         val interruptedNotice = VideoDownloadExporter.consumeInterruptedDownload(downloadTempDir(appContext))
-        if (interruptedNotice != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            io.execute { VideoDownloadExporter.cleanLegacyTempFiles(appContext) }
-        }
         val ctx = tracker.resolve(activity)
         if (ctx == null) {
             if (interruptedNotice != null) {
@@ -409,12 +401,7 @@ internal object VideoToolsDialogs {
                 if (partLabel.isNotEmpty()) append("\n当前分 P：").append(partLabel)
             }
             audioHint.visibility = View.VISIBLE
-            val destination = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || VideoDownloadExporter.checkLegacyStorageAccess(activity)) {
-                "Download/BiliEnhancer/"
-            } else {
-                "应用专属下载目录（未授予存储权限）"
-            }
-            audioHint.text = "${VideoToolsCodec.formatDownloadAudioHint(first, destination)}\n$FOREGROUND_HINT"
+            audioHint.text = "${VideoToolsCodec.formatDownloadAudioHint(first, "Download/BiliEnhancer/")}\n$FOREGROUND_HINT"
             for (option in options) {
                 val unsupported = VideoToolsCodec.mp4MuxUnsupportedReason(option, Build.VERSION.SDK_INT)
                 val button = Button(activity).apply {
@@ -553,7 +540,6 @@ internal object VideoToolsDialogs {
         VideoDownloadExporter.markDownloadStarted(tempDir, markerLabel)
         val videoTemp = File(tempDir, "video.m4s")
         val audioTemp = File(tempDir, "audio.m4s").takeIf { option.audioUrls.isNotEmpty() }
-        val muxTemp = File(tempDir, "output.mp4")
         val cancelled = job.cancelHandle::isCancelled
         try {
             if (cancelled()) throw DownloadCancelledException()
@@ -568,16 +554,9 @@ internal object VideoToolsDialogs {
                 job.partTitle,
             )
             val expectAudio = option.audioUrls.isNotEmpty()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return VideoDownloadExporter.muxVideoDirectlyToDownloads(context, fileName, cancelled) { descriptor ->
-                    VideoMediaMuxer.muxToFd(videoTemp, audioTemp, descriptor, expectAudio, cancelled, log)
-                }.getOrThrow()
-            }
-            val muxed = VideoMediaMuxer.mux(videoTemp, audioTemp, muxTemp, expectAudio, cancelled, log).getOrThrow()
-            deleteQuietly(videoTemp)
-            audioTemp?.let(::deleteQuietly)
-            job.update(DownloadStatus("正在导出至下载目录…"))
-            return VideoDownloadExporter.exportVideoToDownloads(context, muxed, fileName, cancelled).getOrThrow()
+            return VideoDownloadExporter.muxVideoDirectlyToDownloads(context, fileName, cancelled) { descriptor ->
+                VideoMediaMuxer.muxToFd(videoTemp, audioTemp, descriptor, expectAudio, cancelled, log)
+            }.getOrThrow()
         } finally {
             VideoDownloadExporter.clearDownloadTemp(tempDir)
         }
@@ -739,13 +718,6 @@ internal object VideoToolsDialogs {
         text = label
         isAllCaps = false
         setOnClickListener { onClick() }
-    }
-
-    private fun deleteQuietly(file: File) {
-        try {
-            if (file.exists()) file.delete()
-        } catch (_: Throwable) {
-        }
     }
 
     private fun secondaryColor(dark: Boolean): Int =
