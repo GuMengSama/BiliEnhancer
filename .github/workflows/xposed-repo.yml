@@ -1,0 +1,60 @@
+name: Xposed Repo
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      XPOSED_REPO_TOKEN:
+        required: true
+  # Release notes are written after the release is created.
+  release:
+    types: [edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已发布的标签，如 v1.2.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xposed-repo
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Sync release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          APP_ID: io.github.gumengsama.bilienhancer
+        run: |
+          : "${GH_TOKEN:?Missing XPOSED_REPO_TOKEN}"
+          target="Xposed-Modules-Repo/$APP_ID"
+          gradle=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/app/build.gradle.kts?ref=refs/tags/$TAG")
+          if ! grep -qF "applicationId = \"$APP_ID\"" <<< "$gradle"; then
+            echo "::notice::$TAG has another application ID, not synced"
+            exit 0
+          fi
+          code=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)[[:space:]]*$/\1/p' <<< "$gradle")
+          [[ "$code" =~ ^[1-9][0-9]*$ ]] || { echo '::error::Invalid versionCode'; exit 1; }
+          name=${TAG#v}
+          apk="BiliEnhancer-$TAG.apk"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk"
+
+          existing=$(gh api --paginate "repos/$target/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "$code-$name" <<< "$existing"; then
+            gh release edit "$code-$name" --repo "$target" --title "$name" --notes-file notes.md
+          else
+            gh release create "$code-$name" "$apk" --repo "$target" --title "$name" --notes-file notes.md
+          fi

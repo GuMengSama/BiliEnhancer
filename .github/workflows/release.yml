@@ -99,3 +99,11 @@ jobs:
           [[ "$commit" == "$GITHUB_SHA" ]] || { echo '::error::Release tag moved'; exit 1; }
           gh release create "$GITHUB_REF_NAME" "BiliEnhancer-$GITHUB_REF_NAME.apk" \
             "BiliEnhancer-$GITHUB_REF_NAME-mapping.zip" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+
+  xposed-repo:
+    needs: publish
+    uses: ./.github/workflows/xposed-repo.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      XPOSED_REPO_TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}

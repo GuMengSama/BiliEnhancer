@@ -43,8 +43,11 @@
 
 1. 在 `app/build.gradle.kts` 中递增 `versionCode` 并更新 `versionName`，合入 `main`。
 2. 推送对应标签（如 `git tag v0.1.0 && git push origin v0.1.0`），由 [Release 工作流](.github/workflows/release.yml)自动构建、签名并创建 GitHub Release。
+3. 发布后会自动同步到 [Xposed 模块仓库](https://github.com/Xposed-Modules-Repo/io.github.gumengsama.bilienhancer)，之后编辑 Release 说明也会同步。失败时可手动运行 [Xposed Repo 工作流](.github/workflows/xposed-repo.yml)重试。
 
 正式签名依赖以下仓库 Secrets（更换密钥时需同步更新 `.github/workflows/ci.yml` 中的 `EXPECTED_SHA256`）：
 
 - `SIGNING_KEYSTORE_BASE64`：PKCS12 密钥库的 base64 编码（alias 为 `bilienhancer`）
 - `SIGNING_PASSWORD`：密钥库及密钥密码
+
+同步到 Xposed 模块仓库依赖 `XPOSED_REPO_TOKEN`：对该仓库有写权限的 classic token，勾选 `public_repo`。
