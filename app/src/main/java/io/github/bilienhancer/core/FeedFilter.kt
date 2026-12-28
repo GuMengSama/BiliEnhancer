@@ -35,6 +35,10 @@ internal enum class FeedCardKind(
         override fun matches(cardType: String?, cardGoto: String?, goTo: String?, uri: String?): Boolean =
             cardType != null && (cardType.startsWith("large_cover") || cardType.contains("_large_")) && !cardType.contains("_single")
     },
+    BANNER("banner", "轮播图") {
+        override fun matches(cardType: String?, cardGoto: String?, goTo: String?, uri: String?): Boolean =
+            cardType in PEGASUS_BANNER_CARDS
+    },
     ;
 
     abstract fun matches(cardType: String?, cardGoto: String?, goTo: String?, uri: String?): Boolean

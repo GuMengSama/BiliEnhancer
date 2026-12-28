@@ -114,6 +114,21 @@ class FeedFilterTest {
     }
 
     @Test
+    fun bannerKindDropsTheWholeCarouselInBothColumnLayouts() {
+        val av = card()
+        val doubleColumn = banner("static", "inline_live")
+        val singleColumn = banner("static", cardType = "banner_single_v8")
+        val input = listOf(doubleColumn, singleColumn, av)
+
+        configure(feedFilter = true, types = "large")
+        assertSame(input, parse(input).items)
+
+        configure(feedFilter = true, types = "live,banner")
+        assertEquals(listOf(av), parse(input).items)
+        assertEquals(HookStatus.Active(2), status(Features.FEED_FILTER))
+    }
+
+    @Test
     fun keywordFilterMatchesCaseInsensitiveSubstringsAndRegexesAndKeepsNullOrPlainItems() {
         val keep = card(title = "深度科普：芯片架构")
         val nullTitle = card(title = null)
