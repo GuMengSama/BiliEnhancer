@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONException
 import org.json.JSONObject
@@ -29,6 +30,17 @@ class Router(
 
     /** Every host method some feature that applies to this Bilibili wants to hook, enabled or not. */
     val methodTargets: Set<MethodRef> get() = method.keys
+
+    /** The host's method for [ref] is [located]. A rule that cannot use it fails its own feature only. */
+    fun found(ref: MethodRef, located: Method) {
+        for (entry in method[ref].orEmpty()) {
+            try {
+                entry.rule.found?.invoke(located)
+            } catch (t: Throwable) {
+                fail(entry.feature.key, t)
+            }
+        }
+    }
 
     private val featureList = features
     private val seen = ConcurrentHashMap.newKeySet<String>()

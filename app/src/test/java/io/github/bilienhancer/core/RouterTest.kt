@@ -86,6 +86,19 @@ class RouterTest {
     }
 
     @Test
+    fun aLocatedMethodReachesEveryRuleAndOneThatCannotUseItFailsAlone() {
+        val located = String::class.java.getMethod("trim")
+        val got = ArrayList<java.lang.reflect.Method>()
+        fun feature(key: String, ref: MethodRef, found: (java.lang.reflect.Method) -> Unit) =
+            Feature(key, "t", "s", Category.HOME, true, listOf(Rule.Method(ref, found = found) { Outcome.Proceed }))
+        val features = listOf(feature("bad", teenRef) { error("unusable") }, feature("good", teenRef) { got.add(it) }, feature("other", extraRef) { got.add(it) })
+        val router = Router(features, Config(features), log)
+        router.found(teenRef, located)
+        assertEquals(listOf(located), got)
+        assertEquals(listOf(false, true, true), features.map { router.live(it.key) })
+    }
+
+    @Test
     fun rulesRunOnlyForEnabledFeaturesAndOnlyOnTheirRoute() {
         val input = byteArrayOf(0)
         assertSame(input, router.applyMoss("pkg.Svc/Rpc", input))

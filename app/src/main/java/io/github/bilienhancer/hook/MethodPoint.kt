@@ -41,6 +41,7 @@ class MethodPoint(
         params = target.parameterTypes.asList()
         loader = classLoader
         owner = target.declaringClass
+        if (target is Method) router.found(this.target, target)
     }
 
     override fun intercept(chain: XposedInterface.Chain): Any? =

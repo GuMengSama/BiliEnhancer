@@ -19,6 +19,7 @@ enum class Category(val title: String, val summary: String, val group: CategoryG
     PLAYER("视频播放", "画质与码率 · 倍速 · 恰饭 · 相关推荐过滤 · 下载与数据 · 后台、小窗、投屏与番剧缓存 · 完整数字", CategoryGroup.PAGE),
     REGION("番剧解锁", "解析服务器 · 账号密钥 · CDN", CategoryGroup.PAGE),
     STORY("竖屏播放", "竖屏视频广告 · 直播与带货过滤", CategoryGroup.PAGE),
+    LIVE("直播", "关注卡片 · 双击暂停", CategoryGroup.PAGE),
     COMMENTS("评论区", "评论广告 · 等级过滤 · 用户名与关键词屏蔽 · 动图", CategoryGroup.PAGE),
     DYNAMIC("动态", "动态广告 · 话题与商品卡", CategoryGroup.PAGE),
     MINE("我的", "自定义 · 工具栏 · 会员卡 · 服务菜单", CategoryGroup.PAGE),
@@ -166,11 +167,13 @@ sealed interface Rule {
         override val point get() = kind.id
     }
 
+    /** [found] gets the host's method once it is located, for a feature that calls it. */
     data class Method(
         val target: MethodRef,
         override val optional: Boolean = false,
         override val versions: Versions = Versions.ALL,
         override val needs: String? = null,
+        val found: ((java.lang.reflect.Method) -> Unit)? = null,
         val decide: (Call) -> Outcome,
     ) : Rule {
         override val kind get() = AdapterKind.METHOD

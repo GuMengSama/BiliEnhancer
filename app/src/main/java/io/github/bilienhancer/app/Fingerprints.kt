@@ -24,6 +24,8 @@ import io.github.bilienhancer.core.KMP_PUBLIC_FIELDS
 import io.github.bilienhancer.core.KMP_STORED_EVENT_CTOR
 import io.github.bilienhancer.core.RISK_COLLECT
 import io.github.bilienhancer.core.SHUMENG_SWITCH
+import io.github.bilienhancer.core.LiveDoubleTap
+import io.github.bilienhancer.core.LiveFollowCard
 import io.github.bilienhancer.core.MEMBER_CHECK
 import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.NEURON_EVENT_FIELDS
@@ -538,6 +540,96 @@ object Fingerprints {
                 paramTypes("int")
                 modifiers(Modifier.STATIC)
                 usingNumbers(13, 14)
+            }
+        }
+        put(LiveFollowCard.oldRoom.id) {
+            matcher {
+                usingStrings("tryEnqueueFollowCard = ", "tryEnqueueFollowCard hasGuideView = ")
+                paramTypes("int")
+                returnType("void")
+            }
+        }
+        put(LiveFollowCard.newRoom.id) {
+            matcher {
+                usingStrings("already shown in this room, skip follow card, source=")
+                paramTypes(null, "int")
+                returnType("void")
+            }
+        }
+        put(LiveFollowCard.sentCard.id) {
+            matcher {
+                declaredClass { usingStrings("LiveRoomCardViewModel", "onCardFollowStatusChanged uid=") }
+                paramTypes("int", "boolean")
+                returnType("void")
+            }
+        }
+        put(LiveDoubleTap.playerTouch.id) {
+            matcher {
+                name("onTouch")
+                paramTypes("android.view.MotionEvent")
+                returnType("void")
+                invokeMethods { add { declaredClass("android.view.ViewConfiguration"); name("getDoubleTapTimeout") } }
+            }
+        }
+        put(LiveDoubleTap.nativePause.id) { matcher { usingStrings("live_room_double_click_pause", "allowCancelLiveDoubleClickPause") } }
+        // The only method that stamps the time and sends event 11 with a pair of zeros.
+        put(LiveDoubleTap.oldLike.id) {
+            matcher {
+                declaredClass { usingStrings("LiveRoomPlayerViewModel") }
+                paramCount(0)
+                returnType("void")
+                usingNumbers(11)
+                invokeMethods {
+                    add { declaredClass("android.os.SystemClock"); name("uptimeMillis") }
+                    add { declaredClass("kotlin.Pair"); name("<init>") }
+                }
+            }
+        }
+        // Bilibili's other player bridge has the same method, which logs under another tag.
+        put(LiveDoubleTap.oldToggle.id) {
+            matcher {
+                usingEqStrings(listOf("togglePlay", "AbsBusinessWorker"))
+                paramCount(0)
+                returnType("void")
+            }
+        }
+        // Its sibling that removes a listener takes no priority.
+        put(LiveDoubleTap.addListener.id) {
+            matcher {
+                declaredClass { usingStrings("LiveRoomGestureDispatcher") }
+                usingStrings("LiveRoomGestureDispatcher")
+                paramTypes(null, "int")
+                returnType("void")
+            }
+        }
+        // The listener's tap up has the same shape and likes too, but only after the double tap: it can answer false.
+        put(LiveDoubleTap.newLike.id) {
+            matcher {
+                declaredClass {
+                    fields { count(3); add { type("long") } }
+                    methods { add { name("onCancel"); paramCount(0) } }
+                }
+                paramCount(1)
+                returnType("boolean")
+                usingNumbers(800L)
+                opNames(listOf("iget-wide", "iget-wide", "cmp-long", "const/4", "if-gtz", "return"))
+            }
+        }
+        put(LiveDoubleTap.newBlocked.id) {
+            matcher {
+                declaredClass { usingStrings("LivePlayerControlService", "bindTimeShiftConflictNotifier") }
+                usingStrings("player operation blocked: link RTC rendering videoLink=")
+                paramCount(0)
+                returnType("boolean")
+            }
+        }
+        // The class's other plain actions emit into a flow, which takes an argument.
+        put(LiveDoubleTap.newToggle.id) {
+            matcher {
+                declaredClass { usingStrings("LivePlayerControlService", "bindTimeShiftConflictNotifier") }
+                paramCount(0)
+                returnType("void")
+                invokeMethods { add { paramCount(0); returnType("void") } }
             }
         }
         put(point("com.bilibili.lib.infoeyes.InfoEyesManager", "report2", "boolean", "java.lang.String", Array<String>::class.java.name)) {

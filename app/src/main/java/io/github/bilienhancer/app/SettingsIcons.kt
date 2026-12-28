@@ -40,6 +40,7 @@ fun Category.icon(): ImageVector = when (this) {
     Category.PLAYER -> SettingsIcons.PlaySquare
     Category.REGION -> SettingsIcons.Globe
     Category.STORY -> SettingsIcons.PlayPortrait
+    Category.LIVE -> SettingsIcons.Tv
     Category.COMMENTS -> SettingsIcons.MessageSquare
     Category.DYNAMIC -> SettingsIcons.DynamicLines
     Category.MINE -> SettingsIcons.User
@@ -100,6 +101,8 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.SMALL_WINDOW -> SettingsIcons.PictureInPicture
     Features.SCREEN_CAST -> SettingsIcons.Cast
     Features.BANGUMI_CACHE -> SettingsIcons.Download
+    Features.LIVE_FOLLOW_CARD -> SettingsIcons.UserX
+    Features.LIVE_DOUBLE_TAP -> SettingsIcons.PauseCircle
     Features.BLOCK_P2P -> SettingsIcons.ShareOff
     Features.REPLY_LEVEL -> SettingsIcons.Award
     Features.REPLY_BLOCK -> SettingsIcons.UserX
@@ -427,6 +430,11 @@ object SettingsIcons {
         moveTo(3f, 16.5f)
         lineTo(12f, 21f)
         lineTo(21f, 16.5f)
+    }
+
+    val Tv: ImageVector = outlineIcon("Tv") {
+        roundedRect(3f, 7f, 18f, 13f, 2.5f)
+        moveTo(8f, 3.5f); lineTo(12f, 7f); lineTo(16f, 3.5f)
     }
 
     val TvOff: ImageVector = outlineIcon("TvOff") {

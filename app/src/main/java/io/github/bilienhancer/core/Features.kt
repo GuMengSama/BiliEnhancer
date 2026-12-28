@@ -57,6 +57,8 @@ object Features {
     const val SHARE_PRIVACY = "share_privacy"
     const val STATISTICS_PRIVACY = "statistics_privacy"
     const val FOREGROUND_PRIVACY = "foreground_privacy"
+    const val LIVE_FOLLOW_CARD = "live_follow_card"
+    const val LIVE_DOUBLE_TAP = "live_double_tap"
     const val DEVICE_FINGERPRINT = "device_fingerprint"
     const val CRASH_NAVIGATION_PRIVACY = "crash_navigation_privacy"
     const val PUSH_PRIVACY = "push_privacy"
@@ -121,6 +123,8 @@ object Features {
         screenCast,
         bangumiCache,
         blockP2p,
+        liveFollowCard,
+        liveDoubleTap,
         minePurify,
         fullNumber,
         securityDefend,
