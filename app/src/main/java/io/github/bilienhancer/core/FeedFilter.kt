@@ -192,29 +192,33 @@ private val videoGotos = setOf("av", "vertical_av", "story", "ai_story", "inline
 
 private fun Any.pegasusValue(name: String): Any? = pegasusField(this, name)?.get(this)
 
-/** ListConstKt uses 1 for play count, 32 for total views, and 33 for watch time. */
+/**
+ * ListConstKt's play count, total views and portrait play icons. 43 is named ICON_PORTRAIT too but shows no play mark,
+ * so it is left to the label.
+ */
+private val viewIcons = setOf(1, 32, 40, 41, 42)
+
+/** ListConstKt gives these one meaning each, such as 2 for people online and 33 for watch time. No label overrules them. */
+private val namedIcons = 1..39
+
 private fun Any.coverViews(): Long? {
-    fun icon(slot: Int) = (pegasusValue("cover_left_icon_$slot") as? Number)?.toInt()
-    fun count(slot: Int) = displayedViews(pegasusValue("cover_left_text_$slot") as? String)
-    val first = icon(1)
-    val second = icon(2)
+    fun icon(slot: Int) = (pegasusValue("cover_left_icon_$slot") as? Number)?.toInt() ?: 0
+    fun text(slot: Int) = pegasusValue("cover_left_text_$slot") as? String
+    fun labeled(slot: Int) = text(slot)?.let { pegasusValue("cover_left_${slot}_content_description") == "${it}观看" } == true
+    val slot = (1..2).firstOrNull { icon(it) in viewIcons || icon(it) !in namedIcons && labeled(it) }
     return when {
-        first == 1 || first == 32 -> count(1)
-        second == 1 || second == 32 -> count(2)
-        first == null || first == 0 -> (pegasusValue("cover_left_text_1") as? String)
-            ?.takeIf { it.endsWith("播放") }?.let(::displayedViews)
+        slot != null -> displayedViews(text(slot))
+        icon(1) == 0 -> text(1)?.takeIf { it.endsWith("播放") }?.let(::displayedViews)
         else -> null
     }
 }
 
-private fun FeedKindHost.video(item: Any, ads: FeedHost): RecommendedVideo? {
+private fun FeedKindHost.video(item: Any): RecommendedVideo? {
     if (!isData(item)) return null
     val type = cardType(item)
     val goto = cardGoto(item)
     val target = goTo(item)?.takeIf { it.isNotBlank() } ?: goto
-    if (target !in videoGotos || type in PEGASUS_BANNER_CARDS || ads.isAd(item) ||
-        FeedCardKind.BANGUMI.matches(type, goto, target, null)
-    ) return null
+    if (target !in videoGotos || type in PEGASUS_BANNER_CARDS || FeedCardKind.BANGUMI.matches(type, goto, target, null)) return null
     val player = item.pegasusValue("player_args")
     fun number(owner: Any?, key: String) = (owner?.pegasusValue(key) as? Number)?.toLong()?.takeIf { it > 0 }
     val args = item.pegasusValue("args")
@@ -258,11 +262,10 @@ private fun dropFeedVideos(call: Call): Outcome {
     val filter = feedVideoSettings.filter() ?: return Outcome.Proceed
     val items = call.args[0] as? List<*> ?: return Outcome.Proceed
     val host = FeedKindHost(call.loader)
-    val ads = FeedHost(call.loader)
     val videos = buildMap {
         items.forEachIndexed { index, item ->
             if (item == null || filter.needsDetails && KeptFeedVideos.contains(item, filter)) return@forEachIndexed
-            host.video(item, ads)?.let { put(index, it) }
+            host.video(item)?.let { put(index, it) }
         }
     }
     val blocked = filter.blocked(videos)

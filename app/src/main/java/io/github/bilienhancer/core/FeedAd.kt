@@ -56,7 +56,7 @@ internal fun stripBannerItems(card: Any, drop: (Any) -> Boolean): Banners {
     }
 }
 
-internal class FeedHost(loader: ClassLoader) {
+private class FeedHost(loader: ClassLoader) {
     private val adInfoApi = Class.forName(AD_INFO_API, false, loader)
     private val data = Class.forName(PEGASUS_BASE_DATA, false, loader)
     private val cardType = data.getMethod("getCardType")

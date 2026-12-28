@@ -31,6 +31,16 @@ class FeedVideoTest {
         @field:SerializedName("player_args") val player = Args(aid, 120)
     }
 
+    /** As 9.25.0 parses a portrait video: only the target says vertical, and the count carries a spoken label. */
+    private class Portrait(
+        aid: Long,
+        @field:SerializedName("cover_left_icon_1") val icon: Int,
+        @field:SerializedName("cover_left_text_1") val count: String,
+        @field:SerializedName("cover_left_1_content_description") val spoken: String? = null,
+        @field:SerializedName("cover_left_icon_2") val secondIcon: Int = 3,
+        @field:SerializedName("cover_left_text_2") val secondCount: String = "144",
+    ) : FeedCard("small_cover_v2", "av", "vertical_av", null, null, "bilibili://story/$aid")
+
     private val rig = AdapterRig(registry = Features.all)
     private val points = rig.methodPoints().also { it.scanAll() }
     private val constructor = PegasusResponse::class.java.getConstructor(List::class.java, n120::class.java, InterestChoose::class.java)
@@ -44,10 +54,59 @@ class FeedVideoTest {
         RecommendationHost.lookup = original
     }
 
+    private fun keptByViews(vararg cards: Portrait): List<Any?> {
+        rig.config.reload(flags(booleans = mapOf(Features.FEED_VIDEO to true), strings = mapOf("feed_video_views" to "1000000")))
+        return parse(cards.toList())
+    }
+
     @Test
-    fun skipsPromotionsAndUsesStoryIdWhenParamIsZero() {
-        val ad = FeedCard("small_cover_v9", "ad_av", "av", null, null, "bilibili://video/1")
-        val promoted = FeedCard("small_cover_v9", "av", "av", AdInfo(true, false), null, "bilibili://video/2")
+    fun playIconsMarkPlayCountInEitherSlot() {
+        for (icon in listOf(1, 32, 40, 41, 42)) {
+            val popular = Portrait(2, icon, "100万")
+            val second = Portrait(3, 3, "12", secondIcon = icon, secondCount = "1万")
+            assertEquals("icon $icon", listOf(popular), keptByViews(Portrait(1, icon, "2万"), popular, second))
+        }
+    }
+
+    @Test
+    fun spokenLabelMarksPlayCountWhenTheIconDoesNotSay() {
+        for (icon in listOf(0, 43, 99)) {
+            val popular = Portrait(2, icon, "100万", "100万观看")
+            assertEquals("icon $icon", listOf(popular), keptByViews(Portrait(1, icon, "2万", "2万观看"), popular))
+        }
+    }
+
+    @Test
+    fun otherNumbersOnPortraitCardsAreNotPlayCounts() {
+        val cards = arrayOf(
+            Portrait(1, 43, "2万"),
+            Portrait(2, 43, "123", "123分钟观看"),
+            Portrait(3, 33, "123", "123观看"),
+            Portrait(4, 3, "144", "144弹幕"),
+            Portrait(5, 40, "-", "-观看"),
+            Portrait(6, 2, "500", "500观看", secondIcon = 1, secondCount = "200万"),
+        )
+        assertEquals(cards.toList(), keptByViews(*cards))
+    }
+
+    @Test
+    fun promotedVideosFollowTheSameConditions() {
+        class Promoted(cardGoto: String, goto: String, val id: Long, @field:SerializedName("cover_left_text_1") val count: String, info: AdInfo? = null) :
+            FeedCard("cm_v2", cardGoto, goto, info, null, "bilibili://video/$id") {
+            @field:SerializedName("cover_left_icon_1") val icon = 1
+        }
+        val popular = Promoted("ad_av", "av", 4, "1078.6万")
+        val live = Promoted("ad_live_v2", "live", 5, "1588")
+        val episode = Promoted("ad_ogv", "ad_ogv", 6, "2万")
+        rig.config.reload(flags(booleans = mapOf(Features.FEED_VIDEO to true), strings = mapOf("feed_video_views" to "1000000")))
+        assertEquals(listOf(popular, live, episode), parse(listOf(
+            Promoted("ad_av", "vertical_av", 1, "1829"), Promoted("ad_inline_av", "av", 2, "7341"),
+            Promoted("av", "av", 3, "2万", AdInfo(true, false)), popular, live, episode,
+        )))
+    }
+
+    @Test
+    fun skipsEpisodesAndUsesStoryIdWhenParamIsZero() {
         val episode = FeedCard("ogv_small_cover", "av", "av", null, null, "bilibili://video/3")
         val story = object : FeedCard("small_cover_v9", "story", "story", null, null, "bilibili://story/42?from=feed") {
             @field:SerializedName("param") val param = "0"
@@ -57,7 +116,7 @@ class FeedVideoTest {
             assertEquals(setOf(Video(42)), queries)
             mapOf(Video(42) to RecommendationDetails(null, 1))
         }
-        assertEquals(listOf(ad, promoted, episode), parse(listOf(ad, promoted, story, episode)))
+        assertEquals(listOf(episode), parse(listOf(story, episode)))
     }
 
     @Test
