@@ -37,13 +37,13 @@
 
         <provider
             android:name=".app.ReportProvider"
-            android:authorities="io.github.bilienhancer.report"
+            android:authorities="io.github.gumengsama.bilienhancer.report"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
 
         <provider
             android:name=".app.ConfigProvider"
-            android:authorities="io.github.bilienhancer.config"
+            android:authorities="io.github.gumengsama.bilienhancer.config"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
 

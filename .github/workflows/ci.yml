@@ -134,7 +134,7 @@ jobs:
         run: |
           tools="$ANDROID_HOME/build-tools/36.0.0"
           package=$("$tools/aapt" dump badging input/app-release.apk | sed -n '1p')
-          [[ "$package" == "package: name='io.github.bilienhancer' "* ]]
+          [[ "$package" == "package: name='io.github.gumengsama.bilienhancer' "* ]]
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             [[ "$package" == *" versionCode='$VERSION_CODE' versionName='${GITHUB_REF_NAME#v}' "* ]] || {
               echo '::error::APK version does not match the validated tag and versionCode'

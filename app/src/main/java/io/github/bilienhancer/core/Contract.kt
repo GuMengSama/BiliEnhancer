@@ -2,7 +2,7 @@ package io.github.bilienhancer.core
 
 /** Names both processes agree on: the host-side hooks and the module app. */
 object Contract {
-    const val MODULE_PACKAGE = "io.github.bilienhancer"
+    const val MODULE_PACKAGE = "io.github.gumengsama.bilienhancer"
 
     const val HOST_PACKAGE = "tv.danmaku.bili"
 
@@ -26,11 +26,11 @@ object Contract {
     /** Remote preferences group. The host reads it read-only, the module app reads and writes it. */
     const val PREFS_GROUP = "bilienhancer"
 
-    const val REPORT_AUTHORITY = "io.github.bilienhancer.report"
+    const val REPORT_AUTHORITY = "$MODULE_PACKAGE.report"
     const val METHOD_PUBLISH = "publish"
 
     /** The module app's provider that writes the settings. The host cannot write its read-only remote preferences, so it asks this one. */
-    const val CONFIG_AUTHORITY = "io.github.bilienhancer.config"
+    const val CONFIG_AUTHORITY = "$MODULE_PACKAGE.config"
     const val METHOD_PUT = "put"
 
     /** The value of a put: a `Boolean`, an `Int` or a `String`, as [Write.parse] reads it. */
@@ -50,13 +50,13 @@ object Contract {
     const val EXTRA_KEPT = "kept"
 
     /** Boolean extra of the host's settings activity: show BiliEnhancer's page in it. */
-    const val EXTRA_IN_APP = "io.github.bilienhancer.in_app"
+    const val EXTRA_IN_APP = "$MODULE_PACKAGE.in_app"
 
     /** Optional [Category.name] extra of the host's settings activity: open one category's sub-page. */
-    const val EXTRA_CATEGORY = "io.github.bilienhancer.category"
+    const val EXTRA_CATEGORY = "$MODULE_PACKAGE.category"
 
     /** String extra of [SETTINGS_ACTIVITY]: the [AppEntry] to open on. Without it the activity opens on [AppEntry.HOME]. */
-    const val EXTRA_ENTRY = "io.github.bilienhancer.entry"
+    const val EXTRA_ENTRY = "$MODULE_PACKAGE.entry"
 
     /** Method on [REPORT_AUTHORITY] that publishes the host's live Mine snapshot. */
     const val METHOD_PUBLISH_MINE_SNAPSHOT = "publish_mine_snapshot"

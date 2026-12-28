@@ -23,7 +23,7 @@ class ManifestContractTest {
 
     @Test
     fun theSettingsActivityIsTheOneTheHostOpens() {
-        assertTrue("android:name=\"${Contract.SETTINGS_ACTIVITY.removePrefix(Contract.MODULE_PACKAGE)}\"" in manifest)
+        assertTrue("android:name=\"${Contract.SETTINGS_ACTIVITY.removePrefix("io.github.bilienhancer")}\"" in manifest)
     }
 
     @Test

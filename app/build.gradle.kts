@@ -12,7 +12,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "io.github.bilienhancer"
+        applicationId = "io.github.gumengsama.bilienhancer"
         minSdk = 29
         targetSdk = 37
         versionCode = 4
