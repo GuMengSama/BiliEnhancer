@@ -26,7 +26,7 @@ internal object PegasusSerialName {
 }
 
 private fun fieldsBySerialName(type: Class<*>): Map<String, Field> =
-    type.declaredFields.mapNotNull { field ->
+    generateSequence(type) { it.superclass }.toList().asReversed().flatMap { it.declaredFields.asList() }.mapNotNull { field ->
         if (Modifier.isStatic(field.modifiers)) return@mapNotNull null
         val note = field.annotations.firstOrNull { it.annotationClass.java.name == SERIALIZED_NAME } ?: return@mapNotNull null
         field.isAccessible = true
@@ -35,8 +35,11 @@ private fun fieldsBySerialName(type: Class<*>): Map<String, Field> =
 
 private val serializedFields = ConcurrentHashMap<Class<*>, Map<String, Field>>()
 
-internal fun pegasusSerialized(owner: Any, name: String): Field =
+internal fun pegasusField(owner: Any, name: String): Field? =
     serializedFields.computeIfAbsent(owner.javaClass, ::fieldsBySerialName)[name]
+
+internal fun pegasusSerialized(owner: Any, name: String): Field =
+    pegasusField(owner, name)
         ?: error("${owner.javaClass.name} has no field serialized as $name")
 
 internal enum class Banners { UNTOUCHED, STRIPPED, EMPTIED }
@@ -53,7 +56,7 @@ internal fun stripBannerItems(card: Any, drop: (Any) -> Boolean): Banners {
     }
 }
 
-private class FeedHost(loader: ClassLoader) {
+internal class FeedHost(loader: ClassLoader) {
     private val adInfoApi = Class.forName(AD_INFO_API, false, loader)
     private val data = Class.forName(PEGASUS_BASE_DATA, false, loader)
     private val cardType = data.getMethod("getCardType")

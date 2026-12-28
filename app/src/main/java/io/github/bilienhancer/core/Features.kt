@@ -13,6 +13,7 @@ object Features {
     const val FLOATING_CARDS = "floating_cards"
     const val FEED_AD = "feed_ad"
     const val FEED_FILTER = "feed_filter"
+    const val FEED_VIDEO = "feed_video"
     const val FEED_KEYWORD = "feed_keyword"
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
@@ -21,6 +22,7 @@ object Features {
     const val STORY_AD = "story_ad"
     const val RELATE_AD = "relate_ad"
     const val RELATE_FILTER = "relate_filter"
+    const val RELATE_VIDEO = "relate_video"
     const val RELATE_KEYWORD = "relate_keyword"
     const val REPLY_AD = "reply_ad"
     const val REPLY_LEVEL = "reply_level"
@@ -89,6 +91,7 @@ object Features {
         feedAd,
         feedFilter,
         feedKeyword,
+        feedVideo,
         popularAd,
         searchAd,
         // First of the player features: it fills the streams the ones after it edit in the same reply.
@@ -98,6 +101,7 @@ object Features {
         relateAd,
         relateFilter,
         relateKeyword,
+        relateVideo,
         replyAd,
         replyLevel,
         replyBlock,

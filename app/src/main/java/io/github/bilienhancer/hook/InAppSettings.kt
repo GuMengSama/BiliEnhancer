@@ -303,7 +303,7 @@ class InAppSettings(
             val node = settingRow(row.feature, setting.key, setting.title, textSummary(setting, texts[setting.key]))
             val store = { value: String -> save(Write.Text(setting.key, value), value, node, texts) { textSummary(setting, it) } }
             stores[setting.key] = store
-            val edit = { prompts.editText(activity, setting.title, setting.hint, texts.getValue(setting.key), setting::accept, store) }
+            val edit = { prompts.editText(activity, setting, texts.getValue(setting.key), store) }
             w.onClick(node) {
                 guarded(Unit) {
                     if (setting.presets.isEmpty()) return@guarded edit()

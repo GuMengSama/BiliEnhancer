@@ -14,6 +14,7 @@ import android.widget.Toast
 import io.github.bilienhancer.core.CdnReport
 import io.github.bilienhancer.core.ChoiceOption
 import io.github.bilienhancer.core.Spacing
+import io.github.bilienhancer.core.TextSetting
 
 /** What the settings page asks the person, in one place so a test can answer for them. */
 interface Prompts {
@@ -30,10 +31,10 @@ interface Prompts {
     fun editList(context: Context, title: String, hint: String, entries: List<String>, rejects: (String) -> Boolean, onSave: (List<String>) -> Unit)
 
     /**
-     * Lets the person edit [current], one line of text. 保存 closes only on text [accept] takes, and [onSave] gets what it
+     * Lets the person edit [current], one line of text. 保存 closes only on text [TextSetting.accept] takes, and [onSave] gets what it
      * returned.
      */
-    fun editText(context: Context, title: String, hint: String, current: String, accept: (String) -> String?, onSave: (String) -> Unit)
+    fun editText(context: Context, setting: TextSetting, current: String, onSave: (String) -> Unit)
 
     /** Shows [text] until the person closes it. The result replaces the text, and may be called after that. */
     fun report(context: Context, title: String, text: String): (String) -> Unit
@@ -78,7 +79,7 @@ object AlertPrompts : Prompts {
         ListEditor(context, entries, rejects).show(title, hint, onSave)
     }
 
-    override fun editText(context: Context, title: String, hint: String, current: String, accept: (String) -> String?, onSave: (String) -> Unit) {
+    override fun editText(context: Context, setting: TextSetting, current: String, onSave: (String) -> Unit) {
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val refusal = TextView(context).apply {
@@ -88,7 +89,11 @@ object AlertPrompts : Prompts {
         }
         val field = EditText(context).apply {
             setText(current)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            inputType = when (setting.input) {
+                TextSetting.Input.ADDRESS -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                TextSetting.Input.RANGE -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                TextSetting.Input.NUMBER -> InputType.TYPE_CLASS_NUMBER
+            }
             isSingleLine = true
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -107,15 +112,15 @@ object AlertPrompts : Prompts {
             addView(refusal)
         }
         val dialog = AlertDialog.Builder(context)
-            .setTitle(title)
-            .setMessage(hint)
+            .setTitle(setting.title)
+            .setMessage(setting.hint)
             .setView(box)
             .setPositiveButton(SAVE, null)
             .setNegativeButton(CANCEL, null)
             .show()
         // Set after show(): the builder's own listener would close the dialog on refused text.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val accepted = accept(field.text.toString())
+            val accepted = setting.accept(field.text.toString())
             if (accepted == null) {
                 refusal.visibility = View.VISIBLE
             } else {
@@ -140,5 +145,5 @@ object AlertPrompts : Prompts {
     private const val SAVE = "保存"
     private const val CANCEL = "取消"
     internal const val CLOSE = "关闭"
-    private const val REFUSED = "地址无效"
+    private const val REFUSED = "输入格式无效"
 }

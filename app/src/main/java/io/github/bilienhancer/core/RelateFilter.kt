@@ -41,34 +41,37 @@ private val stubCard = ProtoMessage.build {
 private const val MAX_STUBBED_IN_A_ROW = 5
 
 /**
- * How many RelatesFeed pages in a row got a [stubCard], over both features. They edit the same page one after the other,
- * so a page that keeps a card ends the row only when another page arrives: until then the other feature may still empty it.
+ * How many RelatesFeed pages in a row got a [stubCard], across filters. They edit the same page one after the other,
+ * so a page that keeps a card ends the row only when another page arrives: until then another filter may still empty it.
  */
 private object StubbedPages {
+    private var generation = 0L
     private var inARow = 0
     private var kept: ByteArray? = null
 
     @Synchronized
-    fun begin(page: ByteArray) {
+    fun begin(page: ByteArray): Long {
         if (kept != null && kept !== page) inARow = 0
         kept = null
+        return generation
     }
 
     @Synchronized
-    fun keep(page: ByteArray) {
-        kept = page
+    fun keep(page: ByteArray, started: Long) {
+        if (generation == started) kept = page
     }
 
     /** False when the row is as long as it may get. */
     @Synchronized
-    fun add(): Boolean {
-        if (inARow == MAX_STUBBED_IN_A_ROW) return false
+    fun add(started: Long): Boolean {
+        if (generation != started || inARow == MAX_STUBBED_IN_A_ROW) return false
         inARow++
         return true
     }
 
     @Synchronized
     fun reset() {
+        generation++
         inARow = 0
         kept = null
     }
@@ -78,17 +81,22 @@ private object StubbedPages {
 private fun dropCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean)?, relatesOf: (ProtoMessage) -> List<RelateCards>): ByteArray =
     if (unwanted == null) bytes else ProtoMessage.edit(bytes) { reply -> relatesOf(reply).forEach { it.drop(unwanted) } }
 
+private typealias FilterLists = (List<RelateCards>) -> Unit
+
+private fun byCard(unwanted: ((ProtoMessage) -> Boolean)?): FilterLists? =
+    unwanted?.let { drop -> { lists -> lists.forEach { it.drop(drop) } } }
+
 /** The host stops loading more after a page without cards, so a page emptied here gets a [stubCard]. */
-private fun dropFeedCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean)?): ByteArray {
-    if (unwanted == null) return bytes
-    StubbedPages.begin(bytes)
+private fun dropFeedCards(bytes: ByteArray, filter: FilterLists?): ByteArray {
+    if (filter == null) return bytes
+    val started = StubbedPages.begin(bytes)
     val reply = ProtoMessage.parse(bytes)
     fun cards() = reply.messages(Viewunite.RelatesFeedReply.RELATES)
     if (cards().all { it.toByteArray().contentEquals(stubCard) }) return bytes
-    feedRelates(reply).forEach { it.drop(unwanted) }
-    if (cards().isNotEmpty()) return reply.toByteArray().also(StubbedPages::keep)
+    filter(feedRelates(reply))
+    if (cards().isNotEmpty()) return reply.toByteArray().also { StubbedPages.keep(it, started) }
     val next = reply.message(Viewunite.RelatesFeedReply.PAGINATION)?.string(Viewunite.Pagination.NEXT)
-    if (!next.isNullOrEmpty() && StubbedPages.add()) reply.addMessage(Viewunite.RelatesFeedReply.RELATES, stubCard)
+    if (!next.isNullOrEmpty() && StubbedPages.add(started)) reply.addMessage(Viewunite.RelatesFeedReply.RELATES, stubCard)
     return reply.toByteArray()
 }
 
@@ -98,14 +106,14 @@ private fun dropFeedCards(bytes: ByteArray, unwanted: ((ProtoMessage) -> Boolean
  */
 private fun dropPageCards(
     bytes: ByteArray,
-    unwanted: ((ProtoMessage) -> Boolean)?,
+    filter: FilterLists?,
     relatesOf: (ProtoMessage) -> List<RelateCards>,
     isUgc: (ProtoMessage) -> Boolean,
 ): ByteArray {
-    if (unwanted == null) return bytes
+    if (filter == null) return bytes
     return ProtoMessage.edit(bytes) { reply ->
         val lists = relatesOf(reply).filterNot(RelateCards::isEmpty)
-        lists.forEach { it.drop(unwanted) }
+        filter(lists)
         if (lists.all(RelateCards::isEmpty) && isUgc(reply)) lists.firstOrNull()?.add(stubCard)
     }
 }
@@ -114,17 +122,20 @@ private fun dropPageCards(
 private fun isUgcView(reply: ProtoMessage): Boolean =
     reply.message(Viewunite.ViewReply.VIEW_BASE)?.varint(Viewunite.ViewBase.BIZ_TYPE) == Viewunite.BizType.UGC
 
-/** Drops the cards that [unwanted], read at call time, says yes to. */
-private fun dropRules(unwanted: () -> ((ProtoMessage) -> Boolean)?): List<Rule> = listOf(
+/** The detail tab, its subsequent pages, and the asynchronous replacement for the first page. */
+private fun detailRules(filter: (firstPage: Boolean) -> FilterLists?): List<Rule> = listOf(
     Rule.Moss("${Viewunite.SERVICE}/View") {
         StubbedPages.reset()
-        dropPageCards(it, unwanted(), ::viewRelates, ::isUgcView)
+        dropPageCards(it, filter(true), ::viewRelates, ::isUgcView)
     },
-    Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { dropFeedCards(it, unwanted()) },
-    Rule.Moss("${Viewunite.SERVICE}/ViewEndPage") { dropCards(it, unwanted(), ::endPageRelates) },
+    Rule.Moss("${Viewunite.SERVICE}/RelatesFeed") { dropFeedCards(it, filter(false)) },
     // Only ordinary videos ask for it, and its list replaces the one from View.
-    Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { dropPageCards(it, unwanted(), ::asyncRelates) { true } },
+    Rule.Moss("${Viewunite.SERVICE}/AIRelateAsync") { dropPageCards(it, filter(false), ::asyncRelates) { true } },
 )
+
+private fun dropRules(unwanted: () -> ((ProtoMessage) -> Boolean)?): List<Rule> =
+    detailRules { byCard(unwanted()) } +
+        Rule.Moss("${Viewunite.SERVICE}/ViewEndPage") { dropCards(it, unwanted(), ::endPageRelates) }
 
 private val relateFilterTypes = MultiChoiceSetting(
     "relate_filter_types",
@@ -185,4 +196,64 @@ internal val relateKeyword = Feature(
     setting = relateKeywordsSetting,
     rules = dropRules { withBlockedTitle(::cardTitles) } +
         Rule.Moss(ContinuousPlay.RPC) { dropCards(it, withBlockedTitle(::queueTitles), ::queueRelates) },
+)
+
+private val relateVideoSettings = RecommendationSettings(Features.RELATE_VIDEO)
+
+private fun ProtoMessage.views(statField: Int): Long? {
+    val vt = message(statField)?.message(Viewunite.Stat.VT) ?: return null
+    if (vt.string(Viewunite.StatInfo.ICON) == Viewunite.StatInfo.PLAYTIME_ICON) return null
+    return vt.varint(Viewunite.StatInfo.VALUE)?.takeIf { it >= 0 }
+        ?: displayedViews(vt.string(Viewunite.StatInfo.PURE_TEXT)) ?: displayedViews(vt.string(Viewunite.StatInfo.TEXT))
+}
+
+private fun relatedVideo(card: ProtoMessage): RecommendedVideo? {
+    val info = card.message(Viewunite.RelateCard.BASIC_INFO)
+    val aid = info?.varint(Viewunite.CardBasicInfo.ID)
+    val mid = info?.message(Viewunite.CardBasicInfo.AUTHOR)?.varint(Viewunite.Owner.MID)
+    return when (card.varint(Viewunite.RelateCard.RELATE_CARD_TYPE)) {
+        Viewunite.RelateCardType.AV -> {
+            val av = card.message(Viewunite.RelateCard.AV)
+            val duration = av?.varint(Viewunite.RelateAvCard.DURATION)?.takeIf { it > 0 }
+                ?: displayedDuration(av?.string(Viewunite.RelateAvCard.DURATION_TEXT))
+            RecommendedVideo(aid, duration, av?.views(Viewunite.RelateAvCard.STAT), mid)
+        }
+        Viewunite.RelateCardType.AI_RECOMMEND -> {
+            val ai = card.message(Viewunite.RelateCard.AI_CARD)
+            RecommendedVideo(
+                ai?.varint(Viewunite.RelatedAiCard.AID)?.takeIf { it > 0 } ?: aid,
+                ai?.varint(Viewunite.RelatedAiCard.DURATION)?.takeIf { it > 0 },
+                ai?.views(Viewunite.RelatedAiCard.STAT),
+                mid,
+            )
+        }
+        Viewunite.RelateCardType.HISTORY -> {
+            val history = card.message(Viewunite.RelateCard.HISTORY_AV)
+            RecommendedVideo(aid, history?.varint(Viewunite.RelateHistoryAvCard.DURATION)?.takeIf { it > 0 }, null, mid)
+        }
+        else -> null
+    }
+}
+
+private fun filterRelatedVideos(firstPage: Boolean): FilterLists? {
+    val filter = relateVideoSettings.filter() ?: return null
+    return { lists ->
+        val videos = buildMap {
+            lists.forEach { list -> list.forEach { card -> relatedVideo(card)?.let { put(card, it) } } }
+        }
+        val blocked = filter.blocked(videos, firstPage = firstPage)
+        if (blocked.isNotEmpty()) lists.forEach { it.drop(blocked::contains) }
+    }
+}
+
+internal val relateVideo = Feature(
+    key = Features.RELATE_VIDEO,
+    title = "按条件过滤视频下方推荐",
+    summary = RECOMMENDATION_SUMMARY,
+    tally = Tally.ITEMS,
+    category = Category.PLAYER,
+    topic = Topic.PLAYER_RELATE,
+    setting = relateVideoSettings.duration,
+    extraSettings = with(relateVideoSettings) { listOf(level, views, days) },
+    rules = detailRules(::filterRelatedVideos),
 )

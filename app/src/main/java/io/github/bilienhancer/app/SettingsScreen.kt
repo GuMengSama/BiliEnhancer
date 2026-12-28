@@ -594,7 +594,14 @@ private fun TextPreference(
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = when (setting.input) {
+                    TextSetting.Input.ADDRESS -> KeyboardType.Uri
+                    TextSetting.Input.RANGE -> KeyboardType.Ascii
+                    TextSetting.Input.NUMBER -> KeyboardType.Number
+                },
+                imeAction = ImeAction.Done,
+            ),
             keyboardActions = KeyboardActions(onDone = { save() }),
         )
         if (refused) Text(stringResource(R.string.text_refused), Modifier.padding(top = Spacing.RELATED.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
@@ -1024,7 +1031,12 @@ internal fun CategoryDetailPage(
                                     text = link.text(row.setting),
                                     enabled = link is Link.Connected && link.isOn(row.feature),
                                     onSave = { onTextSetting(row.setting, it) },
-                                    startAction = { FeatureLeadingIcon(SettingsIcons.TextSetting, enabled = link is Link.Connected && link.isOn(row.feature)) },
+                                    startAction = {
+                                        FeatureLeadingIcon(
+                                            if (row.setting.input == TextSetting.Input.ADDRESS) SettingsIcons.TextSetting else SettingsIcons.Filter,
+                                            enabled = link is Link.Connected && link.isOn(row.feature),
+                                        )
+                                    },
                                 )
                                 is SettingRow.ServerCheck -> ServerCheckPreference(
                                     item = row.item,

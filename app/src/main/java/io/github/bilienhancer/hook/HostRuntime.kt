@@ -14,6 +14,7 @@ import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.RecommendationHost
 import io.github.bilienhancer.core.Router
 import io.github.bilienhancer.core.SpeedLockHost
 import io.github.bilienhancer.core.SponsorSkip
@@ -172,6 +173,7 @@ class HostRuntime(
             VideoEntriesHost.entries = videoDescLinks
         }
         step("card lists") {
+            RecommendationHost.lookup = RecommendationLookups()::lookup
             CardListHost.style = { list -> styleCards(list as ViewGroup) { router.fail(Features.FLOATING_CARDS, it) } }
         }
         step("live links") { guardLiveLinks(module, log) { router.live(Features.SEARCH_INPUT_REPORT) } }

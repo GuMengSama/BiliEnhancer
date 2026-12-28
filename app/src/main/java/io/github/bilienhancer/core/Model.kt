@@ -267,7 +267,10 @@ class TextSetting(
     val hint: String,
     val normalize: (String) -> String?,
     val presets: List<ChoiceOption> = emptyList(),
+    val input: Input = Input.ADDRESS,
 ) : Setting {
+    enum class Input { ADDRESS, RANGE, NUMBER }
+
     /** Empty when unset. */
     @Volatile var value: String = ""
         internal set

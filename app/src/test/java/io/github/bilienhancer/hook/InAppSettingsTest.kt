@@ -20,6 +20,7 @@ import io.github.bilienhancer.core.NodeSpeed
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.Region
+import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.Write
 import io.github.bilienhancer.core.flags
 import io.github.bilienhancer.core.inAppCategorySummary
@@ -126,9 +127,9 @@ class InAppSettingsTest {
             onSave(answers.removeFirst() as List<String>)
         }
 
-        override fun editText(context: Context, title: String, hint: String, current: String, accept: (String) -> String?, onSave: (String) -> Unit) {
-            shown += "$title|$hint|$current"
-            accept(answers.removeFirst() as String)?.let(onSave) ?: refusals.add(title)
+        override fun editText(context: Context, setting: TextSetting, current: String, onSave: (String) -> Unit) {
+            shown += "${setting.title}|${setting.hint}|$current"
+            setting.accept(answers.removeFirst() as String)?.let(onSave) ?: refusals.add(setting.title)
         }
 
         override fun report(context: Context, title: String, text: String): (String) -> Unit {
@@ -454,6 +455,40 @@ class InAppSettingsTest {
         assertEquals("台湾（未设置服务器）", default.summary)
         flush()
         assertEquals("a refused write leaves the server in place", "台湾", default.summary)
+    }
+
+    @Test
+    fun bothRecommendationSwitchesEnableTheirOwnFourEditors() {
+        for ((key, category) in listOf(Features.FEED_VIDEO to Category.HOME, Features.RELATE_VIDEO to Category.PLAYER)) {
+            val page = page(inApp = true, category = category.name)
+            val settings = Features.byKey(key)!!.allSettings
+            val rows = settings.map { row(page, it.key) }
+            assertTrue(rows.none { it.isEnabled })
+            (row(page, key) as SwitchPreferenceCompat).performClick()
+            flush()
+            assertTrue(rows.all { it.isEnabled })
+            sent.clear()
+            fun pick(name: String, index: Int, custom: String? = null) {
+                answers.add(index)
+                if (custom != null) answers.add(custom)
+                row(page, "${key}_$name").performClick()
+                flush()
+            }
+            pick("duration", (settings.first() as TextSetting).presets.size, " 10 - 90 ")
+            pick("level", 4)
+            pick("views", 1)
+            pick("days", 1)
+            assertEquals(listOf("10-90", "Lv4", "至少 1000 次", "最近 1 天"), rows.map { it.summary })
+            assertEquals(
+                listOf(
+                    Write.Text("${key}_duration", "10-90"), Write.Number("${key}_level", 4),
+                    Write.Text("${key}_views", "1000"), Write.Text("${key}_days", "1"),
+                ),
+                sent,
+            )
+            pick("views", 0)
+            assertEquals("不限", row(page, "${key}_views").summary)
+        }
     }
 
     @Test

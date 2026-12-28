@@ -270,13 +270,27 @@ internal object Viewunite {
         const val AV = 2
         const val RESOURCE = 4
         const val BANGUMI_AV = 8
+        const val AI_CARD = 9
         const val CM_STOCK = 11
         const val BASIC_INFO = 12
         const val BANGUMI_UGC = 13
+        const val HISTORY_AV = 17
     }
 
     object RelateAvCard {
+        const val DURATION = 1
         const val STAT = 4
+        const val DURATION_TEXT = 8
+    }
+
+    object RelatedAiCard {
+        const val AID = 1
+        const val DURATION = 2
+        const val STAT = 4
+    }
+
+    object RelateHistoryAvCard {
+        const val DURATION = 1
     }
 
     object RelateBangumiResourceCard {
@@ -310,6 +324,8 @@ internal object Viewunite {
 
     object CardBasicInfo {
         const val TITLE = 1
+        const val AUTHOR = 11
+        const val ID = 12
         const val FROM = 13
         const val TRANSLATED_TITLE = 18
     }

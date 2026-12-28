@@ -3,6 +3,8 @@ package io.github.bilienhancer.net
 import io.github.bilienhancer.core.AiSummary
 import io.github.bilienhancer.core.CapturedVideoMeta
 import io.github.bilienhancer.core.DownloadOption
+import io.github.bilienhancer.core.RecommendationDetails
+import io.github.bilienhancer.core.RecommendationQuery
 import io.github.bilienhancer.core.VideoToolsCodec
 import io.github.bilienhancer.core.WbiKey
 import java.io.ByteArrayOutputStream
@@ -14,6 +16,7 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONObject
 
 /** Thrown when a user cancels an active media download. */
 class DownloadCancelledException : IOException("已取消下载")
@@ -107,7 +110,51 @@ object BiliWebHttp {
             fun text(): String = bytes.toString(Charsets.UTF_8)
         }
 
-        class Failure(val reason: String) : HttpBytesResult
+        class Failure(val reason: String, val status: Int? = null) : HttpBytesResult
+    }
+
+    internal class RateLimited : IOException()
+
+    /** Fetch only the public data needed. Use one combined request if both fields are needed or the MID is missing. */
+    internal fun recommendationDetails(query: RecommendationQuery): RecommendationDetails? {
+        val path = when (query) {
+            is RecommendationQuery.Uploader -> "card?mid=${query.mid}"
+            is RecommendationQuery.Video -> "view?aid=${query.aid}"
+            is RecommendationQuery.Detail -> "view/detail?aid=${query.aid}"
+        }
+        return when (val reply = getBytes("https://api.bilibili.com/x/web-interface/$path", "", MAX_JSON_BYTES, timeoutMs = 800)) {
+            is HttpBytesResult.Ok -> parseRecommendationDetails(query, reply.text())
+            is HttpBytesResult.Failure -> if (reply.status == 412 || reply.status == 429) throw RateLimited() else null
+        }
+    }
+
+    internal fun parseRecommendationDetails(query: RecommendationQuery, text: String): RecommendationDetails? {
+        val reply = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        when (reply.optInt("code", -1)) {
+            0 -> Unit
+            -412, -799 -> throw RateLimited()
+            else -> return null
+        }
+        val data = reply.optJSONObject("data") ?: return null
+        fun JSONObject.level() = optJSONObject("level_info")?.optInt("current_level", -1)?.takeIf { it in 0..6 }
+        fun JSONObject.published() = optLong("pubdate").takeIf { it > 0 }
+        return when (query) {
+            is RecommendationQuery.Uploader -> {
+                val card = data.optJSONObject("card") ?: return null
+                if (card.optLong("mid") != query.mid) return null
+                RecommendationDetails(card.level() ?: return null, null)
+            }
+            is RecommendationQuery.Video -> {
+                if (data.optLong("aid") != query.aid) return null
+                RecommendationDetails(null, data.published() ?: return null)
+            }
+            is RecommendationQuery.Detail -> {
+                val view = data.optJSONObject("View") ?: return null
+                if (view.optLong("aid") != query.aid) return null
+                val level = data.optJSONObject("Card")?.optJSONObject("card")?.level()
+                RecommendationDetails(level, view.published()).takeIf { it.level != null || it.published != null }
+            }
+        }
     }
 
     fun fetchViewMeta(bvid: String, cookies: String): CapturedVideoMeta? {
@@ -256,15 +303,15 @@ object BiliWebHttp {
         }
     }
 
-    private fun getBytes(url: String, cookies: String, maxBytes: Int): HttpBytesResult {
+    private fun getBytes(url: String, cookies: String, maxBytes: Int, timeoutMs: Int = API_TIMEOUT_MS): HttpBytesResult {
         try {
             val conn = URL(url).openConnection() as? HttpURLConnection
                 ?: return HttpBytesResult.Failure("非 HTTP 地址")
             var completed = false
             try {
                 conn.requestMethod = "GET"
-                conn.connectTimeout = API_TIMEOUT_MS
-                conn.readTimeout = API_TIMEOUT_MS
+                conn.connectTimeout = timeoutMs
+                conn.readTimeout = timeoutMs
                 conn.setRequestProperty("Referer", REFERER)
                 conn.setRequestProperty("User-Agent", USER_AGENT)
                 if (cookies.isNotBlank()) {
@@ -273,7 +320,7 @@ object BiliWebHttp {
                     conn.setRequestProperty("Cookie", cookies)
                 }
                 val code = conn.responseCode
-                if (code !in 200..299) return HttpBytesResult.Failure("HTTP $code")
+                if (code !in 200..299) return HttpBytesResult.Failure("HTTP $code", code)
                 if (conn.contentLengthLong > maxBytes) return HttpBytesResult.Failure("响应超过 $maxBytes 字节")
                 val bytes = conn.inputStream.use { readLimited(it, maxBytes) }
                 completed = true

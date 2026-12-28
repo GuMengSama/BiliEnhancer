@@ -1,5 +1,7 @@
 package io.github.bilienhancer.core
 
+import java.lang.ref.WeakReference
+
 internal enum class FeedCardKind(
     val key: String,
     val label: String,
@@ -183,4 +185,103 @@ internal val feedKeyword = Feature(
     defaultOn = false,
     setting = feedKeywordsSetting,
     rules = listOf(Rule.Method(PEGASUS_RESPONSE_CTOR, decide = ::dropTitleKeywords)),
+)
+
+private val feedVideoSettings = RecommendationSettings(Features.FEED_VIDEO)
+private val videoGotos = setOf("av", "vertical_av", "story", "ai_story", "inline_av")
+
+private fun Any.pegasusValue(name: String): Any? = pegasusField(this, name)?.get(this)
+
+/** ListConstKt uses 1 for play count, 32 for total views, and 33 for watch time. */
+private fun Any.coverViews(): Long? {
+    fun icon(slot: Int) = (pegasusValue("cover_left_icon_$slot") as? Number)?.toInt()
+    fun count(slot: Int) = displayedViews(pegasusValue("cover_left_text_$slot") as? String)
+    val first = icon(1)
+    val second = icon(2)
+    return when {
+        first == 1 || first == 32 -> count(1)
+        second == 1 || second == 32 -> count(2)
+        first == null || first == 0 -> (pegasusValue("cover_left_text_1") as? String)
+            ?.takeIf { it.endsWith("播放") }?.let(::displayedViews)
+        else -> null
+    }
+}
+
+private fun FeedKindHost.video(item: Any, ads: FeedHost): RecommendedVideo? {
+    if (!isData(item)) return null
+    val type = cardType(item)
+    val goto = cardGoto(item)
+    val target = goTo(item)?.takeIf { it.isNotBlank() } ?: goto
+    if (target !in videoGotos || type in PEGASUS_BANNER_CARDS || ads.isAd(item) ||
+        FeedCardKind.BANGUMI.matches(type, goto, target, null)
+    ) return null
+    val player = item.pegasusValue("player_args")
+    fun number(owner: Any?, key: String) = (owner?.pegasusValue(key) as? Number)?.toLong()?.takeIf { it > 0 }
+    val args = item.pegasusValue("args")
+    val mid = number(args, "up_id") ?: number(item.pegasusValue("up_args"), "up_id")
+    val aid = number(args, "aid") ?: number(player, "aid")
+        ?: (item.pegasusValue("param") as? String)?.toLongOrNull()?.takeIf { it > 0 }
+        ?: uri(item)?.let { link ->
+            if (link.startsWith("bilibili://video/") || link.startsWith("bilibili://story/")) {
+                link.substringBefore('?').substringAfterLast('/').toLongOrNull()?.takeIf { it > 0 }
+            } else null
+        }
+    val duration = displayedDuration(item.pegasusValue("cover_right_text") as? String) ?: number(player, "duration")
+    return RecommendedVideo(aid, duration, item.coverViews(), mid)
+}
+
+/**
+ * PegasusResponse.copy reuses the same card objects when balancing columns. Once the host has laid
+ * them out, a late lookup must not punch a new hole in a row. A fresh response gets fresh objects.
+ */
+private object KeptFeedVideos {
+    private class Kept(item: Any, val filter: RecommendationFilter) : WeakReference<Any>(item)
+
+    private val recent = ArrayDeque<Kept>()
+
+    @Synchronized
+    fun contains(item: Any, filter: RecommendationFilter): Boolean {
+        return recent.any { it.get() === item && it.filter == filter }
+    }
+
+    @Synchronized
+    fun remember(item: Any, filter: RecommendationFilter) {
+        if (recent.size == 256) {
+            recent.removeAll { it.get() == null }
+            if (recent.size == 256) recent.removeFirst()
+        }
+        recent.addLast(Kept(item, filter))
+    }
+}
+
+private fun dropFeedVideos(call: Call): Outcome {
+    val filter = feedVideoSettings.filter() ?: return Outcome.Proceed
+    val items = call.args[0] as? List<*> ?: return Outcome.Proceed
+    val host = FeedKindHost(call.loader)
+    val ads = FeedHost(call.loader)
+    val videos = buildMap {
+        items.forEachIndexed { index, item ->
+            if (item == null || filter.needsDetails && KeptFeedVideos.contains(item, filter)) return@forEachIndexed
+            host.video(item, ads)?.let { put(index, it) }
+        }
+    }
+    val blocked = filter.blocked(videos)
+    if (filter.needsDetails) {
+        for (index in videos.keys) if (index !in blocked) KeptFeedVideos.remember(items[index]!!, filter)
+    }
+    if (blocked.isEmpty()) return Outcome.Proceed
+    Blocked.add(blocked.size)
+    return Outcome.Rewrite(listOf(items.filterIndexed { index, _ -> index !in blocked }, call.args[1], call.args[2]))
+}
+
+internal val feedVideo = Feature(
+    key = Features.FEED_VIDEO,
+    title = "按条件过滤首页推荐视频",
+    summary = "$RECOMMENDATION_SUMMARY。条件过严可能出现空页，请下拉刷新",
+    tally = Tally.ITEMS,
+    category = Category.HOME,
+    topic = Topic.HOME_FEED,
+    setting = feedVideoSettings.duration,
+    extraSettings = with(feedVideoSettings) { listOf(level, views, days) },
+    rules = listOf(Rule.Method(PEGASUS_RESPONSE_CTOR, decide = ::dropFeedVideos)),
 )
