@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.bilienhancer"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.0"
         buildConfigField("boolean", "EMPTY", "false")
         // Bilibili ships arm64-v8a only, and the module runs in its process.
         @Suppress("ChromeOsAbiSupport")
