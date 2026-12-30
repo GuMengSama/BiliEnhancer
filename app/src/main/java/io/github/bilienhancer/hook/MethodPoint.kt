@@ -6,6 +6,8 @@ import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.Router
+import io.github.bilienhancer.core.SHUMENG_FEATURE
+import io.github.bilienhancer.core.SHUMENG_SWITCH
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
 import java.lang.reflect.Executable
@@ -29,6 +31,7 @@ class MethodPoint(
         QualityRanges.legacy -> runCatching { classLoader.resolve(target) }.getOrElse {
             classLoader.resolve(target.copy(className = "z052"))
         }
+        SHUMENG_SWITCH -> runCatching { classLoader.resolve(target) }.getOrElse { classLoader.resolve(SHUMENG_FEATURE) }
         else -> classLoader.resolve(target)
     }
 

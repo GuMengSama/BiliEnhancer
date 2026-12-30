@@ -9,6 +9,7 @@ import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Rule
+import io.github.bilienhancer.core.SHUMENG_SWITCH
 import io.github.bilienhancer.core.foundAt
 import io.github.bilienhancer.fakehost.Basket
 import io.github.bilienhancer.fakehost.Greeter
@@ -125,5 +126,12 @@ class MethodPointTest {
         other.scan(MissesOnce(basketClass), wrong)
         assertEquals(PointStatus.NotFound("$greeter.ping() is not a constructor", scanned = true), other.status)
         assertEquals(PointStatus.Installed(Locator.NAME), points.single().status)
+    }
+
+    @Test
+    fun theShumengSwitchOf926IsHookedBeforeAnyScan() {
+        val point = MethodPoint(SHUMENG_SWITCH, rig.xposed, rig.router, rig.log)
+        point.scan(testLoader, locations = null)
+        assertEquals(PointStatus.Installed(Locator.NAME), point.status)
     }
 }

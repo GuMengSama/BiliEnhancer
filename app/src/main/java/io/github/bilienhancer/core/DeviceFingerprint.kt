@@ -52,6 +52,9 @@ private const val DEVICE_INFO_HEADER = "DeviceInfo"
  */
 internal val SHUMENG_SWITCH = MethodRef("puh0", "<init>", listOf("kntr.base.dd.IDeviceDecision"))
 
+/** The same since 9.26. The SDK starts before the first scan of a new Bilibili version is over, so its name has to do. */
+internal val SHUMENG_FEATURE = SHUMENG_SWITCH.copy(className = "kntr.base.fingerprint2.config.Fingerprint2Feature")
+
 /** The lists of installed apps, up to 20 names each or those with an accessibility service, and the counts. */
 private val APP_NAME_KEYS = setOf("apps", "androidapp20", "androidsysapp20", "accessibility_service")
 private val APP_COUNT_KEYS = setOf("androidappcnt", "sys_app_cnt")
