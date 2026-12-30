@@ -53,8 +53,12 @@ enum class AdapterKind(val id: String) {
     METHOD("method"),
 }
 
-/** One host method. [className] is the binary name (`Outer$Inner` for nested), [params] the parameter types' names, primitives as `"int"`. */
-data class MethodRef(val className: String, val name: String, val params: List<String> = emptyList()) {
+/**
+ * One host method. [className] is the binary name (`Outer$Inner` for nested), [params] the parameter types' names, primitives as `"int"`.
+ * With [returns], the return type's name, a method that returns something else is not taken for it. That catches an R8 name which
+ * another version of Bilibili gives to another method, so that the fingerprint gets its turn.
+ */
+data class MethodRef(val className: String, val name: String, val params: List<String> = emptyList(), val returns: String? = null) {
     val id: String get() = "$className.$name(${params.joinToString(",")})"
 
     val isConstructor: Boolean get() = name == "<init>"

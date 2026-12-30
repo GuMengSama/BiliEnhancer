@@ -64,6 +64,7 @@ fun appearanceAccentColor(): Color =
 
 fun featureIcon(key: String): ImageVector = when (key) {
     Features.SPLASH_AD -> SettingsIcons.Smartphone
+    Features.HOME_AUTO_REFRESH -> SettingsIcons.RotateCw
     Features.FEED_AD -> SettingsIcons.Home
     Features.FEED_FILTER -> SettingsIcons.LayoutGrid
     Features.FEED_VIDEO, Features.RELATE_VIDEO -> SettingsIcons.Filter

@@ -11,6 +11,7 @@ object Features {
     const val HIDE_BOTTOM_BAR = "hide_bottom_bar"
     const val FLOATING_BOTTOM_BAR = "floating_bottom_bar"
     const val FLOATING_CARDS = "floating_cards"
+    const val HOME_AUTO_REFRESH = "home_auto_refresh"
     const val FEED_AD = "feed_ad"
     const val FEED_FILTER = "feed_filter"
     const val FEED_VIDEO = "feed_video"
@@ -88,6 +89,7 @@ object Features {
         hideBottomBar,
         floatingBottomBar,
         floatingCards,
+        homeAutoRefresh,
         feedAd,
         feedFilter,
         feedKeyword,

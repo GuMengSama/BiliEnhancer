@@ -1,6 +1,7 @@
 package io.github.bilienhancer.hook
 
 import io.github.bilienhancer.core.DexMethod
+import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.fakehost.CovariantBridge
 import io.github.bilienhancer.fakehost.DescriptorShapes
 import io.github.bilienhancer.fakehost.Greeter
@@ -48,6 +49,18 @@ class ReflectTest {
         assertEquals(
             "constructor io.github.bilienhancer.fakehost.Greeter(int)",
             assertThrows(HookMissing::class.java) { resolve("Lio/github/bilienhancer/fakehost/Greeter;-><init>(I)V") }.what,
+        )
+    }
+
+    @Test
+    fun aNameThatNowBelongsToAMethodWithAnotherReturnTypeIsHookMissing() {
+        val greet = MethodRef(Greeter::class.java.name, "greet", listOf("java.lang.String", "int"))
+        val method = Greeter::class.java.getMethod("greet", String::class.java, Int::class.javaPrimitiveType)
+        assertEquals("unchecked", method, testLoader.resolve(greet))
+        assertEquals(method, testLoader.resolve(greet.copy(returns = "java.lang.String")))
+        assertEquals(
+            "method io.github.bilienhancer.fakehost.Greeter.greet(String, int) returning long",
+            assertThrows(HookMissing::class.java) { testLoader.resolve(greet.copy(returns = "long")) }.what,
         )
     }
 

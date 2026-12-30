@@ -3,6 +3,7 @@ package io.github.bilienhancer.app
 import io.github.bilienhancer.core.ADD_HEADER
 import io.github.bilienhancer.core.APP_LIST_UPLOAD
 import io.github.bilienhancer.core.AdapterKind
+import io.github.bilienhancer.core.AutoRefresh
 import io.github.bilienhancer.core.BUGLY_USER_DATA
 import io.github.bilienhancer.core.KMP_CARRIER
 import io.github.bilienhancer.core.UI_REPORT_BODY
@@ -540,6 +541,56 @@ object Fingerprints {
                 paramTypes("int")
                 modifiers(Modifier.STATIC)
                 usingNumbers(13, 14)
+            }
+        }
+        put(AutoRefresh.recommend.id) {
+            matcher {
+                usingStrings("start auto refresh, refresh:")
+                paramCount(1)
+                returnType("void")
+            }
+        }
+        put(AutoRefresh.recommendBack.id) {
+            matcher {
+                usingStrings("skip back refresh, in cooldown")
+                name("invokeSuspend")
+            }
+        }
+        // Only the old page also has the check that logs this. Both methods read the interval by the same key.
+        put(AutoRefresh.hotInterval.id) {
+            matcher {
+                declaredClass { usingStrings("hit default auto refresh, current time:") }
+                usingStrings("pegasus.hot_auto_refresh_second")
+                paramCount(0)
+                returnType("long")
+            }
+        }
+        put(AutoRefresh.newHotInterval.id) {
+            matcher {
+                usingStrings("pegasus.hot_auto_refresh_second")
+                modifiers(Modifier.STATIC)
+                paramCount(0)
+                returnType("long")
+            }
+        }
+        put(AutoRefresh.live.id) {
+            matcher {
+                usingStrings("AutoScatterRefreshHelper", " , Scatter bean is: ")
+                paramTypes("kotlin.jvm.functions.Function0")
+                returnType("void")
+            }
+        }
+        put(AutoRefresh.liveRank.id) {
+            matcher {
+                usingStrings("presenter tryRefreshTopRank timeValid = ")
+                name("invokeSuspend")
+            }
+        }
+        put(AutoRefresh.newLive.id) {
+            matcher {
+                usingStrings("LiveTabStateHolder", "auto refresh, hidden ")
+                paramCount(1)
+                returnType("void")
             }
         }
         put(LiveFollowCard.oldRoom.id) {

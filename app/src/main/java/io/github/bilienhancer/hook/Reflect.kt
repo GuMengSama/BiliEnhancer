@@ -28,7 +28,12 @@ internal fun ClassLoader.loadType(name: String): Class<*> = PRIMITIVES[name] ?: 
 internal fun ClassLoader.resolve(ref: MethodRef): Executable {
     val owner = load(ref.className)
     val params = ref.params.map { loadType(it) }.toTypedArray()
-    return if (ref.isConstructor) owner.declaredConstructor(*params) else owner.declaredMethod(ref.name, *params)
+    if (ref.isConstructor) return owner.declaredConstructor(*params)
+    val method = owner.declaredMethod(ref.name, *params)
+    if (ref.returns != null && method.returnType.name != ref.returns) {
+        throw HookMissing("method ${owner.name}.${ref.name}(${params.joinToString { it.simpleName }}) returning ${ref.returns}")
+    }
+    return method
 }
 
 internal fun ClassLoader.resolve(method: DexMethod): Executable {
