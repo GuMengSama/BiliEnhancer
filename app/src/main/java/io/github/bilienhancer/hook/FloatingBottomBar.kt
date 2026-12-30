@@ -25,9 +25,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-internal fun View.named(name: String): View? {
+internal fun View.named(name: String, within: View = this): View? {
     val id = resources.hostResourceId(name, "id", context.packageName)
-    return if (id == 0) null else findViewById(id)
+    return if (id == 0) null else within.findViewById(id)
 }
 
 internal fun bindFloatingBottomBar(root: View, router: Router) {
@@ -138,6 +138,10 @@ private class FloatingBottomBar(
         private val background = bar.background
         private val minHeight = container.minimumHeight
         private var color = container.background
+
+        /** Since 9.26 a skin also fills the gesture area, with the bottom edge of the picture that the glass replaces. */
+        private val edge = bar.named("home_garb_navigation_background", bar.rootView)
+        private val theme = edge?.let { NightTheme(checkNotNull(bar.javaClass.classLoader)) }
         private val tabs = ArrayList<Tab>()
         private var selected = -1
         private var dropped = false
@@ -165,11 +169,17 @@ private class FloatingBottomBar(
                 skinned = skin.visibility == View.VISIBLE
                 glass.color = if (skinned) behindLabels() else (current as? ColorDrawable)?.color?.or(Color.BLACK) ?: glass.color
                 selection.showOn(glass.color)
+                // Covered, not hidden: the window behind it is black, and the host sets its visibility with every inset change.
+                edge?.foreground = ColorDrawable(if (theme?.isOn(bar.context) == true) DARK_GLASS else Color.WHITE)
                 container.background = selection
             }
             if (bar.alpha != 1f) bar.alpha = 1f
             if (divider.visibility != View.GONE) divider.visibility = View.GONE
-            if (skin.visibility != View.GONE) skin.visibility = View.GONE
+            if (skin.visibility != View.GONE) {
+                skin.visibility = View.GONE
+                // Since 9.26 the host drops the room it kept below the tabs for the picture without asking for their layout.
+                container.requestLayout()
+            }
             if (bar.background !== glass) bar.background = glass
         }
 
@@ -241,6 +251,7 @@ private class FloatingBottomBar(
             divider.visibility = line
             if (skinned) skin.visibility = View.VISIBLE
             bar.alpha = alpha
+            edge?.foreground = null
             container.minimumHeight = minHeight
             params.height = original.height
             params.leftMargin = original.leftMargin
