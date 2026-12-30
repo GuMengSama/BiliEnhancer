@@ -20,7 +20,7 @@ internal class NewPageMenu(private val log: Logger, private val entries: List<De
             if (groups.any { group -> shape.items(group).any { entryOf(it) != null } }) return
             panel.groups = groups + shape.group(shown.map { shape.item(KEY + it.label, it.label, it.icon) })
         } catch (t: Throwable) {
-            log.warn("video entries: the 更多 panel has another shape", t)
+            log.warn("video entries: the More panel has another shape", t)
         }
     }
 

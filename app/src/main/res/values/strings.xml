@@ -11,6 +11,8 @@
     <string name="state_working_hint">所有功能正常</string>
     <string name="state_unconfirmed">上次正常</string>
     <string name="state_unconfirmed_hint">哔哩哔哩暂无回应</string>
+    <string name="state_start_failed">启动出错</string>
+    <string name="state_start_failed_hint">重启哔哩哔哩，仍出错就导出日志提 Issue</string>
     <string name="state_degraded">工作异常</string>
     <string name="state_degraded_summary">%d 项功能未生效</string>
 
@@ -23,6 +25,7 @@
 
     <string name="bento_waiting">等待报告</string>
     <string name="bento_inactive">未启用</string>
+    <string name="bento_start_failed">重启哔哩哔哩重试</string>
     <string name="bento_blocked">累计屏蔽</string>
     <string name="bento_no_data">暂无数据</string>
 
@@ -72,6 +75,7 @@
     <string name="diag_title">诊断</string>
     <string name="diag_process">进程</string>
     <string name="diag_config">配置来源</string>
+    <string name="diag_start_failed">启动出错</string>
 
     <string name="adapter_moss">Moss（gRPC）</string>
     <string name="adapter_rest">REST（retrofit）</string>
@@ -92,8 +96,8 @@
     <string name="status_open_details">查看详情</string>
     <string name="back">返回</string>
     <string name="host_version">哔哩哔哩 %s</string>
-    <string name="copy_report">复制报告</string>
-    <string name="report_copied">已复制报告</string>
+    <string name="log_export">导出日志</string>
+    <string name="log_done">已导出日志</string>
     <string name="broken_title">未生效</string>
     <string name="feature_items">已屏蔽 %d 条</string>
     <string name="feature_blocks">已拦截 %d 次</string>
@@ -124,7 +128,7 @@
     <string name="guide_restart_title">重启生效</string>
     <string name="guide_restart_body">带此标记的功能需完全退出哔哩哔哩再打开，其余即改即生效</string>
     <string name="guide_broken_title">状态异常</string>
-    <string name="guide_broken_body">点状态卡查看原因，先重新扫描或重启哔哩哔哩，仍未生效就复制报告提 Issue</string>
+    <string name="guide_broken_body">点状态卡查看原因，先重新扫描或重启哔哩哔哩，仍未生效就导出日志提 Issue</string>
 
     <string name="backup_title">配置备份</string>
     <string name="export_title">导出配置</string>

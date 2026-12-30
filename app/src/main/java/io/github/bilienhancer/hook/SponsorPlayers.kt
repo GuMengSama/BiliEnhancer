@@ -12,6 +12,8 @@ import android.view.View
 import android.widget.Toast
 import io.github.bilienhancer.core.BarTrack
 import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.FullLabel
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Marks
@@ -25,7 +27,9 @@ import io.github.bilienhancer.core.SponsorBlock
 import io.github.bilienhancer.core.SponsorPlayback
 import io.github.bilienhancer.core.SponsorSkip
 import io.github.bilienhancer.core.Step
+import io.github.bilienhancer.core.Thrown
 import io.github.bilienhancer.core.Timecode
+import io.github.bilienhancer.core.Trail
 import io.github.bilienhancer.core.VideoPage
 import io.github.bilienhancer.net.SponsorHttp
 import java.lang.ref.WeakReference
@@ -67,7 +71,7 @@ class SponsorPlayers(
     private val live: () -> Boolean,
     private val fail: (Throwable) -> Unit,
     private val skipped: (Long) -> Unit,
-    download: (String, VideoPage) -> String = { bvid, page -> SponsorFetch.get(bvid, page, log) },
+    download: (bvid: String, page: VideoPage, operation: Int) -> String = { bvid, page, operation -> SponsorFetch.get(bvid, page, log, operation) },
 ) : Players {
     internal val titleBadge = SponsorTitleBadge()
     private val api by lazy { PlayerApi(classLoader) }
@@ -290,6 +294,31 @@ class SponsorPlayers(
 
         private var duration = 0
 
+        /** Ties what is noted to the lookup of this page. */
+        private var operation = 0
+        private var lookupFailed = false
+        private var hiddenNotedFor: VideoPage? = null
+
+        /** The marks as they were last noted, and how many of them are usable. */
+        private var notedMarks: List<Int>? = null
+
+        private fun note(code: EventCode, count: Int = 1) = Trail.note(Features.SPONSOR_SKIP, code, count, operation)
+
+        /** Notes what the lookup of this page came to, again when a setting or the length changes it. */
+        private fun noteState() {
+            if (page == null || !loaded || duration <= 0) return
+            val counts = listOf(all.segments.size + all.highlights.size, matching, skipperKey.first.size, skipperKey.second.size)
+            if (counts == notedMarks) return
+            if (counts[0] != notedMarks?.first()) if (counts[0] == 0) note(EventCode.SPONSOR_NO_SEGMENTS) else note(EventCode.SPONSOR_FOUND, counts[0])
+            note(EventCode.SPONSOR_DURATION_MATCHED, counts[1])
+            note(EventCode.SPONSOR_AUTO, counts[2])
+            note(EventCode.SPONSOR_MANUAL, counts[3])
+            notedMarks = counts
+        }
+
+        /** How many marks are for a video of this length. */
+        private var matching = 0
+
         /** The buttons go with the window, but only once the views around it are no longer being taken apart. */
         private val closing = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
@@ -457,7 +486,7 @@ class SponsorPlayers(
             when (step) {
                 is Step.Skip -> {
                     val segment = step.segment
-                    jump(segment.category, position, segment.end, segment.start, segment.uuids)
+                    jump(segment.category, position, segment.end, segment.start, segment.uuids, EventCode.SPONSOR_SKIP_DECIDED)
                 }
                 is Step.Prompt -> promptManualSkip(step.segment)
                 is Step.Recheck -> if (!recheckPending) {
@@ -482,8 +511,13 @@ class SponsorPlayers(
 
         private fun resetPage(now: VideoPage?, length: Int) {
             cancelRecheck()
-            request?.release()
+            request?.let {
+                note(EventCode.SPONSOR_LOOKUP_DROPPED)
+                it.release()
+            }
             request = null
+            lookupFailed = false
+            notedMarks = null
             stateGeneration++
             page = now
             duration = length.coerceAtLeast(0)
@@ -499,17 +533,19 @@ class SponsorPlayers(
             applyMarks(Marks.NONE, forceSkipperReset = true)
         }
 
-        private fun jump(category: SegmentCategory, from: Int, end: Int, back: Int, uuids: List<String>) {
+        private fun jump(category: SegmentCategory, from: Int, end: Int, back: Int, uuids: List<String>, because: EventCode) {
             val current = page ?: return
             val to = minOf(end, duration)
             if (to <= from) return
+            note(because)
             cancelRecheck()
             playback.sought()
             reviewTarget = null
             promptedSegment = null
             prompt.dismiss()
             undoPrompt.dismiss()
-            if (!player.seekTo(to)) return
+            if (!player.seekTo(to)) return note(EventCode.SPONSOR_SEEK_FAILED)
+            note(EventCode.SPONSOR_SEEK_DONE)
             val distance = (to - from).toLong()
             val report = SponsorSkip.reportViews
             val commit = Runnable {
@@ -531,7 +567,10 @@ class SponsorPlayers(
                 atTop = player.inWindow,
             ) {
                 guarded {
-                    if (seekForReview(current, back.toLong())) main.removeCallbacks(commit)
+                    if (seekForReview(current, back.toLong())) {
+                        note(EventCode.SPONSOR_UNDONE)
+                        main.removeCallbacks(commit)
+                    }
                 }
             }
             if (shown) main.postDelayed(commit, UNDO_MS) else commit.run()
@@ -540,13 +579,14 @@ class SponsorPlayers(
         private fun promptManualSkip(segment: Segment) {
             val activity = promptActivity()
             if (activity == null) {
+                note(EventCode.SPONSOR_PROMPT_HIDDEN)
                 anyContext()?.let { Toast.makeText(it, "进入${segment.category.label}片段", Toast.LENGTH_SHORT).show() }
                 return
             }
             promptedSegment = segment
             val range = "${Timecode.precise(segment.start.toLong())} – ${Timecode.precise(segment.end.toLong())}"
             val gen = stateGeneration
-            prompt.show(
+            val shown = prompt.show(
                 activity = activity,
                 title = segment.category.label,
                 subtitle = range,
@@ -562,9 +602,10 @@ class SponsorPlayers(
                     val currentPos = player.position() ?: return@guarded
                     if (currentPos < segment.start || currentPos >= segment.end) return@guarded
                     if (player.page() != page) return@guarded
-                    jump(segment.category, currentPos, segment.end, segment.start, segment.uuids)
+                    jump(segment.category, currentPos, segment.end, segment.start, segment.uuids, EventCode.SPONSOR_MANUAL_CHOSEN)
                 }
             }
+            note(if (shown) EventCode.SPONSOR_PROMPTED else EventCode.SPONSOR_PROMPT_HIDDEN)
         }
 
         /** Returns true if an automatic highlight jump was executed (skipping further ticks on the old position). */
@@ -580,14 +621,20 @@ class SponsorPlayers(
             } ?: return false
             if (automatic) {
                 poiHandledPage = currentPage
-                jump(SegmentCategory.POI_HIGHLIGHT, position, valid.timeMs, position, listOf(valid.uuid))
+                jump(SegmentCategory.POI_HIGHLIGHT, position, valid.timeMs, position, listOf(valid.uuid), EventCode.SPONSOR_SKIP_DECIDED)
                 return true
             }
             // Late or manual highlights wait until the current skip/undo button has cleared.
-            val activity = promptActivity() ?: return false
+            val activity = promptActivity()
+            if (activity == null) {
+                // Asked again with every tick until there is one.
+                if (hiddenNotedFor != currentPage) note(EventCode.SPONSOR_PROMPT_HIDDEN)
+                hiddenNotedFor = currentPage
+                return false
+            }
             poiHandledPage = currentPage
             val gen = stateGeneration
-            prompt.show(
+            val shown = prompt.show(
                 activity = activity,
                 title = SegmentCategory.POI_HIGHLIGHT.label,
                 subtitle = Timecode.precise(valid.timeMs.toLong()),
@@ -602,9 +649,10 @@ class SponsorPlayers(
                     val currentPos = player.position() ?: return@guarded
                     if (currentPos >= valid.timeMs) return@guarded
                     if (player.page() != currentPage || valid !in snapshot.highlights) return@guarded
-                    jump(SegmentCategory.POI_HIGHLIGHT, currentPos, valid.timeMs, currentPos, listOf(valid.uuid))
+                    jump(SegmentCategory.POI_HIGHLIGHT, currentPos, valid.timeMs, currentPos, listOf(valid.uuid), EventCode.SPONSOR_MANUAL_CHOSEN)
                 }
             }
+            note(if (shown) EventCode.SPONSOR_PROMPTED else EventCode.SPONSOR_PROMPT_HIDDEN)
             return false
         }
 
@@ -622,8 +670,10 @@ class SponsorPlayers(
         }
 
         private fun fetch(wanted: VideoPage) {
-            val lease = lookups.acquire(wanted)
+            operation = Trail.operation()
+            val lease = lookups.acquire(wanted, operation)
             request = lease
+            note(EventCode.SPONSOR_LOOKUP)
             lease.result.whenComplete { data, error ->
                 main.post {
                     guarded {
@@ -634,10 +684,14 @@ class SponsorPlayers(
                         if (error != null) {
                             logFetchError(error)
                             loaded = false
+                            lookupFailed = true
+                            note(EventCode.SPONSOR_LOOKUP_FAILED)
                             retryAt = SystemClock.elapsedRealtime() + RETRY_MS
                             return@guarded
                         }
                         if (player.page() != wanted) return@guarded
+                        if (lookupFailed) note(EventCode.SPONSOR_RECOVERED)
+                        lookupFailed = false
                         loaded = true
                         applyMarks(data.marks, forceSkipperReset = false)
                         announce(data.marks)
@@ -657,6 +711,7 @@ class SponsorPlayers(
             val validHighlights = marks.highlights.filter {
                 it.timeMs < duration && SponsorBlock.matchesDuration(it.videoDurationMs, duration)
             }
+            matching = validSegments.size + validHighlights.size
             val segments = SponsorSkip.marked(validSegments)
             val highlights = SponsorSkip.markedHighlights(validHighlights)
             val auto = SponsorSkip.skippable(validSegments)
@@ -678,6 +733,7 @@ class SponsorPlayers(
             if (marksChanged || forceSkipperReset) updateTitleBadge()
             snapshot = BarSnapshot(segments, highlights, duration)
             invalidateBars()
+            noteState()
         }
 
         /** Whether the title carries the badge now. */
@@ -732,7 +788,7 @@ class SponsorPlayers(
     private fun logFetchError(t: Throwable) {
         if (fetchErrorLogged) return
         fetchErrorLogged = true
-        log.info("sponsor: no segments this time, ${t.javaClass.simpleName}: ${t.message}")
+        log.info("sponsor: no segments this time, ${Thrown.describe(t)}")
     }
 
     private companion object {

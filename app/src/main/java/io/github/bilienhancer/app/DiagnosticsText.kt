@@ -1,12 +1,10 @@
 package io.github.bilienhancer.app
 
 import android.content.Context
-import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.Cause
 import io.github.bilienhancer.core.Contract
-import io.github.bilienhancer.core.DiagnosticsCodec
 import io.github.bilienhancer.core.Fault
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointNames
@@ -53,19 +51,6 @@ object DiagnosticsText {
         is Cause.Unhooked -> cause.points.joinToString("\n\n") { "${pointName(context, it.id)}\n${point(context, it)}" }
         is Cause.Error -> context.getString(R.string.status_failed, cause.message)
     }
-
-    /** The text 复制报告 puts on the clipboard: versions, then the report as Bilibili sent it. */
-    fun report(context: Context, link: Link, report: StoredReport): String = buildList {
-        add("BiliEnhancer ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        add(
-            when (link) {
-                is Link.Connected -> context.getString(R.string.framework_version, link.info.name, link.info.version, link.info.api)
-                Link.Disconnected -> context.getString(R.string.framework_disconnected)
-            },
-        )
-        add(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(report.receivedAt)))
-        addAll(DiagnosticsCodec.encode(report.diagnostics))
-    }.joinToString("\n")
 
     /** The time alone only says when for a report from today. */
     fun updated(context: Context, receivedAt: Long, now: Long = System.currentTimeMillis()): String {

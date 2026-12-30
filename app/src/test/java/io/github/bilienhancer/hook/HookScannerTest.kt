@@ -6,6 +6,7 @@ import io.github.bilienhancer.core.LocationsCodec
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.RecordingLogger
+import io.github.bilienhancer.core.Timing
 import io.github.bilienhancer.core.foundAt
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
@@ -39,8 +40,9 @@ class HookScannerTest {
     private var locationsText: String? = null
     private var wanted = setOf("a", "b")
     private val sent = ArrayList<String?>()
+    private val snapshots = ArrayList<String>()
     private val tasks = ArrayList<Pair<Long, Runnable>>()
-    private val scanner = HookScanner(listOf(a, b), testLoader, "/host/base.apk", { simulatedRename }, { locationsText }, { sent.add(it) }, { delay, task -> tasks.add(delay to task) }, { wanted })
+    private val scanner = HookScanner(listOf(a, b), testLoader, "/host/base.apk", { simulatedRename }, { locationsText }, { sent.add(it) }, { snapshots.add(it) }, { delay, task -> tasks.add(delay to task) }, { wanted })
 
     private fun runTasks() {
         while (tasks.isNotEmpty()) tasks.removeAt(0).second.run()
@@ -192,5 +194,59 @@ class HookScannerTest {
         scanner.start(null)
         assertEquals(PointStatus.NotFound(HookPoint.SIMULATED), a.status)
         assertEquals(PointStatus.Pending, b.status)
+    }
+
+    @Test
+    fun aSnapshotIsAnsweredOnceAndTouchesNothing() {
+        b.present = false
+        scanner.start(null)
+        runTasks()
+        sent.clear()
+        b.present = true
+        val timings = scanner.timings
+        repeat(2) { scanner.onChange(null, "s1") }
+        runTasks()
+        assertEquals(listOf("s1"), snapshots)
+        assertEquals("the point under investigation stays as it is", PointStatus.NotFound("class gone"), b.status)
+        assertEquals(emptyList<String?>(), sent)
+        assertEquals(timings, scanner.timings)
+        scanner.onChange("n1", "s1")
+        runTasks()
+        assertEquals("asked for by hand", PointStatus.Installed(Locator.NAME), b.status)
+        assertEquals(listOf("s1") to listOf<String?>("n1"), snapshots to sent)
+    }
+
+    @Test
+    fun aSnapshotAskedForBeforeTheStartIsAnsweredAfterIt() {
+        scanner.start(null, "s1")
+        assertTrue(snapshots.isEmpty())
+        runTasks()
+        scanner.onChange(null, "s1")
+        runTasks()
+        assertEquals(listOf("s1"), snapshots)
+        assertTrue("and no scan's report with it", sent.isEmpty())
+    }
+
+    @Test
+    fun aSnapshotAnsweredBeforeTheLatePointsWereInIsAnsweredAgain() {
+        wanted = setOf("a")
+        scanner.start(null)
+        val late = tasks.removeAt(0).second
+        scanner.onChange(null, "s1")
+        runTasks()
+        assertEquals("answered at once, without b", listOf("s1") to PointStatus.Pending, snapshots.toList() to b.status)
+        late.run()
+        assertEquals(listOf("s1", "s1") to PointStatus.Installed(Locator.NAME), snapshots.toList() to b.status)
+    }
+
+    @Test
+    fun eachKindOfScanSaysHowLongItTook() {
+        wanted = setOf("a")
+        scanner.start(null)
+        runTasks()
+        scanner.onChange("n1")
+        runTasks()
+        assertEquals(Timing.Pass.entries.toList(), scanner.timings.filter { it.point == null }.map { it.pass })
+        assertTrue(scanner.timings.all { it.micros >= 0 })
     }
 }

@@ -34,7 +34,12 @@ fun Diagnostics.broken(): List<Broken> {
 }
 
 private fun cause(status: HookStatus?, points: List<PointReport>): Cause? = when (status) {
-    is HookStatus.Unhooked -> Cause.Unhooked(status.points.map { id -> points.firstOrNull { it.id == id } ?: PointReport(id, PointStatus.Pending, 0) })
+    is HookStatus.Unhooked -> {
+        val reported = points.associateBy { it.id }
+        // Only looked for once startup is over, or right after the feature was switched on.
+        val waiting = status.points.isNotEmpty() && status.points.all { reported[it]?.status == PointStatus.Pending }
+        if (waiting) null else Cause.Unhooked(status.points.map { reported[it] ?: PointReport(it, PointStatus.Pending, 0) })
+    }
     is HookStatus.Failed -> Cause.Error(status.error)
     HookStatus.Off, HookStatus.NotApplicable, is HookStatus.Active, null -> null
 }

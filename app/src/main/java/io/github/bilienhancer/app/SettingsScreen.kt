@@ -86,6 +86,7 @@ import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.CdnReport
 import io.github.bilienhancer.core.CdnTestItem
 import io.github.bilienhancer.core.ChoiceOption
+import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.EntriesView
 import androidx.compose.ui.text.buildAnnotatedString
@@ -204,6 +205,8 @@ sealed interface Link {
         val values: Map<String, Int> = emptyMap(),
         val texts: Map<String, String> = emptyMap(),
         val bools: Map<String, Boolean> = emptyMap(),
+        /** Names the last save of the settings, null when an older module app made it. */
+        val revision: String? = null,
     ) : Link {
         override fun isOn(feature: Feature) = feature.alwaysOn || (on[feature.key] ?: feature.defaultOn)
 
@@ -236,7 +239,7 @@ sealed interface Link {
 
             override fun getInt(key: String, default: Int) = values[key] ?: default
 
-            override fun getString(key: String, default: String?) = texts[key] ?: default
+            override fun getString(key: String, default: String?) = if (key == Contract.KEY_CONFIG_REVISION) revision ?: default else texts[key] ?: default
         }
     }
 }
@@ -281,6 +284,8 @@ fun SettingsScreen(
     onAccountSetting: SaveAccount = { _, _, _, _ -> },
     onVisualSetting: (VisualSetting, String) -> Unit = { _, _ -> },
     onTextSetting: (TextSetting, String) -> Unit = { _, _ -> },
+    exporting: Boolean = false,
+    onExportLog: () -> Unit = {},
     onExit: () -> Unit = {},
 ) {
     val root = entry.rootPage()
@@ -385,7 +390,7 @@ fun SettingsScreen(
                         onOpenStatus = { page = Page.Status(Page.Settings) },
                         onOpenCategory = { page = Page.CategoryPage(it) },
                     )
-                    is Page.Status -> StatusPage(link, report, rescan, onBack = goBack, onRescan, onSimulateRename)
+                    is Page.Status -> StatusPage(link, report, rescan, exporting, onBack = goBack, onExportLog, onRescan, onSimulateRename)
                     is Page.CategoryPage -> section(Features.all, target.category)?.let { categorySection ->
                         CategoryDetailPage(
                             section = categorySection,

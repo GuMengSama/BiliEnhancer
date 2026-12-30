@@ -22,11 +22,16 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.AppEntry
+import io.github.bilienhancer.core.Appearance
+import io.github.bilienhancer.core.StatusCardStyle
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.FeatureReport
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.PointReport
+import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.ProcessFaults
+import io.github.bilienhancer.core.Thrown
 import io.github.bilienhancer.core.restartStamps
 import java.util.Calendar
 import java.util.GregorianCalendar
@@ -53,6 +58,9 @@ class SettingsScreenTest {
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ScreenActivity::class.java))
         shownLink = linkTo()
         shownReport = null
+        shownExporting = false
+        exports = 0
+        rescans = 0
         shownRescan = Rescan.Idle
         shownEntry = AppEntry.HOME
         shownEntrySeq = 0
@@ -121,7 +129,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun aFaultInAnotherProcessIsOnTheStatusPageAndInTheCopiedReport() {
+    fun aFaultInAnotherProcessIsOnTheStatusPage() {
         val fault = ProcessFaults("tv.danmaku.bili:web", emptyList(), listOf(FeatureReport(Features.REWARD_AD, HookStatus.Failed("IllegalStateException: boom"))))
         val report = StoredReport(
             Diagnostics("tv.danmaku.bili", null, null, "remote", null, emptyList(), listOf(FeatureReport(Features.REWARD_AD, HookStatus.Active(0))), elsewhere = listOf(fault)),
@@ -133,8 +141,40 @@ class SettingsScreenTest {
             assertEquals(1, shown("工作异常"))
             assertEquals(1, shown(":web 进程：运行出错已停用，重启哔哩哔哩后重试"))
         }
-        val copied = DiagnosticsText.report(app, shownLink, shownReport!!).lines()
-        assertEquals("tv.danmaku.bili:web", copied[copied.indexOfFirst { "boom" in it } - 1].substringAfter('\t'))
+    }
+
+    /** What Bilibili reports with every switch off, as in issue 1. */
+    private fun allOff() = Features.all.map { FeatureReport(it.key, if (it.alwaysOn) HookStatus.Active(0) else HookStatus.Off) }
+
+    @Test
+    fun aStartThatFailedIsOnTheHomePage() {
+        val thrown = Thrown("start", "IllegalStateException: boom", listOf("at y1.a(BiliEnhancerHost:12)"), 10)
+        shownReport = StoredReport(Diagnostics("tv.danmaku.bili", null, "/data/app/x/base.apk", "unknown", null, emptyList(), emptyList(), started = 9, thrown = listOf(thrown)), 11)
+        shownLink = Link.Connected(FrameworkInfo("test", "1", 1), emptyMap(), values = mapOf(Appearance.STATUS_CARD.key to StatusCardStyle.BENTO.ordinal))
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            assertEquals(1, shown("启动出错"))
+            assertEquals("no counts were reported, which is not zero", 1, shown("暂无数据"))
+        }
+    }
+
+    @Test
+    fun theStatusPageExportsTheLogNextToTheRescanEvenWithoutAReportOrAFramework() {
+        shownLink = Link.Disconnected
+        ActivityScenario.launch(ScreenActivity::class.java).use {
+            compose.onAllNodesWithText("运行状态").onFirst().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("导出日志").performClick()
+            compose.onNodeWithText("重新扫描").performClick()
+            compose.waitForIdle()
+            assertEquals("nobody to ask for a scan", 1 to 0, exports to rescans)
+            shownLink = linkTo()
+            shownExporting = true
+            compose.waitForIdle()
+            compose.onNodeWithText("导出日志").performClick()
+            compose.onNodeWithText("重新扫描").performClick()
+            compose.waitForIdle()
+            assertEquals("once is enough", 1 to 1, exports to rescans)
+        }
     }
 
     @Test
@@ -262,7 +302,8 @@ class SettingsScreenTest {
             setContent {
                 SettingsScreen(
                     link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, entrySeq = shownEntrySeq, backup = backup, updates = updates,
-                    onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onRescan = {}, onSimulateRename = { _, _ -> },
+                    onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onRescan = { rescans++ }, onSimulateRename = { _, _ -> },
+                    exporting = shownExporting, onExportLog = { exports++ },
                 )
             }
         }
@@ -271,6 +312,9 @@ class SettingsScreenTest {
     private companion object {
         var shownLink by mutableStateOf<Link>(Link.Disconnected)
         var shownReport by mutableStateOf<StoredReport?>(null)
+        var shownExporting by mutableStateOf(false)
+        var exports = 0
+        var rescans = 0
         var shownRescan by mutableStateOf<Rescan>(Rescan.Idle)
         var shownEntry by mutableStateOf(AppEntry.HOME)
         var shownEntrySeq by mutableStateOf(0)

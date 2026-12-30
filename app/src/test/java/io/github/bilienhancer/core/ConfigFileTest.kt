@@ -42,14 +42,14 @@ class ConfigFileTest {
         val import = read(ConfigFile.encode(features, exported))
         assertEquals(0, import.skipped)
         val before = mapOf("plain" to false, "tuned" to true, "flag" to false, "account" to "mine", "locations" to "x")
-        assertEquals(exported + mapOf("account" to "mine", "locations" to "x"), apply(import, before))
+        assertEquals(exported + mapOf("account" to "mine", "locations" to "x"), apply(import, before) - Contract.KEY_CONFIG_REVISION)
     }
 
     @Test
     fun everyRealFeatureSurvivesARoundTrip() {
         val stored = Features.all.filterNot { it.alwaysOn }.associate { it.key to !it.defaultOn }
         val import = read(ConfigFile.encode(Features.all, stored), Features.all)
-        assertEquals(stored, apply(import, emptyMap()))
+        assertEquals(stored, apply(import, emptyMap()) - Contract.KEY_CONFIG_REVISION)
         assertEquals(stored.size, import.changes(emptyMap<String, Any>()))
         assertEquals(0, import.changes(stored))
     }
@@ -67,7 +67,7 @@ class ConfigFileTest {
     fun entriesThisVersionCannotUseAreSkippedAndMissingOnesAreLeftAlone() {
         val import = read(file(""""plain":"yes","level":9,"gone":true,"flag":false"""))
         assertEquals(3, import.skipped)
-        assertEquals(mapOf("level" to 4, "flag" to false), apply(import, mapOf("level" to 4)))
+        assertEquals(mapOf("level" to 4, "flag" to false), apply(import, mapOf("level" to 4)) - Contract.KEY_CONFIG_REVISION)
     }
 
     @Test
@@ -90,7 +90,7 @@ class ConfigFileTest {
             Feature("always", "常开", category = Category.HOME, alwaysOn = true, setting = modes, extraSettings = listOf(MultiChoiceSetting("multi", "多选", options))),
         )
         assertEquals(2, read(file(""""modes":"garbage","multi":"z""""), features).skipped)
-        assertEquals(mapOf("modes" to "b=on", "multi" to ""), apply(read(file(""""modes":"b=on","multi":"""""), features), emptyMap()))
+        assertEquals(mapOf("modes" to "b=on", "multi" to ""), apply(read(file(""""modes":"b=on","multi":"""""), features), emptyMap()) - Contract.KEY_CONFIG_REVISION)
         assertEquals(0, read(file(""""modes":"a=on,b=off""""), features).changes(emptyMap<String, Any>()))
         assertEquals(setOf("modes", "multi", "settings_style", "status_card"), read(ConfigFile.encode(features, emptyMap<String, Any>()), features).entries.keys)
     }

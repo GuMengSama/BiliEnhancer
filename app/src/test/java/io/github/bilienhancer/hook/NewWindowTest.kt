@@ -27,7 +27,7 @@ class NewWindowTest {
     private val first = VideoPage(170_001L, 7L)
     private val second = VideoPage(170_002L, 8L)
 
-    private val sponsor = SponsorPlayers(testLoader, log, { true }, { failures += it }, {}) { bvid, page ->
+    private val sponsor = SponsorPlayers(testLoader, log, { true }, { failures += it }, {}) { bvid, page, _ ->
         val start = if (page == first) 10 else 30
         """[{"videoID":"$bvid","segments":[{"cid":"${page.cid}","segment":[$start,${start + 10}],"category":"sponsor","UUID":"$start"}]}]"""
     }

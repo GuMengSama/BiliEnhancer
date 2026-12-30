@@ -3,7 +3,6 @@ package io.github.bilienhancer.app
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -25,7 +24,6 @@ import io.github.bilienhancer.R
 import io.github.bilienhancer.core.ConfigFile
 import io.github.bilienhancer.core.ConfigImport
 import io.github.bilienhancer.core.ConfigRead
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Spacing
 import kotlinx.coroutines.CancellationException
@@ -162,7 +160,7 @@ class ConfigBackup(private val activity: ComponentActivity, private val onImport
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Log.w(Contract.LOG_TAG, "config backup failed", t)
+                AppLog.warn("config backup failed", t)
                 toast(activity.getString(failure, t.message ?: t.javaClass.simpleName))
             }
         }

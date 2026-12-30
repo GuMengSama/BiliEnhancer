@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +24,7 @@ import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.BoolSetting
 import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.EventCode
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.IntSetting
@@ -56,6 +56,8 @@ class SettingsActivity : ComponentActivity() {
 
     /** The edits [link] already shows that the framework has not answered yet. */
     private var unanswered = 0
+
+    private val logExport = LogExport(this, { link }, ::requestSnapshot) { withdraw(Contract.KEY_SNAPSHOT_REQUEST) }
 
     private val backup = ConfigBackup(this) {
         refreshLink()
@@ -94,6 +96,7 @@ class SettingsActivity : ComponentActivity() {
                 link = link,
                 report = report,
                 rescan = rescan,
+                exporting = logExport.busy,
                 backup = backup,
                 updates = updates,
                 entry = entry,
@@ -109,6 +112,7 @@ class SettingsActivity : ComponentActivity() {
                 onBoolSetting = ::saveBoolSetting,
                 onAccountSetting = ::saveAccountSetting,
                 onRescan = ::rescan,
+                onExportLog = logExport::start,
                 onSimulateRename = ::setSimulatedRename,
                 onExit = ::finish,
             )
@@ -148,13 +152,14 @@ class SettingsActivity : ComponentActivity() {
         main.removeCallbacks(onTimeout)
         ReportStore.removeListener(onReport)
         MineSnapshotStore.removeListener(onMineSnapshot)
-        withdrawRequest()
+        withdraw(Contract.KEY_REPORT_REQUEST)
         rescan = Rescan.Idle
         super.onStop()
     }
 
     override fun onDestroy() {
         ConfigChannel.removeListener(onChannelChanged)
+        logExport.stop()
         super.onDestroy()
     }
 
@@ -178,7 +183,7 @@ class SettingsActivity : ComponentActivity() {
         val texts = settings.filter {
             it is LinesSetting || it is TextSetting || it is VisualSetting || it is MultiChoiceSetting || it is ModesSetting || it is AccountSetting
         }.associate { it.key to storedText(prefs, it.key) }
-        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts, bools)
+        return Link.Connected(info, Features.all.associate { it.key to prefs.getBoolean(it.key, it.defaultOn) }, simulatedRename, values, texts, bools, revision = storedText(prefs, Contract.KEY_CONFIG_REVISION).ifEmpty { null })
     }
 
     private fun storedValue(prefs: SharedPreferences, setting: IntSetting): Int =
@@ -209,12 +214,12 @@ class SettingsActivity : ComponentActivity() {
         val commands = debugCommands
         if (commands.isEmpty() || link !is Link.Connected) return
         debugCommands = emptyList()
-        edit(saved = { Log.i(Contract.LOG_TAG, "debug: ${commands.joinToString(",")} done") }) {
+        edit(saved = { AppLog.info("debug: ${commands.joinToString(",")} done") }) {
             for (command in commands) when (command) {
                 "simulate-all" -> putStringSet(Contract.KEY_SIMULATE_RENAME, Fingerprints.all.keys.toSet())
                 "simulate-none" -> remove(Contract.KEY_SIMULATE_RENAME)
                 "forget-locations" -> remove(Contract.KEY_LOCATIONS)
-                else -> Log.w(Contract.LOG_TAG, "debug: unknown command $command")
+                else -> AppLog.warn("debug: unknown command $command")
             }
         }
     }
@@ -245,7 +250,7 @@ class SettingsActivity : ComponentActivity() {
             finish()
             true
         } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "could not open in-host settings", t)
+            AppLog.warn("could not open in-host settings", t)
             false
         }
     }
@@ -313,8 +318,10 @@ class SettingsActivity : ComponentActivity() {
     ): PutResult =
         ConfigChannel.prefs()?.let { save(it, change) } ?: PutResult(false, getString(R.string.framework_disconnected))
 
-    private fun saveFailed(result: PutResult) =
+    private fun saveFailed(result: PutResult) {
+        AppLog.event(EventCode.CONFIG_NOT_SAVED)
         Toast.makeText(applicationContext, getString(R.string.save_failed, result.reason), Toast.LENGTH_LONG).show()
+    }
 
     /** Runs [work] after the writes before it, even if this activity is gone by then, and hands its result to the main thread. */
     private fun <T> inBackground(work: () -> T, done: (T) -> Unit) = writer.execute {
@@ -329,16 +336,26 @@ class SettingsActivity : ComponentActivity() {
     private fun requestReport() {
         val nonce = newNonce()
         awaitReport(nonce)
-        inBackground({ store { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result ->
-            if (!result.saved) Log.w(Contract.LOG_TAG, "report request not written: ${result.reason}")
-        }
+        inBackground({ store { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result -> if (!result.saved) notSent(nonce, result) }
+    }
+
+    /** Asks for what Bilibili has now, which starts no search and changes nothing there. */
+    private fun requestSnapshot(nonce: String) =
+        inBackground({ store { putString(Contract.KEY_SNAPSHOT_REQUEST, nonce) } }) { result -> if (!result.saved) notSent(nonce, result) }
+
+    private fun notSent(nonce: String, result: PutResult) {
+        AppLog.warn("report request not written: ${result.reason}", code = EventCode.REQUEST_NOT_WRITTEN)
+        logExport.notSent(nonce)
     }
 
     private fun rescan() {
         val nonce = newNonce()
         awaitReport(nonce)
         inBackground({ store(LocationScan::forgetFailures) { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result ->
-            if (!result.saved) saveFailed(result)
+            if (!result.saved) {
+                notSent(nonce, result)
+                saveFailed(result)
+            }
         }
     }
 
@@ -351,9 +368,9 @@ class SettingsActivity : ComponentActivity() {
         main.postDelayed(onTimeout, Rescan.TIMEOUT_MS)
     }
 
-    private fun withdrawRequest() =
-        inBackground({ store { remove(Contract.KEY_REPORT_REQUEST) } }) { result ->
-            if (!result.saved) Log.w(Contract.LOG_TAG, "report request not withdrawn: ${result.reason}")
+    private fun withdraw(request: String) =
+        inBackground({ store { remove(request) } }) { result ->
+            if (!result.saved) AppLog.warn("report request not withdrawn: ${result.reason}")
         }
 
     companion object {

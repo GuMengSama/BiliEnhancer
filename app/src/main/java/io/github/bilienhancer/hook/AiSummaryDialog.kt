@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import io.github.bilienhancer.core.AiSummary
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Spacing
+import io.github.bilienhancer.core.Thrown
 import io.github.bilienhancer.net.BiliWebHttp
 import java.io.IOException
 
@@ -32,7 +33,7 @@ internal fun showAiSummary(activity: Activity, tracker: VideoToolsTracker, log: 
                 meta == null || meta.upMid <= 0 || page <= 0 -> Result.failure(IOException("没有拿到这个视频的信息，请稍后再试"))
                 else -> BiliWebHttp.fetchAiSummary(video.bvid, page, meta.upMid, cookies)
             }
-            log.info("video tools: ai summary -> ${summary.fold({ "${it.outline.size} points" }, { it.message })}")
+            log.info("video tools: ai summary -> ${summary.fold({ "${it.outline.size} points" }, { Thrown.describe(it) })}")
             page to summary
         },
         then = { (page, summary) ->

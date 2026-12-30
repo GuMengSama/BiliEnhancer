@@ -18,6 +18,8 @@ android {
         versionCode = 5
         versionName = "1.2.0"
         buildConfigField("boolean", "EMPTY", "false")
+        // Names the mapping artifact of a CI build, whose versionCode it shares with the release before it.
+        buildConfigField("String", "COMMIT", "\"${providers.environmentVariable("GITHUB_SHA").orNull?.take(7) ?: "local"}\"")
         // Bilibili ships arm64-v8a only, and the module runs in its process.
         @Suppress("ChromeOsAbiSupport")
         ndk { abiFilters += "arm64-v8a" }

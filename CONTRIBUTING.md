@@ -33,7 +33,22 @@
 - **数据层改写**：主要在 `GrpcEngine` 中按字段号修改 protobuf 回包，内容在进入界面前即被处理，Java 与 KMP 界面同时生效。
 - **单点故障隔离**：hook 点定位失败或规则抛出异常时仅停用该项并放行原数据，原因记录在「运行状态」页。
 - **特征定位兜底**：类名变动导致按名查找失败时，由模块进程通过 DexKit 按特征扫描并缓存结果。
+- **诊断与反馈**：故障在发生处以 `EventCode` 记录（`core/Events.kt`），报告格式为 `bilienhancer-diag/3`，新字段只能加在可跳过的新行里。「运行状态」页和导出的日志都由同一份 `Diagnostics` 生成。
 - **按需与延迟挂载**：启动时仅挂载已启用功能和设置入口的 hook，其余在后台延迟补装以减少冷启动开销。
+
+## 处理反馈
+
+日志正文使用英文。先看 `snapshot`、`state` 和 `config`，再用文件内的运行编号把 `[Faults]`、`[Timeline | ms relative to export]` 和功能明细对应起来。`CACHED` 表示状态来自缓存。故障偏移从所属进程启动时刻算起，时间线以导出时刻为零。判断码见 `core/Findings.kt`，事件码见 `core/Events.kt`。
+
+导出字段由 `app/LogFields.kt` 限定。禁止直接拼接异常消息、用户输入、路由、请求或回包。每个栈的 `trace` 行标明构建和映射文件。`BiliEnhancerHost` 用 `host-mapping.txt`，`BiliEnhancerUi` 用 `mapping.txt`。两者都在对应构建的产物中，其他构建的映射会得到错误的方法名。标为 `local` 的构建只能用当次编译的映射。
+
+```bash
+$ANDROID_HOME/cmdline-tools/latest/bin/retrace host-mapping.txt trace.txt
+```
+
+为功能增加业务分支：在分支处调用 `Trail.note(功能, EventCode, 数量)`。记录常驻开启，只放在一次请求或一次决策这样的节点，不放在逐帧路径。只传数量，不传内容、链接和编号。
+
+正式构建的日志一律经过 `Redact`，不要直接调用 `android.util.Log`：宿主侧用 `Logger`，应用侧用 `AppLog`。
 
 ## CI 与发布
 

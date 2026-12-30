@@ -41,7 +41,7 @@ class SponsorLookupsTest {
     @Test
     fun playbackAndListShareOneRequestAndSiblingPagesStayIsolated() {
         val start = CountDownLatch(1)
-        val lookups = SponsorLookups(executor, { now }) { _, _ ->
+        val lookups = SponsorLookups(executor, { now }) { _, _, _ ->
             downloads++
             start.await()
             body
@@ -65,7 +65,7 @@ class SponsorLookupsTest {
 
     @Test
     fun anEmptyResultIsCachedBrieflyAndSubmissionInvalidatesIt() {
-        val lookups = SponsorLookups(executor, { now }) { _, _ -> downloads++; "[]" }
+        val lookups = SponsorLookups(executor, { now }) { _, _, _ -> downloads++; "[]" }
         assertEquals(Marks.NONE, lookups.get(first).marks)
         now += 59_999
         assertTrue(lookups.get(first).raw.isEmpty())
@@ -80,7 +80,7 @@ class SponsorLookupsTest {
 
     @Test
     fun aFreshSiblingReplyOverridesAnEarlierMiss() {
-        val lookups = SponsorLookups(executor, { now }) { _, _ ->
+        val lookups = SponsorLookups(executor, { now }) { _, _, _ ->
             if (++downloads == 1) "[]" else body
         }
         assertTrue(lookups.get(first).raw.isEmpty())
@@ -93,7 +93,7 @@ class SponsorLookupsTest {
     fun submissionPreventsAnOlderSiblingRequestFromRepopulatingTheCache() {
         val started = CountDownLatch(1)
         val resume = CountDownLatch(1)
-        val lookups = SponsorLookups(executor, { now }) { _, _ ->
+        val lookups = SponsorLookups(executor, { now }) { _, _, _ ->
             downloads++
             started.countDown()
             resume.await()
@@ -113,7 +113,7 @@ class SponsorLookupsTest {
     fun leavingInterruptsAnAbandonedRequestAndTheNextPageCanLoad() {
         val started = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
-        val lookups = SponsorLookups(executor, { now }) { _, page ->
+        val lookups = SponsorLookups(executor, { now }) { _, page, _ ->
             if (page == first) {
                 started.countDown()
                 try {

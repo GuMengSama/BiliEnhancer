@@ -29,6 +29,13 @@ object Contract {
     const val REPORT_AUTHORITY = "$MODULE_PACKAGE.report"
     const val METHOD_PUBLISH = "publish"
 
+    /** Like [METHOD_PUBLISH], for the report of a run that is over. */
+    const val METHOD_PUBLISH_PAST = "publish_past"
+
+    /** In the reply of a publish: the [Origin.report] it is about, and the [Receipt.wire] that says what became of it. */
+    const val EXTRA_REPORT_ID = "report_id"
+    const val EXTRA_OUTCOME = "outcome"
+
     /** The module app's provider that writes the settings. The host cannot write its read-only remote preferences, so it asks this one. */
     const val CONFIG_AUTHORITY = "$MODULE_PACKAGE.config"
     const val METHOD_PUT = "put"
@@ -88,7 +95,14 @@ object Contract {
     /** `ArrayList<String>` made by [DiagnosticsCodec.encode]. */
     const val EXTRA_LINES = "lines"
 
+    /** A new value asks Bilibili to look for its missing hook points again and to report. */
     const val KEY_REPORT_REQUEST = "report_request"
+
+    /** A new value asks Bilibili to report what it has, without touching anything. */
+    const val KEY_SNAPSHOT_REQUEST = "snapshot_request"
+
+    /** Changes with every save of the settings, in the same commit. Not one of the settings. */
+    const val KEY_CONFIG_REVISION = "config_revision"
 
     const val KEY_SIMULATE_RENAME = "simulate_rename"
 

@@ -3,15 +3,12 @@ package io.github.bilienhancer.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.MineSnapshot
 import io.github.bilienhancer.core.MineSnapshotCodec
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 object MineSnapshotStore {
-    private const val TAG = Contract.LOG_TAG
     private const val FILE = "mine_snapshot.json"
 
     private val main = Handler(Looper.getMainLooper())
@@ -43,7 +40,7 @@ object MineSnapshotStore {
         try {
             writeTo(File(context.filesDir, FILE), snapshot)
         } catch (t: Throwable) {
-            Log.w(TAG, "mine snapshot not stored", t)
+            AppLog.warn("mine snapshot not stored", t)
         }
         main.post { listeners.forEach { it() } }
     }
@@ -52,7 +49,7 @@ object MineSnapshotStore {
         try {
             file.takeIf { it.isFile }?.readText()?.let(MineSnapshotCodec::decode)
         } catch (t: Throwable) {
-            Log.w(TAG, "stored mine snapshot unreadable", t)
+            AppLog.warn("stored mine snapshot unreadable", t)
             null
         }
 

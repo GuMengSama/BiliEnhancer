@@ -2,12 +2,13 @@ package io.github.bilienhancer.core
 
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONException
 import org.json.JSONObject
 
 /**
  * [host] is the running Bilibili's versionCode, null when unknown, and then every rule applies. [counts] collects what the
- * rules count through [Blocked] whenever their result reaches the host.
+ * rules count through [Blocked] whenever their result reaches the host. [sink] gets told which rule failed at what.
  */
 class Router(
     features: List<Feature>,
@@ -15,16 +16,25 @@ class Router(
     private val log: Logger,
     host: Long? = null,
     private val counts: BlockCounts = BlockCounts(),
+    private val sink: DiagnosticSink = DiagnosticSink.NONE,
 ) {
-    private class Entry<R : Rule>(val feature: Feature, val rule: R)
+    /** What one rule did, for its [RuleReport]. */
+    private class Tracks {
+        val runs = AtomicLong()
+        val hits = AtomicLong()
+        val counted = AtomicLong()
+    }
 
-    private val applicable: Map<String, List<Rule>> =
-        features.associate { feature -> feature.key to feature.rules.filter { host == null || host in it.versions } }
+    /** [number] counts the rules of [feature] from 0. [prepared] marks the copy for one call of a rule whose prepare already counted as its run. */
+    private class Entry<out R : Rule>(val feature: Feature, val number: Int, val rule: R, val tracks: Tracks = Tracks(), val prepared: Boolean = false)
 
-    private val moss: Map<String, List<Entry<Rule.Moss>>> = index(features, applicable) { it.rpc }
-    private val rest: Map<String, List<Entry<Rule.Rest>>> = index(features, applicable) { it.path }
-    private val kx: Map<String, List<Entry<Rule.Kx>>> = index(features, applicable) { it.serialName }
-    private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(features, applicable) { it.target }
+    private val applicable: Map<String, List<Entry<Rule>>> =
+        features.associate { feature -> feature.key to feature.rules.mapIndexedNotNull { i, rule -> if (host == null || host in rule.versions) Entry(feature, i, rule) else null } }
+
+    private val moss: Map<String, List<Entry<Rule.Moss>>> = index(applicable) { it.rpc }
+    private val rest: Map<String, List<Entry<Rule.Rest>>> = index(applicable) { it.path }
+    private val kx: Map<String, List<Entry<Rule.Kx>>> = index(applicable) { it.serialName }
+    private val method: Map<MethodRef, List<Entry<Rule.Method>>> = index(applicable) { it.target }
 
     val tracing: Boolean get() = traceOn
 
@@ -37,14 +47,14 @@ class Router(
             try {
                 entry.rule.found?.invoke(located)
             } catch (t: Throwable) {
-                fail(entry.feature.key, t)
+                fail(entry, EventCode.RULE_LOCATED_THROWN, t)
             }
         }
     }
 
     private val featureList = features
     private val seen = ConcurrentHashMap.newKeySet<String>()
-    private val failures = ConcurrentHashMap<String, String>()
+    private val failures = ConcurrentHashMap<String, Thrown>()
     private val traced = ConcurrentHashMap.newKeySet<String>()
 
     /** Called once for each feature that fails, on the thread it failed on. */
@@ -93,13 +103,14 @@ class Router(
         val accepted = entries.mapNotNull { entry ->
             val prepare = entry.rule.prepare ?: return@mapNotNull entry
             if (!usable(entry)) return@mapNotNull null
+            entry.tracks.runs.incrementAndGet()
             try {
                 val exchange = prepare(outgoing) ?: return@mapNotNull null
                 outgoing = exchange.request
                 exchange.recover?.let { recoveries.add(entry to it) }
-                exchange.edit?.let { Entry(entry.feature, entry.rule.copy(edit = it)) } ?: entry
+                Entry(entry.feature, entry.number, exchange.edit?.let { entry.rule.copy(edit = it) } ?: entry.rule, entry.tracks, prepared = true)
             } catch (failure: Throwable) {
-                fail(entry.feature.key, failure)
+                fail(entry, EventCode.RULE_PREPARE_THROWN, failure)
                 null
             }
         }
@@ -112,7 +123,7 @@ class Router(
         return try {
             recover(code)
         } catch (failure: Throwable) {
-            fail(entry.feature.key, failure)
+            fail(entry, EventCode.RULE_THROWN, failure)
             null
         }
     }
@@ -139,10 +150,11 @@ class Router(
         var broken = false
         val counted = LongArray(entries.size)
         entries.forEachIndexed { i, entry ->
+            entry.tracks.runs.incrementAndGet()
             try {
                 counted[i] = Blocked.tally { entry.rule.edit(target) }.second
             } catch (t: Throwable) {
-                fail(entry.feature.key, t)
+                fail(entry, EventCode.RULE_THROWN, t)
                 broken = true
             }
         }
@@ -171,8 +183,11 @@ class Router(
         var transforms: MutableList<Pair<Entry<Rule.Method>, Pair<Outcome.Transform, Long>>>? = null
         for (entry in entries) {
             if (!usable(entry)) continue
+            entry.tracks.runs.incrementAndGet()
+            var stage = EventCode.RULE_THROWN
             try {
                 val (outcome, counted) = Blocked.tally { entry.rule.decide(current) }
+                stage = EventCode.RULE_REJECTED
                 if (transforms != null && outcome !is Outcome.Transform && outcome != Outcome.Watched) continue
                 when (outcome) {
                     Outcome.Proceed -> continue
@@ -200,18 +215,17 @@ class Router(
                     is Outcome.After -> {
                         check(!rewritten) { "cannot mix Outcome.After after Outcome.Rewrite" }
                         hit(entry, counted)
-                        val key = entry.feature.key
                         return Outcome.After {
                             try {
-                                counts.add(key, Blocked.tally(outcome.action).second)
+                                count(entry, Blocked.tally(outcome.action).second)
                             } catch (t: Throwable) {
-                                fail(key, t)
+                                fail(entry, EventCode.RULE_ACTION_THROWN, t)
                             }
                         }
                     }
                 }
             } catch (t: Throwable) {
-                fail(entry.feature.key, t)
+                fail(entry, stage, t)
             }
         }
         if (transforms != null) {
@@ -221,16 +235,19 @@ class Router(
         return if (rewritten) Outcome.Rewrite(current.args) else Outcome.Proceed
     }
 
-    private fun transformed(entry: Entry<Rule.Method>, transform: Pair<Outcome.Transform, Long>, returnType: Class<*>, value: Any?): Any? =
-        try {
+    private fun transformed(entry: Entry<Rule.Method>, transform: Pair<Outcome.Transform, Long>, returnType: Class<*>, value: Any?): Any? {
+        var stage = EventCode.RULE_THROWN
+        return try {
             val (result, counted) = Blocked.tally { transform.first.result(value) }
+            stage = EventCode.RULE_REJECTED
             check(fits(result, returnType)) { "invalid transformed return type" }
             if (result !== value) hit(entry, transform.second + counted) else if (counted > 0) hit(entry, counted)
             result
         } catch (failure: Throwable) {
-            fail(entry.feature.key, failure)
+            fail(entry, stage, failure)
             value
         }
+    }
 
     /** With trace on, logs [route] the first time it shows up since trace was turned on. */
     fun trace(kind: AdapterKind, route: String, mode: String, bytes: Int? = null, phase: String = "") {
@@ -247,8 +264,8 @@ class Router(
 
     private fun statusOf(feature: Feature, points: Map<String, PointStatus>, elsewhere: Long): HookStatus {
         if (!config.isEnabled(feature.key)) return HookStatus.Off
-        failures[feature.key]?.let { return HookStatus.Failed(it) }
-        val rules = applicable.getValue(feature.key)
+        failures[feature.key]?.let { return HookStatus.Failed(it.error) }
+        val rules = applicable.getValue(feature.key).map { it.rule }
         if (rules.isEmpty() && feature.rules.isNotEmpty()) return HookStatus.NotApplicable
         // Trace has no rules: it logs what the route adapters see, so it works while one of them does.
         val all = if (feature.key == Features.TRACE) ROUTE_ADAPTERS else rules.map { it.point }.distinct()
@@ -258,6 +275,29 @@ class Router(
         if (unhooked.isNotEmpty()) return HookStatus.Unhooked(unhooked)
         return HookStatus.Active(counts[feature.key] + elsewhere)
     }
+
+    /** What each rule of the features that are on did in this process, or why it cannot run. */
+    fun ruleReports(points: Map<String, PointStatus>): List<RuleReport> = featureList.filter { config.isEnabled(it.key) }.flatMap { feature ->
+        val entries = applicable.getValue(feature.key)
+        feature.rules.mapIndexed { i, rule ->
+            val entry = entries.firstOrNull { it.rule === rule }
+            val needs = rule.needs
+            val idle = when {
+                entry == null -> "version"
+                needs != null && !live(needs) -> "needs $needs"
+                points[rule.point]?.isInstalled != true -> "unhooked"
+                else -> ""
+            }
+            val tracks = entry?.tracks
+            RuleReport(
+                feature.key, i, "${rule.kind.id} ${rule.route}", tracks?.runs?.get() ?: 0,
+                (tracks?.hits?.get() ?: 0).takeIf { rule is Rule.Method }, tracks?.counted?.get() ?: 0, idle,
+            )
+        }
+    }
+
+    /** What the features that failed in this process threw, oldest first. */
+    val thrown: List<Thrown> get() = failures.values.sortedBy { it.at }
 
     private fun refresh() {
         val trace = config.isEnabled(Features.TRACE)
@@ -277,12 +317,13 @@ class Router(
         var current = value
         for (entry in entries) {
             if (!usable(entry)) continue
+            if (!entry.prepared) entry.tracks.runs.incrementAndGet()
             try {
                 val (edited, counted) = Blocked.tally { edit(entry.rule, current) }
                 current = edited
                 hit(entry, counted)
             } catch (t: Throwable) {
-                fail(entry.feature.key, t)
+                fail(entry, EventCode.RULE_THROWN, t)
             }
         }
         return current
@@ -297,10 +338,17 @@ class Router(
     }
 
     /** For host-side work outside a hook call, such as a tick or a draw: fails [key] once, logs it, and turns it off in place. */
-    fun fail(key: String, error: Throwable) {
-        val what = "${error.javaClass.simpleName}: ${error.message}"
-        if (failures.putIfAbsent(key, what) == null) {
-            log.error("feature $key failed, original value passed on: $what", error)
+    fun fail(key: String, error: Throwable) = fail(EventCode.FEATURE_THROWN, EventSource(key), key, error)
+
+    private fun fail(entry: Entry<*>, code: EventCode, error: Throwable) =
+        fail(code, EventSource(entry.feature.key, entry.number, entry.rule.point), entry.feature.key, error)
+
+    private fun fail(code: EventCode, source: EventSource, key: String, error: Throwable) {
+        if (failures.containsKey(key)) return
+        val thrown = Thrown.feature(key, error, config::redact)
+        if (failures.putIfAbsent(key, thrown) == null) {
+            sink.emit(code, source, error)
+            log.error("feature $key failed, original value passed on: ${thrown.error}", error)
             onFail()
         }
     }
@@ -311,7 +359,13 @@ class Router(
     private fun hit(entry: Entry<*>, counted: Long) {
         val key = entry.feature.key
         if (seen.add(key)) log.info("hit feature=$key route=${entry.rule.route}")
-        counts.add(key, counted)
+        entry.tracks.hits.incrementAndGet()
+        count(entry, counted)
+    }
+
+    private fun count(entry: Entry<*>, counted: Long) {
+        entry.tracks.counted.addAndGet(counted)
+        counts.add(entry.feature.key, counted)
     }
 
     private fun checkRewrite(args: List<Any?>, params: List<Class<*>>) {
@@ -331,13 +385,8 @@ class Router(
     private companion object {
         val ROUTE_ADAPTERS = AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id }
 
-        inline fun <reified R : Rule, K> index(
-            features: List<Feature>,
-            applicable: Map<String, List<Rule>>,
-            route: (R) -> K,
-        ): Map<K, List<Entry<R>>> =
-            features
-                .flatMap { feature -> applicable.getValue(feature.key).filterIsInstance<R>().map { Entry(feature, it) } }
-                .groupBy { route(it.rule) }
+        @Suppress("UNCHECKED_CAST")
+        inline fun <reified R : Rule, K> index(applicable: Map<String, List<Entry<Rule>>>, route: (R) -> K): Map<K, List<Entry<R>>> =
+            applicable.values.flatMap { entries -> entries.filter { it.rule is R } as List<Entry<R>> }.groupBy { route(it.rule) }
     }
 }

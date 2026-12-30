@@ -4,12 +4,44 @@ data class PointReport(val id: String, val status: PointStatus, val calls: Long)
 
 data class FeatureReport(val key: String, val status: HookStatus)
 
-/** What does not work in another [process] of the host than the one that reports: the broken features, and the points they miss. */
-data class ProcessFaults(val process: String, val points: List<PointReport>, val features: List<FeatureReport>)
+/**
+ * What rule [number] of [feature], counted from 0 as the feature lists them, did in this process: how often it ran, how
+ * often it changed or answered the call, and what it counted through [Blocked]. [hits] is null for a rule that edits data,
+ * which does not say whether it changed any. [idle] says why the rule cannot run now, empty when it can.
+ */
+data class RuleReport(val feature: String, val number: Int, val route: String, val runs: Long, val hits: Long?, val counted: Long, val idle: String = "")
+
+/**
+ * What another [process] of the host than the one that reports has to say: the broken features, the points they miss, what
+ * threw, and what its rules did. [run] is its [Origin.run]. That, when it [started], and the [module], [config] and settings [revision]
+ * it runs with are null when the report does not say.
+ */
+data class ProcessFaults(
+    val process: String,
+    val points: List<PointReport>,
+    val features: List<FeatureReport>,
+    val thrown: List<Thrown> = emptyList(),
+    val rules: List<RuleReport> = emptyList(),
+    val events: List<EventRecord> = emptyList(),
+    val run: String? = null,
+    val branches: List<Branch> = emptyList(),
+    val moments: List<Moment> = emptyList(),
+    val started: Long? = null,
+    val module: String? = null,
+    val config: String? = null,
+    val revision: String? = null,
+)
 
 /**
  * [started] is when the host process started, in epoch milliseconds, and [startedWith] the [restartStamps] it started with.
- * Each is null when the report does not say.
+ * [module] is the module's version and commit that Bilibili runs, which is older than the module app's until Bilibili
+ * restarts after an update. [thrown] holds the errors that switched something off in this run.
+ *
+ * What is null was not reported, as by an older module, and never stands for zero: [origin], the [revision] of the settings
+ * the host has read, the start [step] it finished last, how the run ended ([exit], for a past run), and whether it answered without
+ * scanning ([readOnly]). [branches] and [moments] are what a [BranchLog] kept.
+ *
+ * [omitted] counts what did not fit, by [DiagnosticsCodec] kind, null when only that something is missing is known.
  */
 data class Diagnostics(
     val process: String,
@@ -22,113 +54,102 @@ data class Diagnostics(
     val started: Long? = null,
     val startedWith: Map<String, String>? = null,
     val elsewhere: List<ProcessFaults> = emptyList(),
-)
+    val module: String? = null,
+    val rules: List<RuleReport> = emptyList(),
+    val thrown: List<Thrown> = emptyList(),
+    val origin: Origin? = null,
+    val revision: String? = null,
+    val step: String? = null,
+    val exit: RunExit? = null,
+    val readOnly: Boolean = false,
+    val events: List<EventRecord> = emptyList(),
+    val timings: List<Timing> = emptyList(),
+    val branches: List<Branch> = emptyList(),
+    val moments: List<Moment> = emptyList(),
+    val omitted: Map<String, Int?> = emptyMap(),
+) {
+    /** Errors that kept a part of the module from starting in this run. */
+    val failedStarts: List<Thrown> get() = thrown.filter { it.isStart && it.at >= (started ?: 0) }
 
-/**
- * One line per fact, tab separated, `%`, tab, CR and LF percent-escaped. The points and features after a `process` line are
- * the [ProcessFaults] of that process. [decode] treats its input as untrusted.
- */
-object DiagnosticsCodec {
-    const val HEADER = "bilienhancer-diag/3"
-    const val MAX_LINES = 512
-    const val MAX_LINE_LENGTH = 4096
-    const val MAX_FIELD_LENGTH = 1024
+    /** Whether something in this run went wrong that a later run without it must not cover up. */
+    val hasFault: Boolean
+        get() = thrown.isNotEmpty() || (exit as? RunExit.Known)?.reason?.isCrash == true || elsewhere.any { it.thrown.isNotEmpty() } ||
+            (features + elsewhere.flatMap { it.features }).any { it.status is HookStatus.Failed || it.status is HookStatus.Unhooked } ||
+            events.any { it.code.level == Level.ERROR && it.recovered == null }
 
-    fun encode(diagnostics: Diagnostics): List<String> = buildList {
-        add(HEADER)
-        add(Fields.line("info", "process", diagnostics.process))
-        add(Fields.line("info", "host", diagnostics.host.orEmpty()))
-        add(Fields.line("info", "apk", diagnostics.apk.orEmpty()))
-        add(Fields.line("info", "config", diagnostics.config))
-        add(Fields.line("info", "answers", diagnostics.answers.orEmpty()))
-        add(Fields.line("info", "started", diagnostics.started?.toString().orEmpty()))
-        for ((key, stamp) in diagnostics.startedWith.orEmpty()) add(Fields.line("startedwith", key, stamp))
-        addPointsAndFeatures(diagnostics.points, diagnostics.features)
-        for (other in diagnostics.elsewhere) {
-            add(Fields.line("process", other.process))
-            addPointsAndFeatures(other.points, other.features)
-        }
-    }
+    /** The same with nothing in its texts that may identify someone, as a report of an older module can still hold. */
+    fun redacted(): Diagnostics = copy(
+        process = Redact.name(process),
+        host = host?.let(::plain),
+        apk = null,
+        config = Redact.shared(config),
+        answers = null,
+        points = points.map { it.redacted() },
+        features = features.map { it.redacted() },
+        elsewhere = elsewhere.map { it.redacted() },
+        module = module?.let(::plain),
+        rules = rules.map { it.redacted() },
+        thrown = thrown.map { it.checked(Redact::shared) },
+        origin = origin?.let { it.copy(run = Redact.name(it.run), report = Redact.name(it.report)) },
+        revision = revision?.let(Redact::name),
+        step = step?.let(Redact::shared),
+        events = events.map { it.redacted() },
+        timings = timings.map { it.copy(point = it.point?.let(Redact::name)) },
+        branches = branches.map { it.redacted() },
+        moments = moments.map { it.redacted() },
+        omitted = omitted.mapKeys { Redact.name(it.key) },
+    )
 
-    private fun MutableList<String>.addPointsAndFeatures(points: List<PointReport>, features: List<FeatureReport>) {
-        for (p in points) {
-            val (state, reason, by) = when (val s = p.status) {
-                PointStatus.Pending -> Triple("pending", "", "")
-                is PointStatus.NotFound -> Triple("notfound", s.reason, if (s.scanned) Locator.FINGERPRINT.name else "")
-                is PointStatus.InstallFailed -> Triple("installfailed", s.reason, s.by.name)
-                is PointStatus.Installed -> Triple("installed", "", s.by.name)
-            }
-            add(Fields.line("point", p.id, state, reason, p.calls.toString(), by))
-        }
-        for (f in features) {
-            val (state, detail) = when (val s = f.status) {
-                HookStatus.Off -> "off" to ""
-                is HookStatus.Active -> "active" to s.blocked.toString()
-                is HookStatus.Unhooked -> "unhooked" to s.points.joinToString(" ")
-                is HookStatus.Failed -> "failed" to s.error
-                HookStatus.NotApplicable -> "notapplicable" to ""
-            }
-            add(Fields.line("feature", f.key, state, detail))
-        }
-    }
+    private fun ProcessFaults.redacted() = copy(
+        process = Redact.name(process),
+        points = points.map { it.redacted() },
+        features = features.map { it.redacted() },
+        thrown = thrown.map { it.checked(Redact::shared) },
+        rules = rules.map { it.redacted() },
+        events = events.map { it.redacted() },
+        run = run?.let(Redact::name),
+        branches = branches.map { it.redacted() },
+        moments = moments.map { it.redacted() },
+        module = module?.let(::plain),
+        config = config?.let(Redact::shared),
+        revision = revision?.let(Redact::name),
+    )
 
-    fun decode(lines: List<String?>?): Diagnostics? {
-        if (lines == null || lines.firstOrNull() != HEADER) return null
-        var process = ""
-        var host: String? = null
-        var apk: String? = null
-        var config = ""
-        var answers: String? = null
-        var started: Long? = null
-        val startedWith = LinkedHashMap<String, String>()
-        val ownPoints = ArrayList<PointReport>()
-        val ownFeatures = ArrayList<FeatureReport>()
-        var points = ownPoints
-        var features = ownFeatures
-        val elsewhere = ArrayList<ProcessFaults>()
-        for (raw in lines.asSequence().drop(1).take(MAX_LINES)) {
-            if (raw == null || raw.length > MAX_LINE_LENGTH) continue
-            val p = Fields.split(raw, MAX_FIELD_LENGTH)
-            when (p[0]) {
-                "info" -> if (p.size == 3) when (p[1]) {
-                    "process" -> process = p[2]
-                    "host" -> host = p[2].ifEmpty { null }
-                    "apk" -> apk = p[2].ifEmpty { null }
-                    "config" -> config = p[2]
-                    "answers" -> answers = p[2].ifEmpty { null }
-                    "started" -> started = p[2].toLongOrNull()
-                }
-                "startedwith" -> if (p.size == 3) startedWith[p[1]] = p[2]
-                "process" -> if (p.size == 2) {
-                    points = ArrayList()
-                    features = ArrayList()
-                    elsewhere.add(ProcessFaults(p[1], points, features))
-                }
-                "point" -> if (p.size == 6) {
-                    val calls = p[4].toLongOrNull() ?: continue
-                    val by = Locator.entries.firstOrNull { it.name == p[5] }
-                    val status = when (p[2]) {
-                        "pending" -> PointStatus.Pending
-                        "notfound" -> PointStatus.NotFound(p[3], scanned = by == Locator.FINGERPRINT)
-                        "installfailed" -> PointStatus.InstallFailed(p[3], by ?: continue)
-                        "installed" -> PointStatus.Installed(by ?: continue)
-                        else -> continue
-                    }
-                    points.add(PointReport(p[1], status, calls))
-                }
-                "feature" -> if (p.size == 4) {
-                    val status = when (p[2]) {
-                        "off" -> HookStatus.Off
-                        "active" -> HookStatus.Active(p[3].toLongOrNull() ?: continue)
-                        "unhooked" -> HookStatus.Unhooked(p[3].split(' ').filter { it.isNotEmpty() })
-                        "failed" -> HookStatus.Failed(p[3])
-                        "notapplicable" -> HookStatus.NotApplicable
-                        else -> continue
-                    }
-                    features.add(FeatureReport(p[1], status))
-                }
-            }
-        }
-        return Diagnostics(process, host, apk, config, answers, ownPoints, ownFeatures, started, startedWith.ifEmpty { null }, elsewhere)
+    /** A version is letters, digits and a few signs. Anything else did not come from a package. */
+    private fun plain(version: String) = version.takeIf { VERSION.matches(it) } ?: "***"
+
+    private fun RuleReport.redacted() = copy(feature = Redact.name(feature), route = Redact.shared(route), idle = Redact.shared(idle))
+
+    private fun Branch.redacted() = copy(feature = Redact.name(feature))
+
+    private fun Moment.redacted() = copy(feature = Redact.name(feature))
+
+    private fun PointReport.redacted() = PointReport(
+        Redact.name(id),
+        when (status) {
+            is PointStatus.NotFound -> status.copy(reason = Redact.shared(status.reason))
+            is PointStatus.InstallFailed -> status.copy(reason = Redact.shared(status.reason))
+            is PointStatus.Installed, PointStatus.Pending -> status
+        },
+        calls,
+    )
+
+    private fun FeatureReport.redacted() = FeatureReport(
+        Redact.name(key),
+        when (status) {
+            is HookStatus.Failed -> HookStatus.Failed(Redact.shared(status.error))
+            is HookStatus.Unhooked -> HookStatus.Unhooked(status.points.map(Redact::name))
+            else -> status
+        },
+    )
+
+    companion object {
+        /** The [step] of a run whose start is over and had no fault. */
+        const val READY = "ready"
+
+        private val VERSION = Regex("[\\w.() +-]{1,60}")
     }
 }
+
+/** The same with nothing in its texts that may identify someone. */
+internal fun EventRecord.redacted() = copy(source = source.copy(feature = source.feature?.let(Redact::name), point = source.point?.let(Redact::name)), error = error?.checked(Redact::shared))

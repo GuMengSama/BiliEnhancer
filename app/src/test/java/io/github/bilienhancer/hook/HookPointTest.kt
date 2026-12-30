@@ -1,5 +1,8 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.EventLog
+import io.github.bilienhancer.core.EventSource
 import io.github.bilienhancer.core.Location
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.Locator
@@ -150,5 +153,38 @@ class HookPointTest {
         )
         assertTrue(xposed.hooks.isEmpty())
         assertEquals(1, log.warns.size)
+    }
+
+    @Test
+    fun eachStageThatFailsIsToldAndEndsWhenThePointIsInstalled() {
+        val events = EventLog({ 0 })
+        point.sink = events
+        point.failure = HookMissing("class a.B")
+        point.scan(testLoader)
+        point.failure = null
+        point.bindFails = IllegalStateException("no field")
+        point.scan(testLoader)
+        point.bindFails = null
+        xposed.refuseHooks = true
+        point.scan(testLoader)
+        assertEquals(listOf(EventCode.POINT_NOT_FOUND, EventCode.BIND_FAILED, EventCode.HOOK_INSTALL_FAILED), events.records().map { it.code })
+        assertEquals(listOf(null), events.records().map { it.recovered }.distinct())
+        xposed.refuseHooks = false
+        point.scan(testLoader)
+        assertEquals(listOf(0L), events.records().map { it.recovered }.distinct())
+        assertEquals(EventSource(point = "probe"), events.records().map { it.source }.distinct().single())
+    }
+
+    @Test
+    fun anErrorOfTheHostsOwnMethodIsNoFailureOfTheModule() {
+        val events = EventLog({ 0 })
+        val failing = object : HookPoint("host", xposed, log) {
+            override fun find(classLoader: ClassLoader) = Target::class.java.getMethod("run")
+            override fun intercept(chain: XposedInterface.Chain): Any? = throw IllegalStateException("the host's")
+        }
+        failing.sink = events
+        failing.scan(testLoader)
+        runCatching { xposed.call(run, Target()) }
+        assertEquals(emptyList<EventCode>(), events.records().map { it.code })
     }
 }

@@ -1,10 +1,5 @@
 package io.github.bilienhancer.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -83,7 +78,9 @@ internal fun StatusPage(
     link: Link,
     report: StoredReport?,
     rescan: Rescan,
+    exporting: Boolean,
     onBack: () -> Unit,
+    onExportLog: () -> Unit,
     onRescan: () -> Unit,
     onSimulateRename: (pointId: String, on: Boolean) -> Unit,
 ) {
@@ -104,11 +101,12 @@ internal fun StatusPage(
             item("actions") {
                 Row(Modifier.padding(start = Spacing.GUTTER.dp, top = Spacing.GUTTER.dp, end = Spacing.GUTTER.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
                     PageButton(
-                        stringResource(R.string.copy_report),
+                        stringResource(R.string.log_export),
                         Modifier.weight(1f),
                         ButtonDefaults.textButtonColors(color = CardDefaults.defaultColors().color, textColor = MiuixTheme.colorScheme.onSurface),
-                        enabled = report != null,
-                    ) { report?.let { copy(context, DiagnosticsText.report(context, link, it)) } }
+                        !exporting,
+                        onExportLog,
+                    )
                     PageButton(stringResource(R.string.rescan_action), Modifier.weight(1f), ButtonDefaults.textButtonColorsPrimary(), link is Link.Connected, onRescan)
                 }
             }
@@ -128,7 +126,14 @@ internal fun StatusPage(
             }
             item("diag-title") { SectionTitle(stringResource(R.string.diag_title)) }
             item("diag") {
-                SpecCard(Modifier.padding(horizontal = Spacing.GUTTER.dp), stringResource(R.string.diag_process) to d.process, stringResource(R.string.diag_config) to d.config)
+                SpecCard(
+                    Modifier.padding(horizontal = Spacing.GUTTER.dp),
+                    *listOfNotNull(
+                        stringResource(R.string.diag_process) to d.process,
+                        stringResource(R.string.diag_config) to d.config,
+                        d.failedStarts.takeIf { it.isNotEmpty() }?.let { failed -> stringResource(R.string.diag_start_failed) to failed.joinToString("\n") { it.error } },
+                    ).toTypedArray(),
+                )
             }
             if (BuildConfig.DEBUG && points.isNotEmpty()) {
                 item("debug-title") { SectionTitle(stringResource(R.string.debug_title)) }
@@ -357,10 +362,4 @@ private fun PointsCard(points: List<PointReport>) {
             }
         }
     }
-}
-
-private fun copy(context: Context, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_name), text))
-    // Android 13 and later confirm a copy themselves.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, R.string.report_copied, Toast.LENGTH_SHORT).show()
 }

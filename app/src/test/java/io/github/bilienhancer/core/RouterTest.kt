@@ -427,4 +427,70 @@ class RouterTest {
         assertTrue(ran)
         assertEquals(HookStatus.Active(5), r.featureStatuses(installedPoints(ref), mapOf("skip" to 4L)).single().status)
     }
+
+    @Test
+    fun aRuleReportTellsARuleThatNeverRanFromOneThatFoundNothing() {
+        val feature = Feature(
+            "f", "t", category = Category.HOME, defaultOn = true, tally = Tally.ITEMS,
+            rules = listOf(
+                Rule.Moss("pkg.Svc/Rpc") { it.also { Blocked.add(2) } },
+                Rule.Moss("pkg.Svc/Rpc", prepare = { null }) { it },
+                Rule.Moss("pkg.Svc/Rpc", prepare = { Exchange(it) }) { it.also { Blocked.add(1) } },
+                Rule.Rest("/never") { it },
+                Rule.Method(plainRef) { if (it.args.single() == "hit") Outcome.Return("x") else Outcome.Proceed },
+                Rule.Method(extraRef, needs = "upper") { Outcome.Proceed },
+                Rule.Method(oldRef, versions = Versions(until = V2)) { Outcome.Proceed },
+                Rule.Method(movedRef) { Outcome.Proceed },
+            ),
+        )
+        val features = listOf(feature, upper)
+        val router = Router(features, Config(features), log, V2)
+        val call = checkNotNull(router.prepareMoss("pkg.Svc/Rpc", byteArrayOf(0)))
+        repeat(2) { call.reply(byteArrayOf(0)) }
+        listOf("miss", "hit", "miss").forEach { router.decide(plainRef, call(it)) }
+        val reports = router.ruleReports(installed + installedPoints(extraRef))
+        assertEquals("a feature that is off has none", setOf("f"), reports.mapTo(HashSet()) { it.feature })
+        assertEquals(
+            listOf("0 moss pkg.Svc/Rpc 2 null 4 ", "1 moss pkg.Svc/Rpc 1 null 0 ", "2 moss pkg.Svc/Rpc 1 null 2 ", "3 rest /never 0 null 0 ",
+                "4 method c.D.m 3 1 0 ", "5 method c.D.extra 0 0 0 needs upper", "6 method c.D.old 0 0 0 version", "7 method c.D.moved 0 0 0 unhooked"),
+            reports.map { "${it.number} ${it.route} ${it.runs} ${it.hits} ${it.counted} ${it.idle}" },
+        )
+    }
+
+    @Test
+    fun aFailedFeatureKeepsWhereItThrewButNotForWhom() {
+        val router = methodRouter(plainRef) { throw IllegalStateException("no card for BV1xx411c7mD", RuntimeException("mid=42")) }
+        router.decide(plainRef, call())
+        val thrown = router.thrown.single()
+        assertEquals("feature f" to "IllegalStateException: no card for ***", thrown.where to thrown.error)
+        assertTrue(thrown.frames.first(), thrown.frames.first().startsWith("at ") && "RouterTest" in thrown.frames.first())
+        assertTrue(thrown.frames.toString(), "Caused by: java.lang.RuntimeException: mid=***" in thrown.frames)
+        assertEquals(HookStatus.Failed(thrown.error), router.featureStatuses(installed).single().status)
+    }
+
+    /** The code and the source of the one event that a call of [ref] through a feature with [rule] makes. */
+    private fun eventOf(ref: MethodRef, vararg args: Any?, rule: Rule.Method): Pair<EventCode, EventSource> {
+        val feature = Feature("f", "t", "s", Category.HOME, true, listOf(Rule.Method(extraRef) { Outcome.Proceed }, rule))
+        val events = EventLog({ 0 })
+        val router = Router(listOf(feature), Config(listOf(feature)), log, sink = events)
+        router.found(ref, String::class.java.getMethod("trim"))
+        when (val outcome = router.decide(ref, Call(args.toList(), String::class.java, args.map { String::class.java }))) {
+            is Outcome.Transform -> assertEquals("the host's own value stays", "host", outcome.result("host"))
+            is Outcome.After -> outcome.action()
+            else -> assertEquals(Outcome.Proceed, outcome)
+        }
+        assertFalse(router.live("f"))
+        return events.records().single().let { it.code to it.source }
+    }
+
+    @Test
+    fun aFailureSaysWhichRuleItWasAndAtWhat() {
+        val source = EventSource("f", 1, plainRef.id)
+        assertEquals(EventCode.RULE_LOCATED_THROWN to source, eventOf(plainRef, rule = Rule.Method(plainRef, found = { error("unusable") }) { Outcome.Proceed }))
+        assertEquals(EventCode.RULE_THROWN to source, eventOf(plainRef, rule = Rule.Method(plainRef) { error("boom") }))
+        assertEquals(EventCode.RULE_REJECTED to source, eventOf(plainRef, rule = Rule.Method(plainRef) { Outcome.Return(3) }))
+        assertEquals(EventCode.RULE_THROWN to source, eventOf(plainRef, rule = Rule.Method(plainRef) { Outcome.Transform { error("boom") } }))
+        assertEquals(EventCode.RULE_REJECTED to source, eventOf(plainRef, rule = Rule.Method(plainRef) { Outcome.Transform { 3 } }))
+        assertEquals(EventCode.RULE_ACTION_THROWN to source, eventOf(plainRef, rule = Rule.Method(plainRef) { Outcome.After { error("boom") } }))
+    }
 }

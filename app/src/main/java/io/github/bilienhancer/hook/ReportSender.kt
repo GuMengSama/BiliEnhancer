@@ -5,27 +5,31 @@ import android.content.Context
 import android.os.Bundle
 import androidx.core.net.toUri
 import io.github.bilienhancer.core.Contract
-import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.DiagnosticsCodec
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.Receipt
 
 class ReportSender(private val log: Logger, private val context: () -> Context?) {
     @Volatile private var host: String? = null
 
-    /** Whether the module app got it. */
-    fun send(diagnostics: Diagnostics): Boolean {
+    /** Hands over a report that is [DiagnosticsCodec.encode]d, by [method], and says what became of report [id]. */
+    fun send(id: String?, lines: List<String>, method: String = Contract.METHOD_PUBLISH): Receipt {
         val app = context()
         if (app == null) {
             log.warn("report: the host has no application yet")
-            return false
+            return Receipt.UNCONFIRMED
         }
         return try {
-            val extras = Bundle().apply { putStringArrayList(Contract.EXTRA_LINES, ArrayList(DiagnosticsCodec.encode(diagnostics))) }
-            app.contentResolver.call("content://${Contract.REPORT_AUTHORITY}".toUri(), Contract.METHOD_PUBLISH, null, extras)
-            true
+            val extras = Bundle().apply {
+                putStringArrayList(Contract.EXTRA_LINES, ArrayList(lines))
+                putString(Contract.EXTRA_REPORT_ID, id)
+            }
+            val reply = app.contentResolver.call("content://${Contract.REPORT_AUTHORITY}".toUri(), method, null, extras)
+            Receipt.of(id, reply?.getString(Contract.EXTRA_REPORT_ID), reply?.getString(Contract.EXTRA_OUTCOME))
+                .also { if (it != Receipt.STORED) log.warn("report: not confirmed as stored: $it") }
         } catch (t: Throwable) {
             log.warn("report: could not reach ${Contract.MODULE_PACKAGE}", t)
-            false
+            Receipt.UNCONFIRMED
         }
     }
 

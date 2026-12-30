@@ -7,13 +7,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Keeps [counts] across restarts in the host's data dir. Each process writes only its own file, so the main and web
- * processes never write the same one; [others] reads what the other processes saved.
+ * processes never write the same one; [others] reads what the other processes saved. [saved] runs after each save.
  */
 class BlockFile(
     private val dir: File,
     process: String,
     private val counts: BlockCounts,
     private val log: Logger,
+    private val saved: () -> Unit = {},
     private val schedule: (delayMs: Long, Runnable) -> Unit,
 ) {
     private val own = File(dir, "$PREFIX$process")
@@ -22,13 +23,13 @@ class BlockFile(
     /** Reads the saved counts off the calling thread, then saves a while after each change. Unreadable, it never saves. */
     fun start() {
         schedule(0) {
-            val saved = try {
+            val before = try {
                 read(own)
             } catch (t: Throwable) {
                 log.warn("counts: cannot read $own, not saving this run", t)
                 return@schedule
             }
-            counts.restore(saved)
+            counts.restore(before)
             counts.onAdd = ::changed
             changed()
         }
@@ -61,6 +62,7 @@ class BlockFile(
             val tmp = File(dir, "${own.name}.tmp")
             tmp.writeText(BlockCounts.encode(counts.snapshot()))
             check(tmp.renameTo(own)) { "cannot replace $own" }
+            saved()
         } catch (t: Throwable) {
             log.warn("counts: not saved", t)
         }

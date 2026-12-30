@@ -13,11 +13,11 @@ import java.util.concurrent.Future
 internal class SponsorLookups(
     private val executor: ExecutorService,
     private val clock: () -> Long,
-    private val download: (String, VideoPage) -> String,
+    private val download: (bvid: String, page: VideoPage, operation: Int) -> String,
 ) {
     class Data(val marks: Marks, val raw: List<RawSegment>)
     private class Video(val body: String, val rows: List<RawSegment>, val fetchedAt: Long)
-    private class Job {
+    private class Job(val operation: Int) {
         val result = CompletableFuture<Data>()
         var consumers = 0
         var task: Future<*>? = null
@@ -34,9 +34,10 @@ internal class SponsorLookups(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<VideoPage, Long>) = size > 32
     }
 
+    /** [operation] is what the notes call the lookup when this starts it. */
     @Synchronized
-    fun acquire(page: VideoPage): Lease {
-        val job = jobs[page] ?: Job().also { new ->
+    fun acquire(page: VideoPage, operation: Int = 0): Lease {
+        val job = jobs[page] ?: Job(operation).also { new ->
             jobs[page] = new
             new.task = executor.submit {
                 try {
@@ -83,7 +84,7 @@ internal class SponsorLookups(
         // Reuse sibling pages only on a positive match. An absent cid may just be lagging on this mirror.
         val video = cached?.takeIf { it.rows.any { row -> row.cid.isEmpty() || row.cid == cid } } ?: run {
             if (missing) return Data(Marks.NONE, emptyList())
-            val body = download(bvid, page)
+            val body = download(bvid, page, job.operation)
             Video(body, SponsorBlock.parseAll(body, bvid), clock())
         }
         val data = Data(

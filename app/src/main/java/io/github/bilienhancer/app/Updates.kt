@@ -3,7 +3,6 @@ package io.github.bilienhancer.app
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
-import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +29,6 @@ import androidx.lifecycle.withResumed
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.Apk
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Release
 import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.net.ReleaseHttp
@@ -114,7 +112,7 @@ class Updates(
                 val release = withContext(Dispatchers.IO) { fetch() }
                 if (release.isNewerThan(installed)) UpdateState.Found(release) else UpdateState.Latest
             } catch (e: IOException) {
-                Log.w(Contract.LOG_TAG, "update check failed", e)
+                AppLog.warn("update check failed", e)
                 UpdateState.Failed(e.message ?: e.javaClass.simpleName)
             }
             offering = state is UpdateState.Found
@@ -135,7 +133,7 @@ class Updates(
                 oneInstall.withLock { installer.install(apk).collect { install = InstallState.Running(it) } }
                 InstallState.None
             } catch (e: IOException) {
-                Log.w(Contract.LOG_TAG, "update not installed", e)
+                AppLog.warn("update not installed", e)
                 InstallState.Failed(e.message ?: e.javaClass.simpleName)
             }
             // A cancelled one can still fail by itself, and [install] may be about the next one by then.
@@ -218,7 +216,7 @@ internal fun UpdateDialog(updates: Updates) {
         try {
             context.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            Log.w(Contract.LOG_TAG, "no page to confirm the update", e)
+            AppLog.warn("no page to confirm the update", e)
             updates.onAskFailed(noInstaller)
         }
     }

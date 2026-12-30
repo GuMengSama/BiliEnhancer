@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -21,7 +20,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.MineIcons
 import io.github.bilienhancer.core.MineSnapshot
 import java.io.File
@@ -34,7 +32,6 @@ import top.yukonga.miuix.kmp.basic.Icon
  * every stored icon, so a composable that reads it draws again.
  */
 object MineIconStore {
-    private const val TAG = Contract.LOG_TAG
     private const val DIR = "mine_icons"
     private const val CACHE_BYTES = 8 * 1024 * 1024
     private val STORED_NAME = Regex("[0-9a-f]{64}")
@@ -49,7 +46,7 @@ object MineIconStore {
         try {
             writeTo(File(context.filesDir, DIR), key, bytes)
         } catch (t: Throwable) {
-            Log.w(TAG, "mine icon not stored", t)
+            AppLog.warn("mine icon not stored", t)
             return
         }
         // After the write, not before: a load that read the old file before it was replaced must fail its generation check.
@@ -65,7 +62,7 @@ object MineIconStore {
         try {
             pruneTo(File(context.filesDir, DIR), snapshot)
         } catch (t: Throwable) {
-            Log.w(TAG, "mine icons not pruned", t)
+            AppLog.warn("mine icons not pruned", t)
         }
     }
 
@@ -98,7 +95,7 @@ object MineIconStore {
         try {
             File(dir, MineIcons.fileName(key)).takeIf { it.isFile }?.readBytes()
         } catch (t: Throwable) {
-            Log.w(TAG, "stored mine icon unreadable", t)
+            AppLog.warn("stored mine icon unreadable", t)
             null
         }
 

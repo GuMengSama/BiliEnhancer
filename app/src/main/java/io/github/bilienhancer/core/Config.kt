@@ -32,9 +32,19 @@ class Config(private val features: List<Feature>) {
     @Volatile var startedWith: Map<String, String>? = null
         private set
 
+    /** The [Contract.KEY_CONFIG_REVISION] of the values last read, null when their writer left none. */
+    @Volatile var revision: String? = null
+        private set
+
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
     fun isEnabled(key: String): Boolean = key in enabled
+
+    /** [text], an error message, without what the person typed into the settings or what else identifies them. */
+    fun redact(text: String): String = Redact.message(text, settings.flatMap { it.secrets() })
+
+    /** Like [redact] at any length, for a log line. */
+    fun redactLine(text: String): String = Redact.text(text, settings.flatMap { it.secrets() })
 
     fun subscribe(listener: () -> Unit) {
         listeners.add(listener)
@@ -49,6 +59,7 @@ class Config(private val features: List<Feature>) {
         val next = features.filter { it.alwaysOn || flags.getBoolean(it.key, it.defaultOn) }.mapTo(HashSet()) { it.key }
         val reads = settings.map { read(it, flags) }
         source = origin
+        revision = Ids.parse(flags.getString(Contract.KEY_CONFIG_REVISION, null))
         if (startedWith == null) startedWith = restartStamps(features, flags)
         if (next == enabled && reads.none { it.changed }) return false
         reads.forEach { it.apply() }

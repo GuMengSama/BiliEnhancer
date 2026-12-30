@@ -1,5 +1,7 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Hedge
 import io.github.bilienhancer.core.HedgeAction
 import io.github.bilienhancer.core.Logger
@@ -7,6 +9,8 @@ import io.github.bilienhancer.core.Reply
 import io.github.bilienhancer.core.ServerRotation
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorBlock
+import io.github.bilienhancer.core.Thrown
+import io.github.bilienhancer.core.Trail
 import io.github.bilienhancer.core.VideoPage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -24,7 +28,7 @@ import java.util.concurrent.TimeUnit
 internal object SponsorFetch {
     private val default = SponsorFetcher()
 
-    fun get(bvid: String, page: VideoPage, log: Logger): String = default.get(bvid, page, log)
+    fun get(bvid: String, page: VideoPage, log: Logger, operation: Int): String = default.get(bvid, page, log, operation)
 
     fun usePrimary(bvid: String) = default.usePrimary(bvid)
 }
@@ -58,22 +62,25 @@ internal class SponsorFetcher(
      * The bucket entries for the requested video, or `[]` when the video is absent. Starts with the healthiest preferred server and hedges up to
      * [MAX_IN_FLIGHT] concurrent requests (up to [MAX_ATTEMPTS] servers on failures), putting failing servers into
      * exponential backoff and cancelling slower in-flight attempts once a winner decides. Throws the last error when
-     * all attempted servers fail.
+     * all attempted servers fail. Each failure is noted under [operation].
      */
-    fun get(bvid: String, page: VideoPage, log: Logger): String {
+    fun get(bvid: String, page: VideoPage, log: Logger, operation: Int = 0): String {
+        var retried = false
         if (needsPrimary(bvid, clock())) {
             // The mirrors may not have the submission yet, so they are asked only once the primary failed.
             try {
-                return race(listOf(primary), bvid, page, log)
+                return race(listOf(primary), bvid, page, log, operation, retried)
             } catch (e: InterruptedException) {
                 throw e
             } catch (_: Exception) {
+                retried = true
             }
         }
-        return race(rotation.order(clock()).take(MAX_ATTEMPTS), bvid, page, log)
+        return race(rotation.order(clock()).take(MAX_ATTEMPTS), bvid, page, log, operation, retried)
     }
 
-    private fun race(candidates: List<String>, bvid: String, page: VideoPage, log: Logger): String {
+    private fun race(candidates: List<String>, bvid: String, page: VideoPage, log: Logger, operation: Int, retried: Boolean): String {
+        var failed = retried
         val hedge = Hedge(candidates, maxInFlight = MAX_IN_FLIGHT)
         val replies = LinkedBlockingQueue<Pair<String, Reply>>()
         val active = HashMap<String, Attempt>()
@@ -92,6 +99,7 @@ internal class SponsorFetcher(
                     is HedgeAction.Done -> {
                         if (action.server != candidates.first()) log.info("sponsor: server ${action.server}")
                         rotation.worked(action.server, prefer = action.found)
+                        if (failed) Trail.note(Features.SPONSOR_SKIP, EventCode.SPONSOR_RECOVERED, operation = operation)
                         return action.body
                     }
                     is HedgeAction.Fail -> throw action.error
@@ -107,7 +115,9 @@ internal class SponsorFetcher(
                     when (outcome) {
                         is Reply.Failed -> {
                             rotation.failed(server, clock())
-                            log.info("sponsor: $server failed (${outcome.error.message})")
+                            failed = true
+                            Trail.note(Features.SPONSOR_SKIP, EventCode.SPONSOR_SERVER_FAILED, operation = operation)
+                            log.info("sponsor: $server failed (${Thrown.describe(outcome.error)})")
                         }
                         is Reply.Found, is Reply.NoMatch, Reply.Empty -> rotation.worked(server, prefer = false)
                     }

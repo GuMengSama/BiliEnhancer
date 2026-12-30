@@ -1,7 +1,5 @@
 package io.github.bilienhancer.app
 
-import android.util.Log
-import io.github.bilienhancer.core.Contract
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.query.BatchFindClassUsingStrings
 import org.luckypray.dexkit.query.BatchFindMethodUsingStrings
@@ -56,7 +54,7 @@ class FingerprintFinder(private val bridge: DexKitBridge, fingerprints: Map<Stri
         return try {
             run(groups)
         } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "locations: batch query failed, searching without it", t)
+            AppLog.warn("locations: batch query failed, searching without it", t)
             emptyMap()
         }
     }

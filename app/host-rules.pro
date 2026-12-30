@@ -1,5 +1,5 @@
 -keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
+-renamesourcefileattribute BiliEnhancerHost
 
 # Loaded by name from META-INF/xposed/java_init.list.
 -keep class io.github.bilienhancer.hook.BiliEnhancerModule { <init>(); }

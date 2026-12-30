@@ -3,8 +3,11 @@ package io.github.bilienhancer.hook
 import com.bilibili.adcommon.data.AdInfo
 import com.bilibili.pegasus.data.base.PegasusResponse
 import com.bilibili.pegasus.data.interestchoose.InterestChoose
+import io.github.bilienhancer.core.BranchLog
+import io.github.bilienhancer.core.EventCode
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.Trail
 import io.github.bilienhancer.fakehost.feed.AdCard
 import io.github.bilienhancer.fakehost.feed.BannerCard
 import io.github.bilienhancer.fakehost.feed.BannerItem
@@ -80,5 +83,29 @@ class FeedAdTest {
         val onlyAds = banner("ad", "ad_inline")
         val single = banner("ad_inline_live", card = "banner_single_v8")
         assertEquals(listOf(keep), parse(listOf(onlyAds, keep, single)).items)
+    }
+
+    /** What the notes of one call of the constructor with [items] adds up to. */
+    private fun recorded(items: List<Any?>?): Map<EventCode, Long> {
+        val notes = BranchLog({ 0 })
+        Trail.recorder = notes
+        try {
+            // The made-up host refuses a missing list itself, after the rule had its turn.
+            runCatching { rig.xposed.call(constructor, null, items, config, interest) }
+        } finally {
+            Trail.recorder = null
+        }
+        return notes.branches().associate { it.code to it.count }
+    }
+
+    @Test
+    fun theBranchesOfAListAreCountedApart() {
+        assertEquals(mapOf(EventCode.FEED_UNREADABLE to 1L), recorded(null))
+        assertEquals(mapOf(EventCode.FEED_EMPTY to 1L), recorded(emptyList()))
+        assertEquals(mapOf(EventCode.FEED_CARDS_SEEN to 2L, EventCode.FEED_NO_MATCH to 1L), recorded(listOf(organic(), organic("live"))))
+        assertEquals(
+            mapOf(EventCode.FEED_CARDS_SEEN to 4L, EventCode.FEED_CARDS_REMOVED to 2L, EventCode.FEED_BANNERS_REMOVED to 1L, EventCode.FEED_REWRITTEN to 1L),
+            recorded(listOf(organic(), AdCard("cm_single_v9", "av", "av", null), banner("ad", "static"), banner("ad"))),
+        )
     }
 }

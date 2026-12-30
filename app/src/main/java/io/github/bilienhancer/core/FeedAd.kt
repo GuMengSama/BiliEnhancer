@@ -82,11 +82,15 @@ private class FeedHost(loader: ClassLoader) {
         (pegasusSerialized(banner, PegasusSerialName.TYPE).get(banner) as? String)?.startsWith(AD_PREFIX) == true
 }
 
+private fun note(code: EventCode, count: Int = 1) = Trail.note(Features.FEED_AD, code, count)
+
 private fun dropAds(call: Call): Outcome {
-    val items = call.args[0] as? List<*> ?: return Outcome.Proceed
+    val items = call.args[0] as? List<*> ?: return Outcome.Proceed.also { note(EventCode.FEED_UNREADABLE) }
+    if (items.isEmpty()) note(EventCode.FEED_EMPTY) else note(EventCode.FEED_CARDS_SEEN, items.size)
     val host = FeedHost(call.loader)
     val kept = ArrayList<Any?>(items.size)
     var changed = false
+    var banners = 0
     for (item in items) {
         when {
             item == null -> kept.add(null)
@@ -99,13 +103,21 @@ private fun dropAds(call: Call): Outcome {
                 Banners.STRIPPED -> {
                     kept.add(item)
                     changed = true
+                    banners++
                 }
                 Banners.EMPTIED -> changed = true
             }
             else -> kept.add(item)
         }
     }
-    return if (changed) Outcome.Rewrite(listOf(kept, call.args[1], call.args[2])) else Outcome.Proceed
+    note(EventCode.FEED_CARDS_REMOVED, items.size - kept.size)
+    note(EventCode.FEED_BANNERS_REMOVED, banners)
+    if (!changed) {
+        if (items.isNotEmpty()) note(EventCode.FEED_NO_MATCH)
+        return Outcome.Proceed
+    }
+    note(EventCode.FEED_REWRITTEN)
+    return Outcome.Rewrite(listOf(kept, call.args[1], call.args[2]))
 }
 
 internal val feedAd = Feature(

@@ -3,8 +3,12 @@ package io.github.bilienhancer.hook
 import android.content.SharedPreferences
 import io.github.bilienhancer.core.Config
 import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.DiagnosticSink
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.EventSource
 import io.github.bilienhancer.core.FlagSource
 import io.github.bilienhancer.core.Logger
+import io.github.bilienhancer.core.Thrown
 import io.github.libxposed.api.XposedInterface
 
 /**
@@ -16,8 +20,11 @@ class RemoteConfig(
     private val xposed: XposedInterface,
     private val config: Config,
     private val log: Logger,
+    private val sink: DiagnosticSink = DiagnosticSink.NONE,
     private val onChange: () -> Unit,
 ) {
+    @Volatile private var started = false
+
     // Remote preferences hold their listeners weakly.
     @Volatile private var prefs: SharedPreferences? = null
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -37,9 +44,11 @@ class RemoteConfig(
             val remote = xposed.getRemotePreferences(Contract.PREFS_GROUP)
             prefs = remote
             reload()
+            started = true
             remote.registerOnSharedPreferenceChangeListener(listener)
         } catch (t: Throwable) {
-            config.useDefaults("${t.javaClass.simpleName}: ${t.message}")
+            config.useDefaults(Thrown.describe(t))
+            sink.emit(EventCode.CONFIG_DEFAULTS, EventSource(), t)
             log.warn("no remote preferences, using defaults", t)
         }
     }
@@ -84,6 +93,8 @@ class RemoteConfig(
                     }
             },
         )
-        if (changed) log.info("config changed")
+        if (!changed) return
+        log.info("config changed")
+        if (started) sink.emit(EventCode.CONFIG_CHANGED, EventSource(), null)
     }
 }

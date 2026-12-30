@@ -124,6 +124,8 @@ internal fun ModuleState.look(): StatusLook = when (this) {
     ModuleState.Working -> StatusLook(Tone.Good, stringResource(R.string.state_working), stringResource(R.string.state_working_hint), Icons.Rounded.Check)
     ModuleState.Unconfirmed ->
         StatusLook(Tone.Info, stringResource(R.string.state_unconfirmed), stringResource(R.string.state_unconfirmed_hint), Icons.Rounded.Refresh)
+    ModuleState.StartFailed ->
+        StatusLook(Tone.Bad, stringResource(R.string.state_start_failed), stringResource(R.string.state_start_failed_hint), Icons.Rounded.Warning, stringResource(R.string.bento_start_failed))
     is ModuleState.Degraded ->
         StatusLook(Tone.Warn, stringResource(R.string.state_degraded), stringResource(R.string.state_degraded_summary, broken.size), Icons.Rounded.Warning)
 }
@@ -134,11 +136,9 @@ private fun ModuleState.openLabel() =
     stringResource(if (this is ModuleState.Degraded) R.string.status_open_details else R.string.status_page_title)
 
 @Composable
-private fun StatusCard(modifier: Modifier, onOpen: (() -> Unit)?, colors: CardColors = CardDefaults.defaultColors(), content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier, colors = colors, pressFeedbackType = if (onOpen == null) PressFeedbackType.None else PressFeedbackType.Sink, onClick = onOpen, content = content)
+private fun StatusCard(modifier: Modifier, onOpen: () -> Unit, colors: CardColors = CardDefaults.defaultColors(), content: @Composable ColumnScope.() -> Unit) {
+    Card(modifier, colors = colors, pressFeedbackType = PressFeedbackType.Sink, onClick = onOpen, content = content)
 }
-
-private val ModuleState.hasReport get() = this !is ModuleState.Inactive && this !is ModuleState.Waiting
 
 /** Fades from one state to the next only where the card's words differ, not on every report. */
 @Composable
@@ -146,14 +146,13 @@ private fun StateText(state: ModuleState, modifier: Modifier = Modifier, content
     AnimatedContent(state, modifier, contentKey = { (it as? ModuleState.Degraded)?.broken?.size ?: it }, label = "state") { content(it) }
 }
 
-/** The status card in the style the user picked, then the info card. The status card opens [onOpenStatus] once there is a report. */
+/** The status card in the style the user picked, then the info card. The status card opens [onOpenStatus]. */
 internal fun LazyListScope.statusCards(link: Link, diagnostics: Diagnostics?, state: ModuleState, onOpenStatus: () -> Unit) {
-    val onOpen = onOpenStatus.takeIf { state.hasReport }
     item("status") {
         AnimatedContent(StatusCardStyle.of(link.value(Appearance.STATUS_CARD)), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status card") { style ->
             when (style) {
-                StatusCardStyle.GLOW -> GlowStatus(state, onOpen)
-                StatusCardStyle.BENTO -> BentoStatus(state, diagnostics, onOpen)
+                StatusCardStyle.GLOW -> GlowStatus(state, onOpenStatus)
+                StatusCardStyle.BENTO -> BentoStatus(state, diagnostics, onOpenStatus)
             }
         }
     }
@@ -161,7 +160,7 @@ internal fun LazyListScope.statusCards(link: Link, diagnostics: Diagnostics?, st
 }
 
 @Composable
-private fun GlowStatus(state: ModuleState, onOpen: (() -> Unit)?) {
+private fun GlowStatus(state: ModuleState, onOpen: () -> Unit) {
     val look = state.look()
     val accent by animateColorAsState(look.tone.color(), tween(400))
     StatusCard(Modifier.padding(Spacing.GUTTER.dp), onOpen) {
@@ -171,16 +170,14 @@ private fun GlowStatus(state: ModuleState, onOpen: (() -> Unit)?) {
                 Column(Modifier.fillMaxWidth()) {
                     Text(text.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
                     Text(text.summary, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    if (shown.hasReport) {
-                        val label = if (shown is ModuleState.Degraded) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        Row(
-                            Modifier.padding(top = Spacing.PART.dp).background(label.copy(alpha = 0.13f), CircleShape)
-                                .heightIn(min = CHIP_MIN_HEIGHT).padding(start = Spacing.PART.dp, end = Spacing.RELATED.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(shown.openLabel(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = label)
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(16.dp), tint = label)
-                        }
+                    val label = if (shown is ModuleState.Degraded) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Row(
+                        Modifier.padding(top = Spacing.PART.dp).background(label.copy(alpha = 0.13f), CircleShape)
+                            .heightIn(min = CHIP_MIN_HEIGHT).padding(start = Spacing.PART.dp, end = Spacing.RELATED.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(shown.openLabel(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = label)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(16.dp), tint = label)
                     }
                 }
             }
@@ -216,11 +213,11 @@ private fun StatusOrb(color: Color, icon: ImageVector, modifier: Modifier = Modi
 }
 
 @Composable
-private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (() -> Unit)?) {
+private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: () -> Unit) {
     val look = state.look()
     val accent by animateColorAsState(look.tone.color(), tween(400))
     val second by animateColorAsState(look.tone.secondColor(), tween(400))
-    val blocked = diagnostics?.let { blockedByCategory(it) }
+    val blocked = diagnostics?.takeIf { it.features.isNotEmpty() }?.let { blockedByCategory(it) }
     Row(Modifier.padding(Spacing.GUTTER.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.GUTTER.dp)) {
         StatusCard(Modifier.weight(1f).fillMaxHeight(), onOpen, CardDefaults.defaultColors(color = Color.Transparent)) {
             Column(Modifier.fillMaxSize().gradient(accent, second).padding(Spacing.INSET.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -232,11 +229,9 @@ private fun BentoStatus(state: ModuleState, diagnostics: Diagnostics?, onOpen: (
                     Column(Modifier.fillMaxWidth()) {
                         Text(text.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Text(text.brief, Modifier.padding(top = Spacing.TIGHT.dp), fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f))
-                        if (shown.hasReport) {
-                            Row(Modifier.padding(top = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(shown.openLabel(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(14.dp), tint = Color.White)
-                            }
+                        Row(Modifier.padding(top = Spacing.RELATED.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(shown.openLabel(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(14.dp), tint = Color.White)
                         }
                     }
                 }

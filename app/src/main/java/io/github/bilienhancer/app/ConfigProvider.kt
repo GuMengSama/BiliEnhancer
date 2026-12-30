@@ -8,12 +8,13 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
-import android.util.Log
 import androidx.annotation.WorkerThread
 import io.github.bilienhancer.core.ConfigImport
 import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.EventCode
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.Ids
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.Write
 
@@ -22,7 +23,10 @@ import io.github.bilienhancer.core.Write
  * `call(METHOD_PUT, key, extras)`, the new value in [Contract.EXTRA_VALUE], and gets [Contract.EXTRA_SAVED] back.
  */
 class ConfigProvider : ContentProvider() {
-    override fun onCreate() = true
+    override fun onCreate(): Boolean {
+        context?.let(AppLog::attach)
+        return true
+    }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (method != Contract.METHOD_PUT) return null
@@ -37,7 +41,7 @@ class ConfigProvider : ContentProvider() {
                 put(Features.all, arg, value, onlyIfUnset) { ConfigChannel.awaitPrefs(app, FRAMEWORK_WAIT_MS) }
             }
         }
-        if (!result.saved) Log.w(Contract.LOG_TAG, "put $arg refused: ${result.reason}")
+        if (!result.saved) AppLog.warn("put $arg refused: ${result.reason}", code = EventCode.CONFIG_NOT_SAVED)
         return Bundle().apply {
             putBoolean(Contract.EXTRA_SAVED, result.saved)
             putString(Contract.EXTRA_REASON, result.reason)
@@ -86,7 +90,7 @@ internal fun SharedPreferences.save(change: SharedPreferences.Editor.() -> Unit)
         val now = all
         edit().apply { for (key in before.keys + now.keys) if (before[key] != now[key]) putRaw(key, before[key]) }.commit()
     } catch (t: Throwable) {
-        Log.w(Contract.LOG_TAG, "refused change not taken back", t)
+        AppLog.warn("refused change not taken back", t)
     }
     PutResult(false, reason)
 }
@@ -104,7 +108,13 @@ private fun SharedPreferences.Editor.putRaw(key: String, value: Any?) {
 /** Shown when a conditional put finds a value already stored. [PutResult.kept] carries that value. */
 internal const val ALREADY_SET_REASON = "已有设置"
 
+/** Stores [write], and with it the mark by which the host's next report shows that it has read this save. */
 internal fun SharedPreferences.Editor.put(write: Write) {
+    putString(Contract.KEY_CONFIG_REVISION, Ids.next())
+    putValue(write)
+}
+
+private fun SharedPreferences.Editor.putValue(write: Write) {
     when (write) {
         is Write.Flag -> putBoolean(write.key, write.on)
         is Write.Number -> putInt(write.key, write.value)
@@ -114,7 +124,8 @@ internal fun SharedPreferences.Editor.put(write: Write) {
 
 /** Stores every entry of [import], clearing the ones it resets. */
 internal fun SharedPreferences.Editor.put(import: ConfigImport) {
-    for ((key, write) in import.entries) if (write == null) remove(key) else put(write)
+    putString(Contract.KEY_CONFIG_REVISION, Ids.next())
+    for ((key, write) in import.entries) if (write == null) remove(key) else putValue(write)
 }
 
 /** Saves [value] under [key] when [Write.parse] accepts it. [prefs] is asked for only then, and null means no framework link. */

@@ -15,6 +15,9 @@ sealed interface ModuleState {
     /** The last report found nothing broken, but Bilibili did not answer when asked again. */
     data object Unconfirmed : ModuleState
 
+    /** The module, or a part of it, threw while Bilibili started. */
+    data object StartFailed : ModuleState
+
     /** [broken] follows the order of the feature table. */
     data class Degraded(val broken: List<Broken>) : ModuleState
 
@@ -25,6 +28,7 @@ sealed interface ModuleState {
             val broken = diagnostics.broken()
             return when {
                 broken.isNotEmpty() -> Degraded(broken)
+                diagnostics.failedStarts.isNotEmpty() -> StartFailed
                 rescan is Rescan.NoAnswer -> Unconfirmed
                 else -> Working
             }

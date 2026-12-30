@@ -5,6 +5,7 @@ import io.github.bilienhancer.core.AccountSetting
 import io.github.bilienhancer.core.BoolSetting
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.ChoiceOption
+import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Feature
 import io.github.bilienhancer.core.IntSetting
 import io.github.bilienhancer.core.LinesSetting
@@ -84,9 +85,22 @@ class ConfigProviderTest {
                 "account_id" to "id-123456",
                 "settings_style" to 1,
             ),
-            prefs.written,
+            prefs.written - Contract.KEY_CONFIG_REVISION,
         )
         assertEquals(8, prefs.committed)
+    }
+
+    @Test
+    fun everySaveHasARevisionOfItsOwnAndARefusedOneLeavesItAlone() {
+        val prefs = RecordingPrefs()
+        val seen = (1..3).map {
+            put(features, "level", it) { prefs }
+            prefs.written[Contract.KEY_CONFIG_REVISION] as String
+        }
+        assertEquals(3, seen.toSet().size)
+        put(features, "level", 99) { prefs }
+        assertEquals(seen.last(), prefs.written[Contract.KEY_CONFIG_REVISION])
+        assertEquals("with the value, in one write", 3, prefs.committed)
     }
 
     @Test

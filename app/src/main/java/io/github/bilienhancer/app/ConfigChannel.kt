@@ -5,9 +5,9 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
 import androidx.annotation.WorkerThread
 import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.EventCode
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.CopyOnWriteArrayList
@@ -24,7 +24,6 @@ data class FrameworkInfo(val name: String, val version: String, val api: Int)
  * NPatch-Remote-API and goes into [XposedServiceHelper], after which both paths look the same.
  */
 object ConfigChannel : XposedServiceHelper.OnServiceListener {
-    private const val TAG = Contract.LOG_TAG
     private const val FALLBACK_DELAY_MS = 1500L
 
     @Volatile private var service: XposedService? = null
@@ -55,7 +54,7 @@ object ConfigChannel : XposedServiceHelper.OnServiceListener {
         return try {
             FrameworkInfo(s.frameworkName, s.frameworkVersion, s.apiVersion)
         } catch (t: Throwable) {
-            Log.w(TAG, "framework info unavailable", t)
+            AppLog.warn("framework info unavailable", t, EventCode.LINK_FAILED)
             null
         }
     }
@@ -80,7 +79,7 @@ object ConfigChannel : XposedServiceHelper.OnServiceListener {
         return try {
             s.getRemotePreferences(Contract.PREFS_GROUP)
         } catch (t: Throwable) {
-            Log.w(TAG, "remote preferences unavailable", t)
+            AppLog.warn("remote preferences unavailable", t, EventCode.LINK_FAILED)
             null
         }
     }
@@ -117,12 +116,12 @@ object ConfigChannel : XposedServiceHelper.OnServiceListener {
                         }
                     }
                     .exceptionally { error ->
-                        Log.d(TAG, "NPatch remote connect failed: ${error.message}")
+                        AppLog.warn("NPatch remote connect failed", error, EventCode.LINK_FAILED)
                         connecting.set(false)
                         null
                     }
             } catch (t: Throwable) {
-                Log.w(TAG, "NPatch remote connect failed", t)
+                AppLog.warn("NPatch remote connect failed", t, EventCode.LINK_FAILED)
                 connecting.set(false)
             }
         }, "BiliEnhancer-npatch").apply { isDaemon = true }.start()
@@ -135,7 +134,7 @@ object ConfigChannel : XposedServiceHelper.OnServiceListener {
             method.isAccessible = true
             method.invoke(null, binder)
         } catch (t: Throwable) {
-            Log.w(TAG, "could not hand the NPatch binder to XposedServiceHelper", t)
+            AppLog.warn("could not hand the NPatch binder to XposedServiceHelper", t, EventCode.LINK_FAILED)
         }
     }
 }

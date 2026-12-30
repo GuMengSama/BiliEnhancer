@@ -2,10 +2,13 @@ package io.github.bilienhancer.hook
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.github.bilienhancer.core.BranchLog
 import io.github.bilienhancer.core.Bvid
+import io.github.bilienhancer.core.EventCode
 import io.github.bilienhancer.core.RecordingLogger
 import io.github.bilienhancer.core.SponsorApi
 import io.github.bilienhancer.core.SponsorBlock
+import io.github.bilienhancer.core.Trail
 import io.github.bilienhancer.core.VideoPage
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -119,5 +122,19 @@ class SponsorFetchTest {
         val afterExpiry = SponsorBlock.parseAll(fetcher.get(bvid, page, RecordingLogger()), bvid, page.cid.toString())
         assertEquals(listOf("old"), afterExpiry.map { it.uuid })
         assertEquals(3, mirrorHits.get())
+    }
+
+    @Test
+    fun aServerThatFailedAndOneThatAnsweredAreNoted() {
+        val down = serve { reply(503, "down") }
+        val up = serve { reply(404, "") }
+        val notes = BranchLog({ 0 })
+        Trail.recorder = notes
+        try {
+            SponsorFetcher(servers = listOf(down, up), primary = down).get(bvid, page, RecordingLogger(), operation = 7)
+        } finally {
+            Trail.recorder = null
+        }
+        assertEquals(listOf(EventCode.SPONSOR_SERVER_FAILED to 7, EventCode.SPONSOR_RECOVERED to 7), notes.moments().map { it.code to it.operation })
     }
 }

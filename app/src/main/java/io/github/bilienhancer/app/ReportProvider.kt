@@ -8,19 +8,24 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
-import android.util.Log
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.DiagnosticsCodec
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.Ids
 import io.github.bilienhancer.core.MineIcons
 import io.github.bilienhancer.core.MineSnapshotCodec
+import io.github.bilienhancer.core.Receipt
 
 class ReportProvider : ContentProvider() {
-    override fun onCreate() = true
+    override fun onCreate(): Boolean {
+        context?.let(AppLog::attach)
+        return true
+    }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val app = context ?: return null
         return when (method) {
-            Contract.METHOD_PUBLISH -> publishReport(app, extras)
+            Contract.METHOD_PUBLISH, Contract.METHOD_PUBLISH_PAST -> publishReport(app, extras, past = method == Contract.METHOD_PUBLISH_PAST)
             Contract.METHOD_PUBLISH_MINE_SNAPSHOT -> publishMineSnapshot(app, extras)
             Contract.METHOD_PUBLISH_MINE_ICON -> publishMineIcon(app, extras)
             Contract.METHOD_READ_MINE_SNAPSHOT -> readMineSnapshot(app)
@@ -29,43 +34,61 @@ class ReportProvider : ContentProvider() {
         }
     }
 
-    private fun publishReport(app: Context, extras: Bundle?): Bundle? {
+    /** Replies which report it was and what became of it. A report from before there were ids gets a reply without one. */
+    private fun publishReport(app: Context, extras: Bundle?, past: Boolean): Bundle? {
         if (!fromHost(app)) {
-            Log.w(Contract.LOG_TAG, "report refused: the caller is not ${Contract.HOST_PACKAGE}")
+            AppLog.warn("report refused: the caller is not ${Contract.HOST_PACKAGE}")
             return null
         }
         val diagnostics = try {
             DiagnosticsCodec.decode(extras?.getStringArrayList(Contract.EXTRA_LINES))
         } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "report refused: unreadable extras", t)
+            AppLog.warn("report refused: unreadable extras", t, EventCode.REPORT_REJECTED)
             null
         }
         if (diagnostics == null) {
-            Log.w(Contract.LOG_TAG, "report refused: not a bilienhancer report")
-            return null
+            AppLog.warn("report refused: not a bilienhancer report", code = EventCode.REPORT_REJECTED)
+            return receipt(idOf(extras), Receipt.REJECTED)
         }
-        ReportStore.put(app, diagnostics)
-        try {
-            LocationScan.scanAndStoreBlocking(app, diagnostics)
-        } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "locations: scan failed", t)
+        val id = diagnostics.origin?.report
+        if (past) return receipt(id, if (id == null) Receipt.REJECTED else ReportStore.putPast(app, diagnostics))
+        val receipt = ReportStore.put(app, diagnostics)
+        // An answer to someone who only looks starts no search.
+        if (!diagnostics.readOnly) {
+            try {
+                LocationScan.scanAndStoreBlocking(app, diagnostics)
+            } catch (t: Throwable) {
+                AppLog.warn("locations: scan failed", t, EventCode.SCAN_FAILED)
+            }
         }
-        return null
+        return receipt(id, receipt)
+    }
+
+    /** What the sender calls something that cannot be read. */
+    private fun idOf(extras: Bundle?): String? = try {
+        Ids.parse(extras?.getString(Contract.EXTRA_REPORT_ID))
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun receipt(id: String?, receipt: Receipt) = Bundle().apply {
+        putString(Contract.EXTRA_REPORT_ID, id)
+        putString(Contract.EXTRA_OUTCOME, receipt.wire)
     }
 
     private fun publishMineSnapshot(app: Context, extras: Bundle?): Bundle? {
         if (!fromHost(app)) {
-            Log.w(Contract.LOG_TAG, "mine snapshot refused: the caller is not ${Contract.HOST_PACKAGE}")
+            AppLog.warn("mine snapshot refused: the caller is not ${Contract.HOST_PACKAGE}")
             return null
         }
         val snapshot = try {
             MineSnapshotCodec.decode(extras?.getString(Contract.EXTRA_MINE_SNAPSHOT))
         } catch (t: Throwable) {
-            Log.w(Contract.LOG_TAG, "mine snapshot refused: unreadable extras", t)
+            AppLog.warn("mine snapshot refused: unreadable extras", t)
             null
         }
         if (snapshot == null) {
-            Log.w(Contract.LOG_TAG, "mine snapshot refused: not a valid snapshot")
+            AppLog.warn("mine snapshot refused: not a valid snapshot")
             return null
         }
         MineSnapshotStore.put(app, snapshot)
@@ -75,7 +98,7 @@ class ReportProvider : ContentProvider() {
 
     private fun readMineSnapshot(app: Context): Bundle? {
         if (!fromHost(app)) {
-            Log.w(Contract.LOG_TAG, "mine snapshot read refused: the caller is not ${Contract.HOST_PACKAGE}")
+            AppLog.warn("mine snapshot read refused: the caller is not ${Contract.HOST_PACKAGE}")
             return null
         }
         val snapshot = MineSnapshotStore.read(app) ?: return null
@@ -84,7 +107,7 @@ class ReportProvider : ContentProvider() {
 
     private fun readMineIcon(app: Context, extras: Bundle?): Bundle? {
         if (!fromHost(app)) {
-            Log.w(Contract.LOG_TAG, "mine icon read refused: the caller is not ${Contract.HOST_PACKAGE}")
+            AppLog.warn("mine icon read refused: the caller is not ${Contract.HOST_PACKAGE}")
             return null
         }
         val key = extras?.getString(Contract.EXTRA_MINE_ICON_KEY)?.takeIf { it.isNotEmpty() } ?: return null
@@ -94,13 +117,13 @@ class ReportProvider : ContentProvider() {
 
     private fun publishMineIcon(app: Context, extras: Bundle?): Bundle? {
         if (!fromHost(app)) {
-            Log.w(Contract.LOG_TAG, "mine icon refused: the caller is not ${Contract.HOST_PACKAGE}")
+            AppLog.warn("mine icon refused: the caller is not ${Contract.HOST_PACKAGE}")
             return null
         }
         val key = extras?.getString(Contract.EXTRA_MINE_ICON_KEY)
         val bytes = extras?.getByteArray(Contract.EXTRA_MINE_ICON_BYTES)
         if (key.isNullOrEmpty() || bytes == null || bytes.isEmpty() || bytes.size > MineIcons.MAX_BYTES || !isImage(bytes)) {
-            Log.w(Contract.LOG_TAG, "mine icon refused: not a valid icon")
+            AppLog.warn("mine icon refused: not a valid icon")
             return null
         }
         MineIconStore.put(app, key, bytes)

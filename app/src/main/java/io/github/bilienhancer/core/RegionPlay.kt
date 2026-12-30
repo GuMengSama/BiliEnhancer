@@ -227,7 +227,8 @@ internal object RegionPlay {
         .lastOrNull { it.string(ExtraContentEntry.KEY) == key }?.string(ExtraContentEntry.VALUE)?.toLongOrNull() ?: 0
 
     private fun ask(episode: EpisodeIds, wanted: Wanted, servers: Map<Region, String>, client: RegionServers): Answers {
-        if (servers.isEmpty()) return Answers(emptyMap())
+        if (servers.isEmpty()) return Answers(emptyMap()).also { note(EventCode.REGION_NO_SERVER) }
+        note(EventCode.REGION_ASKED)
         val common = mapOf(
             "ep_id" to episode.id.toString(),
             "qn" to wanted.qn.toString(),
@@ -240,8 +241,12 @@ internal object RegionPlay {
         }
         val first = RegionUnlock.firstFor(episode.id, episode.seasonId, servers.keys)
         val replies = client.ask(calls, TIMEOUT_MS, first) { region, reply -> region.api.playable(reply) != null }
-        return Answers(replies, replies.firstNotNullOfOrNull { (region, reply) -> region.api.playable(reply)?.let { region to it } })
+        val found = replies.firstNotNullOfOrNull { (region, reply) -> region.api.playable(reply)?.let { region to it } }
+        note(if (found == null) EventCode.REGION_NOT_FOUND else EventCode.REGION_FOUND)
+        return Answers(replies, found)
     }
+
+    private fun note(code: EventCode) = Trail.note(Features.REGION_UNLOCK, code)
 
     /** Edits [reply] when it refuses an episode for its region. False, with nothing changed, when it does not. */
     private fun unlock(reply: ProtoMessage, requestCid: Long, wanted: Wanted, servers: Map<Region, String>, client: RegionServers): Boolean {

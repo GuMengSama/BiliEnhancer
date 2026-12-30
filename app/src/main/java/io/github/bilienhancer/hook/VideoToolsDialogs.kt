@@ -25,8 +25,11 @@ import android.widget.Toast
 import io.github.bilienhancer.core.CapturedPlayInfo
 import io.github.bilienhancer.core.CoverFormat
 import io.github.bilienhancer.core.DownloadOption
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Logger
 import io.github.bilienhancer.core.Spacing
+import io.github.bilienhancer.core.Trail
 import io.github.bilienhancer.core.VideoPartInfo
 import io.github.bilienhancer.core.VideoToolsCodec
 import io.github.bilienhancer.net.BiliWebHttp
@@ -500,16 +503,19 @@ internal object VideoToolsDialogs {
     ): ActiveDownloadJob {
         val job = ActiveDownloadJob(bvid, title, partNumber, partTitle, option.description)
         activeDownload = job
+        Trail.note(Features.VIDEO_TOOLS, EventCode.DOWNLOAD_STARTED)
         io.execute {
             val message = try {
                 val savedPath = downloadAndExport(appContext, job, option, log)
                 log.info("video tools: export completed")
+                Trail.note(Features.VIDEO_TOOLS, EventCode.DOWNLOAD_DONE)
                 "下载成功：$savedPath"
             } catch (error: Throwable) {
                 if (job.userCancelled.get() || error is DownloadCancelledException) {
                     "已取消下载"
                 } else {
                     log.warn("video tools: download/mux failed", error)
+                    Trail.note(Features.VIDEO_TOOLS, EventCode.DOWNLOAD_FAILED)
                     "下载失败：${error.message ?: error.javaClass.simpleName}"
                 }
             }

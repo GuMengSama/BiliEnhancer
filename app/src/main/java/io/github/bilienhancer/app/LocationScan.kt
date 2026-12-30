@@ -3,22 +3,22 @@ package io.github.bilienhancer.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.util.Log
 import androidx.annotation.WorkerThread
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
+import io.github.bilienhancer.core.EventCode
 import io.github.bilienhancer.core.Location
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.LocationsCodec
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.PutResult
+import io.github.bilienhancer.core.Thrown
 import java.io.File
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import org.luckypray.dexkit.DexKitBridge
 
 object LocationScan {
-    private const val TAG = Contract.LOG_TAG
     private const val SERVICE_WAIT_MS = 5000L
     private val lock = ReentrantLock()
 
@@ -29,7 +29,7 @@ object LocationScan {
             val moduleApk = context.applicationInfo.sourceDir
             val prefs = ConfigChannel.awaitPrefs(context, SERVICE_WAIT_MS)
             if (prefs == null) {
-                Log.w(TAG, "locations: no framework link within $SERVICE_WAIT_MS ms, nothing to write them to")
+                AppLog.warn("locations: no framework link within $SERVICE_WAIT_MS ms, nothing to write them to", code = EventCode.SCAN_NO_LINK)
                 return
             }
             val stored = LocationsCodec.decode(prefs.getString(Contract.KEY_LOCATIONS, null))
@@ -37,11 +37,11 @@ object LocationScan {
             val opened = System.nanoTime()
             val host = HostApk.open(plan.apk, installedApk(context), context.cacheDir)
             if (host == null) {
-                Log.w(TAG, "locations: cannot read the host APK ${plan.apk}")
+                AppLog.warn("locations: cannot read the host APK ${plan.apk}", code = EventCode.SCAN_NO_APK)
                 return
             }
             host.use {
-                Log.i(TAG, "locations: reading ${plan.apk} from ${it.path} took ${(System.nanoTime() - opened) / 1_000_000} ms")
+                AppLog.info("locations: reading ${plan.apk} from ${it.path} took ${(System.nanoTime() - opened) / 1_000_000} ms")
                 store(prefs, plan.result(scanOrCrashed(context, plan, it.path)))
             }
         }
@@ -69,14 +69,14 @@ object LocationScan {
 
     private fun store(prefs: SharedPreferences, locations: Locations) {
         val result = prefs.save { putString(Contract.KEY_LOCATIONS, LocationsCodec.encode(locations)) }
-        if (!result.saved) Log.w(TAG, "locations: not stored: ${result.reason}")
+        if (!result.saved) AppLog.warn("locations: not stored: ${result.reason}", code = EventCode.SCAN_NOT_STORED)
     }
 
     private fun scanOrCrashed(context: Context, plan: LocationPlan, hostApkPath: String): Map<String, Location> {
         val marker = ScanMarker(File(context.filesDir, "scan.marker"))
         if (marker.interrupted(plan.markerKey)) {
             marker.end()
-            Log.w(TAG, "locations: the last scan of this APK never finished, not scanning it again")
+            AppLog.warn("locations: the last scan of this APK never finished, not scanning it again", code = EventCode.SCAN_INTERRUPTED)
             return plan.wanted.associateWith { Location.Missed(SCAN_CRASHED) }
         }
         marker.begin(plan.markerKey)
@@ -103,10 +103,11 @@ object LocationScan {
                 ids.associateWith { id -> locate(finder, id) }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "locations: scan failed", t)
-            ids.associateWith { Location.Missed("$SCAN_FAILED: ${t.javaClass.simpleName}: ${t.message}") }
+            AppLog.warn("locations: scan failed", t, EventCode.SCAN_FAILED)
+            ids.associateWith { Location.Missed("$SCAN_FAILED: ${Thrown.describe(t)}") }
         }
-        Log.i(TAG, "locations: scanned ${ids.size} point(s) of $apk in ${(System.nanoTime() - started) / 1_000_000} ms")
+        AppLog.info("locations: scanned ${ids.size} point(s) of $apk in ${(System.nanoTime() - started) / 1_000_000} ms")
+        AppLog.event(EventCode.SCAN_DONE)
         return results
     }
 
@@ -115,14 +116,14 @@ object LocationScan {
         val matches = try {
             finder.find(id)
         } catch (t: Throwable) {
-            return Location.Missed("$QUERY_FAILED: ${t.javaClass.simpleName}: ${t.message}")
+            return Location.Missed("$QUERY_FAILED: ${Thrown.describe(t)}")
         }
         val location = when (matches.size) {
             1 -> Location.ofDescriptor(matches.single())
-            0 -> Location.Missed("0 matches")
-            else -> Location.Missed("${matches.size} matches: ${matches.take(3).joinToString(", ")}")
+            0 -> Location.Missed("0 matches").also { AppLog.event(EventCode.SCAN_NO_MATCH, id) }
+            else -> Location.Missed("${matches.size} matches: ${matches.take(3).joinToString(", ")}").also { AppLog.event(EventCode.SCAN_AMBIGUOUS, id) }
         }
-        Log.i(TAG, "locations: $id -> $location in ${(System.nanoTime() - started) / 1_000_000} ms")
+        AppLog.info("locations: $id -> $location in ${(System.nanoTime() - started) / 1_000_000} ms")
         return location
     }
 }
