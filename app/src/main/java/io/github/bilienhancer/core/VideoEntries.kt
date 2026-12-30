@@ -39,7 +39,7 @@ internal val videoEntryRules = listOf(
     },
     Rule.Method(NewPage.menu) { call ->
         val entries = VideoEntriesHost.entries ?: return@Method Outcome.Proceed
-        Outcome.After { entries.addTo(checkNotNull(call.receiver)) }
+        Outcome.After { entries.addTo(checkNotNull(call.receiver ?: call.args[0])) }
     },
     Rule.Method(NewPage.menuClick) { call ->
         val opened = VideoEntriesHost.entries?.open(checkNotNull(call.receiver), checkNotNull(call.args[0])) == true

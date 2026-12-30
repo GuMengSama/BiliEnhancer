@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -52,22 +53,26 @@ class NewPageTest {
     fun aBarIsMarkedOnTheTrackItDrewAndOnlyAfterwards() {
         val seen = Seen()
         val drawn = seen.drawn
+        val line = CanvasDrawScope()
         SponsorSkip.players = seen
         try {
-            fun draw(ref: MethodRef, scope: String, track: () -> Unit = {}) {
+            fun draw(ref: MethodRef, scope: Any, track: () -> Unit = {}) {
                 val after = router.decide(ref, call(scope)) as Outcome.After
                 track()
                 assertEquals(emptyList<Any>(), drawn.filter { it.first == scope })
                 after.action()
             }
             draw(NewPage.bar, "flat") { router.decide(NewPage.flatTrack, call(100f, "flat", 5f, 6f, 7f, 50f, 0L)) }
+            draw(NewPage.bar, "flat 9.26") { router.decide(NewPage.flatTrack, call(100f, 5f, 6f, 7f, 50f, 0L, "flat 9.26")) }
             draw(NewPage.bar, "round") { router.decide(NewPage.roundTrack, call(120f, 10f, 100f, "round", 0f, 6f, 7f, 3f, 50f, 0L)) }
             draw(NewPage.bar, "no track")
-            draw(NewPage.line, "line")
+            draw(NewPage.line, line)
+            assertEquals(Outcome.Proceed, router.decide(NewPage.line, call("layer scope")))
         } finally {
             SponsorSkip.players = null
         }
-        assertEquals(listOf("flat" to BarTrack(5f, 6f, 100f, 7f), "round" to BarTrack(10f, 6f, 100f, 7f), "line" to null), drawn)
+        val flat = BarTrack(5f, 6f, 100f, 7f)
+        assertEquals(listOf("flat" to flat, "flat 9.26" to flat, "round" to BarTrack(10f, 6f, 100f, 7f), line to null), drawn)
     }
 
     @Test

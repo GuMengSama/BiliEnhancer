@@ -31,6 +31,25 @@ class VideoEntriesTest {
     }
 
     @Test
+    fun theEntriesAreAddedToThePanelOnceItIsFilled() {
+        val menus = ArrayList<Any>()
+        VideoEntriesHost.entries = object : FakeEntries() {
+            override fun addTo(menu: Any) {
+                menus += menu
+            }
+        }
+        fun fill(args: List<Any?>, receiver: Any?) {
+            val before = menus.size
+            val filled = router.decide(NewPage.menu, Call(args, Void.TYPE, args.map { Any::class.java }, receiver = receiver)) as Outcome.After
+            assertEquals(before, menus.size)
+            filled.action()
+        }
+        fill(emptyList(), receiver = "9.25 menu")
+        fill(listOf("9.26 menu", "reply", "share"), receiver = null)
+        assertEquals(listOf<Any>("9.25 menu", "9.26 menu"), menus)
+    }
+
+    @Test
     fun theFullScreenPanelGetsWhatTheEntriesPutInIt() {
         fun layOut(content: Any) = router.decide(
             NewPage.fullMenuLayout,

@@ -128,8 +128,19 @@ object Fingerprints {
                 paramCount(1)
             }
         }
-        put(NewPage.menu.id) { matcher { localMenuItems(params = 0) } }
-        put(NewPage.menuClick.id) { matcher { localMenuItems(params = 1) } }
+        put(NewPage.menu.id) {
+            matcher {
+                localMenuItems()
+                invokeMethods { add { declaredClass("androidx.compose.runtime.MutableState"); name("setValue") } }
+            }
+        }
+        put(NewPage.menuClick.id) {
+            matcher {
+                localMenuItems()
+                paramCount(1)
+                returnType("void")
+            }
+        }
         put(NewPage.fullMenu.id) {
             matcher {
                 paramTypes("boolean", "kotlin.jvm.functions.Function0")
@@ -1302,9 +1313,11 @@ object Fingerprints {
         }
     }
 
+    /** The scope is the second parameter, or the last one since 9.26, where another class draws with the same parameters. */
     private fun MethodMatcher.flatTrack() {
+        declaredClass { methods { add { roundTrack() } } }
         modifiers(Modifier.STATIC)
-        paramTypes("float", DRAW_SCOPE, "float", "float", "float", "float", "long")
+        paramTypes("float", null, "float", "float", "float", null, null)
         returnType("void")
     }
 
@@ -1323,10 +1336,8 @@ object Fingerprints {
     }
 
     /** The two items Bilibili adds to the 更多 panel by itself. */
-    private fun MethodMatcher.localMenuItems(params: Int) {
+    private fun MethodMatcher.localMenuItems() {
         usingStrings("local-subtitle-settings", "local-offline-subtitle-switch")
-        paramCount(params)
-        returnType("void")
     }
 
     private fun MethodMatcher.androidPressSpeed() {

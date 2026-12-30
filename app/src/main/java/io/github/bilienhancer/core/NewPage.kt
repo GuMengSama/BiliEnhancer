@@ -4,7 +4,7 @@ package io.github.bilienhancer.core
 internal object NewPage {
     private const val SEEK = "com.bilibili.ship.theseus2.united.player.seek"
     private const val MENU = "com.bilibili.ship.theseus2.united.page.menu.DefaultMenuService"
-    private const val DRAW_SCOPE = "androidx.compose.ui.graphics.drawscope.DrawScope"
+    const val DRAW_SCOPE = "androidx.compose.ui.graphics.drawscope.DrawScope"
     private const val MODIFIER = "androidx.compose.ui.Modifier"
     private const val COMPOSER = "androidx.compose.runtime.Composer"
     private const val MINI = "com.bilibili.ship.theseus2.miniplayer"
@@ -21,7 +21,7 @@ internal object NewPage {
     /** Draws the progress bar, whose track it fills through [flatTrack] or [roundTrack]. */
     val bar = MethodRef("dg42", "invoke", listOf("java.lang.Object"))
 
-    /** `(width, scope, left, top, height, filled, color)` */
+    /** `(width, scope, left, top, height, filled, color)`. 9.26 takes the scope last. */
     val flatTrack = MethodRef("$SEEK.ui.PlayerSeekBarWidgetKt", "b", listOf("float", DRAW_SCOPE, "float", "float", "float", "float", "long"))
 
     /** `(outerRight, left, width, scope, outerLeft, top, height, radius, filled, color)` */
@@ -30,10 +30,10 @@ internal object NewPage {
         listOf("float", "float", "float", DRAW_SCOPE, "float", "float", "float", "float", "float", "long"),
     )
 
-    /** Draws the thin line under the video, shown while the controls are hidden. */
+    /** Draws the thin line under the video, shown while the controls are hidden. 9.26 merged it with a lambda that scales a view. */
     val line = MethodRef("wdl2", "invoke", listOf("java.lang.Object"))
 
-    /** Fills the player's 更多 panel. */
+    /** Fills the player's 更多 panel. 9.26 does it in a static method that takes the menu first. */
     val menu = MethodRef(MENU, "e")
 
     /** A tap on an item of that panel. */
@@ -101,10 +101,14 @@ data class BarTrack(val left: Float, val top: Float, val width: Float, val heigh
 /** The track of the bar being drawn, null between two bars. Drawing runs on the main thread only. */
 private var track: BarTrack? = null
 
+/** The host's `DrawScope`, null until a line was drawn. */
+private var drawScope: Class<*>? = null
+
 /** [draw] gets the scope a bar was drawn on and its track there, null for all of the scope. */
 internal fun newBarRules(draw: (scope: Any, track: BarTrack?) -> Unit): List<Rule.Method> = listOf(
     Rule.Method(NewPage.flatTrack) { call ->
-        track = BarTrack(call.float(2), call.float(3), call.float(0), call.float(4))
+        val (width, left, top, height) = call.args.filterIsInstance<Float>()
+        track = BarTrack(left, top, width, height)
         Outcome.Proceed
     },
     Rule.Method(NewPage.roundTrack) { call ->
@@ -115,7 +119,12 @@ internal fun newBarRules(draw: (scope: Any, track: BarTrack?) -> Unit): List<Rul
         track = null
         Outcome.After { track?.let { draw(checkNotNull(call.args[0]), it) } }
     },
-    Rule.Method(NewPage.line) { call -> Outcome.After { draw(checkNotNull(call.args[0]), null) } },
+    Rule.Method(NewPage.line) { call ->
+        val scope = checkNotNull(call.args[0])
+        // Not Class.forName: R8 renames a Compose class named in it to the module's own copy.
+        val type = drawScope ?: call.loader.loadClass(NewPage.DRAW_SCOPE).also { drawScope = it }
+        if (type.isInstance(scope)) Outcome.After { draw(scope, null) } else Outcome.Proceed
+    },
 )
 
 private fun Call.float(index: Int) = args[index] as Float
