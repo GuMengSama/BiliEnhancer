@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.gumengsama.bilienhancer"
         minSdk = 29
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.3.0"
         buildConfigField("boolean", "EMPTY", "false")
         // Names the mapping artifact of a CI build, whose versionCode it shares with the release before it.
         buildConfigField("String", "COMMIT", "\"${providers.environmentVariable("GITHUB_SHA").orNull?.take(7) ?: "local"}\"")
