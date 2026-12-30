@@ -269,7 +269,6 @@ private class FloatingBottomBar(
         private val label = view.named("tab_text") as? TextView
         private val labelSize = label?.textSize ?: 0f
         private var ripple: Drawable? = null
-        private var padding = 0
 
         fun open() {
             if (!isButton) {
@@ -331,11 +330,9 @@ private class FloatingBottomBar(
                 ripple = it
                 view.foreground = null
             }
-            // It also lifts a skin's icons, which would sit off the middle of the capsule.
-            if (view.paddingBottom != 0) {
-                padding = view.paddingBottom
-                view.setPadding(0, 0, 0, 0)
-            }
+            // It also lifts a skin's icons with a bottom padding, which would leave them off the middle of the capsule. The
+            // padding stays: since 9.26 every measure sets it, so clearing it would ask for layouts for ever.
+            view.translationY = view.paddingBottom / 2f
         }
 
         fun restore() {
@@ -344,7 +341,7 @@ private class FloatingBottomBar(
             button.clipToOutline = clipped
             label?.setTextSize(TypedValue.COMPLEX_UNIT_PX, labelSize)
             if (view.foreground == null) view.foreground = ripple
-            if (view.paddingBottom == 0) view.setPadding(0, 0, 0, padding)
+            view.translationY = 0f
             for ((child, original) in saved) child.layoutParams = original
         }
     }
