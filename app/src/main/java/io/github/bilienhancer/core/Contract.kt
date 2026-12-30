@@ -16,7 +16,10 @@ object Contract {
     val SUBPROCESSES = setOf(WEB_PROCESS, DOWNLOAD_PROCESS)
 
     const val PUSH_PROCESS = "$HOST_PACKAGE:pushservice"
-    val SUPPORTED_SUBPROCESSES = SUBPROCESSES + PUSH_PROCESS
+
+    /** Bilibili's process for its home screen widgets, which starts the device and crash SDKs too. */
+    const val WIDGET_PROCESS = "$HOST_PACKAGE:widgetProvider"
+    val SUPPORTED_SUBPROCESSES = SUBPROCESSES + PUSH_PROCESS + WIDGET_PROCESS
 
     /** Logcat tag shared across processes. */
     const val LOG_TAG = "BiliEnhancer"

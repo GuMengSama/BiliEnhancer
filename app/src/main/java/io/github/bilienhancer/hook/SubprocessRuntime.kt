@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Web and download use their declared rules. Download fetches the streams of offline videos itself, so it also has the
+ * Web, download and widgets use their declared rules. Download fetches the streams of offline videos itself, so it also has the
  * points that edit replies. The push service only needs the alternate queue constructor
  * and push and crash hooks. The main process reports for all, and reads what broke here from the [FaultFile].
  */

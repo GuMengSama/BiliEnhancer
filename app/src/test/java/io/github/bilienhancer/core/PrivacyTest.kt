@@ -301,6 +301,7 @@ class PrivacyTest {
         for (process in Contract.SUBPROCESSES) {
             assertEquals(process, listOf(clipboardReport, adMma, adDeviceIds, adLocation, adAppList, storyPrivacy, foregroundPrivacy, deviceFingerprint, crashPrivacy, crashNavigationPrivacy), Features.all.filter { process in it.subprocesses && it.category == Category.PRIVACY })
         }
+        assertEquals(listOf(foregroundPrivacy, deviceFingerprint, crashPrivacy, crashNavigationPrivacy), Features.all.filter { Contract.WIDGET_PROCESS in it.subprocesses })
     }
 
     private fun stored() = mutableMapOf<String, Any?>(
