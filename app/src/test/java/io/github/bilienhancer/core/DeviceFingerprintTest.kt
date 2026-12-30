@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import kotlinx.atomicfu.AtomicRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,6 +106,20 @@ class DeviceFingerprintTest {
         (outcome as Outcome.After).action()
 
         assertFalse(Switch::class.java.getField("enabled").getBoolean(switch))
+    }
+
+    private enum class State { UNRESOLVED, ENABLED, DISABLED }
+
+    @Test
+    fun theShumengSwitchThatWaitsForTheSetupIsOffBeforeIt() {
+        class Switch(@JvmField val decision: Any?) { @JvmField val state = AtomicRef(State.UNRESOLVED) }
+        val switch = Switch("dd")
+
+        val (outcome) = rule(SHUMENG_SWITCH).run("dd", receiver = switch)
+        (outcome as Outcome.After).action()
+
+        assertEquals(State.DISABLED, switch.state.value)
+        assertEquals("dd", switch.decision)
     }
 
     @Test

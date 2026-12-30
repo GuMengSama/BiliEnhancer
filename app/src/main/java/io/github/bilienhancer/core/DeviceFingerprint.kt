@@ -4,6 +4,7 @@ import java.lang.reflect.Modifier
 
 private const val CONTEXT = "android.content.Context"
 private const val MAP = "java.util.Map"
+private const val ATOMIC_REF = "kotlinx.atomicfu.AtomicRef"
 
 /** The Runnable that posts the encrypted fingerprint to `/x/resource/fingerprint` and puts itself back in line on a failure. */
 internal val FINGERPRINT_UPLOAD = MethodRef("jy52", "run")
@@ -45,7 +46,10 @@ internal val DEVICE_INFO_REPORT = MethodRef("tv.danmaku.bili.report.umeng.UmengR
 /** The header of the first feed request after an update, with the IMEI, Android ID and OAID, encrypted. */
 private const val DEVICE_INFO_HEADER = "DeviceInfo"
 
-/** The switch of `fingerprint2`, the device ID of the Shumeng SDK. It reads `dd.fingerprint2.enable` once, when it is built. */
+/**
+ * The switch of `fingerprint2`, the device ID of the Shumeng SDK. Up to 9.25 it reads `dd.fingerprint2.enable` once, when it
+ * is built. Since 9.26 it is built unresolved, and the client's setup reads it unless the state is set by then.
+ */
 internal val SHUMENG_SWITCH = MethodRef("puh0", "<init>", listOf("kntr.base.dd.IDeviceDecision"))
 
 /** The lists of installed apps, up to 20 names each or those with an accessibility service, and the counts. */
@@ -167,9 +171,12 @@ internal val deviceFingerprint = Feature(
     ),
 )
 
-/** Sets the one flag [feature] holds to false, which is what it holds when Bilibili turns the SDK off itself. */
+/** Gives [feature] the state it has when Bilibili turns the SDK off itself: its one flag false, or since 9.26 its one enum `DISABLED`. */
 private fun switchOff(feature: Any) {
-    val flag = feature.javaClass.declaredFields.single { !Modifier.isStatic(it.modifiers) && it.type == Boolean::class.javaPrimitiveType }
-    flag.isAccessible = true
-    flag.setBoolean(feature, false)
+    val field = feature.javaClass.declaredFields.single { !Modifier.isStatic(it.modifiers) && (it.type == Boolean::class.javaPrimitiveType || it.type.name == ATOMIC_REF) }
+    field.isAccessible = true
+    if (field.type.isPrimitive) return field.setBoolean(feature, false)
+    val state = field.get(feature)!!
+    val now = state.javaClass.getMethod("getValue").invoke(state) as Enum<*>
+    state.javaClass.getMethod("setValue", Any::class.java).invoke(state, now.declaringJavaClass.enumConstants!!.first { it.name == "DISABLED" })
 }

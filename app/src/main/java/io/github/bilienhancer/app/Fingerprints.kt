@@ -1098,8 +1098,8 @@ object Fingerprints {
         put(SHUMENG_SWITCH.id) {
             matcher {
                 name("<init>")
-                usingStrings("dd.fingerprint2.enable")
                 paramCount(1)
+                callerMethods { add { name("provideFingerprint2Feature") } }
             }
         }
         put(DEVICE_INFO_REPORT.id) {
