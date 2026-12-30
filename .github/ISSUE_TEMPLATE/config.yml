@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 功能说明
+    url: https://github.com/GuMengSama/BiliEnhancer/blob/main/WIKI.md
+    about: 各选项的效果、限制与是否需要重启

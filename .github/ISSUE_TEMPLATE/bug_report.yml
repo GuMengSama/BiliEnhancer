@@ -1,0 +1,15 @@
+name: 反馈问题
+description: 功能没效果、闪退、启动或连接异常
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        在标题中简述问题，附上一份日志即可。遇到闪退时，建议先重新打开哔哩哔哩，再导出日志。
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志
+      description: 打开 BiliEnhancer → 运行状态 → 导出日志，把保存的 txt 文件拖到这里。无法导出时，请写下遇到的问题。
+    validations:
+      required: true
