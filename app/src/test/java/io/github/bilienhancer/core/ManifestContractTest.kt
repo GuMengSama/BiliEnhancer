@@ -27,6 +27,16 @@ class ManifestContractTest {
     }
 
     @Test
+    fun theLauncherIconIsAnAliasSoHidingItLeavesTheSettingsActivityOpenToOthers() {
+        fun tag(kind: String) = checkNotNull(Regex("<$kind\\s[^>]*>").find(manifest)?.value) { "no $kind in the manifest" }
+        val name = Contract.SETTINGS_ACTIVITY.removePrefix("io.github.bilienhancer")
+        val alias = tag("activity-alias")
+        assertTrue(alias, "android:name=\"${Contract.LAUNCHER_ALIAS.removePrefix("io.github.bilienhancer")}\"" in alias)
+        assertTrue(alias, "android:targetActivity=\"$name\"" in alias)
+        for (exported in listOf(alias, tag("activity"))) assertTrue(exported, "android:exported=\"true\"" in exported)
+    }
+
+    @Test
     fun manifestRequestsOnlyInternetAndInstallingItsUpdate() {
         val permissions = Regex("""<uses-permission\s+android:name="([^"]+)"\s*/>""")
             .findAll(manifest)

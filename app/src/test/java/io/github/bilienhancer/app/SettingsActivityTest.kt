@@ -1,8 +1,14 @@
 package io.github.bilienhancer.app
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
 import android.os.Looper
+import android.os.Process
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -10,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -26,16 +33,21 @@ import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.foundAt
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAppTask
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, qualifiers = "w411dp-h914dp-port")
@@ -140,6 +152,99 @@ class SettingsActivityTest {
             assertEquals(setOf("found", "none"), stored())
         }
         scanned.disconnect()
+    }
+
+    private fun launcherEntries() = app.packageManager
+        .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0)
+        .map { it.activityInfo.name }
+
+    @Test
+    fun hidingTheIconTakesTheLauncherEntryAwayAndLeavesTheOtherWaysIn() {
+        val switch = "隐藏桌面图标"
+        assertEquals(listOf(Contract.LAUNCHER_ALIAS), launcherEntries())
+        open(AppEntry.HOME).use {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(switch))
+            assertTrue(shows(switch, isOff()))
+            compose.onNodeWithText(switch).performClick()
+            waitFor("the switch is on") { shows(switch, isOn()) }
+            assertEquals(emptyList<String>(), launcherEntries())
+            assertEquals("已隐藏，可从框架管理器或哔哩哔哩内的设置页打开", ShadowToast.getTextOfLatestToast())
+            assertEquals(Contract.SETTINGS_ACTIVITY, app.packageManager.getLaunchIntentForPackage(app.packageName)?.component?.className)
+            val fromManagers = Intent(Intent.ACTION_MAIN).addCategory("de.robv.android.xposed.category.MODULE_SETTINGS").setPackage(app.packageName)
+            assertEquals(listOf(Contract.SETTINGS_ACTIVITY), app.packageManager.queryIntentActivities(fromManagers, 0).map { it.activityInfo.name })
+        }
+        open(AppEntry.SETTINGS).use {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(switch))
+            assertTrue("a page opened later knows", shows(switch, isOn()))
+            compose.onNodeWithText(switch).performClick()
+            waitFor("the switch is off") { shows(switch, isOff()) }
+            assertEquals(listOf(Contract.LAUNCHER_ALIAS), launcherEntries())
+        }
+    }
+
+    /** What the system lists for an app without a launcher entry. */
+    private fun standIn(): LauncherActivityInfo {
+        val internal = Shadow.newInstanceOf("android.content.pm.LauncherActivityInfoInternal")
+        ReflectionHelpers.setField(internal, "mComponentName", ComponentName(app, "android.app.AppDetailsActivity"))
+        return Shadow.newInstanceOf(LauncherActivityInfo::class.java).also { ReflectionHelpers.setField(it, "mInternal", internal) }
+    }
+
+    @Test
+    fun anIconTheSystemPutsInPlaceOfTheHiddenOneIsToldWithTheWayToRemoveIt() {
+        shadowOf(app.getSystemService(LauncherApps::class.java)).addActivity(Process.myUserHandle(), standIn())
+        open(AppEntry.HOME).use {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("隐藏桌面图标"))
+            compose.onNodeWithText("隐藏桌面图标").performClick()
+            val hint = "系统仍显示占位图标，可在 LSPosed 或 Vector 管理器中关闭，NPatch 见 WIKI"
+            waitFor("the page says so") { compose.onAllNodesWithText(hint).fetchSemanticsNodes().size == 1 }
+            assertEquals(hint, ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test
+    fun aSystemThatRefusesToListTheEntriesStillLetsThePageOpenAndBringTheIconBack() {
+        shadowOf(app).setSystemService(Context.LAUNCHER_APPS_SERVICE, null)
+        LauncherIcon(app).hide(true)
+        open(AppEntry.SETTINGS).use {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("隐藏桌面图标"))
+            compose.onNodeWithText("隐藏桌面图标").performClick()
+            waitFor("the switch is off") { shows("隐藏桌面图标", isOff()) }
+            assertEquals(listOf(Contract.LAUNCHER_ALIAS), launcherEntries())
+        }
+    }
+
+    @Test
+    fun settingsOpenedFromBilibiliLeadToTheHomePage() {
+        open(AppEntry.SETTINGS).use {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("BiliEnhancer 主页"))
+            compose.onNodeWithText("BiliEnhancer 主页").performClick()
+            val opened = shadowOf(app).nextStartedActivity
+            assertEquals(Contract.SETTINGS_ACTIVITY, opened.component?.className)
+            assertEquals(AppEntry.HOME, AppEntry.of(opened.getStringExtra(Contract.EXTRA_ENTRY)))
+        }
+    }
+
+    /** Whether an activity started by [intent] on top of a task that [base] began closes at once. */
+    private fun closesOnTopOf(base: String, intent: Intent): Boolean {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java, intent)
+        val activity = controller.get()
+        shadowOf(activity).setIsTaskRoot(false)
+        val task = ShadowAppTask.newInstance()
+        shadowOf(task).setTaskInfo(ActivityManager.RecentTaskInfo().apply {
+            taskId = activity.taskId
+            baseActivity = ComponentName(base, "Base")
+        })
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setAppTasks(listOf(task))
+        controller.create()
+        return activity.isFinishing.also { controller.destroy() }
+    }
+
+    @Test
+    fun openingTheModuleAgainShowsTheOpenPageInsteadOfASecondOne() {
+        val fromManager = Intent(Intent.ACTION_MAIN)
+        assertTrue(closesOnTopOf(app.packageName, fromManager))
+        assertFalse("a manager that opens it in its own task", closesOnTopOf("org.lsposed.manager", fromManager))
+        assertFalse("the home row of the settings page", closesOnTopOf(app.packageName, Intent()))
     }
 
     private companion object {

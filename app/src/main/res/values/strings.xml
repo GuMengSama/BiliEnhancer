@@ -110,6 +110,12 @@
     <string name="cause_error">运行出错已停用，重启哔哩哔哩后重试</string>
 
     <string name="appearance_title">模块界面</string>
+    <string name="hide_icon_title">隐藏桌面图标</string>
+    <string name="hide_icon_summary">隐藏后可从框架管理器或哔哩哔哩内的设置页打开</string>
+    <string name="hide_icon_done">已隐藏，可从框架管理器或哔哩哔哩内的设置页打开</string>
+    <string name="hide_icon_replaced">系统仍显示占位图标，可在 LSPosed 或 Vector 管理器中关闭，NPatch 见 WIKI</string>
+    <string name="open_home_title">BiliEnhancer 主页</string>
+    <string name="open_home_summary">检查更新、配置备份</string>
     <string name="settings_style_host_applies">从哔哩哔哩打开设置时生效</string>
 
     <string name="cta_title">在哔哩哔哩中设置</string>

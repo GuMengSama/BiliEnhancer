@@ -286,6 +286,9 @@ fun SettingsScreen(
     onTextSetting: (TextSetting, String) -> Unit = { _, _ -> },
     exporting: Boolean = false,
     onExportLog: () -> Unit = {},
+    iconState: IconState = IconState.SHOWN,
+    onHideIcon: (Boolean) -> Unit = {},
+    onOpenHome: () -> Unit = {},
     onExit: () -> Unit = {},
 ) {
     val root = entry.rootPage()
@@ -377,6 +380,8 @@ fun SettingsScreen(
                         onOpenStatus = { page = Page.Status(Page.Home) },
                         onOpenSettings = { page = Page.Settings },
                         onIntSetting = onIntSetting,
+                        iconState = iconState,
+                        onHideIcon = onHideIcon,
                     )
                     Page.Settings -> SettingsPage(
                         link = link,
@@ -387,6 +392,9 @@ fun SettingsScreen(
                         scroll = settingsScroll,
                         onBack = goBack.takeIf { target != root },
                         onIntSetting = onIntSetting,
+                        iconState = iconState,
+                        onHideIcon = onHideIcon,
+                        onOpenHome = onOpenHome.takeIf { target == root },
                         onOpenStatus = { page = Page.Status(Page.Settings) },
                         onOpenCategory = { page = Page.CategoryPage(it) },
                     )
@@ -894,6 +902,9 @@ private fun SettingsPage(
     scroll: ScrollBehavior,
     onBack: (() -> Unit)?,
     onIntSetting: (IntSetting, Int) -> Unit,
+    iconState: IconState,
+    onHideIcon: (Boolean) -> Unit,
+    onOpenHome: (() -> Unit)?,
     onOpenStatus: () -> Unit,
     onOpenCategory: (Category) -> Unit,
 ) {
@@ -945,6 +956,16 @@ private fun SettingsPage(
             item("appearance") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
                     AppearancePreference(Appearance.SETTINGS_STYLE, SettingsIcons.Palette, link, onIntSetting)
+                    HideIconPreference(iconState, onHideIcon)
+                    // Bilibili opened this page, so back does not lead to the home page.
+                    if (onOpenHome != null) {
+                        ArrowPreference(
+                            title = stringResource(R.string.open_home_title),
+                            summary = stringResource(R.string.open_home_summary),
+                            startAction = { CategoryIconBadge(SettingsIcons.Home, appearanceAccentColor(), Modifier.padding(end = (Spacing.PART - MIUIX_START_GAP).dp)) },
+                            onClick = onOpenHome,
+                        )
+                    }
                 }
             }
         }

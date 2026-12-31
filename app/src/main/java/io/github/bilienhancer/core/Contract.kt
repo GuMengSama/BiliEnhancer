@@ -26,6 +26,9 @@ object Contract {
 
     const val SETTINGS_ACTIVITY = "io.github.bilienhancer.app.SettingsActivity"
 
+    /** The launcher's way to [SETTINGS_ACTIVITY]. Disabled while the icon is hidden, so nothing else may open it. */
+    const val LAUNCHER_ALIAS = "io.github.bilienhancer.app.LauncherEntry"
+
     /** Remote preferences group. The host reads it read-only, the module app reads and writes it. */
     const val PREFS_GROUP = "bilienhancer"
 

@@ -8,6 +8,7 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.SwitchPreferenceCompat
 import com.bilibili.app.preferences.fragment.WatermarkSettingsPrefFragment
 import io.github.bilienhancer.core.Appearance
+import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.CDN_NODES
 import io.github.bilienhancer.core.Category
 import io.github.bilienhancer.core.CdnReport
@@ -244,6 +245,15 @@ class InAppSettingsTest {
         assertFalse(switch.isChecked)
         assertFalse(row(page, "reply_level_min").isEnabled)
         assertEquals(listOf("保存失败：框架未连接"), toasts)
+    }
+
+    @Test
+    fun theHomeRowOpensTheModuleHomeWhichHasNoOtherWayInWhileItsIconIsHidden() {
+        val index = page(inApp = true)
+        row(index, "home").performClick()
+        val opened = (index.activity as FakeActivity).started.single() as RecordingIntent
+        assertEquals(Contract.SETTINGS_ACTIVITY, opened.targetClass)
+        assertEquals(AppEntry.HOME.name, opened.extras[Contract.EXTRA_ENTRY])
     }
 
     /** Every way three writes in a row can be answered, true for saved. */

@@ -71,7 +71,7 @@ private const val PROJECT_URL = "https://github.com/GuMengSama/BiliEnhancer"
 private const val ISSUES_URL = "$PROJECT_URL/issues"
 
 
-/** What the launcher icon opens: the module's status, versions, a way into the settings, how to use it, and where it lives. Its controls flip the status card's look and export or import the settings. */
+/** What the launcher icon opens: the module's status, versions, a way into the settings, how to use it, and where it lives. Its controls flip the status card's look, export or import the settings and hide the icon. */
 @Composable
 internal fun HomePage(
     link: Link,
@@ -83,6 +83,8 @@ internal fun HomePage(
     onOpenStatus: () -> Unit,
     onOpenSettings: () -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
+    iconState: IconState,
+    onHideIcon: (Boolean) -> Unit,
 ) {
     LaunchedEffect(updates) { updates.onHomeShown() }
     val context = LocalContext.current
@@ -120,6 +122,10 @@ internal fun HomePage(
             }
             item("backup-title") { SectionTitle(stringResource(R.string.backup_title), textColor = titleColor) }
             item("backup") { BackupCard(backup, enabled = link is Link.Connected) }
+            item("appearance-title") { SectionTitle(stringResource(R.string.appearance_title), textColor = titleColor) }
+            item("appearance") {
+                Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) { HideIconPreference(iconState, onHideIcon) }
+            }
             item("about-title") { SectionTitle(stringResource(R.string.about_title), textColor = titleColor) }
             item("about") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {

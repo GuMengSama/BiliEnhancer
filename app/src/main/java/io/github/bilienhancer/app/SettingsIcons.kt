@@ -632,6 +632,14 @@ object SettingsIcons {
         close()
     }
 
+    val EyeOff: ImageVector = outlineIconOfPaths(
+        "EyeOff",
+        "M10.7 5.1A10.7 10.7 0 0 1 22 12a10.7 10.7 0 0 1-1.5 2.5",
+        "M14.1 14.2a3 3 0 0 1-4.3-4.3",
+        "M17.5 17.5A10.7 10.7 0 0 1 2 12a10.7 10.7 0 0 1 4.5-5.5",
+        "M2 2l20 20",
+    )
+
     val Palette: ImageVector = outlineIcon("Palette") {
         circle(13.5f, 6.5f, 1f)
         circle(17.5f, 10.5f, 1f)

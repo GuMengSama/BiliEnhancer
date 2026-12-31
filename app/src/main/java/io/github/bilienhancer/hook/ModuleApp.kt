@@ -21,6 +21,8 @@ open class ModuleApp(
     /** Opens the module's settings page. Some systems hide the module from the host. Then a toast says where to go instead, and the result is false. */
     open fun openSettings(context: Context): Boolean = launch(context, AppEntry.SETTINGS)
 
+    fun openHome(context: Context): Boolean = launch(context, AppEntry.HOME)
+
     fun openStatus(context: Context): Boolean = launch(context, AppEntry.STATUS)
 
     /** Opens the module's Mine page visual editor directly. */
@@ -46,6 +48,6 @@ open class ModuleApp(
     }
 
     private companion object {
-        const val FALLBACK_TOAST = "无法打开 BiliEnhancer 设置，请从桌面打开 BiliEnhancer"
+        const val FALLBACK_TOAST = "无法打开 BiliEnhancer 设置，请从桌面或框架管理器打开 BiliEnhancer"
     }
 }

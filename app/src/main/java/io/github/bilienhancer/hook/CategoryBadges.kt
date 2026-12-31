@@ -37,8 +37,11 @@ internal fun settingsStyleBadge(context: Context): Drawable = createBadge(contex
 
 internal fun statusBadge(context: Context): Drawable = createBadge(context, BadgeKind.STATUS)
 
+internal fun homeBadge(context: Context): Drawable = createBadge(context, BadgeKind.MODULE_HOME)
+
 private enum class BadgeKind {
     STATUS,
+    MODULE_HOME,
     STARTUP,
     PRIVACY,
     APPEARANCE,
@@ -63,7 +66,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
         BadgeKind.STARTUP, BadgeKind.PRIVACY, BadgeKind.APPEARANCE, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
         BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.REGION, BadgeKind.STORY, BadgeKind.LIVE, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
-        BadgeKind.STATUS, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
+        BadgeKind.STATUS, BadgeKind.MODULE_HOME, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
     }
     val bgAlpha = if (dark) 46 else 31
     return BadgeDrawable(kind, accent, bgAlpha, density)
@@ -155,7 +158,7 @@ private class BadgeDrawable(
                 canvas.drawPath(scratchPath, strokePaint)
                 canvas.drawLine(12f, 19f, 20f, 19f, strokePaint)
             }
-            BadgeKind.HOME -> {
+            BadgeKind.HOME, BadgeKind.MODULE_HOME -> {
                 scratchPath.reset()
                 scratchPath.moveTo(3f, 10.5f)
                 scratchPath.lineTo(12f, 3f)

@@ -1,5 +1,6 @@
 package io.github.bilienhancer.app
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -68,6 +69,8 @@ class SettingsActivity : ComponentActivity() {
         viewModelFactory { initializer { Updates(getSharedPreferences(Updates.PREFS, MODE_PRIVATE), SessionInstaller(applicationContext)) } }
     }
 
+    private val launcherIcon by lazy { LauncherIcon(this) }
+
     private val onChannelChanged = {
         refreshLink()
         runDebugCommands()
@@ -85,6 +88,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (repeatsAnOpenPage()) return finish()
         debugCommands = debugCommandsOf(intent)
         entry = AppEntry.of(intent.getStringExtra(Contract.EXTRA_ENTRY))
         report = ReportStore.read(this)
@@ -113,10 +117,29 @@ class SettingsActivity : ComponentActivity() {
                 onAccountSetting = ::saveAccountSetting,
                 onRescan = ::rescan,
                 onExportLog = logExport::start,
+                iconState = launcherIcon.state,
+                onHideIcon = ::hideIcon,
+                onOpenHome = { startActivity(Intent(this, SettingsActivity::class.java)) },
                 onSimulateRename = ::setSimulatedRename,
                 onExit = ::finish,
             )
         }
+    }
+
+    /**
+     * The icon and the framework managers open this activity under different names, so the system puts a second one on top
+     * of an open one instead of showing that. In the task of another app this one is wanted.
+     */
+    private fun repeatsAnOpenPage(): Boolean {
+        if (isTaskRoot || intent.action != Intent.ACTION_MAIN) return false
+        val tasks = getSystemService(ActivityManager::class.java).appTasks.mapNotNull {
+            try {
+                it.taskInfo
+            } catch (_: IllegalArgumentException) {
+                null // A task that ended since it was listed.
+            }
+        }
+        return tasks.firstOrNull { it.taskId == taskId }?.baseActivity?.packageName == packageName
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -141,6 +164,7 @@ class SettingsActivity : ComponentActivity() {
         MineSnapshotStore.addListener(onMineSnapshot)
         report = ReportStore.read(this)
         mineSnapshot = MineSnapshotStore.read(this)
+        launcherIcon.refresh()
         refreshLink()
         runDebugCommands()
         requestIfReady()
@@ -357,6 +381,17 @@ class SettingsActivity : ComponentActivity() {
                 saveFailed(result)
             }
         }
+    }
+
+    /** A page opened from the icon closes as the icon goes, by the system, so a toast has to say the rest. */
+    private fun hideIcon(hidden: Boolean) {
+        launcherIcon.hide(hidden)
+        val text = when (launcherIcon.state) {
+            IconState.SHOWN -> return
+            IconState.HIDDEN -> R.string.hide_icon_done
+            IconState.REPLACED -> R.string.hide_icon_replaced
+        }
+        Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
     }
 
     private fun newNonce() = UUID.randomUUID().toString()

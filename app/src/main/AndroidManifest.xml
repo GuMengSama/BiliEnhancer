@@ -29,11 +29,23 @@
         <activity
             android:name=".app.SettingsActivity"
             android:exported="true">
+            <!-- How framework managers and getLaunchIntentForPackage open the module while its launcher icon is hidden. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name=".app.LauncherEntry"
+            android:exported="true"
+            android:targetActivity=".app.SettingsActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <provider
             android:name=".app.ReportProvider"

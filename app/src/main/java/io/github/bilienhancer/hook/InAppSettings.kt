@@ -183,7 +183,10 @@ class InAppSettings(
             val status = w.plain(screen, key("status"), "运行状态", null)
             guarded(Unit) { w.icon(status, statusBadge(activity)) }
             w.onClick(status) { guarded(Unit) { moduleApp.openStatus(activity) } }
-            render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status)) + groups)
+            val home = w.plain(screen, key("home"), "BiliEnhancer 主页", "检查更新、配置备份、隐藏桌面图标")
+            guarded(Unit) { w.icon(home, homeBadge(activity)) }
+            w.onClick(home) { guarded(Unit) { moduleApp.openHome(activity) } }
+            render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status, home)) + groups)
             registerIndexPage(this)
         }
 
