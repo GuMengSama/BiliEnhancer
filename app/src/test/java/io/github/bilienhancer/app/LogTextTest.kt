@@ -2,6 +2,7 @@ package io.github.bilienhancer.app
 
 import android.app.Application
 import io.github.bilienhancer.core.Branch
+import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.DiagnosticsCodec
 import io.github.bilienhancer.core.EventCode
@@ -22,6 +23,7 @@ import io.github.bilienhancer.core.RuleReport
 import io.github.bilienhancer.core.RunExit
 import io.github.bilienhancer.core.Samples
 import io.github.bilienhancer.core.Samples.STARTED
+import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.Thrown
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -220,6 +222,18 @@ class LogTextTest {
         text.section("Summary").has("first=feed_ad/ClassCastException")
         text.section("Faults").has("ClassCastException", "at first.fault.here(BiliEnhancerHost:1)", "IllegalStateException")
         text.has("[truncated lines=")
+    }
+
+    @Test
+    fun aWriteTheModuleAppNeverGotIsAFaultAndTheSettingsHooksHaveNames() {
+        val lost = EventRecord(
+            EventCode.CONFIG_NOT_DELIVERED, EventSource(), 3, 20_000, 26_000,
+            error = Thrown("送达", "IllegalArgumentException: Unknown authority ${Contract.CONFIG_AUTHORITY}", emptyList(), STARTED + 20_000),
+        )
+        val run = Samples.normal().copy(events = listOf(lost), points = SettingsPoints.all.map { PointReport(it.id, PointStatus.Installed(Locator.NAME), 1) })
+        val text = log(run).has("hook BLRouter.routeTo(", "hook WatermarkSettingsPrefFragment.onCreatePreferences(").lacks("hook ?")
+        text.section("Summary").has("state=WARN")
+        text.section("Faults").has("CONFIG_NOT_DELIVERED count=3 last=+26000ms IllegalArgumentException")
     }
 
     /** Writes a made-up log for whoever wants to see one. */

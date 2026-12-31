@@ -10,6 +10,7 @@ import io.github.bilienhancer.core.ModesSetting
 import io.github.bilienhancer.core.MultiChoiceSetting
 import io.github.bilienhancer.core.PointNames
 import io.github.bilienhancer.core.Setting
+import io.github.bilienhancer.core.SettingsPoints
 import io.github.bilienhancer.core.TextSetting
 import io.github.bilienhancer.core.Thrown
 import io.github.bilienhancer.core.shared
@@ -17,7 +18,7 @@ import io.github.bilienhancer.core.shared
 /** Export schema. Never copy arbitrary messages, URLs, identifiers or setting values from the host. */
 internal object LogFields {
     private val points by lazy {
-        (Features.all.flatMap { it.rules }.map { it.point } + AdapterKind.entries.map { it.id }).associateWith(PointNames::short)
+        (Features.all.flatMap { it.rules }.map { it.point } + SettingsPoints.all.map { it.id } + AdapterKind.entries.map { it.id }).associateWith(PointNames::short)
     }
     private val steps = setOf(
         "banner", "faults", "counts", "config", "sponsor players", "card lists", "live links",
@@ -71,6 +72,7 @@ internal object LogFields {
         "ConnectException", "UnknownHostException", "SSLException", "SSLHandshakeException", "ProtocolException",
         "JSONException", "TimeoutException", "CancellationException", "InterruptedException", "RemoteException",
         "DeadObjectException", "TransactionTooLargeException", "BadParcelableException", "ResourcesNotFoundException",
+        "ActivityNotFoundException",
     )
 
     fun type(message: String) = message.substringBefore(':').substringAfterLast('.').takeIf { it in types } ?: "unknown"

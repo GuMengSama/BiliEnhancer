@@ -6,12 +6,16 @@ import android.content.Intent
 import android.widget.Toast
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.DiagnosticSink
+import io.github.bilienhancer.core.EventCode
+import io.github.bilienhancer.core.EventSource
 import io.github.bilienhancer.core.Logger
 
 /** Opens BiliEnhancer's own settings activity from the host. */
 open class ModuleApp(
     private val log: Logger,
     private val newIntent: () -> Intent = ::Intent,
+    private val sink: DiagnosticSink = DiagnosticSink.NONE,
 ) {
     fun intent(entry: AppEntry): Intent = newIntent().also {
         it.setClassName(Contract.MODULE_PACKAGE, Contract.SETTINGS_ACTIVITY)
@@ -38,6 +42,7 @@ open class ModuleApp(
             return true
         } catch (t: Throwable) {
             log.warn("settings entry: could not open ${Contract.SETTINGS_ACTIVITY}", t)
+            sink.emit(EventCode.MODULE_NOT_OPENED, EventSource(), t)
             try {
                 Toast.makeText(context, FALLBACK_TOAST, Toast.LENGTH_LONG).show()
             } catch (_: Throwable) {

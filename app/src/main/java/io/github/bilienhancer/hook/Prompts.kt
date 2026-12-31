@@ -42,6 +42,9 @@ interface Prompts {
     /** Lists CDN nodes with their speeds until it is closed, which [onClose] hears. [onPick] gets the node of a tapped row, and the list stays. */
     fun speeds(context: Context, title: String, onClose: () -> Unit, onPick: (ChoiceOption) -> Unit): SpeedList
 
+    /** Shows [text] with a button named [action] that runs [onAction]. [onClose] hears when it is gone, either way. */
+    fun offer(context: Context, title: String, text: String, action: String, onAction: () -> Unit, onClose: () -> Unit)
+
     fun toast(context: Context, text: String)
 }
 
@@ -137,6 +140,16 @@ object AlertPrompts : Prompts {
 
     override fun speeds(context: Context, title: String, onClose: () -> Unit, onPick: (ChoiceOption) -> Unit): SpeedList =
         SpeedDialog(context, title, onClose, onPick)
+
+    override fun offer(context: Context, title: String, text: String, action: String, onAction: () -> Unit, onClose: () -> Unit) {
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setMessage(text)
+            .setPositiveButton(action) { _, _ -> onAction() }
+            .setNegativeButton(CLOSE, null)
+            .setOnDismissListener { onClose() }
+            .show()
+    }
 
     override fun toast(context: Context, text: String) {
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()

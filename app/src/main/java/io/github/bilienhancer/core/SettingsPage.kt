@@ -199,5 +199,8 @@ sealed interface Write {
     }
 }
 
-/** The module app's answer to a put. [reason] says why it was not [saved]. [kept] is the value left in place. */
-data class PutResult(val saved: Boolean, val reason: String? = null, val kept: String? = null)
+/**
+ * The module app's answer to a put. [reason] says why it was not [saved]. [kept] is the value left in place. [unreachable] is
+ * when the system keeps the host from the module app.
+ */
+data class PutResult(val saved: Boolean, val reason: String? = null, val kept: String? = null, val unreachable: Boolean = false)

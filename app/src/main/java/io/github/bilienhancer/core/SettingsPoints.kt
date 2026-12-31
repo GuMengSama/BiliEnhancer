@@ -37,6 +37,9 @@ object SettingsPoints {
 
     val CARRIER_CREATE = create(CARRIER_FRAGMENT)
 
+    /** What the settings entries hook, which no feature's rules name. */
+    val all = listOf(MINE_SECTIONS_UPDATE, BLROUTER_ROUTE_TO, CARRIER_CREATE, MAIN_FRAME_VIEW_CREATED)
+
     /** The extras that open [HOST_ACTIVITY] on BiliEnhancer's page, or a specific [category] sub-page. */
     fun inAppExtras(title: String, category: Category? = null): Map<String, Any> = buildMap {
         put(EXTRA_FRAGMENT, CARRIER_FRAGMENT)

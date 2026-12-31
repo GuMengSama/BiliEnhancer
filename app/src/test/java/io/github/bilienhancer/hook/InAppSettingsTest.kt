@@ -151,10 +151,16 @@ class InAppSettingsTest {
             }
         }
 
+        override fun offer(context: Context, title: String, text: String, action: String, onAction: () -> Unit, onClose: () -> Unit) {
+            offers += Offer("$title|$text|$action", onAction, onClose)
+        }
+
         override fun toast(context: Context, text: String) {
             toasts.add(text)
         }
     }
+    private class Offer(val text: String, val accept: () -> Unit, val close: () -> Unit)
+    private val offers = ArrayList<Offer>()
     private var tapNode: (ChoiceOption) -> Unit = {}
     private var closeSpeeds: () -> Unit = {}
     private val shown = ArrayList<String>()
@@ -245,6 +251,40 @@ class InAppSettingsTest {
         assertFalse(switch.isChecked)
         assertFalse(row(page, "reply_level_min").isEnabled)
         assertEquals(listOf("保存失败：框架未连接"), toasts)
+    }
+
+    @Test
+    fun aModuleAppOutOfReachTakesTheSwitchBackAndOffersToOpenItOnce() {
+        val index = page(inApp = true).activity as FakeActivity
+        val page = page(inApp = true, category = Category.COMMENTS.name)
+        val activity = page.activity as FakeActivity
+        val switches = listOf(Features.REPLY_LEVEL, Features.REPLY_AD).map { row(page, it) as SwitchPreferenceCompat }
+        reply = PutResult(false, "连不上", unreachable = true)
+        switches.forEach { it.performClick() }
+        flush()
+        assertTrue(switches.none { it.isChecked })
+        assertEquals(emptyList<String>(), toasts)
+        val first = offers.single()
+        assertEquals(
+            "保存失败|哔哩哔哩连不上 BiliEnhancer，设置没有保存。可能是系统阻止了连接。\n\n" +
+                "可以直接在 BiliEnhancer 中修改。要继续在这里修改，请在系统设置中允许 BiliEnhancer 自启动和关联启动，再重试。|打开模块设置",
+            first.text,
+        )
+
+        moduleApp.openResult = false
+        first.accept()
+        first.close()
+        assertEquals(1, moduleApp.opened)
+        assertEquals("the page stays when the module app does not open", 0, activity.finished)
+        assertEquals(0, index.finished)
+
+        switches[0].performClick()
+        flush()
+        assertEquals("a later failure offers again", 2, offers.size)
+        moduleApp.openResult = true
+        offers[1].accept()
+        assertEquals(1, activity.finished)
+        assertEquals("the index would keep its old counts", 1, index.finished)
     }
 
     @Test

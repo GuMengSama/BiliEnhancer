@@ -107,12 +107,14 @@ class InAppSettings(
         }
     }
 
-    private fun notifyFlagChanged(feature: Feature, on: Boolean) {
+    private fun notifyFlagChanged(feature: Feature, on: Boolean) = eachIndexPage { it.onFlagChanged(feature, on) }
+
+    private fun eachIndexPage(tell: (IndexPage) -> Unit) {
         val live = synchronized(indexPages) {
             indexPages.removeAll { it.get() == null }
             indexPages.mapNotNull { it.get() }
         }
-        live.forEach { page -> guarded(Unit) { page.onFlagChanged(feature, on) } }
+        live.forEach { page -> guarded(Unit) { tell(page) } }
     }
 
     private fun render(w: HostWidgets, screen: Any, groups: List<Pair<Any, List<Any>>>) {
@@ -189,6 +191,8 @@ class InAppSettings(
             render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status, home)) + groups)
             registerIndexPage(this)
         }
+
+        fun close() = activity.finish()
 
         fun onFlagChanged(feature: Feature, on: Boolean) {
             if (activity.isDestroyed) return
@@ -523,6 +527,7 @@ class InAppSettings(
     private abstract inner class Page(protected val w: HostWidgets, protected val activity: Activity, protected val screen: Any) {
         protected val numbers = HashMap<String, Int>()
         private val unsettled = HashMap<String, Unsettled>()
+        private var offering = false
 
         protected open fun summaryOf(setting: IntSetting, value: Int): String = setting.label(value)
 
@@ -587,8 +592,29 @@ class InAppSettings(
             }
         }
 
-        protected fun failed(result: PutResult) {
-            guarded(Unit) { prompts.toast(activity, "保存失败：${result.reason ?: "未知原因"}") }
+        protected fun failed(result: PutResult) = guarded(Unit) {
+            if (result.unreachable && !activity.isFinishing && !activity.isDestroyed) {
+                offerModuleApp()
+            } else {
+                prompts.toast(activity, "$SAVE_FAILED：${result.reason ?: "未知原因"}")
+            }
+        }
+
+        /** Every write fails the same way then, so one that fails while the offer is open adds nothing. */
+        private fun offerModuleApp() {
+            if (offering) return
+            prompts.offer(
+                activity, SAVE_FAILED, UNREACHABLE_TEXT, OPEN_MODULE_APP,
+                onAction = { guarded(Unit) { if (moduleApp.openSettings(activity)) closePages() } },
+                onClose = { offering = false },
+            )
+            offering = true
+        }
+
+        /** Neither this page nor the index below it would follow what is changed in the module app. */
+        private fun closePages() {
+            activity.finish()
+            eachIndexPage { it.close() }
         }
     }
 
@@ -615,6 +641,10 @@ class InAppSettings(
         const val RESTART_SUFFIX = "（重启生效）"
         const val RESTART_TOAST = "重启哔哩哔哩后生效"
         const val APPEARANCE_TITLE = "模块界面"
+        const val SAVE_FAILED = "保存失败"
+        const val OPEN_MODULE_APP = "打开模块设置"
+        const val UNREACHABLE_TEXT = "哔哩哔哩连不上 BiliEnhancer，设置没有保存。可能是系统阻止了连接。\n\n" +
+            "可以直接在 BiliEnhancer 中修改。要继续在这里修改，请在系统设置中允许 BiliEnhancer 自启动和关联启动，再重试。"
     }
 }
 
