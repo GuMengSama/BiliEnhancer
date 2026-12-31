@@ -1,0 +1,90 @@
+name: Telegram
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: 要发布的 CI 或 Release 运行 ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: telegram-${{ inputs.run-id || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  post:
+    # Pull request runs have no signed APK. A release commit is posted by its Release run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      (github.event.workflow_run.name == 'Release' ||
+      (github.event.workflow_run.head_branch == 'main' &&
+      !startsWith(github.event.workflow_run.head_commit.message, 'chore(release)'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Post APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run-id || github.event.workflow_run.id }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+        run: |
+          : "${TELEGRAM_BOT_TOKEN:?Missing TELEGRAM_BOT_TOKEN}" "${TELEGRAM_CHAT_ID:?Missing TELEGRAM_CHAT_ID}"
+          repo_url="https://github.com/$GH_REPO"
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          workflow=$(jq -r .name <<< "$run")
+          ref=$(jq -r .head_branch <<< "$run")
+          sha=$(jq -r .head_sha <<< "$run")
+          short=${sha:0:7}
+
+          case "$workflow" in
+            Release)
+              apk="BiliEnhancer-$ref.apk"
+              gh release download "$ref" --pattern "$apk"
+              caption="<b>BiliEnhancer $ref</b>"$'\n\n'"<a href=\"$repo_url/releases/tag/$ref\">更新内容</a>"$'\n\n'"#release"
+              silent=false
+              ;;
+            CI)
+              apk="BiliEnhancer-CI-$short.apk"
+              gh run download "$RUN_ID" --name "BiliEnhancer-$short" --dir ci
+              mv ci/app-release.apk "$apk"
+              # Cancelled and failed runs post nothing, so list everything since the last run that succeeded.
+              previous=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50" \
+                | jq -r --argjson run "$run" \
+                  '[.workflow_runs[] | select(.run_number < $run.run_number and .head_sha != $run.head_sha)][0].head_sha // empty')
+              changes=$(gh api "repos/$GH_REPO/compare/${previous:-$sha^}...$sha?per_page=100" | jq -r '
+                [.commits[].commit.message | split("\n")[0] | .[0:60] | "• " + @html] | reverse
+                | .[0:10] + (if length > 10 then ["…"] else [] end) | join("\n")')
+              caption="<b>CI 测试版 $short</b>"$'\n\n'"$changes"$'\n\n'"<a href=\"$repo_url/commit/$sha\">查看提交</a>"$'\n\n'"#ci"
+              silent=true
+              ;;
+            *)
+              echo "::error::Run $RUN_ID is not a CI or Release run"
+              exit 1
+              ;;
+          esac
+
+          # The URL holds the token, so it goes through stdin instead of the command line.
+          response=$(curl --silent --show-error --max-time 300 --config - \
+            --form-string "chat_id=$TELEGRAM_CHAT_ID" \
+            --form-string "caption=$caption" \
+            --form-string parse_mode=HTML \
+            --form-string "disable_notification=$silent" \
+            --form "document=@$apk;type=application/vnd.android.package-archive" \
+            <<< "url = \"https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendDocument\"")
+          jq -e .ok <<< "$response" > /dev/null || {
+            echo "::error::$(jq -r '.description // "Telegram request failed"' <<< "$response")"
+            exit 1
+          }
