@@ -34,6 +34,7 @@ object Features {
     const val DYNAMIC_AD = "dynamic_ad"
     const val PAUSE_AD = "pause_ad"
     const val END_PAGE = "end_page"
+    const val FULLSCREEN_RELATE = "fullscreen_relate"
     const val REWARD_AD = "reward_ad"
     const val PLAYER_CARD = "player_card"
     const val YST_PASTER = "yst_paster"
@@ -114,6 +115,7 @@ object Features {
         dynamicAd,
         pauseAd,
         endPage,
+        fullscreenRelate,
         rewardAd,
         playerCard,
         ystPaster,

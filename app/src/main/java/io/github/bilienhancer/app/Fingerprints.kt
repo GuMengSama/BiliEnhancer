@@ -19,6 +19,7 @@ import io.github.bilienhancer.core.DEVICE_META
 import io.github.bilienhancer.core.FINGERPRINT_DATA
 import io.github.bilienhancer.core.FINGERPRINT_UPLOAD
 import io.github.bilienhancer.core.FakeWifi
+import io.github.bilienhancer.core.FullscreenRelate
 import io.github.bilienhancer.core.INSTALLED_APP_BITS
 import io.github.bilienhancer.core.KMP_DEVICE_META
 import io.github.bilienhancer.core.KMP_EVENT_CTOR
@@ -191,6 +192,21 @@ object Fingerprints {
                 declaredClass { usingStrings("pgc.player.player-endpage.recommend.click", "pgc.pgc-video-detail.hookup-full-cancel.0.click") }
                 paramCount(0)
                 returnType("java.util.List")
+            }
+        }
+        put(FullscreenRelate.shown.id) {
+            matcher {
+                paramCount(1)
+                returnType("boolean")
+                invokeMethods { add { name("getCloudConfig") } }
+                callerMethods { add { declaredClass { superClass("android.widget.LinearLayout") } } }
+            }
+        }
+        put(FullscreenRelate.newContent.id) {
+            matcher {
+                usingStrings("kmp_theseus_player_full_relates")
+                paramCount(0)
+                returnType("kotlin.jvm.functions.Function3")
             }
         }
         put(NewPage.title.id) { matcher { usingStrings("ugcheadline.HeadlineTitleText (") } }
