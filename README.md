@@ -38,7 +38,7 @@
 ## 安装与使用
 
 1. 安装并激活上表中的任一框架。
-2. 从 [Releases](https://github.com/GuMengSama/BiliEnhancer/releases) 下载安装 APK，或参考[开发指南](CONTRIBUTING.md#从源码构建)自行构建。
+2. 从 [Releases](https://github.com/GuMengSama/BiliEnhancer/releases) 或 [Telegram 频道](https://t.me/BiliEnhancer) 下载安装 APK，或参考[开发指南](CONTRIBUTING.md#从源码构建)自行构建。
 3. 在框架中启用 BiliEnhancer，作用域勾选哔哩哔哩（NPatch 需先以本地模式修补哔哩哔哩）。
 4. 强行停止并重启哔哩哔哩。
 5. 在哔哩哔哩「我的 → 更多服务 → BiliEnhancer」或长按首页左上角头像进入设置页，按需开启功能。
