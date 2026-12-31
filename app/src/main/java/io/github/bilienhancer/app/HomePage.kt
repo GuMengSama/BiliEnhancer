@@ -44,6 +44,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -148,12 +149,7 @@ private fun HomeHeader(onFlipCard: (() -> Unit)?) {
         Modifier.fillMaxWidth().padding(start = (Spacing.GUTTER + Spacing.INSET).dp, top = Spacing.INSET.dp, end = Spacing.GUTTER.dp, bottom = Spacing.RELATED.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(ICON_BADGE_SIZE.dp).clip(RoundedCornerShape(9.dp)).background(colorResource(R.color.ic_launcher_background)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize((ICON_BADGE_SIZE * 3 / 2).dp))
-        }
+        AppIcon(ICON_BADGE_SIZE.dp, 9.dp)
         Text(
             stringResource(R.string.app_name),
             Modifier.padding(start = Spacing.PART.dp),
@@ -167,6 +163,17 @@ private fun HomeHeader(onFlipCard: (() -> Unit)?) {
                 Icon(SettingsIcons.LayoutDashboard, stringResource(R.string.flip_status_card), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
+    }
+}
+
+/** The module's launcher artwork clipped to a rounded square of [size]. */
+@Composable
+internal fun AppIcon(size: Dp, cornerRadius: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(cornerRadius)).background(colorResource(R.color.ic_launcher_background)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(size * 3 / 2))
     }
 }
 

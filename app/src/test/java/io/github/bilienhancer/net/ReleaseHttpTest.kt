@@ -2,6 +2,8 @@ package io.github.bilienhancer.net
 
 import com.sun.net.httpserver.HttpServer
 import io.github.bilienhancer.core.Apk
+import io.github.bilienhancer.core.NoteBlock
+import io.github.bilienhancer.core.NoteSpan
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -36,7 +38,7 @@ class ReleaseHttpTest {
         answer(200, """{"tag_name":"v1.2.0","html_url":"https://example.com/page","body":"说明","assets":[]}""")
         val release = ReleaseHttp.latest(url)
         assertEquals("1.2.0", release.version)
-        assertEquals("说明", release.notes)
+        assertEquals(listOf(NoteBlock.Paragraph(listOf(NoteSpan("说明")))), release.notes)
         assertEquals("BiliEnhancer", userAgent)
     }
 

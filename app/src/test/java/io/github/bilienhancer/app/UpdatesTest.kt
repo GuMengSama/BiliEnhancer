@@ -251,6 +251,116 @@ class UpdatesTest {
         assertEquals(0, checks)
     }
 
+    @Test
+    fun tagsAreShownAndAddedOrFixedHeadingsAreHidden() {
+        answer = {
+            Release(
+                "1.3.0",
+                Release.parseNotes(
+                    """
+                    ## 新功能
+
+                    - **导出日志**　保存运行日志。
+
+                    ## 修复
+
+                    - **悬浮底栏**　修复启动页问题。
+                    - **隐私保护**　覆盖桌面小组件。
+                    """.trimIndent(),
+                ),
+                "https://example.com/page",
+                Apk("https://example.com/BiliEnhancer.apk", 4_832_496, null),
+            )
+        }
+        open().use {
+            tap("检查更新")
+            waitFor("导出日志")
+            assertEquals(1, shown("新增"))
+            assertEquals("only the two fix items carry the 修复 tag, not the heading", 2, shown("修复"))
+            assertEquals(0, shown("新功能"))
+            assertEquals(1, shown("当前 1.0.0 · 4.8 MB"))
+        }
+    }
+
+    @Test
+    fun otherHeadingsAndOrderedNumbersAreShownWithoutTags() {
+        answer = {
+            Release(
+                "1.2.0",
+                Release.parseNotes(
+                    """
+                    ## 迁移步骤
+
+                    1. 导出配置。
+                    2. 安装新版。
+
+                    ## 变更
+
+                    - 包名已更换。
+                    """.trimIndent(),
+                ),
+                "https://example.com/page",
+                Apk("https://example.com/BiliEnhancer.apk", 4_832_496, null),
+            )
+        }
+        open().use {
+            tap("检查更新")
+            waitFor("迁移步骤")
+            assertEquals(1, shown("变更"))
+            assertEquals(1, shown("1."))
+            assertEquals(1, shown("2."))
+            assertEquals(0, shown("新增"))
+            assertEquals(0, shown("修复"))
+        }
+    }
+
+    @Test
+    fun tappingALinkInTheNotesOpensItsUrl() {
+        val wiki = "https://github.com/GuMengSama/BiliEnhancer/blob/v1.3.0/WIKI.md"
+        val compare = "https://github.com/GuMengSama/BiliEnhancer/compare/v1.2.0...v1.3.0"
+        answer = {
+            Release(
+                "1.3.0",
+                Release.parseNotes("[功能说明]($wiki) · [完整变更]($compare)"),
+                "https://example.com/page",
+                Apk("https://example.com/BiliEnhancer.apk", 4_832_496, null),
+            )
+        }
+        open().use {
+            tap("检查更新")
+            waitFor("功能说明")
+            press("功能说明")
+            val first = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, first.action)
+            assertEquals(wiki, first.dataString)
+            press("完整变更")
+            val second = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, second.action)
+            assertEquals(compare, second.dataString)
+        }
+    }
+
+    @Test
+    fun missingApkLeavesOutTheSize() {
+        answer = { newer.copy(apk = null) }
+        open().use {
+            find()
+            assertEquals(1, shown("当前 1.0.0"))
+            assertEquals(0, compose.onAllNodesWithText("当前 1.0.0 ·", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun anEmptyBodyShowsOnlyHeaderAndButtons() {
+        answer = { newer.copy(notes = emptyList()) }
+        open().use {
+            tap("检查更新")
+            waitFor("当前 1.0.0 · 42 B")
+            assertEquals(1, shown("取消"))
+            assertEquals(1, shown("下载并安装"))
+        }
+    }
+
     private fun newUpdates() = Updates(app.getSharedPreferences(Updates.PREFS, Context.MODE_PRIVATE), installer = { apk ->
         installs += apk
         install(apk)
@@ -274,7 +384,7 @@ class UpdatesTest {
     }
 
     private companion object {
-        val newer = Release("1.1.0", "修复崩溃", "https://example.com/page", Apk("https://example.com/BiliEnhancer.apk", 42, null))
+        val newer = Release("1.1.0", Release.parseNotes("修复崩溃"), "https://example.com/page", Apk("https://example.com/BiliEnhancer.apk", 42, null))
         val installs = ArrayList<Apk>()
         var steps = Channel<InstallStep>(Channel.UNLIMITED)
         var install: (Apk) -> Flow<InstallStep> = { emptyFlow() }

@@ -3,22 +3,47 @@ package io.github.bilienhancer.app
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
+import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
@@ -29,6 +54,9 @@ import androidx.lifecycle.withResumed
 import io.github.bilienhancer.BuildConfig
 import io.github.bilienhancer.R
 import io.github.bilienhancer.core.Apk
+import io.github.bilienhancer.core.CategoryGroup
+import io.github.bilienhancer.core.NoteBlock
+import io.github.bilienhancer.core.NoteSpan
 import io.github.bilienhancer.core.Release
 import io.github.bilienhancer.core.Spacing
 import io.github.bilienhancer.net.ReleaseHttp
@@ -67,7 +95,7 @@ sealed interface InstallState {
 class Updates(
     private val prefs: SharedPreferences,
     private val installer: ApkInstaller,
-    private val installed: String = BuildConfig.VERSION_NAME,
+    internal val installed: String = BuildConfig.VERSION_NAME,
     private val fetch: () -> Release = ReleaseHttp::latest,
 ) : ViewModel() {
     var state by mutableStateOf<UpdateState>(UpdateState.Unchecked)
@@ -227,18 +255,22 @@ internal fun UpdateDialog(updates: Updates) {
     }
     OverlayDialog(
         show = updates.offering && release != null,
-        title = release?.let { stringResource(R.string.update_found, it.version) },
         onDismissRequest = updates::dismiss,
     ) {
         if (release == null) return@OverlayDialog
-        Column {
-            Text(
-                release.notes,
-                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+        Column(Modifier.fillMaxWidth()) {
+            UpdateHeader(release, updates.installed)
+            if (release.notes.isNotEmpty()) {
+                UpdateNotes(
+                    notes = release.notes,
+                    onOpenUrl = { openUrl(context, it) },
+                    modifier = Modifier
+                        .padding(top = Spacing.PART.dp)
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 480.dp),
+                )
+            }
             if (install is InstallState.Failed) {
                 Text(
                     stringResource(R.string.update_install_failed, install.reason),
@@ -282,3 +314,335 @@ internal fun UpdateDialog(updates: Updates) {
         }
     }
 }
+
+private enum class NoteTag { ADDED, FIXED }
+
+private const val HEADING_ADDED = "新功能"
+private const val HEADING_FIXED = "修复"
+
+@Composable
+private fun UpdateHeader(release: Release, installed: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.PART.dp),
+    ) {
+        AppIcon(52.dp, 15.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.TIGHT.dp)) {
+            Text(
+                stringResource(R.string.update_found, release.version),
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            val apk = release.apk
+            val subtitle = if (apk != null) {
+                stringResource(R.string.update_current_with_size, installed, Formatter.formatShortFileSize(LocalContext.current, apk.size))
+            } else {
+                stringResource(R.string.update_current, installed)
+            }
+            Text(
+                subtitle,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateNotes(notes: List<NoteBlock>, onOpenUrl: (String) -> Unit, modifier: Modifier = Modifier) {
+    val scroll = rememberScrollState()
+    val canScrollDown by remember { derivedStateOf { scroll.canScrollForward } }
+    val primary = MiuixTheme.colorScheme.onSurface
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val linkColor = CategoryGroup.GENERAL.accentColor()
+    val fadeHeight = 28.dp
+
+    Column(
+        modifier
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                if (canScrollDown) {
+                    val fadePx = fadeHeight.toPx().coerceAtMost(size.height)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Black,
+                            1f to Color.Transparent,
+                            startY = size.height - fadePx,
+                            endY = size.height,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
+            .verticalScroll(scroll),
+    ) {
+        var currentTag: NoteTag? = null
+        var seenHeading = false
+        var hasContent = false
+        var previousWasCompactItem = false
+
+        for (block in notes) {
+            when (block) {
+                is NoteBlock.Heading -> {
+                    seenHeading = true
+                    previousWasCompactItem = false
+                    when (block.text) {
+                        HEADING_ADDED -> currentTag = NoteTag.ADDED
+                        HEADING_FIXED -> currentTag = NoteTag.FIXED
+                        else -> {
+                            currentTag = null
+                            val top = if (hasContent) Spacing.INSET.dp else 0.dp
+                            Text(
+                                block.text,
+                                Modifier.padding(top = top, bottom = Spacing.RELATED.dp),
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = secondary,
+                            )
+                            hasContent = true
+                        }
+                    }
+                }
+
+                is NoteBlock.Paragraph -> {
+                    previousWasCompactItem = false
+                    if (isLinksOnly(block.spans)) {
+                        LinksRow(block.spans, linkColor, onOpenUrl)
+                    } else if (!seenHeading) {
+                        val top = if (hasContent) Spacing.RELATED.dp else 0.dp
+                        RichNoteText(
+                            spans = block.spans,
+                            baseColor = primary,
+                            boldColor = primary,
+                            linkColor = linkColor,
+                            fontSize = 14.sp,
+                            lineHeight = 22.sp,
+                            onOpenUrl = onOpenUrl,
+                            modifier = Modifier.padding(top = top),
+                        )
+                    } else {
+                        val top = if (hasContent) Spacing.PART.dp else 0.dp
+                        RichNoteText(
+                            spans = block.spans,
+                            baseColor = secondary,
+                            boldColor = primary,
+                            linkColor = linkColor,
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.5.sp,
+                            onOpenUrl = onOpenUrl,
+                            modifier = Modifier.padding(top = top),
+                        )
+                    }
+                    hasContent = true
+                }
+
+                is NoteBlock.Item -> {
+                    val tag = if (block.level == 0) currentTag else null
+                    val compact = block.title == null && tag == null
+                    val top = when {
+                        !hasContent -> 0.dp
+                        compact && previousWasCompactItem -> Spacing.RELATED.dp
+                        previousWasCompactItem -> Spacing.INSET.dp
+                        compact -> 0.dp
+                        else -> Spacing.INSET.dp
+                    }
+                    val indent = (block.level * Spacing.INSET).dp
+                    UpdateNoteItem(
+                        item = block,
+                        tag = tag,
+                        primary = primary,
+                        secondary = secondary,
+                        linkColor = linkColor,
+                        onOpenUrl = onOpenUrl,
+                        modifier = Modifier.padding(start = indent, top = top),
+                    )
+                    hasContent = true
+                    previousWasCompactItem = compact
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateNoteItem(
+    item: NoteBlock.Item,
+    tag: NoteTag?,
+    primary: Color,
+    secondary: Color,
+    linkColor: Color,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (item.title != null) {
+        Column(modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                if (tag != null) NoteTagBadge(tag, Modifier.alignByBaseline())
+                if (item.ordinal != null) {
+                    Text(
+                        "${item.ordinal}.",
+                        Modifier.alignByBaseline(),
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = secondary,
+                    )
+                }
+                Text(
+                    item.title,
+                    Modifier.alignByBaseline(),
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primary,
+                )
+            }
+            RichNoteText(
+                spans = item.body,
+                baseColor = secondary,
+                boldColor = primary,
+                linkColor = linkColor,
+                fontSize = 13.5.sp,
+                lineHeight = 21.5.sp,
+                onOpenUrl = onOpenUrl,
+                modifier = Modifier.padding(top = Spacing.TIGHT.dp),
+            )
+        }
+    } else {
+        Row(
+            modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp),
+        ) {
+            when {
+                tag != null -> NoteTagBadge(tag, Modifier.alignByBaseline())
+                item.ordinal != null -> Text(
+                    "${item.ordinal}.",
+                    Modifier.alignByBaseline(),
+                    fontSize = 13.5.sp,
+                    lineHeight = 21.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = secondary,
+                )
+                else -> Text(
+                    "•",
+                    Modifier.alignByBaseline(),
+                    fontSize = 13.5.sp,
+                    lineHeight = 21.5.sp,
+                    color = secondary,
+                )
+            }
+            RichNoteText(
+                spans = item.body,
+                baseColor = if (tag != null) primary else secondary,
+                boldColor = primary,
+                linkColor = linkColor,
+                fontSize = if (tag != null) 14.sp else 13.5.sp,
+                lineHeight = 21.5.sp,
+                onOpenUrl = onOpenUrl,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoteTagBadge(tag: NoteTag, modifier: Modifier = Modifier) {
+    val accent = when (tag) {
+        NoteTag.ADDED -> CategoryGroup.GENERAL.accentColor()
+        NoteTag.FIXED -> appearanceAccentColor()
+    }
+    val bgAlpha = if (isSystemInDarkTheme()) 0.14f else 0.10f
+    val label = stringResource(
+        when (tag) {
+            NoteTag.ADDED -> R.string.update_tag_added
+            NoteTag.FIXED -> R.string.update_tag_fixed
+        },
+    )
+    Box(
+        modifier
+            .defaultMinSize(minHeight = BADGE_HEIGHT)
+            .background(accent.copy(alpha = bgAlpha), RoundedCornerShape(6.dp))
+            .padding(horizontal = Spacing.RELATED.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+        )
+    }
+}
+
+@Composable
+private fun LinksRow(spans: List<NoteSpan>, linkColor: Color, onOpenUrl: (String) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        for (span in spans) {
+            val url = span.url
+            if (url != null) {
+                Text(
+                    span.text,
+                    Modifier.alignByBaseline().clickable { onOpenUrl(url) }.padding(vertical = Spacing.PART.dp),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = if (span.bold) FontWeight.SemiBold else null,
+                    color = linkColor,
+                )
+            } else {
+                Text(
+                    span.text,
+                    Modifier.alignByBaseline().padding(vertical = Spacing.PART.dp),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = linkColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RichNoteText(
+    spans: List<NoteSpan>,
+    baseColor: Color,
+    boldColor: Color,
+    linkColor: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = buildAnnotatedString {
+        for (span in spans) {
+            val weight = if (span.bold) FontWeight.SemiBold else null
+            val url = span.url
+            if (url != null) {
+                val style = SpanStyle(color = linkColor, fontWeight = weight)
+                withLink(LinkAnnotation.Url(url, TextLinkStyles(style)) { onOpenUrl(url) }) {
+                    append(span.text)
+                }
+            } else if (span.bold) {
+                withStyle(SpanStyle(color = boldColor, fontWeight = FontWeight.SemiBold)) {
+                    append(span.text)
+                }
+            } else {
+                append(span.text)
+            }
+        }
+    }
+    Text(annotated, modifier, fontSize = fontSize, lineHeight = lineHeight, color = baseColor)
+}
+
+private fun isLinksOnly(spans: List<NoteSpan>): Boolean =
+    spans.any { it.url != null } && spans.all { it.url != null || it.text.all { ch -> ch.isWhitespace() || ch == '·' || ch == '|' || ch == '/' } }
