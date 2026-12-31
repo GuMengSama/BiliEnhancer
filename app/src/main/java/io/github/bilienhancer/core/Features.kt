@@ -16,6 +16,7 @@ object Features {
     const val FEED_FILTER = "feed_filter"
     const val FEED_VIDEO = "feed_video"
     const val FEED_KEYWORD = "feed_keyword"
+    const val FEED_REFILL = "feed_refill"
     const val POPULAR_AD = "popular_ad"
     const val SEARCH_AD = "search_ad"
     const val REGION_UNLOCK = "region_unlock"
@@ -94,6 +95,7 @@ object Features {
         feedFilter,
         feedKeyword,
         feedVideo,
+        feedRefill,
         popularAd,
         searchAd,
         // First of the player features: it fills the streams the ones after it edit in the same reply.

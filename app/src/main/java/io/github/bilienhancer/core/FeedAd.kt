@@ -117,7 +117,7 @@ private fun dropAds(call: Call): Outcome {
         return Outcome.Proceed
     }
     note(EventCode.FEED_REWRITTEN)
-    return Outcome.Rewrite(listOf(kept, call.args[1], call.args[2]))
+    return rewritePegasusItems(call, items, kept)
 }
 
 internal val feedAd = Feature(

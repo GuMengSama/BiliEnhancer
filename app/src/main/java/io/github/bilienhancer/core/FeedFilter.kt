@@ -68,7 +68,7 @@ internal enum class FeedCardKind(
     }
 }
 
-private class FeedKindHost(loader: ClassLoader) {
+internal class FeedKindHost(loader: ClassLoader) {
     private val data = Class.forName(PEGASUS_BASE_DATA, false, loader)
     private val cardType = data.getMethod("getCardType")
     private val cardGoto = data.getMethod("getCardGoto")
@@ -137,7 +137,7 @@ private fun dropCardKinds(call: Call): Outcome {
             else -> kept.add(item)
         }
     }
-    return if (changed) Outcome.Rewrite(listOf(kept, call.args[1], call.args[2])) else Outcome.Proceed
+    return if (changed) rewritePegasusItems(call, items, kept) else Outcome.Proceed
 }
 
 internal val feedFilter = Feature(
@@ -176,7 +176,7 @@ private fun dropTitleKeywords(call: Call): Outcome {
             kept.add(item)
         }
     }
-    return if (changed) Outcome.Rewrite(listOf(kept, call.args[1], call.args[2])) else Outcome.Proceed
+    return if (changed) rewritePegasusItems(call, items, kept) else Outcome.Proceed
 }
 
 internal val feedKeyword = Feature(
@@ -264,6 +264,7 @@ private object KeptFeedVideos {
 
 private fun dropFeedVideos(call: Call): Outcome {
     val filter = feedVideoSettings.filter() ?: return Outcome.Proceed
+    if (filter.needsDetails) FilterPass.looksUp()
     val items = call.args[0] as? List<*> ?: return Outcome.Proceed
     val host = FeedKindHost(call.loader)
     val videos = buildMap {
@@ -278,7 +279,7 @@ private fun dropFeedVideos(call: Call): Outcome {
     }
     if (blocked.isEmpty()) return Outcome.Proceed
     Blocked.add(blocked.size)
-    return Outcome.Rewrite(listOf(items.filterIndexed { index, _ -> index !in blocked }, call.args[1], call.args[2]))
+    return rewritePegasusItems(call, items, items.filterIndexed { index, _ -> index !in blocked })
 }
 
 internal val feedVideo = Feature(

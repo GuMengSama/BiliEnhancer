@@ -4,6 +4,7 @@ import io.github.bilienhancer.core.ADD_HEADER
 import io.github.bilienhancer.core.APP_LIST_UPLOAD
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.AutoRefresh
+import io.github.bilienhancer.core.BILI_CALL_EXECUTE
 import io.github.bilienhancer.core.BUGLY_USER_DATA
 import io.github.bilienhancer.core.KMP_CARRIER
 import io.github.bilienhancer.core.UI_REPORT_BODY
@@ -1250,6 +1251,13 @@ object Fingerprints {
                 paramTypes("long", "java.lang.String")
                 returnType("java.lang.String")
                 modifiers(Modifier.STATIC)
+            }
+        }
+        put(BILI_CALL_EXECUTE.id) {
+            matcher {
+                paramCount(0)
+                returnType("retrofit2.Response")
+                usingStrings("local api restriction")
             }
         }
     }
