@@ -84,6 +84,9 @@ enum class EventCode(val stage: Stage, val level: Level, val title: String) {
     REGION_NOT_FOUND(Stage.ACTION, Level.WARN, "解析服务器都没有可用的视频流"),
     REGION_NO_SERVER(Stage.ACTION, Level.WARN, "这个地区未设置解析服务器"),
 
+    CACHE_PLAYED(Stage.ACTION, Level.INFO, "缓存被拒，改用播放请求取得视频流"),
+    CACHE_NOT_PLAYED(Stage.ACTION, Level.WARN, "缓存被拒，播放请求也没有完整视频流"),
+
     DOWNLOAD_STARTED(Stage.ACTION, Level.INFO, "开始下载视频"),
     DOWNLOAD_DONE(Stage.ACTION, Level.INFO, "视频下载完成"),
     DOWNLOAD_FAILED(Stage.ACTION, Level.WARN, "视频下载失败"),

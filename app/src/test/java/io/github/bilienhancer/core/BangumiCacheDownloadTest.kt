@@ -1,6 +1,7 @@
 package io.github.bilienhancer.core
 
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,6 +33,68 @@ class BangumiCacheDownloadTest : RegionTest() {
     }
 
     private fun Router.refused(request: ByteArray, code: Int = AREA_REFUSED) = prepareMoss(PLAY, request)?.recover(code)?.let(ProtoMessage::parse)
+
+    /** Bilibili's reply to a player, with a stream unless it only gives a [preview], which is an MP4. */
+    private fun played(preview: Boolean = false, type: String = "PGCAnyModel") = proto {
+        message(1) { message(5) { message(1) { varint(1, 80) }; message(if (preview) 3 else 2) { string(1, "https://v/80") } } }
+        message(5) { string(1, "type.googleapis.com/$type") }
+        message(6) { varint(1, 2); if (preview) varint(9, 1) }
+    }
+
+    /** What the app gets for [request] once Bilibili refused it, and what was sent to Bilibili again, which answers [reply]. */
+    private fun Router.sentAgain(request: ByteArray, reply: ByteArray?, code: Int = AREA_REFUSED): Pair<ByteArray?, List<ProtoMessage>> {
+        val sent = ArrayList<ProtoMessage>()
+        return prepareMoss(PLAY, request)?.recover(code) { sent += ProtoMessage.parse(it); reply } to sent
+    }
+
+    @Test
+    fun aRefusedDownloadIsAskedForAsPlaybackWithoutRegionUnlock() {
+        val router = router(Region.HK, unlock = false)
+        for (download in listOf(1L, 2L)) {
+            val (reply, sent) = router.sentAgain(request(download), played())
+            assertArrayEquals(played(), reply)
+            assertArrayEquals(request(download = 0), sent.single().toByteArray())
+        }
+    }
+
+    @Test
+    fun onlyARefusedDownloadIsSentAgain() {
+        val off = router(Region.HK, cache = false, unlock = false)
+        val on = router(Region.HK, unlock = false)
+        val calls = mapOf(
+            "switched off" to off.sentAgain(request(), played()),
+            "playback" to on.sentAgain(request(download = 0), played()),
+            "another refusal" to on.sentAgain(request(), played(), code = -404),
+        )
+        for ((name, call) in calls) {
+            assertNull(name, call.first)
+            assertEquals(name, 0, call.second.size)
+        }
+    }
+
+    /** Saved, a preview would pass for the whole episode. */
+    @Test
+    fun aPlaybackReplyWithoutTheWholeEpisodeLeavesTheRefusal() {
+        val router = router(Region.HK, unlock = false)
+        val replies = mapOf(
+            "refused again" to null,
+            "preview" to played(preview = true),
+            "no streams" to proto { message(5) { string(1, "type.googleapis.com/PGCAnyModel") } },
+            "not a season" to played(type = "UGCAnyModel"),
+        )
+        for ((name, reply) in replies) assertNull(name, router.sentAgain(request(), reply).first)
+    }
+
+    @Test
+    fun aServerIsAskedOnlyWhenBilibiliHasNothingToPlay() {
+        val servers = serve(Region.HK to hk())
+        val router = router(Region.HK)
+
+        assertArrayEquals(played(), router.sentAgain(request(), played()).first)
+        assertEquals(0, servers.asked.size)
+        assertTrue(ProtoMessage.parse(router.sentAgain(request(), played(preview = true)).first!!).message(1)!!.has(5))
+        assertEquals(1, servers.asked.size)
+    }
 
     private fun Router.openSheet() = prepareMoss(SECTIONS, proto { varint(2, 37738) })!!
         .reply(proto { message(1) { message(7) { varint(1, 11); varint(8, 5); varint(14, CID) } } })
@@ -68,6 +131,16 @@ class BangumiCacheDownloadTest : RegionTest() {
         assertNotNull(router.refused(qualities))
         assertEquals("11", servers.asked.single().params["ep_id"])
         assertNull("another video", router.refused(request(download = 2, aid = 6, episode = null)))
+    }
+
+    /** The sheet has qualities of its own to offer after a refusal, and crashes on a reply that lists none. */
+    @Test
+    fun aRefusalStandsWhenNoServerHasTheVideo() {
+        for (download in listOf(1L, 2L)) {
+            val servers = serve(Region.HK to RegionReply.Refused("没有", byServer = true))
+            assertNull("download=$download", router(Region.HK).refused(request(download)))
+            assertEquals(1, servers.asked.size)
+        }
     }
 
     @Test

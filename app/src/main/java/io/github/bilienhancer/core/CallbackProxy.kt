@@ -4,6 +4,9 @@ import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 object CallbackProxy {
     /**
@@ -15,22 +18,58 @@ object CallbackProxy {
      */
     fun <T : Any> wrapOnNext(type: Class<T>, original: T, recover: (error: Any?) -> ByteArray? = { null }, rewrite: (ByteArray) -> ByteArray): T {
         require(type.isInterface) { "$type is not an interface" }
-        return checkNotNull(type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), OnNextHandler(type, original, recover, rewrite))))
+        return proxy(type, OnNextHandler(type, original, recover, rewrite))
     }
 
     /**
-     * True for a proxy made by [wrapOnNext]. The host retries a call by invoking the same method again with the same
+     * Hands [start] a callback of its own for another call and blocks until that call ends. Null when it failed or took
+     * longer than [timeoutMs]. The methods that say neither go to [original].
+     */
+    fun <T : Any> await(type: Class<T>, original: T, timeoutMs: Long, start: (T) -> Unit): ByteArray? {
+        val reply = CompletableFuture<ByteArray?>()
+        start(proxy(type, AwaitHandler(original, reply)))
+        return try { reply.get(timeoutMs, TimeUnit.MILLISECONDS) } catch (_: TimeoutException) { null }
+    }
+
+    private fun <T : Any> proxy(type: Class<T>, handler: Handler): T =
+        checkNotNull(type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler)))
+
+    /**
+     * True for a proxy made here. The host retries a call by invoking the same method again with the same
      * callback, so an adapter must not wrap a wrapper, or the rules would run twice on the reply.
      */
     fun isWrapped(candidate: Any?): Boolean =
-        candidate != null && Proxy.isProxyClass(candidate.javaClass) && Proxy.getInvocationHandler(candidate) is OnNextHandler
+        candidate != null && Proxy.isProxyClass(candidate.javaClass) && Proxy.getInvocationHandler(candidate) is Handler
+
+    private abstract class Handler(private val original: Any) : InvocationHandler {
+        protected fun call(method: Method, args: Array<out Any?>?): Any? =
+            try {
+                method.invoke(original, *(args ?: emptyArray()))
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+
+        protected fun isOnNext(method: Method) =
+            method.name == "onNext" && method.parameterCount == 1 && method.parameterTypes[0] == ByteArray::class.java
+    }
+
+    private class AwaitHandler(original: Any, private val reply: CompletableFuture<ByteArray?>) : Handler(original) {
+        override fun invoke(proxy: Any, method: Method, args: Array<Any?>?): Any? {
+            when {
+                isOnNext(method) -> reply.complete(args?.get(0) as? ByteArray)
+                method.name == "onError" || method.name == "onCompleted" -> reply.complete(null)
+                else -> return call(method, args)
+            }
+            return null
+        }
+    }
 
     private class OnNextHandler(
         private val type: Class<*>,
-        private val original: Any,
+        original: Any,
         private val recover: (Any?) -> ByteArray?,
         private val rewrite: (ByteArray) -> ByteArray,
-    ) : InvocationHandler {
+    ) : Handler(original) {
         @Volatile private var recovered = false
 
         override fun invoke(proxy: Any, method: Method, args: Array<Any?>?): Any? {
@@ -51,15 +90,5 @@ object CallbackProxy {
             }
             return call(method, forwarded)
         }
-
-        private fun call(method: Method, args: Array<Any?>?): Any? =
-            try {
-                method.invoke(original, *(args ?: emptyArray()))
-            } catch (e: InvocationTargetException) {
-                throw e.targetException
-            }
-
-        private fun isOnNext(method: Method) =
-            method.name == "onNext" && method.parameterCount == 1 && method.parameterTypes[0] == ByteArray::class.java
     }
 }

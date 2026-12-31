@@ -113,13 +113,17 @@ data class Versions(val since: Long? = null, val until: Long? = null) {
 /**
  * What [Rule.Moss.prepare] returns. [request] goes to the next rule's prepare, and is sent after the last. [edit], when
  * set, replaces the rule's own edit for this call's reply. [recover] gets the code Bilibili refused the call with and
- * may answer in its place: the reply it returns goes through every rule's edit, and null leaves the refusal alone.
+ * may answer in its place: the reply it returns goes through every rule's edit, and null leaves the refusal alone. Its
+ * [Send] asks Bilibili the same call again.
  */
 class Exchange(
     val request: ByteArray,
     val edit: ((ByteArray) -> ByteArray)? = null,
-    val recover: ((code: Int) -> ByteArray?)? = null,
+    val recover: ((code: Int, send: Send) -> ByteArray?)? = null,
 )
+
+/** Sends another request in place of a refused one and blocks for Bilibili's reply, null when that fails too. No rule sees either. */
+typealias Send = (request: ByteArray) -> ByteArray?
 
 sealed interface Rule {
     val kind: AdapterKind

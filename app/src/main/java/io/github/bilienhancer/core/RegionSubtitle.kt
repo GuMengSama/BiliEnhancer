@@ -47,7 +47,7 @@ internal object RegionSubtitle {
         )
         val preferred = asked.string(SubtitleView.PREFERRED_LANGUAGE)
         fun fetch(): ByteArray? = subtitles(client.ask(listOf(call), TIMEOUT_MS) { _, reply -> subtitles(reply, preferred) != null }[unlocked.region], preferred)
-        return Exchange(request, edit = { if (hasSubtitles(it)) it else fetch() ?: it }, recover = { fetch() })
+        return Exchange(request, edit = { if (hasSubtitles(it)) it else fetch() ?: it }, recover = { _, _ -> fetch() })
     }
 
     private fun hasSubtitles(reply: ByteArray): Boolean =

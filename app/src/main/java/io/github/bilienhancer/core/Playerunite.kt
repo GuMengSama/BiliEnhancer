@@ -127,6 +127,7 @@ internal object Playerunite {
         const val CID = 3
         const val DIMENSION = 7
         const val DURATION = 8
+        const val IS_PREVIEW = 9
         const val WATCH_TIME_LENGTH = 10
         const val DURATION_MS = 11
     }

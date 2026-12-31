@@ -45,7 +45,7 @@ class MossAdapter(
     override fun intercept(chain: XposedInterface.Chain): Any? {
         if (!router.isActive(AdapterKind.MOSS)) return chain.proceed()
         val args = try {
-            rewriteCallback(chain.args)
+            rewriteCallback(chain)
         } catch (t: Throwable) {
             warnOnce("could not wrap the callback", t)
             null
@@ -54,7 +54,8 @@ class MossAdapter(
     }
 
     /** Returns the arguments with the callback wrapped, or null to leave the call alone. */
-    private fun rewriteCallback(args: List<Any?>): Array<Any?>? {
+    private fun rewriteCallback(chain: XposedInterface.Chain): Array<Any?>? {
+        val args = chain.args
         val request = args[2] as? ByteArray ?: return null
         val rpc = names.read(args[1] ?: return null)
         if (args[4] != null) {
@@ -65,8 +66,13 @@ class MossAdapter(
         val callback = args[3] ?: return null
         if (CallbackProxy.isWrapped(callback) || !router.mossWanted(rpc)) return null
         val call = router.prepareMoss(rpc, request)
+        // The chain is over by the time a refusal comes.
+        val method = chain.executable as Method
+        val engine = chain.thisObject
+        val original = args.toTypedArray()
+        val send = { other: ByteArray -> send(method, engine, original.clone(), other) }
         @Suppress("UNCHECKED_CAST")
-        val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback, { error -> refusal(error)?.let { call?.recover?.invoke(it) } }) { reply ->
+        val wrapped = CallbackProxy.wrapOnNext(callbackType as Class<Any>, callback, { error -> refusal(error)?.let { call?.recover(it, send) } }) { reply ->
             router.trace(AdapterKind.MOSS, rpc, "gRPC", reply.size, "resp")
             dumpReply(rpc, reply)
             call?.reply(reply) ?: router.applyMoss(rpc, reply)
@@ -75,6 +81,19 @@ class MossAdapter(
             it[2] = call?.request ?: request
             it[3] = wrapped
         }
+    }
+
+    /** Makes the call of [args] again with [request]. The hook sees that call too, and knows its callback for one of ours. */
+    private fun send(method: Method, engine: Any?, args: Array<Any?>, request: ByteArray): ByteArray? = try {
+        @Suppress("UNCHECKED_CAST")
+        CallbackProxy.await(callbackType as Class<Any>, checkNotNull(args[3]), SEND_TIMEOUT_MS) { callback ->
+            args[2] = request
+            args[3] = callback
+            method.invoke(engine, *args)
+        }
+    } catch (t: Throwable) {
+        warnOnce("could not send another request", t)
+        null
     }
 
     /** The code of a `KBusinessException`, Bilibili's own refusal. Null for a network or platform error. */
@@ -105,6 +124,7 @@ class MossAdapter(
     }
 
     private companion object {
+        const val SEND_TIMEOUT_MS = 10_000L
         const val ENGINE = "kntr.base.moss.ignet.impl.grpc.GrpcEngine"
         const val CALIBRATION_CLASS = "com.bapis.bilibili.app.dynamic.v2.KDynamicMoss"
     }

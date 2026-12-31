@@ -216,11 +216,11 @@ internal object RegionPlay {
             rebuilt = true
             return rebuild(episode, wanted, able, client)
         }
-        return Exchange(message.toByteArray(), edit, ::recover)
+        return Exchange(message.toByteArray(), edit) { code, _ -> recover(code) }
     }
 
     /** Whether [reply] has video. A quality it only lists has nothing but its description. */
-    private fun plays(reply: ProtoMessage): Boolean = reply.message(PlayViewUniteReply.VOD_INFO)?.messages(VodInfo.STREAM_LIST).orEmpty()
+    fun plays(reply: ProtoMessage): Boolean = reply.message(PlayViewUniteReply.VOD_INFO)?.messages(VodInfo.STREAM_LIST).orEmpty()
         .any { it.has(Stream.DASH_VIDEO) || it.has(SEGMENT_VIDEO) || it.has(Stream.MULTI_DASH_VIDEO) }
 
     private fun ProtoMessage.extraId(key: String): Long = messages(PlayViewUniteReq.EXTRA_CONTENT)
@@ -292,10 +292,12 @@ internal object RegionPlay {
 
     /**
      * The whole reply for an episode Bilibili refused to answer for. The player picks its page by `video_type`, takes the
-     * ids of its next request from `episode_info`, and has the controls `play_arc_conf` lists.
+     * ids of its next request from `episode_info`, and has the controls `play_arc_conf` lists. Without video it says why, which
+     * only the player shows. For a download that is null: the 缓存 sheet crashes on a reply without qualities, not on a refusal.
      */
-    private fun rebuild(episode: EpisodeIds, wanted: Wanted, servers: Map<Region, String>, client: RegionServers): ByteArray {
+    private fun rebuild(episode: EpisodeIds, wanted: Wanted, servers: Map<Region, String>, client: RegionServers): ByteArray? {
         val answers = ask(episode, wanted, servers, client)
+        if (answers.found == null && wanted.download) return null
         val video = answers.found?.second
         val duration = video?.body?.optLong("timelength") ?: 0
         val dimension = video?.dimension?.let { jsonMessage(it, DIMENSION_FIELDS) }

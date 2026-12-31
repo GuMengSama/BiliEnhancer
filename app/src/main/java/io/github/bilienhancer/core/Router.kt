@@ -93,13 +93,15 @@ class Router(
         apply(moss[rpc], bytes) { rule, value -> rule.edit(value) }
 
     /** [recover] gives the reply to pass on instead of a refusal, or null to pass the refusal on. */
-    internal class MossCall(val request: ByteArray, val reply: (ByteArray) -> ByteArray, val recover: (code: Int) -> ByteArray?)
+    internal class MossCall(val request: ByteArray, val reply: (ByteArray) -> ByteArray, private val recovery: (Int, Send) -> ByteArray?) {
+        fun recover(code: Int, send: Send = { null }): ByteArray? = recovery(code, send)
+    }
 
     internal fun prepareMoss(rpc: String, request: ByteArray): MossCall? {
         val entries = moss[rpc] ?: return null
         if (entries.none { it.rule.prepare != null }) return null
         var outgoing = request
-        val recoveries = ArrayList<Pair<Entry<Rule.Moss>, (Int) -> ByteArray?>>()
+        val recoveries = ArrayList<Pair<Entry<Rule.Moss>, (Int, Send) -> ByteArray?>>()
         val accepted = entries.mapNotNull { entry ->
             val prepare = entry.rule.prepare ?: return@mapNotNull entry
             if (!usable(entry)) return@mapNotNull null
@@ -115,13 +117,15 @@ class Router(
             }
         }
         val reply = { bytes: ByteArray -> apply(accepted, bytes) { rule, value -> rule.edit(value) } }
-        return MossCall(outgoing, reply) { code -> recoveries.firstNotNullOfOrNull { (entry, recover) -> recovered(entry, recover, code) }?.let(reply) }
+        return MossCall(outgoing, reply) { code, send ->
+            recoveries.firstNotNullOfOrNull { (entry, recover) -> recovered(entry) { recover(code, send) } }?.let(reply)
+        }
     }
 
-    private fun recovered(entry: Entry<Rule.Moss>, recover: (Int) -> ByteArray?, code: Int): ByteArray? {
+    private fun recovered(entry: Entry<Rule.Moss>, recover: () -> ByteArray?): ByteArray? {
         if (!usable(entry)) return null
         return try {
-            recover(code)
+            recover()
         } catch (failure: Throwable) {
             fail(entry, EventCode.RULE_THROWN, failure)
             null

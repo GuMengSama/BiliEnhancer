@@ -1,6 +1,10 @@
 package io.github.bilienhancer.core
 
 import io.github.bilienhancer.core.Playerunite.AnyMessage
+import io.github.bilienhancer.core.Playerunite.PlayArc
+import io.github.bilienhancer.core.Playerunite.PlayViewUniteReply
+import io.github.bilienhancer.core.Playerunite.PlayViewUniteReq
+import io.github.bilienhancer.core.Playerunite.VideoVod
 import io.github.bilienhancer.core.Viewunite.IntroductionTab
 import io.github.bilienhancer.core.Viewunite.Module
 import io.github.bilienhancer.core.Viewunite.OgvData
@@ -49,6 +53,27 @@ private fun allowRestrictedSeason(bytes: ByteArray): ByteArray = ProtoMessage.ed
     season.remove(OgvData.CACHE_AUTH_CONFIG)
 }
 
+/**
+ * Bilibili refuses to have some episodes downloaded that it plays. Asked again as a player it gives the same streams, or, of an
+ * episode for members, only a preview, which must not be saved as the episode.
+ */
+private fun askAsPlayer(request: ByteArray): Exchange? {
+    val message = ProtoMessage.parse(request)
+    val vod = message.message(PlayViewUniteReq.VOD) ?: return null
+    if ((vod.varint(VideoVod.DOWNLOAD) ?: 0) == 0L) return null
+    return Exchange(request) { code, send ->
+        if (code != DOWNLOAD_REFUSED) return@Exchange null
+        vod.remove(VideoVod.DOWNLOAD)
+        val reply = send(message.toByteArray())?.takeIf { playsEpisode(ProtoMessage.parse(it)) }
+        Trail.note(Features.BANGUMI_CACHE, if (reply == null) EventCode.CACHE_NOT_PLAYED else EventCode.CACHE_PLAYED)
+        reply
+    }
+}
+
+private fun playsEpisode(reply: ProtoMessage): Boolean =
+    reply.message(PlayViewUniteReply.SUPPLEMENT)?.string(AnyMessage.TYPE_URL)?.endsWith("PGCAnyModel") == true &&
+        reply.message(PlayViewUniteReply.PLAY_ARC)?.bool(PlayArc.IS_PREVIEW) != true && RegionPlay.plays(reply)
+
 private const val TASK_GROUP = "video.biz.offline.base.infra.download.TaskGroup"
 private const val VIDEO = "video.biz.offline.base.model.entity.OfflineVideoEntity"
 
@@ -88,6 +113,8 @@ internal val bangumiCache = Feature(
         Rule.Moss("${Viewunite.SERVICE}/View", needs = Features.REGION_UNLOCK, edit = ::allowRestrictedSeason),
         Rule.Moss(Viewunite.SECTIONS_FOR_CACHE, needs = Features.REGION_UNLOCK, prepare = RegionView::prepareSections) { it },
         Rule.Moss(Viewunite.SECTIONS_FOR_CACHE, edit = ::allowSections),
+        // Before a parse server is asked.
+        Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite", prepare = ::askAsPlayer) { it },
         Rule.Moss("${Playerunite.SERVICE}/PlayViewUnite", needs = Features.REGION_UNLOCK, prepare = RegionPlay::prepareDownload) { it },
         Rule.Method(MEMBER_CHECK, optional = true, needs = Features.REGION_UNLOCK) { call ->
             val group = call.args[0]

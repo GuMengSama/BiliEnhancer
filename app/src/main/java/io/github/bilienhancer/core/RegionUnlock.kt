@@ -20,8 +20,10 @@ internal val regionCdnAuto = BoolSetting("region_cdn_auto", "自动选择最快�
 /** The codes Bilibili refuses a season or an episode of another region with: that it does not exist, or that the region is wrong. */
 internal val REGION_REFUSALS = setOf(-404, -10403)
 
-/** A download also gets the player's own code, in place of a reply without streams. */
-internal val DOWNLOAD_REFUSALS = REGION_REFUSALS + 6002003
+/** The player's own code, which a download gets in place of a reply without streams. */
+internal const val DOWNLOAD_REFUSED = 6002003
+
+internal val DOWNLOAD_REFUSALS = REGION_REFUSALS + DOWNLOAD_REFUSED
 
 /** An episode that a parse server played. [current] until Bilibili plays it itself. */
 data class Unlocked(val region: Region, val episodeId: Long, val seasonId: Long, val current: Boolean = true)

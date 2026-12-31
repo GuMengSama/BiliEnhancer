@@ -1,5 +1,6 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.CallbackProxy
 import io.github.bilienhancer.core.Exchange
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Locations
@@ -110,7 +111,7 @@ class MossAdapterTest {
         val codes = ArrayList<Int>()
         val refused = AdapterRig(
             listOf(
-                AdapterRig.feature("recovers", Rule.Moss(dynAll, prepare = { Exchange(it, recover = { code -> codes.add(code); if (code == -404) byteArrayOf(7) else null }) }) { it }),
+                AdapterRig.feature("recovers", Rule.Moss(dynAll, prepare = { Exchange(it, recover = { code, _ -> codes.add(code); if (code == -404) byteArrayOf(7) else null }) }) { it }),
                 AdapterRig.feature("dyn", Rule.Moss(dynAll) { it + 1 }),
             ),
         )
@@ -127,6 +128,42 @@ class MossAdapterTest {
         assertEquals(1, fail(Refusal(-403)).errors.size)
         assertEquals("a network error has no code", 1, fail(IllegalStateException("offline")).errors.size)
         assertEquals(listOf(-404, -403), codes)
+    }
+
+    /** Answers the call for [again] with [answer], and leaves the others to the test. */
+    private fun sendingAgain(again: ByteArray, answer: (MossCallback) -> Unit): RecordingCallback {
+        val sends = AdapterRig(listOf(AdapterRig.feature("dyn", Rule.Moss(dynAll, prepare = { Exchange(it, recover = { _, send -> send(again) }) }) { it + 1 })))
+        MossAdapter(sends.xposed, sends.router, sends.log).scan(testLoader)
+        sends.enable("dyn")
+        val callback = RecordingCallback()
+        sends.xposed.call(publicA, engine, Ctx(), Descriptor("bilibili.app.dynamic.v2", "Dynamic", "DynAll"), byteArrayOf(1), callback, null)
+        val first = engine.seenCallback!!
+        engine.onCall = { request, waiting ->
+            assertArrayEquals(again, request)
+            assertTrue("the hook leaves it alone", CallbackProxy.isWrapped(waiting))
+            answer(waiting)
+        }
+        first.onError(Refusal(6002003))
+        first.onCompleted()
+        return callback
+    }
+
+    @Test
+    fun aRuleMaySendAnotherRequestForARefusedCall() {
+        val callback = sendingAgain(byteArrayOf(9)) { it.onNext(byteArrayOf(5)); it.onCompleted() }
+
+        assertArrayEquals("edited once", byteArrayOf(5, 1), callback.replies.single())
+        assertEquals(1, callback.completed)
+        assertTrue(callback.errors.isEmpty())
+    }
+
+    @Test
+    fun theFirstRefusalStandsWhenTheOtherRequestFailsToo() {
+        val callback = sendingAgain(byteArrayOf(9)) { it.onError(Refusal(-404)); it.onCompleted() }
+
+        assertEquals(6002003, (callback.errors.single() as Refusal).code)
+        assertEquals(1, callback.completed)
+        assertTrue(callback.replies.isEmpty())
     }
 
     @Test
