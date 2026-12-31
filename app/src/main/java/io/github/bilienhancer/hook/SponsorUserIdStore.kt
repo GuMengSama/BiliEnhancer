@@ -71,6 +71,7 @@ internal class SponsorUserIdStore(
                 pending = null
                 log.warn("sponsor: failed to sync private user id: ${SponsorApi.redact(result.reason.orEmpty(), trimmed)}")
             }
+            if (!result.saved) writer.cancelAwaited()
             onDone(result.saved, result.reason)
         }
     }

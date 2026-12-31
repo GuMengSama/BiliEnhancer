@@ -103,6 +103,26 @@ class SponsorUserIdStoreTest {
     }
 
     @Test
+    fun onlyAnIdTheUserSavedCancelsTheRestartWhenItIsRefused() {
+        val mainQueue = ArrayList<Runnable>()
+        val writer = ConfigWriter(RecordingLogger(), { PutResult(false, "no") }, Executor { it.run() }, Executor { mainQueue += it })
+        val context = PrefsContext(MemoryPrefs())
+        val store = SponsorUserIdStore(writer, RecordingLogger(), remoteConnected = { true }, readRemote = { "" })
+        var restarts = 0
+        fun restart() {
+            writer.afterWrites { restarts++ }
+            mainQueue.toList().also { mainQueue.clear() }.forEach { it.run() }
+        }
+        store.resolve(context)
+        assertEquals("the sync is under way", 1, mainQueue.size)
+        restart()
+        assertEquals(1, restarts)
+        store.save(context, "new-private-user-id-0123456789")
+        restart()
+        assertEquals(1, restarts)
+    }
+
+    @Test
     fun disconnectedRemoteDoesNotPushGeneratedIdToModule() {
         val log = RecordingLogger()
         val sent = ArrayList<Write>()

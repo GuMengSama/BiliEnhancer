@@ -81,6 +81,37 @@ class ConfigWriterTest {
         assertEquals(EventCode.MODULE_NOT_OPENED, events.records().single().code)
     }
 
+    private val main = ArrayList<Runnable>()
+    private val steps = ArrayList<String>()
+    private val waiting = ConfigWriter(RecordingLogger(), { PutResult(false) }, { it.run() }, { main.add(it) })
+
+    private fun flush() = main.toList().also { main.clear() }.forEach { it.run() }
+
+    @Test
+    fun aTaskRunsOnTheMainThreadAfterEveryAnswerBeforeIt() {
+        repeat(2) { waiting.send(write) { steps += "answer" } }
+        waiting.afterWrites { steps += "task" }
+        assertEquals(emptyList<String>(), steps)
+        flush()
+        assertEquals(listOf("answer", "answer", "task"), steps)
+    }
+
+    @Test
+    fun onlyTheLastTaskAskedForRunsAndNoneOnceCancelled() {
+        waiting.afterWrites { steps += "first" }
+        waiting.send(write) { steps += "answer" }
+        waiting.afterWrites { steps += "second" }
+        flush()
+        assertEquals("the first would not wait for the write", listOf("answer", "second"), steps)
+
+        waiting.send(write) { waiting.cancelAwaited() }
+        waiting.afterWrites { steps += "cancelled" }
+        flush()
+        waiting.afterWrites { steps += "third" }
+        flush()
+        assertEquals(listOf("answer", "second", "third"), steps)
+    }
+
     class Refusing : Answering({
         Bundle().apply {
             putBoolean(Contract.EXTRA_SAVED, false)

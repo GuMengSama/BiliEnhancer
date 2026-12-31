@@ -598,11 +598,14 @@ class InAppSettings(
             }
         }
 
-        protected fun failed(result: PutResult) = guarded(Unit) {
-            if (result.unreachable && !activity.isFinishing && !activity.isDestroyed) {
-                offerModuleApp()
-            } else {
-                prompts.toast(activity, "$SAVE_FAILED：${result.reason ?: "未知原因"}")
+        protected fun failed(result: PutResult) {
+            writer.cancelAwaited()
+            guarded(Unit) {
+                if (result.unreachable && !activity.isFinishing && !activity.isDestroyed) {
+                    offerModuleApp()
+                } else {
+                    prompts.toast(activity, "$SAVE_FAILED：${result.reason ?: "未知原因"}")
+                }
             }
         }
 

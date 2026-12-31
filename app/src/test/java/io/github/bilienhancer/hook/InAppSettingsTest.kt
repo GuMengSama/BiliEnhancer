@@ -314,8 +314,9 @@ class InAppSettingsTest {
         assertEquals(listOf(Write.Flag(Features.REPLY_LEVEL, true)), sent)
         assertEquals(0, restarts)
         waiting.removeAt(0).run()
-        assertEquals(1, restarts)
+        assertEquals("only the main thread restarts", 0, restarts)
         flush()
+        assertEquals(1, restarts)
         assertEquals(emptyList<String>(), toasts)
         held = null
 
@@ -323,6 +324,36 @@ class InAppSettingsTest {
         row(index, "restart").performClick()
         flush()
         assertEquals(listOf("重启失败，请手动重启"), toasts)
+    }
+
+    @Test
+    fun aChangeThatIsNotSavedKeepsBilibiliOpenAndShowsItsUsualMessageOnly() {
+        val index = page(inApp = true)
+        val switch = row(page(inApp = true, category = Category.COMMENTS.name), Features.REPLY_LEVEL) as SwitchPreferenceCompat
+        for (answer in listOf(PutResult(false, "框架未连接"), PutResult(false, unreachable = true))) {
+            reply = answer
+            switch.performClick()
+            row(index, "restart").performClick()
+            flush()
+        }
+        assertEquals(0, restarts)
+        assertEquals(listOf("保存失败：框架未连接"), toasts)
+        assertEquals(1, offers.size)
+        row(index, "restart").performClick()
+        flush()
+        assertEquals("the failure was shown before", 1, restarts)
+    }
+
+    @Test
+    fun refusedChangesThatLeaveARowAsItWasDoNotKeepBilibiliFromRestarting() {
+        val index = page(inApp = true)
+        val switch = row(page(inApp = true, category = Category.COMMENTS.name), Features.REPLY_LEVEL) as SwitchPreferenceCompat
+        reply = PutResult(false, "框架未连接")
+        repeat(2) { switch.performClick() }
+        row(index, "restart").performClick()
+        flush()
+        assertEquals("nothing is told, so the tap must not seem lost", emptyList<String>(), toasts)
+        assertEquals(1, restarts)
     }
 
     /** Every way three writes in a row can be answered, true for saved. */

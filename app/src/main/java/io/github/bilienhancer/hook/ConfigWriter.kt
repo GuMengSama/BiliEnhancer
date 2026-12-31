@@ -60,6 +60,9 @@ class ConfigWriter(
     private val main: Executor,
     private val sink: DiagnosticSink = DiagnosticSink.NONE,
 ) {
+    /** Tells the task of the last [afterWrites] from one that was replaced or cancelled. Only on [main]. */
+    private var awaited = 0
+
     fun send(write: Write, done: (PutResult) -> Unit) {
         background.execute {
             val result = try {
@@ -67,28 +70,43 @@ class ConfigWriter(
             } catch (t: Throwable) {
                 log.warn("settings: put ${write.key} failed", t)
                 sink.emit(EventCode.CONFIG_NOT_DELIVERED, EventSource(), t)
-                // What Android throws for a provider it does not let the host reach. Anything else happened on the way or over there.
+                // Android gave no provider: it does not let the host reach the module app, or the module app failed or was too slow to start.
+                // Anything else happened on the way or over there.
                 if (t is IllegalArgumentException) PutResult(false, UNREACHABLE_REASON, unreachable = true) else PutResult(false, NO_ANSWER_REASON)
             }
             main.execute { done(result) }
         }
     }
 
-    /** Runs [task] in the background once every write sent before it is answered, and hands what it throws to [main]. */
-    fun afterWrites(failed: (Throwable) -> Unit = {}, task: () -> Unit) = background.execute {
-        try {
-            task()
-        } catch (t: Throwable) {
-            log.warn("settings: a task after the writes failed", t)
-            main.execute { failed(t) }
+    /**
+     * Runs [task] on [main] in one go once every write sent before it is answered, and hands what it throws to [failed].
+     * It takes the place of a task that still waits. Call it on [main].
+     */
+    fun afterWrites(failed: (Throwable) -> Unit = {}, task: () -> Unit) {
+        val own = ++awaited
+        background.execute {
+            main.execute {
+                if (own != awaited) return@execute log.info("settings: a task after the writes was replaced or cancelled")
+                try {
+                    task()
+                } catch (t: Throwable) {
+                    log.warn("settings: a task after the writes failed", t)
+                    failed(t)
+                }
+            }
         }
+    }
+
+    /** Leaves out the task that still waits, for a page that tells the user a change was not saved and must stay. Call it on [main]. */
+    fun cancelAwaited() {
+        awaited++
     }
 
     companion object {
         const val UNREACHABLE_REASON = "哔哩哔哩连不上 BiliEnhancer"
         const val NO_ANSWER_REASON = "没有收到 BiliEnhancer 的保存确认"
 
-        /** The threads start on first use, so nothing in the host runs for a user who never opens the page. */
+        /** The thread starts on first use. */
         fun forHost(log: Logger, channel: PutChannel, sink: DiagnosticSink): ConfigWriter {
             val background by lazy {
                 Executors.newSingleThreadExecutor { task -> Thread(task, "BiliEnhancer-config").apply { isDaemon = true } }

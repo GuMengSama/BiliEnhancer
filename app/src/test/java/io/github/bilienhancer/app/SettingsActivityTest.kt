@@ -21,12 +21,15 @@ import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.AppEntry
+import io.github.bilienhancer.core.Appearance
 import io.github.bilienhancer.core.Contract
 import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
@@ -40,6 +43,7 @@ import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -171,14 +175,22 @@ class SettingsActivityTest {
     }
 
     /** Stores a report of a Bilibili that started [ago] milliseconds before the module was updated, or after it when negative. */
-    private fun hostStarted(ago: Long, module: String = "1.3.0 (6) abc") {
-        val started = moduleUpdatedAt(app) - ago
+    private fun hostStarted(ago: Long?, module: String = "1.3.0 (6) abc") {
+        val started = ago?.let { moduleUpdatedAt(app) - it }
         ReportStore.put(app, Diagnostics(Contract.HOST_PACKAGE, "9.26.0 (1)", null, "remote", null, emptyList(), emptyList(), started = started, module = module))
     }
 
-    private fun tapRestart(): Intent {
+    private fun clickRestart() {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("重启哔哩哔哩"))
         compose.onNodeWithText("重启哔哩哔哩").performClick()
+    }
+
+    private fun tapRestart(): Intent {
+        clickRestart()
+        return waitForStart()
+    }
+
+    private fun waitForStart(): Intent {
         var started: Intent? = null
         waitFor("something opens") {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
@@ -194,6 +206,7 @@ class SettingsActivityTest {
         open(AppEntry.HOME).use {
             waitFor("the page is connected") { Contract.KEY_REPORT_REQUEST in framework.stored }
             assertEquals("no report yet", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tapRestart().action)
+            assertEquals("无法确认哔哩哔哩已加载当前版本的模块，请强行停止后重新打开", ShadowToast.getTextOfLatestToast())
             hostStarted(ago = 1000)
             assertEquals("started before the update", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tapRestart().action)
             hostStarted(ago = 1000, module = "1.4.0 (7) abc")
@@ -203,6 +216,94 @@ class SettingsActivityTest {
             val host = shadowOf(app.packageManager).getInternalMutablePackageInfo(Contract.HOST_PACKAGE).applicationInfo!!
             host.flags = host.flags or ApplicationInfo.FLAG_STOPPED
             assertEquals(launcher, tapRestart().component)
+        }
+    }
+
+    @Test
+    fun withoutAStartTimeOnlyAModuleKnownToRestartBilibiliIsAsked() {
+        installHost()
+        hostStarted(ago = null)
+        open(AppEntry.HOME).use {
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tapRestart().action)
+            hostStarted(ago = null, module = "1.4.0 (7) abc")
+            assertEquals(launcher, tapRestart().component)
+        }
+    }
+
+    @Test
+    fun restartWaitsForTheSettingToReachBilibili() {
+        installHost()
+        hostStarted(ago = -1000)
+        open(AppEntry.HOME).use {
+            waitFor("the page is connected") { Contract.KEY_REPORT_REQUEST in framework.stored }
+            synchronized(framework.stored) {
+                compose.onNodeWithContentDescription("切换状态卡样式").performClick()
+                clickRestart()
+                compose.waitForIdle()
+                assertNull(shadowOf(app).nextStartedActivity)
+            }
+            assertEquals(launcher, waitForStart().component)
+            assertTrue(Appearance.STATUS_CARD.key in framework.stored)
+        }
+    }
+
+    @Test
+    fun bilibiliRemovedWhileRestartWaitsIsReportedMissing() {
+        installHost()
+        hostStarted(ago = -1000)
+        open(AppEntry.HOME).use {
+            waitFor("the page is connected") { Contract.KEY_REPORT_REQUEST in framework.stored }
+            synchronized(framework.stored) {
+                compose.onNodeWithContentDescription("切换状态卡样式").performClick()
+                clickRestart()
+                shadowOf(app.packageManager).removePackage(Contract.HOST_PACKAGE)
+            }
+            waitFor("the missing app is reported") { ShadowToast.shownToastCount() > 0 }
+            assertEquals("没有找到哔哩哔哩", ShadowToast.getTextOfLatestToast())
+            assertNull(shadowOf(app).nextStartedActivity)
+        }
+    }
+
+    @Test
+    fun aRefusedSettingCancelsOnlyTheRestartWaitingForIt() {
+        installHost()
+        hostStarted(ago = -1000)
+        // Hold the opening report request so the setting behind it is refused only after the tap.
+        val page = synchronized(framework.stored) {
+            open(AppEntry.HOME).also {
+                compose.onNodeWithContentDescription("切换状态卡样式").performClick()
+                clickRestart()
+                framework.refuses = true
+            }
+        }
+        page.use {
+            waitFor("the refusal is told") { ShadowToast.shownToastCount() > 0 }
+            assertEquals("保存失败：框架拒绝写入", ShadowToast.getTextOfLatestToast())
+            assertNull(shadowOf(app).nextStartedActivity)
+            framework.refuses = false
+            assertEquals(launcher, tapRestart().component)
+        }
+        waitFor("the page withdraws its request") { Contract.KEY_REPORT_REQUEST !in framework.stored }
+        assertNull("only the second tap opens Bilibili", shadowOf(app).nextStartedActivity)
+        assertEquals(1, ShadowToast.shownToastCount())
+    }
+
+    @Test
+    fun aRefusedWithdrawalAndReportRequestDoNotCancelRestart() {
+        installHost()
+        hostStarted(ago = -1000)
+        val page = synchronized(framework.stored) {
+            open(AppEntry.HOME).also {
+                // Queue a withdrawal and a new request behind the first one.
+                it.moveToState(Lifecycle.State.CREATED)
+                it.moveToState(Lifecycle.State.RESUMED)
+                clickRestart()
+                framework.refuses = true
+            }
+        }
+        page.use {
+            assertEquals(launcher, waitForStart().component)
+            assertEquals(0, ShadowToast.shownToastCount())
         }
     }
 

@@ -92,7 +92,7 @@
     <string name="restart_bar_dismiss">知道了</string>
     <string name="restart_bar_action">重启</string>
     <string name="restart_host">重启哔哩哔哩</string>
-    <string name="restart_by_hand">哔哩哔哩尚未加载当前版本的模块，请强行停止后重新打开</string>
+    <string name="restart_by_hand">无法确认哔哩哔哩已加载当前版本的模块，请强行停止后重新打开</string>
     <string name="restart_failed">重启失败：%s</string>
     <string name="status_not_applicable">此版本不适用</string>
 

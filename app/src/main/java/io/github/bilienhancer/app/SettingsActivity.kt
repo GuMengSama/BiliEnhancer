@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -305,7 +306,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun saveAccountSetting(setting: AccountSetting, privateId: String, onlyIfUnset: Boolean, done: (PutResult) -> Unit) =
         inBackground({ put(Features.all, setting.key, privateId, onlyIfUnset, ConfigChannel::prefs) }) { result ->
-            if (!result.saved && result.kept == null) saveFailed(result)
+            if (!result.saved && result.kept == null) saveFailed(result, setting = !onlyIfUnset)
             refreshLink()
             done(result)
         }
@@ -346,7 +347,8 @@ class SettingsActivity : ComponentActivity() {
     ): PutResult =
         ConfigChannel.prefs()?.let { save(it, change) } ?: PutResult(false, getString(R.string.framework_disconnected))
 
-    private fun saveFailed(result: PutResult) {
+    private fun saveFailed(result: PutResult, setting: Boolean = true) {
+        if (setting) failedEdits++
         AppLog.event(EventCode.CONFIG_NOT_SAVED)
         Toast.makeText(applicationContext, getString(R.string.save_failed, result.reason), Toast.LENGTH_LONG).show()
     }
@@ -382,7 +384,7 @@ class SettingsActivity : ComponentActivity() {
         inBackground({ store(LocationScan::forgetFailures) { putString(Contract.KEY_REPORT_REQUEST, nonce) } }) { result ->
             if (!result.saved) {
                 notSent(nonce, result)
-                saveFailed(result)
+                saveFailed(result, setting = false)
             }
         }
     }
@@ -390,10 +392,14 @@ class SettingsActivity : ComponentActivity() {
     /** Opens Bilibili with the request to restart, once the settings are written. The module in there does the rest, see HostRestart. */
     private fun restartHost() {
         val launcher = hostLaunchIntent(this)?.component ?: return
-        if (!hostListens()) return openHostInfo()
+        val failures = failedEdits
         inBackground({}) {
+            if (failedEdits != failures) return@inBackground
             try {
+                if (!hostListens()) return@inBackground openHostInfo()
                 startActivity(Intent.makeRestartActivityTask(launcher).putExtra(Contract.EXTRA_RESTART_REQUEST, SystemClock.elapsedRealtime()))
+            } catch (_: PackageManager.NameNotFoundException) {
+                Toast.makeText(applicationContext, R.string.home_host_missing, Toast.LENGTH_SHORT).show()
             } catch (t: Throwable) {
                 AppLog.warn("could not open Bilibili", t)
                 Toast.makeText(applicationContext, getString(R.string.restart_failed, t.javaClass.simpleName), Toast.LENGTH_LONG).show()
@@ -404,7 +410,7 @@ class SettingsActivity : ComponentActivity() {
     /** False when Bilibili may run without this module, or with one from before an update that cannot restart it yet. */
     private fun hostListens(): Boolean {
         val stopped = packageManager.getApplicationInfo(Contract.HOST_PACKAGE, 0).flags and ApplicationInfo.FLAG_STOPPED != 0
-        return stopped || report?.let { it.canRestart || !it.predates(moduleUpdatedAt(this)) } == true
+        return stopped || report?.let { it.canRestart || it.diagnostics.started != null && !it.predates(moduleUpdatedAt(this)) } == true
     }
 
     /** The system page where the user can end Bilibili, which only the system may do then. */
@@ -444,6 +450,9 @@ class SettingsActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_DEBUG = "bilienhancer.debug"
+
+        /** All pages share the writer. Its replies reach the main thread in order, so a restart sees only failures since the tap. */
+        private var failedEdits = 0
 
         /** One thread, so writes reach the framework in the order they were made. */
         private val writer = Executors.newSingleThreadExecutor { task -> Thread(task, "BiliEnhancer-config").apply { isDaemon = true } }
