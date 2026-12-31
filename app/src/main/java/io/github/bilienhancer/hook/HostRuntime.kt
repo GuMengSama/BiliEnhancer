@@ -65,6 +65,7 @@ class HostRuntime(
     private val branches = BranchLog(::age) { record.counted() }
     private val counts = BlockCounts()
     internal val router = Router(Features.all, config, log, hostVersionCode, counts, events)
+    private val hostRestart = HostRestart(log, ReportSender.Companion::currentApplication)
     private val remoteConfig = RemoteConfig(module, config, log, events, ::onRemoteChange)
     private val sender = ReportSender(log, ReportSender.Companion::currentApplication)
     private val dump = if (BuildConfig.DEBUG) ReplyDump { ReportSender.currentApplication()?.cacheDir } else null
@@ -97,7 +98,7 @@ class HostRuntime(
     private val sponsorUserIdStore = SponsorUserIdStore(configWriter, log, remoteConnected = { remoteConfig.connected })
     private val inApp = InAppSettings(
         module, log, Features.all, config, remoteConfig::string,
-        configWriter, moduleApp,
+        configWriter, moduleApp, hostRestart::restart,
         mineEditor = minePurify,
         openSponsorAccount = { activity -> AccountWindow(activity, sponsorUserIdStore, log).show() },
     )
@@ -190,6 +191,10 @@ class HostRuntime(
             Trail.recorder = branches
             events.onChange = { urgent -> record.changed(urgent) }
         }
+        step("restart") {
+            later(0) { hostRestart.noteOthers() }
+            hostRestart.watch(module) { request -> configWriter.afterWrites(failed = { tellRestartFailed() }) { hostRestart.answer(request) } }
+        }
         step("counts") { blockFile?.start() }
         step("config") {
             minePurify.start()
@@ -255,6 +260,10 @@ class HostRuntime(
             faultReportPending.set(false)
             report(null)
         }, delay, TimeUnit.MILLISECONDS)
+    }
+
+    private fun tellRestartFailed() {
+        ReportSender.currentApplication()?.let { Toast.makeText(it, RESTART_FAILED, Toast.LENGTH_LONG).show() }
     }
 
     private fun onRemoteChange() {

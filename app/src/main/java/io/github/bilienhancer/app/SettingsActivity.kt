@@ -3,9 +3,12 @@ package io.github.bilienhancer.app
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -117,6 +120,7 @@ class SettingsActivity : ComponentActivity() {
                 onAccountSetting = ::saveAccountSetting,
                 onRescan = ::rescan,
                 onExportLog = logExport::start,
+                onRestartHost = ::restartHost,
                 iconState = launcherIcon.state,
                 onHideIcon = ::hideIcon,
                 onOpenHome = { startActivity(Intent(this, SettingsActivity::class.java)) },
@@ -381,6 +385,36 @@ class SettingsActivity : ComponentActivity() {
                 saveFailed(result)
             }
         }
+    }
+
+    /** Opens Bilibili with the request to restart, once the settings are written. The module in there does the rest, see HostRestart. */
+    private fun restartHost() {
+        val launcher = hostLaunchIntent(this)?.component ?: return
+        if (!hostListens()) return openHostInfo()
+        inBackground({}) {
+            try {
+                startActivity(Intent.makeRestartActivityTask(launcher).putExtra(Contract.EXTRA_RESTART_REQUEST, SystemClock.elapsedRealtime()))
+            } catch (t: Throwable) {
+                AppLog.warn("could not open Bilibili", t)
+                Toast.makeText(applicationContext, getString(R.string.restart_failed, t.javaClass.simpleName), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** False when Bilibili may run without this module, or with one from before an update that cannot restart it yet. */
+    private fun hostListens(): Boolean {
+        val stopped = packageManager.getApplicationInfo(Contract.HOST_PACKAGE, 0).flags and ApplicationInfo.FLAG_STOPPED != 0
+        return stopped || report?.let { it.canRestart || !it.predates(moduleUpdatedAt(this)) } == true
+    }
+
+    /** The system page where the user can end Bilibili, which only the system may do then. */
+    private fun openHostInfo() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${Contract.HOST_PACKAGE}".toUri()))
+        } catch (t: Throwable) {
+            AppLog.warn("could not open the system page of Bilibili", t)
+        }
+        Toast.makeText(applicationContext, R.string.restart_by_hand, Toast.LENGTH_LONG).show()
     }
 
     /** A page opened from the icon closes as the icon goes, by the system, so a toast has to say the rest. */

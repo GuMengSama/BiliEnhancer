@@ -44,6 +44,7 @@ class SettingsEntryTest {
         { null },
         ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }),
         moduleApp,
+        restart = {},
     )
     private val entry = SettingsEntry(
         xposed,

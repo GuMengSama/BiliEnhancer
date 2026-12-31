@@ -286,6 +286,7 @@ fun SettingsScreen(
     onTextSetting: (TextSetting, String) -> Unit = { _, _ -> },
     exporting: Boolean = false,
     onExportLog: () -> Unit = {},
+    onRestartHost: () -> Unit = {},
     iconState: IconState = IconState.SHOWN,
     onHideIcon: (Boolean) -> Unit = {},
     onOpenHome: () -> Unit = {},
@@ -379,6 +380,7 @@ fun SettingsScreen(
                         updates = updates,
                         onOpenStatus = { page = Page.Status(Page.Home) },
                         onOpenSettings = { page = Page.Settings },
+                        onRestartHost = onRestartHost,
                         onIntSetting = onIntSetting,
                         iconState = iconState,
                         onHideIcon = onHideIcon,
@@ -435,7 +437,7 @@ fun SettingsScreen(
                 contentKey = { it != null },
                 label = "restart bar",
             ) { count ->
-                if (count != null) RestartBar(count, { dismissed = pending })
+                if (count != null) RestartBar(count, { dismissed = pending }, onRestartHost)
             }
         }
     }
@@ -1169,7 +1171,7 @@ private fun RowScope.RestartBadge(enabled: Boolean) {
 }
 
 @Composable
-private fun RestartBar(count: Int, onDismiss: () -> Unit) {
+private fun RestartBar(count: Int, onDismiss: () -> Unit, onRestart: () -> Unit) {
     Row(
         Modifier
             .navigationBarsPadding()
@@ -1189,6 +1191,11 @@ private fun RestartBar(count: Int, onDismiss: () -> Unit) {
         TextButton(
             stringResource(R.string.restart_bar_dismiss),
             onDismiss,
+            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary),
+        )
+        TextButton(
+            stringResource(R.string.restart_bar_action),
+            onRestart,
             colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = Tone.Warn.color()),
         )
     }

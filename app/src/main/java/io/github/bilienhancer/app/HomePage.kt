@@ -11,14 +11,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -44,6 +49,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,6 +88,7 @@ internal fun HomePage(
     updates: Updates,
     onOpenStatus: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRestartHost: () -> Unit,
     onIntSetting: (IntSetting, Int) -> Unit,
     iconState: IconState,
     onHideIcon: (Boolean) -> Unit,
@@ -107,7 +114,7 @@ internal fun HomePage(
                 )
             }
             statusCards(link, diagnostics, state, onOpenStatus)
-            item("cta") { HostEntryCard(connected = link is Link.Connected) { openHost(context) } }
+            item("cta") { HostEntryCard(connected = link is Link.Connected, onOpen = { openHost(context) }, onRestart = onRestartHost) }
             item("guide-title") { SectionTitle(stringResource(R.string.guide_title), textColor = titleColor) }
             item("guide") {
                 Card(Modifier.padding(horizontal = Spacing.GUTTER.dp)) {
@@ -185,9 +192,9 @@ internal fun AppIcon(size: Dp, cornerRadius: Dp, modifier: Modifier = Modifier) 
 
 private fun StatusCardStyle.next(): StatusCardStyle = StatusCardStyle.entries[(ordinal + 1) % StatusCardStyle.entries.size]
 
-/** The way into the settings: a card that says where they are and a pink button that starts Bilibili, greyed until the module is active. */
+/** The way into the settings: a card that says where they are and buttons that restart and open Bilibili, or one greyed button until the module is active. */
 @Composable
-private fun HostEntryCard(connected: Boolean, onClick: () -> Unit) {
+private fun HostEntryCard(connected: Boolean, onOpen: () -> Unit, onRestart: () -> Unit) {
     val pink = CategoryGroup.PAGE.accentColor()
     val off = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Card(Modifier.padding(start = Spacing.GUTTER.dp, top = Spacing.SECTION.dp, end = Spacing.GUTTER.dp)) {
@@ -217,24 +224,33 @@ private fun HostEntryCard(connected: Boolean, onClick: () -> Unit) {
                     color = off,
                 )
             }
-            Box(
-                Modifier
-                    .padding(top = Spacing.PART.dp)
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .clip(CircleShape)
-                    .background(if (connected) pink else off.copy(alpha = 0.15f))
-                    .clickable(enabled = connected, onClick = onClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    stringResource(if (connected) R.string.cta_button else R.string.cta_inactive_button),
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (connected) Color.White else off,
-                )
+            Row(Modifier.padding(top = Spacing.PART.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.RELATED.dp)) {
+                if (connected) {
+                    PillButton(R.string.restart_host, pink.copy(alpha = 0.13f), pink, onRestart)
+                    PillButton(R.string.cta_button, pink, Color.White, onOpen)
+                } else {
+                    PillButton(R.string.cta_inactive_button, off.copy(alpha = 0.15f), off, onClick = null)
+                }
             }
         }
+    }
+}
+
+/** Shares the width of its row. Without [onClick] it takes no taps. */
+@Composable
+private fun RowScope.PillButton(label: Int, background: Color, color: Color, onClick: (() -> Unit)?) {
+    Box(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .heightIn(min = 42.dp)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(horizontal = Spacing.INSET.dp, vertical = Spacing.TIGHT.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(label), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = color)
     }
 }
 
@@ -272,12 +288,14 @@ private fun GuideRow(icon: ImageVector, accent: Color, title: Int, body: Int, ac
 private val GUIDE_TEXT_INDENT = (ICON_BADGE_SIZE + Spacing.PART).dp
 
 private fun openHost(context: Context) {
+    hostLaunchIntent(context)?.let(context::startActivity)
+}
+
+/** What starts Bilibili. When it is not installed, a toast says so and the result is null. */
+internal fun hostLaunchIntent(context: Context): Intent? {
     val launch = context.packageManager.getLaunchIntentForPackage(Contract.HOST_PACKAGE)
-    if (launch == null) {
-        Toast.makeText(context, R.string.home_host_missing, Toast.LENGTH_SHORT).show()
-    } else {
-        context.startActivity(launch)
-    }
+    if (launch == null) Toast.makeText(context, R.string.home_host_missing, Toast.LENGTH_SHORT).show()
+    return launch
 }
 
 internal fun openUrl(context: Context, url: String) {

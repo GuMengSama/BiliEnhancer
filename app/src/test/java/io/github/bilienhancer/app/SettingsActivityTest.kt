@@ -5,10 +5,14 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -24,6 +28,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.bilienhancer.core.AppEntry
 import io.github.bilienhancer.core.Contract
+import io.github.bilienhancer.core.Diagnostics
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.Location
 import io.github.bilienhancer.core.Locations
@@ -31,6 +36,7 @@ import io.github.bilienhancer.core.LocationsCodec
 import io.github.bilienhancer.core.MineTargets
 import io.github.bilienhancer.core.PutResult
 import io.github.bilienhancer.core.foundAt
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,7 +65,10 @@ class SettingsActivityTest {
     private val framework = FakeFramework()
 
     @Before
-    fun connect() = framework.connect()
+    fun connect() {
+        restartReportStore()
+        framework.connect()
+    }
 
     @After
     fun disconnect() = framework.disconnect()
@@ -152,6 +161,63 @@ class SettingsActivityTest {
             assertEquals(setOf("found", "none"), stored())
         }
         scanned.disconnect()
+    }
+
+    private val launcher = ComponentName(Contract.HOST_PACKAGE, "${Contract.HOST_PACKAGE}.MainActivityV2")
+
+    private fun installHost() = shadowOf(app.packageManager).run {
+        addActivityIfNotPresent(launcher)
+        addIntentFilterForActivity(launcher, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+
+    /** Stores a report of a Bilibili that started [ago] milliseconds before the module was updated, or after it when negative. */
+    private fun hostStarted(ago: Long, module: String = "1.3.0 (6) abc") {
+        val started = moduleUpdatedAt(app) - ago
+        ReportStore.put(app, Diagnostics(Contract.HOST_PACKAGE, "9.26.0 (1)", null, "remote", null, emptyList(), emptyList(), started = started, module = module))
+    }
+
+    private fun tapRestart(): Intent {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("重启哔哩哔哩"))
+        compose.onNodeWithText("重启哔哩哔哩").performClick()
+        var started: Intent? = null
+        waitFor("something opens") {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            started = shadowOf(app).nextStartedActivity
+            started != null
+        }
+        return started!!
+    }
+
+    @Test
+    fun aBilibiliThatRunsWithoutThisModuleIsLeftToTheUserUntilItIsStopped() {
+        installHost()
+        open(AppEntry.HOME).use {
+            waitFor("the page is connected") { Contract.KEY_REPORT_REQUEST in framework.stored }
+            assertEquals("no report yet", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tapRestart().action)
+            hostStarted(ago = 1000)
+            assertEquals("started before the update", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tapRestart().action)
+            hostStarted(ago = 1000, module = "1.4.0 (7) abc")
+            assertEquals("the module before the update restarts it", launcher, tapRestart().component)
+            hostStarted(ago = 1000)
+
+            val host = shadowOf(app.packageManager).getInternalMutablePackageInfo(Contract.HOST_PACKAGE).applicationInfo!!
+            host.flags = host.flags or ApplicationInfo.FLAG_STOPPED
+            assertEquals(launcher, tapRestart().component)
+        }
+    }
+
+    @Test
+    fun restartingOpensTheFirstPageInANewTaskWithTheTimeOfTheRequest() {
+        installHost()
+        hostStarted(ago = -1000)
+        open(AppEntry.HOME).use {
+            waitFor("the page is connected") { Contract.KEY_REPORT_REQUEST in framework.stored }
+            val before = SystemClock.elapsedRealtime()
+            val started = tapRestart()
+            assertEquals(launcher, started.component)
+            assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK, started.flags)
+            assertTrue(started.getLongExtra(Contract.EXTRA_RESTART_REQUEST, -1) in before..SystemClock.elapsedRealtime())
+        }
     }
 
     private fun launcherEntries() = app.packageManager

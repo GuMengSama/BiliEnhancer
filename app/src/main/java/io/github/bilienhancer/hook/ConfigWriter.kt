@@ -74,6 +74,16 @@ class ConfigWriter(
         }
     }
 
+    /** Runs [task] in the background once every write sent before it is answered, and hands what it throws to [main]. */
+    fun afterWrites(failed: (Throwable) -> Unit = {}, task: () -> Unit) = background.execute {
+        try {
+            task()
+        } catch (t: Throwable) {
+            log.warn("settings: a task after the writes failed", t)
+            main.execute { failed(t) }
+        }
+    }
+
     companion object {
         const val UNREACHABLE_REASON = "哔哩哔哩连不上 BiliEnhancer"
         const val NO_ANSWER_REASON = "没有收到 BiliEnhancer 的保存确认"

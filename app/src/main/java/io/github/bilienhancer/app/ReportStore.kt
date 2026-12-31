@@ -16,9 +16,16 @@ data class StoredReport(val diagnostics: Diagnostics, val receivedAt: Long) {
     /** True when the host that sent this started before [time]: a module updated since cannot reach it until it restarts. */
     fun predates(time: Long): Boolean = diagnostics.started?.let { it < time } == true
 
+    /** True when the module in the host that sent this can restart it. So can any later one, as a module only goes forward. */
+    val canRestart: Boolean
+        get() = diagnostics.module?.substringAfter('(')?.substringBefore(')')?.toIntOrNull()?.let { it >= RESTART_SINCE } == true
+
     fun encode(): String = (listOf(receivedAt.toString()) + DiagnosticsCodec.encode(diagnostics)).joinToString("\n")
 
     companion object {
+        /** The versionCode of the first release that restarts Bilibili. */
+        private const val RESTART_SINCE = 7
+
         fun decode(text: String): StoredReport? {
             val lines = text.split('\n')
             val receivedAt = lines.first().toLongOrNull() ?: return null

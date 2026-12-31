@@ -35,12 +35,15 @@ internal fun categoryBadge(context: Context, category: Category): Drawable {
 
 internal fun settingsStyleBadge(context: Context): Drawable = createBadge(context, BadgeKind.SETTINGS_STYLE)
 
+internal fun restartBadge(context: Context): Drawable = createBadge(context, BadgeKind.RESTART)
+
 internal fun statusBadge(context: Context): Drawable = createBadge(context, BadgeKind.STATUS)
 
 internal fun homeBadge(context: Context): Drawable = createBadge(context, BadgeKind.MODULE_HOME)
 
 private enum class BadgeKind {
     STATUS,
+    RESTART,
     MODULE_HOME,
     STARTUP,
     PRIVACY,
@@ -66,7 +69,7 @@ private fun createBadge(context: Context, kind: BadgeKind): Drawable {
         BadgeKind.STARTUP, BadgeKind.PRIVACY, BadgeKind.APPEARANCE, BadgeKind.DEBUG -> if (dark) 0xFF66A3FF.toInt() else 0xFF2E6FD9.toInt()
         BadgeKind.HOME, BadgeKind.SEARCH, BadgeKind.PLAYER, BadgeKind.REGION, BadgeKind.STORY, BadgeKind.LIVE, BadgeKind.COMMENTS, BadgeKind.DYNAMIC, BadgeKind.MINE ->
             if (dark) 0xFFFF75A0.toInt() else 0xFFD93870.toInt()
-        BadgeKind.STATUS, BadgeKind.MODULE_HOME, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
+        BadgeKind.STATUS, BadgeKind.RESTART, BadgeKind.MODULE_HOME, BadgeKind.SETTINGS_STYLE -> if (dark) 0xFF3ED598.toInt() else 0xFF16A37F.toInt()
     }
     val bgAlpha = if (dark) 46 else 31
     return BadgeDrawable(kind, accent, bgAlpha, density)
@@ -249,6 +252,15 @@ private class BadgeDrawable(
                 scratchPath.lineTo(14f, 20f)
                 scratchPath.lineTo(17f, 12f)
                 scratchPath.lineTo(22f, 12f)
+                canvas.drawPath(scratchPath, strokePaint)
+            }
+            BadgeKind.RESTART -> {
+                rect.set(3f, 3f, 21f, 21f)
+                canvas.drawArc(rect, 0f, 312f, false, strokePaint)
+                scratchPath.reset()
+                scratchPath.moveTo(21f, 3f)
+                scratchPath.lineTo(21f, 8f)
+                scratchPath.lineTo(16f, 8f)
                 canvas.drawPath(scratchPath, strokePaint)
             }
             BadgeKind.SETTINGS_STYLE -> {

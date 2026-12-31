@@ -407,7 +407,7 @@ class MinePurifyHookTest {
         private val moduleApp = ModuleApp(log)
         private val inApp = InAppSettings(
             xposed, log, listOf(minePurify), config, { null },
-            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp,
+            ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }), moduleApp, restart = {},
         )
         val fragment = HomeUserCenterFragment().apply { context = hostContext(); view = MineView(hostContext()) }
 
@@ -598,6 +598,7 @@ class MinePurifyHookTest {
             { null },
             ConfigWriter(log, { PutResult(true) }, Executor { it.run() }, Executor { it.run() }),
             moduleApp,
+            restart = {},
         )
         val entry = SettingsEntry(
             xposed,

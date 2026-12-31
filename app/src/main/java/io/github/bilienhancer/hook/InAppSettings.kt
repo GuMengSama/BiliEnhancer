@@ -70,6 +70,7 @@ class InAppSettings(
     private val text: (String) -> String?,
     private val writer: ConfigWriter,
     private val moduleApp: ModuleApp,
+    private val restart: () -> Unit,
     private val prompts: Prompts = AlertPrompts,
     private val newIntent: () -> Intent = ::Intent,
     private val mineEditor: MineEditorSource? = null,
@@ -185,12 +186,17 @@ class InAppSettings(
             val status = w.plain(screen, key("status"), "运行状态", null)
             guarded(Unit) { w.icon(status, statusBadge(activity)) }
             w.onClick(status) { guarded(Unit) { moduleApp.openStatus(activity) } }
+            val restartRow = w.plain(screen, key("restart"), "重启哔哩哔哩", null)
+            guarded(Unit) { w.icon(restartRow, restartBadge(activity)) }
+            w.onClick(restartRow) { guarded(Unit) { writer.afterWrites(failed = { restartFailed() }, restart) } }
             val home = w.plain(screen, key("home"), "BiliEnhancer 主页", "检查更新、配置备份、隐藏桌面图标")
             guarded(Unit) { w.icon(home, homeBadge(activity)) }
             w.onClick(home) { guarded(Unit) { moduleApp.openHome(activity) } }
-            render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status, home)) + groups)
+            render(w, screen, listOf(w.category(screen, key("group:status"), null) to listOf(status, restartRow, home)) + groups)
             registerIndexPage(this)
         }
+
+        private fun restartFailed() = guarded(Unit) { prompts.toast(activity, RESTART_FAILED) }
 
         fun close() = activity.finish()
 

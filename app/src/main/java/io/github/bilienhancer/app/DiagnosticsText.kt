@@ -67,5 +67,6 @@ object DiagnosticsText {
         )
     }
 
-    private fun moduleUpdatedAt(context: Context): Long = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
 }
+
+internal fun moduleUpdatedAt(context: Context): Long = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime

@@ -107,7 +107,10 @@ class InAppSettingsTest {
 
     /** Results come back on the main thread after the click returns, as in the host. */
     private val mainQueue = ArrayList<Runnable>()
-    private val writer = ConfigWriter(log, { write -> sent.add(write); reply }, Executor { it.run() }, Executor { mainQueue.add(it) })
+    private val writer = ConfigWriter(log, { write -> sent.add(write); reply }, Executor { task -> held?.add(task) ?: task.run() }, Executor { mainQueue.add(it) })
+
+    /** When set, the background thread is busy and tasks wait here. */
+    private var held: ArrayList<Runnable>? = null
 
     private val answers = ArrayDeque<Any>()
     private val prompts = object : Prompts {
@@ -189,11 +192,14 @@ class InAppSettingsTest {
         { texts[it] },
         writer,
         moduleApp,
-        prompts,
+        restart = { restarts++; restartError?.let { throw it } },
+        prompts = prompts,
         newIntent = { RecordingIntent() },
         checkServers = { servers, done -> checks += servers to done },
         testCdn = { stopped, show -> cdnTests += stopped to show },
     )
+    private var restarts = 0
+    private var restartError: RuntimeException? = null
     private val checks = ArrayList<Pair<Map<Region, String>, (String) -> Unit>>()
     private val cdnTests = ArrayList<Pair<() -> Boolean, (CdnReport) -> Unit>>()
 
@@ -294,6 +300,29 @@ class InAppSettingsTest {
         val opened = (index.activity as FakeActivity).started.single() as RecordingIntent
         assertEquals(Contract.SETTINGS_ACTIVITY, opened.targetClass)
         assertEquals(AppEntry.HOME.name, opened.extras[Contract.EXTRA_ENTRY])
+    }
+
+    @Test
+    fun theRestartRowWaitsForTheWritesBeforeItAndSaysWhenItFails() {
+        val index = page(inApp = true)
+        val switch = row(page(inApp = true, category = Category.COMMENTS.name), Features.REPLY_LEVEL) as SwitchPreferenceCompat
+        val waiting = ArrayList<Runnable>().also { held = it }
+        switch.performClick()
+        row(index, "restart").performClick()
+        assertEquals("the write is not sent yet", 0, restarts)
+        waiting.removeAt(0).run()
+        assertEquals(listOf(Write.Flag(Features.REPLY_LEVEL, true)), sent)
+        assertEquals(0, restarts)
+        waiting.removeAt(0).run()
+        assertEquals(1, restarts)
+        flush()
+        assertEquals(emptyList<String>(), toasts)
+        held = null
+
+        restartError = IllegalStateException("no launcher activity")
+        row(index, "restart").performClick()
+        flush()
+        assertEquals(listOf("重启失败，请手动重启"), toasts)
     }
 
     /** Every way three writes in a row can be answered, true for saved. */
@@ -719,7 +748,7 @@ class InAppSettingsTest {
         var opened = 0
         val wiredXposed = FakeXposed()
         val wired = InAppSettings(
-            wiredXposed, log, Features.all, config, { texts[it] }, writer, moduleApp, prompts,
+            wiredXposed, log, Features.all, config, { texts[it] }, writer, moduleApp, restart = {}, prompts = prompts,
             newIntent = { RecordingIntent() },
             openSponsorAccount = { opened++ },
         )
@@ -807,7 +836,7 @@ class InAppSettingsTest {
     }
 
     private fun editorInApp(source: MineEditorSource?, opened: MutableList<MineEditorSession>) = InAppSettings(
-        xposed, log, Features.all, config, { texts[it] }, writer, moduleApp, prompts,
+        xposed, log, Features.all, config, { texts[it] }, writer, moduleApp, restart = {}, prompts = prompts,
         newIntent = { RecordingIntent() },
         mineEditor = source,
         openEditor = { _, session -> opened += session },

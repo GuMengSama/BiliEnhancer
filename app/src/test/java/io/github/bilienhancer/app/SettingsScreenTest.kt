@@ -60,6 +60,7 @@ class SettingsScreenTest {
         shownReport = null
         shownExporting = false
         exports = 0
+        restarts = 0
         rescans = 0
         shownRescan = Rescan.Idle
         shownEntry = AppEntry.HOME
@@ -91,6 +92,8 @@ class SettingsScreenTest {
             assertEquals(0, shown(hint))
             shownLink = after
             assertEquals(1, shown(hint))
+            compose.onNodeWithText("重启").performClick()
+            assertEquals(1, restarts)
         }
         ActivityScenario.launch(ScreenActivity::class.java).use {
             assertEquals("a page opened later still knows", 1, shown(hint))
@@ -303,7 +306,7 @@ class SettingsScreenTest {
                 SettingsScreen(
                     link = shownLink, report = shownReport, rescan = shownRescan, entry = shownEntry, entrySeq = shownEntrySeq, backup = backup, updates = updates,
                     onToggle = { _, _ -> }, onIntSetting = { _, _ -> }, onLinesSetting = { _, _ -> }, onRescan = { rescans++ }, onSimulateRename = { _, _ -> },
-                    exporting = shownExporting, onExportLog = { exports++ },
+                    exporting = shownExporting, onExportLog = { exports++ }, onRestartHost = { restarts++ },
                 )
             }
         }
@@ -314,6 +317,7 @@ class SettingsScreenTest {
         var shownReport by mutableStateOf<StoredReport?>(null)
         var shownExporting by mutableStateOf(false)
         var exports = 0
+        var restarts = 0
         var rescans = 0
         var shownRescan by mutableStateOf<Rescan>(Rescan.Idle)
         var shownEntry by mutableStateOf(AppEntry.HOME)

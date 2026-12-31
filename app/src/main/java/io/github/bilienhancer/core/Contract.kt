@@ -107,6 +107,9 @@ object Contract {
     /** A new value asks Bilibili to report what it has, without touching anything. */
     const val KEY_SNAPSHOT_REQUEST = "snapshot_request"
 
+    /** On the intent that opens Bilibili: when it was sent, in milliseconds since boot. Processes that started before then are to end. */
+    const val EXTRA_RESTART_REQUEST = "$MODULE_PACKAGE.restart"
+
     /** Changes with every save of the settings, in the same commit. Not one of the settings. */
     const val KEY_CONFIG_REVISION = "config_revision"
 
