@@ -236,6 +236,21 @@ class LogTextTest {
         text.section("Faults").has("CONFIG_NOT_DELIVERED count=3 last=+26000ms IllegalArgumentException")
     }
 
+    @Test
+    fun everyHostStartStepIsNamedInExportedLogs() {
+        val source = File("src/main/java/io/github/bilienhancer/hook/HostRuntime.kt").also {
+            assertTrue("run from the module directory: ${it.absolutePath}", it.isFile)
+        }.readText()
+        val startSteps = Regex("""\bstep\("([^"]+)"\)""").findAll(source).map { it.groupValues[1] }.toList()
+        assertTrue("expected step(...) calls in HostRuntime.kt", startSteps.isNotEmpty())
+        for (name in startSteps) {
+            val expected = name.replace(' ', '_')
+            assertEquals("step $name missing from LogFields.steps", expected, LogFields.step(name))
+            assertEquals("start.$expected", LogFields.location(Thrown("start $name", "IllegalStateException: boom", emptyList(), STARTED)))
+        }
+        assertEquals(Diagnostics.READY, LogFields.step(Diagnostics.READY))
+    }
+
     /** Writes a made-up log for whoever wants to see one. */
     @Test
     fun aSampleCanBeKept() {

@@ -44,7 +44,7 @@ enum class EventCode(val stage: Stage, val level: Level, val title: String) {
     LINK_FAILED(Stage.DELIVERY, Level.WARN, "连接框架出错"),
     REQUEST_NOT_WRITTEN(Stage.DELIVERY, Level.WARN, "请求未发出"),
     CONFIG_NOT_SAVED(Stage.CONFIG, Level.WARN, "设置保存失败"),
-    CONFIG_NOT_DELIVERED(Stage.DELIVERY, Level.WARN, "没有收到 BiliEnhancer 的保存确认，设置未保存"),
+    CONFIG_NOT_DELIVERED(Stage.DELIVERY, Level.WARN, "没有收到 BiliEnhancer 的保存确认"),
     MODULE_NOT_OPENED(Stage.DELIVERY, Level.WARN, "哔哩哔哩未能打开 BiliEnhancer"),
     REPORT_REJECTED(Stage.DELIVERY, Level.WARN, "收到无法识别的报告"),
     REPORT_NOT_STORED(Stage.DELIVERY, Level.ERROR, "报告未能写入存储"),

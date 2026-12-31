@@ -17,7 +17,7 @@ object FullscreenRelate {
     )
 }
 
-/** What has counted already. Each video has its own, asked on the main thread only, so each video counts once. */
+/** What has counted already, asked on the main thread only. Each object counts once; on the old page that is once per video. */
 private val counted = Collections.newSetFromMap(WeakHashMap<Any?, Boolean>())
 
 /** [hidden] is the host's own answer for a page without recommendations. The host still runs, to tell when it would show some. */

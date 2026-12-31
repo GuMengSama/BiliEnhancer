@@ -21,7 +21,7 @@ internal object LogFields {
         (Features.all.flatMap { it.rules }.map { it.point } + SettingsPoints.all.map { it.id } + AdapterKind.entries.map { it.id }).associateWith(PointNames::short)
     }
     private val steps = setOf(
-        "banner", "faults", "counts", "config", "sponsor players", "card lists", "live links",
+        "banner", "faults", "restart", "counts", "config", "sponsor players", "card lists", "live links",
         "region unlock", "hook points", "restart report", "ready",
     )
     private val frameworks = listOf("LSPosed", "Xposed", "Vector", "NPatch", "LSPatch", "EdXposed")
