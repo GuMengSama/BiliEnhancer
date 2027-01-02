@@ -29,7 +29,10 @@ internal object AutoRefresh {
     /** Refreshes the ranking on the old 直播 page when it was away for long, and does nothing else. */
     val liveRank = MethodRef("$LIVE_HOME.LiveHomePresenter\$tryRefreshTopRank\$1", "invokeSuspend", listOf("java.lang.Object"), returns = "java.lang.Object")
 
-    /** Handles every event of the new 直播 page, which 9.23.0 does not have. */
+    /** Starts the timer that refreshes the 直播 page with one video per row, which only some accounts get, and does nothing else. */
+    val liveVideos = MethodRef("com.bilibili.bililive.biz.livehome.videofeed.player.LiveVideoFeedServiceImpl", "b", returns = "void")
+
+    /** Handles every event of the new 直播 page, which Bilibili has since 9.24. */
     val newLive = MethodRef("com.bilibili.live.tab.l", "F1", listOf("com.bilibili.live.tab.a"), returns = "void")
 
     /** How the event that the new 直播 page shows again prints. Its other flag says whether it may refresh by itself. */
@@ -71,6 +74,7 @@ internal val homeAutoRefresh = Feature(
             if (madeBy(call.args[0]!!, AutoRefresh.LIVE_HOME_PAGE)) Outcome.Return(null) else Outcome.Proceed
         },
         Rule.Method(AutoRefresh.liveRank, decide = ::unit),
-        Rule.Method(AutoRefresh.newLive, optional = true, decide = ::showWithoutRefresh),
+        Rule.Method(AutoRefresh.liveVideos, optional = true) { Outcome.Return(null) },
+        Rule.Method(AutoRefresh.newLive, optional = true, versions = Versions(since = 9_240_000), decide = ::showWithoutRefresh),
     ),
 )

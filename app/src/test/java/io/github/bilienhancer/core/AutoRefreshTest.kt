@@ -43,11 +43,24 @@ class AutoRefreshTest {
     }
 
     @Test
+    fun theLivePageWithOneVideoPerRowStartsNoTimer() {
+        assertEquals(Outcome.Return(null), decide(AutoRefresh.liveVideos))
+        assertEquals("switched off", Outcome.Proceed, decide(AutoRefresh.liveVideos, on = false))
+    }
+
+    @Test
     fun theNewLivePageHearsThatItShowsButMayNotRefresh() {
         assertEquals(Outcome.Rewrite(listOf(Shown(visible = true, allowed = false))), decide(AutoRefresh.newLive, Shown(visible = true, allowed = true)))
         for (event in listOf(Shown(visible = false, allowed = true), Selected(now = true, byHand = true))) {
             assertEquals(Outcome.Proceed, decide(AutoRefresh.newLive, event))
         }
+    }
+
+    @Test
+    fun theNewLivePageIsLookedForOnlyInVersionsThatHaveIt() {
+        fun targets(host: Long) = Router(Features.all, Config(Features.all), RecordingLogger(), host).methodTargets
+        for (host in listOf(9_210_300L, 9_220_300L, 9_230_300L)) assertEquals("$host", false, AutoRefresh.newLive in targets(host))
+        for (host in listOf(9_240_300L, 9_260_300L)) assertEquals("$host", true, AutoRefresh.newLive in targets(host))
     }
 
     @Test

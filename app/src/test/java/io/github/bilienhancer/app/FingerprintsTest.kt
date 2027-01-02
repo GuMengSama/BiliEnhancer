@@ -2,6 +2,7 @@ package io.github.bilienhancer.app
 
 import io.github.bilienhancer.core.AdapterKind
 import io.github.bilienhancer.core.Features
+import io.github.bilienhancer.core.LiveDoubleTap
 import io.github.bilienhancer.core.Rule
 import io.github.bilienhancer.core.LIST_ATTACHED
 import io.github.bilienhancer.core.SET_TEXT
@@ -14,6 +15,10 @@ import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.ClassMatcher
 
 class FingerprintsTest {
+    /** What the new live room's double tap listener holds in 9.21, and since 9.22. */
+    @Suppress("unused") private class LikeListener(private val likes: Any, private var until: Long)
+    @Suppress("unused") private class LaterLikeListener(private val likes: Any, private val control: Any, private var until: Long)
+
     private val hookPointIds: Set<String> =
         AdapterKind.entries.filter { it != AdapterKind.METHOD }.map { it.id }.toSet() +
             Features.all.flatMap { it.rules }.filterIsInstance<Rule.Method>().map { it.point } +
@@ -31,6 +36,15 @@ class FingerprintsTest {
         val keys = Fingerprints.all.mapValues { (_, fingerprint) -> FindMethod.create().apply(fingerprint).hashKey() }
         assertTrue(keys.toString(), keys.values.all { it.isNotEmpty() })
         assertEquals(keys.toString(), keys.size, keys.values.toSet().size)
+    }
+
+    @Test
+    fun theLiveDoubleTapListenerMayHoldOneServiceOrTwo() {
+        val fields = FindMethod.create().apply(Fingerprints.all.getValue(LiveDoubleTap.newLike.id)).matcher!!.classMatcher!!.fieldsMatcher!!
+        for (listener in listOf(LikeListener::class.java, LaterLikeListener::class.java)) {
+            val count = listener.declaredFields.size
+            assertTrue("$count fields", fields.rangeMatcher?.let { count in it.min..it.max } ?: true)
+        }
     }
 
     @Test

@@ -630,6 +630,13 @@ object Fingerprints {
                 returnType("void")
             }
         }
+        put(AutoRefresh.liveVideos.id) {
+            matcher {
+                usingStrings("delayRefreshFeedList delayedRefreshTime:")
+                paramCount(0)
+                returnType("void")
+            }
+        }
         put(LiveFollowCard.oldRoom.id) {
             matcher {
                 usingStrings("tryEnqueueFollowCard = ", "tryEnqueueFollowCard hasGuideView = ")
@@ -694,7 +701,7 @@ object Fingerprints {
         put(LiveDoubleTap.newLike.id) {
             matcher {
                 declaredClass {
-                    fields { count(3); add { type("long") } }
+                    fields { add { type("long") } }
                     methods { add { name("onCancel"); paramCount(0) } }
                 }
                 paramCount(1)
