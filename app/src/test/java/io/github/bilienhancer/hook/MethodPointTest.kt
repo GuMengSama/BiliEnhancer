@@ -6,6 +6,7 @@ import io.github.bilienhancer.core.HookStatus
 import io.github.bilienhancer.core.Locations
 import io.github.bilienhancer.core.Locator
 import io.github.bilienhancer.core.MethodRef
+import io.github.bilienhancer.core.NewPage
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.PointStatus
 import io.github.bilienhancer.core.Rule
@@ -13,6 +14,8 @@ import io.github.bilienhancer.core.SHUMENG_SWITCH
 import io.github.bilienhancer.core.foundAt
 import io.github.bilienhancer.fakehost.Basket
 import io.github.bilienhancer.fakehost.Greeter
+import io.github.bilienhancer.fakehost.MaterialBarLambda
+import io.github.bilienhancer.fakehost.SeekBarLambda
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import org.junit.Assert.assertEquals
@@ -128,10 +131,64 @@ class MethodPointTest {
         assertEquals(PointStatus.Installed(Locator.NAME), points.single().status)
     }
 
+    /** A host that lacks the classes [hidden]. */
+    private class Without(private val hidden: Set<String>) : ClassLoader(testLoader) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> =
+            if (name in hidden) throw ClassNotFoundException(name) else super.loadClass(name, resolve)
+    }
+
     @Test
-    fun theShumengSwitchOf926IsHookedBeforeAnyScan() {
+    fun theShumengSwitchIsHookedBeforeAnyScanByTheNameEachVersionHas() {
+        val names = listOf("g7g0", "eug0", "f9h0", "pvg0", "kntr.base.fingerprint2.config.Fingerprint2Feature")
+        for (name in names) {
+            val rig = AdapterRig(emptyList())
+            val point = MethodPoint(SHUMENG_SWITCH, rig.xposed, rig.router, rig.log)
+            point.scan(Without(names.toSet() - name), locations = null)
+            assertEquals(name, PointStatus.Installed(Locator.NAME), point.status)
+            assertEquals(listOf(name), rig.xposed.hooks.map { it.target.declaringClass.name })
+        }
         val point = MethodPoint(SHUMENG_SWITCH, rig.xposed, rig.router, rig.log)
-        point.scan(testLoader, locations = null)
+        point.scan(Without(names.toSet()), locations = null)
+        assertEquals(PointStatus.NotFound("constructor puh0(IDeviceDecision)"), point.status)
+    }
+
+    /** 9.25, whose `puh0` is the switch: the [g7g0] of the tests under that name. */
+    private class SwitchNamedPuh0 : ClassLoader(testLoader) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (name != "puh0") return super.loadClass(name, resolve)
+            findLoadedClass(name)?.let { return it }
+            val bytes = testLoader.getResourceAsStream("g7g0.class")!!.use { it.readBytes() }
+            val renamed = String(bytes, Charsets.ISO_8859_1).replace("g7g0", name).toByteArray(Charsets.ISO_8859_1)
+            return defineClass(name, renamed, 0, renamed.size)
+        }
+    }
+
+    @Test
+    fun theShumengSwitchIsHookedByItsOwnNameBeforeTheOthers() {
+        val point = MethodPoint(SHUMENG_SWITCH, rig.xposed, rig.router, rig.log)
+        point.scan(SwitchNamedPuh0(), locations = null)
         assertEquals(PointStatus.Installed(Locator.NAME), point.status)
+        assertEquals(listOf("puh0"), rig.xposed.hooks.map { it.target.declaringClass.name })
+    }
+
+    private fun bar(type: Class<*>) = NewPage.bar.copy(className = type.name)
+
+    @Test
+    fun theProgressBarIsTakenByNameOnlyFromTheLambdaThatDrawsIt() {
+        val point = MethodPoint(bar(SeekBarLambda::class.java), rig.xposed, rig.router, rig.log)
+        point.scan(testLoader)
+        assertEquals(PointStatus.Installed(Locator.NAME), point.status)
+    }
+
+    @Test
+    fun aLambdaThatTookTheProgressBarsNameLeavesItToTheFingerprint() {
+        val ref = bar(MaterialBarLambda::class.java)
+        val point = MethodPoint(ref, rig.xposed, rig.router, rig.log)
+        point.scan(testLoader)
+        assertEquals(PointStatus.NotFound("class ${ref.className} with a field of androidx.compose.ui.graphics.Path"), point.status)
+        val found = foundAt("Lio/github/bilienhancer/fakehost/SeekBarLambda;->invoke(Ljava/lang/Object;)Ljava/lang/Object;")
+        point.scan(testLoader, Locations("/host/base.apk", "/module/base.apk", mapOf(ref.id to found)))
+        assertEquals(PointStatus.Installed(Locator.FINGERPRINT), point.status)
+        assertEquals(listOf<Class<*>>(SeekBarLambda::class.java), rig.xposed.hooks.map { it.target.declaringClass })
     }
 }

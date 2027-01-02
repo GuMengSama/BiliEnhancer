@@ -6,7 +6,7 @@ import io.github.bilienhancer.core.MethodRef
 import io.github.bilienhancer.core.Outcome
 import io.github.bilienhancer.core.QualityRanges
 import io.github.bilienhancer.core.Router
-import io.github.bilienhancer.core.SHUMENG_FEATURE
+import io.github.bilienhancer.core.SHUMENG_OTHER_NAMES
 import io.github.bilienhancer.core.SHUMENG_SWITCH
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
@@ -31,8 +31,15 @@ class MethodPoint(
         QualityRanges.legacy -> runCatching { classLoader.resolve(target) }.getOrElse {
             classLoader.resolve(target.copy(className = "z052"))
         }
-        SHUMENG_SWITCH -> runCatching { classLoader.resolve(target) }.getOrElse { classLoader.resolve(SHUMENG_FEATURE) }
-        else -> classLoader.resolve(target)
+        SHUMENG_SWITCH -> runCatching { classLoader.resolve(target) }.getOrElse { miss ->
+            SHUMENG_OTHER_NAMES.firstNotNullOfOrNull { runCatching { classLoader.resolve(target.copy(className = it)) }.getOrNull() } ?: throw miss
+        }
+        else -> classLoader.resolve(target).also { found ->
+            val held = target.holds
+            if (held != null && found.declaringClass.declaredFields.none { it.type.name == held }) {
+                throw HookMissing("class ${target.className} with a field of $held")
+            }
+        }
     }
 
     override fun bind(target: Executable, classLoader: ClassLoader) {

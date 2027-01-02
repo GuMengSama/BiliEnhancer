@@ -189,7 +189,8 @@ internal val foregroundPrivacy = Feature(
         Rule.Method(NEURON_EVENT_FIELDS, optional = true) { call ->
             withoutStatisticsIds(null, call.args[0])?.let { Outcome.Rewrite(listOf(it)) } ?: Outcome.Proceed
         },
-        Rule.Method(KMP_PUBLIC_FIELDS) { Outcome.Transform { withoutStatisticsIds(null, it) ?: it } },
+        // The KMP engine of 9.21 adds no public fields to its events.
+        Rule.Method(KMP_PUBLIC_FIELDS, versions = Versions(since = 9_220_000)) { Outcome.Transform { withoutStatisticsIds(null, it) ?: it } },
         Rule.Method(NEURON_PUBLIC_FIELDS, optional = true) { Outcome.Transform { withoutStatisticsIds(null, it) ?: it } },
         replayRule(NEURON_EVENT_CTOR, ::withoutStatisticsIds),
         replayRule(STORED_EVENT_CTOR, ::withoutStatisticsIds),

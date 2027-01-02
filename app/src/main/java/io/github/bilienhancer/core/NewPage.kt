@@ -18,8 +18,8 @@ internal object NewPage {
     /** Runs at every step of the playback and answers the progress bar's next state. */
     val progress = MethodRef("$SEEK.PlayerSeekService\$14\$1", "invokeSuspend", listOf("java.lang.Object"))
 
-    /** Draws the progress bar, whose track it fills through [flatTrack] or [roundTrack]. */
-    val bar = MethodRef("dg42", "invoke", listOf("java.lang.Object"))
+    /** Draws the progress bar, whose track it fills through [flatTrack] or [roundTrack]. 9.22 has a Material progress bar's lambda by this name. */
+    val bar = MethodRef("dg42", "invoke", listOf("java.lang.Object"), holds = "androidx.compose.ui.graphics.Path")
 
     /** `(width, scope, left, top, height, filled, color)`. 9.26 takes the scope last. */
     val flatTrack = MethodRef("$SEEK.ui.PlayerSeekBarWidgetKt", "b", listOf("float", DRAW_SCOPE, "float", "float", "float", "float", "long"))

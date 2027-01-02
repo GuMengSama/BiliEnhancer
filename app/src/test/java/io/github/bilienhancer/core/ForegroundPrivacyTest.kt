@@ -87,6 +87,22 @@ class ForegroundPrivacyTest {
     }
 
     @Test
+    fun theKmpPublicFieldsAreNeededOnlyFromTheVersionThatHasThem() {
+        val config = Config(listOf(foregroundPrivacy)).also { it.reload(flags(Features.FOREGROUND_PRIVACY to true)) }
+        fun status(host: Long, missing: MethodRef?): HookStatus {
+            val router = Router(listOf(foregroundPrivacy), config, RecordingLogger(), host)
+            val points = rules.map { it.target.id }.filter { it != missing?.id }.associateWith { PointStatus.Installed(Locator.NAME) }
+            return router.featureStatuses(points).single { it.key == Features.FOREGROUND_PRIVACY }.status
+        }
+
+        assertEquals(HookStatus.Active(0), status(9_210_300, missing = KMP_PUBLIC_FIELDS))
+        for (host in listOf(9_220_300L, 9_260_300L)) {
+            assertEquals(HookStatus.Active(0), status(host, missing = null))
+            assertEquals(HookStatus.Unhooked(listOf(KMP_PUBLIC_FIELDS.id)), status(host, missing = KMP_PUBLIC_FIELDS))
+        }
+    }
+
+    @Test
     fun theOaidIsNotAddedToEveryEvent() {
         for (target in listOf(KMP_PUBLIC_FIELDS, NEURON_PUBLIC_FIELDS)) {
             val (outcome, blocked) = rule(target).run(Call(emptyList(), Map::class.java))
