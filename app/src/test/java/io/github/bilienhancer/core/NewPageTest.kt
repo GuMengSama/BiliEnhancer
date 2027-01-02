@@ -26,6 +26,8 @@ class NewPageTest {
         override fun drawn(scope: Any, track: BarTrack?) {
             drawn += scope to track
         }
+        override fun storyBar(bar: Any) = Unit
+
         override fun oldWindow(step: Any) {
             windows += step
         }

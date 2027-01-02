@@ -17,6 +17,9 @@ internal interface VideoPlayer {
     /** Whether it plays in a small window, whose buttons show on the page behind it. */
     val inWindow: Boolean get() = false
 
+    /** How far from the edge of its page a button shows, to clear what the page has there. */
+    val buttonClearanceDp: Int get() = PAGE_CLEARANCE_DP
+
     /** Whether the host is done with it for good, where that shows. */
     val isClosed: Boolean get() = false
 
@@ -32,9 +35,21 @@ internal interface VideoPlayer {
     fun seekTo(ms: Int): Boolean
 
     fun playUrl(audio: Boolean): String = ""
+
+    companion object {
+        /** The control bar of the player. */
+        const val PAGE_CLEARANCE_DP = 88
+
+        /** The comment box, the title and the author with the follow button. */
+        const val STORY_CLEARANCE_DP = 176
+    }
 }
 
-internal class OldPlayer(private val api: PlayerApi, container: Any) : VideoPlayer {
+internal class OldPlayer(
+    private val api: PlayerApi,
+    container: Any,
+    override val buttonClearanceDp: Int = VideoPlayer.PAGE_CLEARANCE_DP,
+) : VideoPlayer {
     private val core = WeakReference(api.core(container))
     private val director = WeakReference(api.director(container))
 

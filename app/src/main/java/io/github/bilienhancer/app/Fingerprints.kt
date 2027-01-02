@@ -47,6 +47,7 @@ import io.github.bilienhancer.core.STARTUP_APP_LIST_PROBE
 import io.github.bilienhancer.core.STORED_EVENT_CTOR
 import io.github.bilienhancer.core.WIDGET_SHOWN
 import io.github.bilienhancer.core.oldWindowStep
+import io.github.bilienhancer.core.storyBarStart
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.UsingType
@@ -158,6 +159,14 @@ object Fingerprints {
                     add { name("setSecondaryProgress") }
                     add { name("postDelayed") }
                 }
+            }
+        }
+        put(storyBarStart.id) {
+            matcher {
+                name("onStart")
+                paramTypes("int")
+                returnType("void")
+                usingStrings("StorySeekBar", "onStart: aid=")
             }
         }
         put(NewPage.window.id) {

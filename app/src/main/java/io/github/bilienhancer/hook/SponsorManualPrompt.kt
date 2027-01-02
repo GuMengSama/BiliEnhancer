@@ -41,6 +41,7 @@ internal class SponsorManualPrompt {
         durationMs: Long = DURATION_MS,
         above: SponsorManualPrompt? = null,
         atTop: Boolean = false,
+        clearanceDp: Int = VideoPlayer.PAGE_CLEARANCE_DP,
         onAction: () -> Unit,
     ): Boolean {
         if (activity.isGone) return false
@@ -58,7 +59,7 @@ internal class SponsorManualPrompt {
 
         val below = above?.shownView?.get()?.takeIf { it.parent === screen }
         val taken = below?.let { maxOf(activity.px(LOWER_PROMPT_MIN_HEIGHT_DP), it.height) + activity.px(Spacing.RELATED) } ?: 0
-        val offset = activity.px(CONTROLS_CLEARANCE_DP) + taken
+        val offset = activity.px(clearanceDp) + taken
         val gutter = activity.px(Spacing.GUTTER)
         val place = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or if (atTop) Gravity.TOP else Gravity.BOTTOM)
         if (atTop) place.setMargins(gutter, offset, gutter, 0) else place.setMargins(gutter, 0, gutter, offset)
@@ -150,9 +151,6 @@ internal class SponsorManualPrompt {
     }
 
     private companion object {
-        /** Placement above the player's control bar, not a gap between two elements. */
-        const val CONTROLS_CLEARANCE_DP = 88
-
         /** Height assumed for a prompt below that has not been laid out yet. */
         const val LOWER_PROMPT_MIN_HEIGHT_DP = 56
         const val DOT_DP = 8

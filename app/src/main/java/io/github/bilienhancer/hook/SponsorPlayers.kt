@@ -101,6 +101,8 @@ class SponsorPlayers(
     private val newWindows = NewPageReader(log, "small window")
     private val oldWindows = NewPageReader(log, "small window")
     private var oldWindow: OldWindow? = null
+    private val storyBars = NewPageReader(log, "vertical page")
+    private var storyBar: StoryBar? = null
     private val newBars = NewPageReader(log)
     private val newWindowBars = NewPageReader(log, "small window")
     private var newWindowBar: NewWindowBar? = null
@@ -123,6 +125,15 @@ class SponsorPlayers(
             val bar = window.bar(step)
             sessions.values.forEach { if (it !== session) it.detach(bar) }
             session.attach(bar, Track.LINE)
+        }
+    }
+
+    override fun storyBar(bar: Any) {
+        storyBars.read {
+            val shape = storyBar ?: StoryBar(classLoader, bar.javaClass).also { storyBar = it }
+            val session = session(shape.container(bar) ?: return@read null) { OldPlayer(api, it, VideoPlayer.STORY_CLEARANCE_DP) }
+            sessions.values.forEach { if (it !== session) it.detach(bar as View) }
+            session.moveTo(bar as View)
         }
     }
 
@@ -267,7 +278,7 @@ class SponsorPlayers(
     }
 
     private inner class Session(private val player: VideoPlayer) {
-        private val bars = ArrayList<WeakReference<View>>()
+        private val bars = ArrayList<WeakReference<SegmentBar>>()
         private var page: VideoPage? = null
         private var skipper = Skipper(emptyList())
         private var skipperKey: Pair<List<Segment>, List<Segment>> = emptyList<Segment>() to emptyList()
@@ -380,20 +391,25 @@ class SponsorPlayers(
 
         fun attach(view: View, track: Track) {
             bars.removeAll { it.get() == null }
-            if (bars.any { it.get() === view }) return
-            bars.add(WeakReference(view))
+            if (bars.any { it.get()?.view === view }) return
             val bar = SegmentBar(view, track, live, fail) { snapshot }
+            bars.add(WeakReference(bar))
             if (live()) syncPage()
-            view.overlay.add(bar)
-            view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> bar.setBounds(0, 0, v.width, v.height) }
-            bar.setBounds(0, 0, view.width, view.height)
+            bar.show()
             if (player.inWindow) view.addOnAttachStateChangeListener(closing)
+        }
+
+        /** The player goes on to the video of [view], a seek bar, and leaves the bars of the others. */
+        fun moveTo(view: View) {
+            bars.mapNotNull { it.get()?.view }.forEach { if (it !== view) detach(it) }
+            attach(view, Track.SEEK_BAR)
         }
 
         /** [view] shows another player from now on. */
         fun detach(view: View) {
-            if (!bars.removeAll { it.get() === view }) return
-            view.overlay.clear()
+            val bar = bars.firstNotNullOfOrNull { ref -> ref.get()?.takeIf { it.view === view } } ?: return
+            bars.removeAll { it.get() === bar }
+            bar.hide()
             view.removeOnAttachStateChangeListener(closing)
             removeButtons()
         }
@@ -565,6 +581,7 @@ class SponsorPlayers(
                 accentColor = category.color,
                 durationMs = UNDO_MS,
                 atTop = player.inWindow,
+                clearanceDp = player.buttonClearanceDp,
             ) {
                 guarded {
                     if (seekForReview(current, back.toLong())) {
@@ -594,6 +611,7 @@ class SponsorPlayers(
                 accentColor = segment.category.color,
                 above = undoPrompt,
                 atTop = player.inWindow,
+                clearanceDp = player.buttonClearanceDp,
             ) {
                 guarded {
                     promptedSegment = null
@@ -641,6 +659,7 @@ class SponsorPlayers(
                 actionLabel = "空降",
                 accentColor = SegmentCategory.POI_HIGHLIGHT.color,
                 atTop = player.inWindow,
+                clearanceDp = player.buttonClearanceDp,
             ) {
                 guarded {
                     if (gen != stateGeneration || !live()) return@guarded
@@ -762,12 +781,12 @@ class SponsorPlayers(
         }
 
         private fun invalidateBars() {
-            bars.forEach { it.get()?.invalidate() }
+            bars.forEach { it.get()?.view?.invalidate() }
         }
 
         private fun contexts(): Sequence<Context> = sequence {
             player.context?.let { yield(it) }
-            for (bar in bars) bar.get()?.let { yield(it.context) }
+            for (bar in bars) bar.get()?.let { yield(it.view.context) }
         }
 
         private fun anyContext(): Context? = contexts().firstOrNull()

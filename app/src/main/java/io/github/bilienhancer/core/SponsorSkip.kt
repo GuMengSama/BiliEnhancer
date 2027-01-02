@@ -7,6 +7,9 @@ private const val FUNCTION_WIDGET = "tv.danmaku.biliplayerv2.widget.AbsFunctionW
 /** Moves the progress bar of the old page's small window, every second while the window is open. */
 internal val oldWindowStep = MethodRef("com.bilibili.mini.player.common.panel.widget.MiniPlayerProgress\$a", "run")
 
+/** The seek bar of the old vertical page starts when its video becomes the one that plays. */
+internal val storyBarStart = MethodRef("com.bilibili.video.story.view.StorySeekBar", "onStart", listOf("int"))
+
 /** The players of both video pages and their progress bars, which the host side watches and colors. */
 interface Players {
     /** [bar] is a seek bar widget just bound to [container]. */
@@ -17,6 +20,9 @@ interface Players {
 
     /** The old page's small window is about to move its progress bar with [step]. */
     fun oldWindow(step: Any)
+
+    /** The video of the vertical page's seek bar [bar] is about to play. */
+    fun storyBar(bar: Any)
 
     /** The new page's player went one [step] on, to the progress bar state [state]. */
     fun progress(step: Any, state: Any)
@@ -120,6 +126,10 @@ internal val sponsorSkip = Feature(
         },
         Rule.Method(oldWindowStep, optional = true) { call ->
             SponsorSkip.players?.oldWindow(checkNotNull(call.receiver))
+            Outcome.Watched
+        },
+        Rule.Method(storyBarStart, optional = true) { call ->
+            SponsorSkip.players?.storyBar(checkNotNull(call.receiver))
             Outcome.Watched
         },
         newPlayerRule { step, state -> SponsorSkip.players?.progress(step, state) },

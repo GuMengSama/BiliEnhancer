@@ -53,17 +53,31 @@ internal class MarkPainter(density: Float) {
     }
 }
 
-/** Draws a [BarSnapshot] over the track of the view it is added to as an overlay. */
+/** Draws a [BarSnapshot] over the track of [view], as an overlay that only the view keeps alive. */
 internal class SegmentBar(
-    private val view: View,
+    val view: View,
     private val track: Track,
     private val live: () -> Boolean,
     private val fail: (Throwable) -> Unit,
     private val snapshot: () -> BarSnapshot,
-) : Drawable() {
+) : Drawable(), View.OnLayoutChangeListener {
     private val rect = RectF()
     private val thumbRect = RectF()
     private val marks = MarkPainter(view.resources.displayMetrics.density)
+
+    fun show() {
+        view.overlay.add(this)
+        view.addOnLayoutChangeListener(this)
+        setBounds(0, 0, view.width, view.height)
+    }
+
+    fun hide() {
+        view.overlay.remove(this)
+        view.removeOnLayoutChangeListener(this)
+    }
+
+    override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) =
+        setBounds(0, 0, v.width, v.height)
 
     override fun draw(canvas: Canvas) {
         try {
