@@ -9,6 +9,7 @@ public class AccountMine {
     public int showCreative;
     public int showVideoup;
     public Answer answer;
+    public List<TopEntrance> topEntrances;
 
     public AccountMine() {}
 
@@ -18,5 +19,15 @@ public class AccountMine {
 
     public static class Answer {
         public Object activityAnswer;
+    }
+
+    public static class TopEntrance {
+        public String type;
+        public String uri;
+
+        public TopEntrance(String type, String uri) {
+            this.type = type;
+            this.uri = uri;
+        }
     }
 }

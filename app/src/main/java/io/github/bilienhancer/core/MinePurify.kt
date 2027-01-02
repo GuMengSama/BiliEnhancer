@@ -23,6 +23,9 @@ enum class MineBlock(
     CAST("cast", "投屏", "投屏", MineBlockGroup.TOP_BAR, "mine_global_link_entrance", minimalHide = true),
     SCAN("scan", "扫一扫", "扫一扫", MineBlockGroup.TOP_BAR, "mine_scan"),
     THEME("theme", "个性装扮", "装扮", MineBlockGroup.TOP_BAR, "mine_theme_layout", minimalHide = true),
+
+    /** A second button beside [THEME], from 9.25 on, which the server can show together with it or without it. */
+    THEME_ENTRANCE("theme_entrance", "个性主题", "主题", MineBlockGroup.TOP_BAR, "mine_theme_entrance", minimalHide = true),
     DARK_MODE("dark", "切换夜间模式", "夜间", MineBlockGroup.TOP_BAR, "mine_day_night_setting"),
     MESSAGE("msg", "消息", "消息", MineBlockGroup.TOP_BAR, "mine_msg_entry_layout"),
     ANSWER("answer", "答题入口", "答题", MineBlockGroup.TOP_BAR, "answer_entry", minimalHide = true),

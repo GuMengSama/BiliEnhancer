@@ -151,6 +151,43 @@ class MinePurifyHookTest {
     }
 
     @Test
+    fun theTwoThemeButtonsHideApartAndAVersionWithOneIsUnchanged() {
+        for (both in listOf(true, false)) {
+            val dressUp = MineView(hostContext(), View.VISIBLE)
+            val theme = MineView(hostContext(), View.VISIBLE)
+            val root = MineView(hostContext(), View.VISIBLE)
+            val views = if (both) mapOf("mine_theme_layout" to dressUp, "mine_theme_entrance" to theme) else mapOf("mine_theme_layout" to dressUp)
+            val page = Page(views = views, post = true)
+            page.hook.start()
+            page.install()
+            val fragment = page.fragment().also { it.view = root }
+            val label = "both=$both"
+
+            page.show("block:theme")
+            page.open(account(group(item("设置", SettingsPoints.MINE_PREFERENCE_URI))), fragment)
+            assertEquals(label, View.GONE, dressUp.shown)
+            assertEquals(label, View.VISIBLE, theme.shown)
+            assertEquals(
+                label,
+                if (both) listOf(MineBlock.THEME, MineBlock.THEME_ENTRANCE) else listOf(MineBlock.THEME),
+                page.hook.snapshot()!!.topBar,
+            )
+
+            page.show("block:theme_entrance")
+            assertEquals(label, View.VISIBLE, dressUp.shown)
+            assertEquals(label, if (both) View.GONE else View.VISIBLE, theme.shown)
+
+            // Bilibili sets the visibility again on every data refresh.
+            theme.shown = View.VISIBLE
+            root.relayout()
+            assertEquals(label, if (both) View.GONE else View.VISIBLE, theme.shown)
+
+            page.show("")
+            assertEquals(label, View.VISIBLE, theme.shown)
+        }
+    }
+
+    @Test
     fun aLateAppearingTopBarButtonUpdatesItsRecordStaysInSnapshotAndRestoresVisible() {
         for (initial in listOf(View.INVISIBLE, View.GONE)) {
             for (viaRelayout in listOf(true, false)) {
@@ -190,6 +227,33 @@ class MinePurifyHookTest {
                 page.show("")
                 assertEquals(label, View.VISIBLE, answer.shown)
             }
+        }
+    }
+
+    @Test
+    fun aThemeButtonWithdrawnWhileHiddenStaysGoneWhenUnhidden() {
+        fun mine(vararg entries: AccountMine.TopEntrance) =
+            account(group(item("设置", SettingsPoints.MINE_PREFERENCE_URI))).also { it.topEntrances = entries.asList() }
+        val offered = AccountMine.TopEntrance("theme", "bilibili://theme")
+        val cases = listOf(
+            Triple("still offered", mine(offered), true),
+            Triple("only others left", mine(AccountMine.TopEntrance("garb", "bilibili://garb")), false),
+            Triple("without a link", mine(AccountMine.TopEntrance("theme", "")), false),
+            Triple("no list", mine().also { it.topEntrances = null }, false),
+        )
+        for ((label, refreshed, kept) in cases) {
+            val theme = MineView(hostContext(), View.VISIBLE)
+            val page = Page(views = mapOf(MineBlock.THEME_ENTRANCE.viewIdName!! to theme), post = true)
+            page.hook.start()
+            page.install()
+            val fragment = page.fragment().also { it.view = MineView(hostContext(), View.VISIBLE) }
+            page.show("block:theme_entrance")
+            page.open(mine(offered), fragment)
+            assertEquals(label, View.GONE, theme.shown)
+            page.open(refreshed, fragment)
+            assertEquals(label, kept, MineBlock.THEME_ENTRANCE in page.hook.snapshot()!!.topBar)
+            page.show("")
+            assertEquals(label, if (kept) View.VISIBLE else View.GONE, theme.shown)
         }
     }
 

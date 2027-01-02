@@ -59,6 +59,7 @@ class MinePurifyHook(
     private var showCreativeField: Field? = null
     private var showVideoupField: Field? = null
     private var answerField: Field? = null
+    private var topEntrancesField: Field? = null
     private var itemListField: Field? = null
     private var groupTitleField: Field? = null
     private var styleField: Field? = null
@@ -116,6 +117,7 @@ class MinePurifyHook(
             showCreativeField = mine.optionalField("showCreative")
             showVideoupField = mine.optionalField("showVideoup")
             answerField = mine.optionalField("answer")
+            topEntrancesField = mine.optionalField("topEntrances")
             val menu = classLoader.load(SettingsPoints.MENU_GROUP)
             itemListField = menu.optionalField("itemList")
             groupTitleField = menu.optionalField("title")
@@ -142,9 +144,10 @@ class MinePurifyHook(
     fun beforeSectionsUpdate(fragment: Any?, accountMine: Any?): Boolean {
         remember(fragment, accountMine)
         try {
-            forgetWithdrawnQuiz(fragment, accountMine)
+            if (quizWithdrawn(accountMine)) forgetWithdrawn(fragment, MineBlock.ANSWER)
+            if (themeWithdrawn(accountMine)) forgetWithdrawn(fragment, MineBlock.THEME_ENTRANCE)
         } catch (t: Throwable) {
-            log.warn("mine purify: could not read the quiz entry", t)
+            log.warn("mine purify: could not read the top bar's entries", t)
         }
         if (accountMine == null) return false
         return try {
@@ -656,17 +659,28 @@ class MinePurifyHook(
     }
 
     /**
-     * Bilibili takes the quiz button away by setting it GONE, which nothing can see while the button is already held GONE.
-     * The page data says the same: no quiz there, so unhiding must not bring the button back. A button Bilibili shows again
-     * is seen by [enforce].
+     * Bilibili takes a button away by setting it GONE, which nothing can see while the button is already held GONE. Once the
+     * page data no longer has [block], unhiding must not bring it back. A button Bilibili shows again is seen by [enforce].
      */
-    private fun forgetWithdrawnQuiz(fragment: Any?, accountMine: Any?) {
-        val field = answerField ?: return
-        val quiz = accountMine?.let(field::get)
-        if (quiz != null && quiz.javaClass.optionalField("activityAnswer")?.get(quiz) == null) return
+    private fun forgetWithdrawn(fragment: Any?, block: MineBlock) {
         val root = fragment?.let(viewOf) ?: return
-        val view = findViewByName(root, MineBlock.ANSWER.viewIdName ?: return) ?: return
+        val view = findViewByName(root, block.viewIdName ?: return) ?: return
         synchronized(naturalVisibility) { if (view in naturalVisibility) naturalVisibility[view] = View.GONE }
+    }
+
+    private fun quizWithdrawn(accountMine: Any?): Boolean {
+        val field = answerField ?: return false
+        val quiz = accountMine?.let(field::get) ?: return true
+        return quiz.javaClass.optionalField("activityAnswer")?.get(quiz) != null
+    }
+
+    /** Bilibili shows the button only for a `theme` entry with a link. */
+    private fun themeWithdrawn(accountMine: Any?): Boolean {
+        val field = topEntrancesField ?: return false
+        val entries = accountMine?.let(field::get) as? List<*> ?: return true
+        return entries.filterNotNull().none { entry ->
+            readString(entry.javaClass.optionalField("type"), entry) == "theme" && readString(entry.javaClass.optionalField("uri"), entry).isNotEmpty()
+        }
     }
 
     private fun rehide(root: View) {

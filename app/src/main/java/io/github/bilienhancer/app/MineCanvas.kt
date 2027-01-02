@@ -470,6 +470,7 @@ private fun topBarFallback(block: MineBlock): ImageVector = when (block) {
     MineBlock.CAST -> SettingsIcons.PictureInPicture
     MineBlock.SCAN -> SettingsIcons.Search
     MineBlock.THEME -> SettingsIcons.Layers
+    MineBlock.THEME_ENTRANCE -> SettingsIcons.Palette
     MineBlock.DARK_MODE -> SettingsIcons.PauseCircle
     MineBlock.MESSAGE -> Icons.Rounded.Notifications
     MineBlock.ANSWER -> SettingsIcons.Award
