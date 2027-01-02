@@ -57,6 +57,7 @@ enum class EventCode(val stage: Stage, val level: Level, val title: String) {
     FEED_CARDS_REMOVED(Stage.RULE, Level.INFO, "移除整卡"),
     FEED_BANNERS_REMOVED(Stage.RULE, Level.INFO, "移除过子项的轮播卡"),
     FEED_REWRITTEN(Stage.RULE, Level.INFO, "返回改写后的列表"),
+    FEED_RESTORED(Stage.RULE, Level.INFO, "还原标题和封面的卡片"),
     FEED_REFILL_ASKED(Stage.RULE, Level.INFO, "请求补充卡片"),
     FEED_REFILL_FAILED(Stage.RULE, Level.WARN, "补充请求没有可用结果"),
     FEED_REFILLED(Stage.RULE, Level.INFO, "补回的卡片"),

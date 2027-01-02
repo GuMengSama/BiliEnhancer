@@ -6,6 +6,7 @@ import com.bilibili.pegasus.data.interestchoose.InterestChoose
 import com.google.gson.annotations.SerializedName
 import io.github.bilienhancer.core.Features
 import io.github.bilienhancer.core.HookStatus
+import io.github.bilienhancer.core.OriginalVideoCard
 import io.github.bilienhancer.core.RecommendationDetails
 import io.github.bilienhancer.core.RecommendationHost
 import io.github.bilienhancer.core.flags
@@ -57,6 +58,66 @@ class FeedVideoTest {
     private fun keptByViews(vararg cards: Portrait): List<Any?> {
         rig.config.reload(flags(booleans = mapOf(Features.FEED_VIDEO to true), strings = mapOf("feed_video_views" to "1000000")))
         return parse(cards.toList())
+    }
+
+    private class MaterialCard(
+        aid: Long,
+        @field:SerializedName("material_id") val material: Long = 4235383,
+        goto: String = "av",
+        ad: AdInfo? = null,
+    ) : FeedCard("small_cover_v2", goto, "av", ad, "文艺工作者就是要有文化啊！", "bilibili://video/$aid") {
+        @field:SerializedName("cover") val image = "https://i0.hdslb.com/bfs/legacy/card.png"
+        @field:SerializedName("talk_back") val spoken = "视频,文艺工作者就是要有文化啊！,23.7万观看,"
+    }
+
+    @Test
+    fun onlyMarkedVideosUsePublicDetailsAndDuplicatesShareOneLookup() {
+        val first = MaterialCard(42)
+        val second = MaterialCard(42)
+        val others = listOf(MaterialCard(1, 0), MaterialCard(2, -1), MaterialCard(3, goto = "ad_av"),
+            MaterialCard(4, ad = AdInfo(true, false)), MaterialCard(0), MaterialCard(5, goto = "live"))
+        val input = others + listOf(first, second, null)
+        var requests = 0
+        val original = OriginalVideoCard("杨澜对话张新成", "https://i0.hdslb.com/bfs/archive/show.jpg")
+        RecommendationHost.lookup = { queries, _ ->
+            requests++
+            assertEquals(setOf(Video(42)), queries)
+            mapOf(Video(42) to RecommendationDetails(null, 42, original))
+        }
+        rig.config.reload(flags())
+        assertSame(input, parse(input))
+        rig.config.reload(flags(Features.FEED_ORIGINAL to true))
+        parse(others)
+        assertEquals(0, requests)
+        assertSame(input, parse(input))
+        assertEquals(1, requests)
+        for (card in listOf(first, second)) {
+            assertEquals(original.title, card.title)
+            assertEquals(original.cover, card.image)
+            assertEquals("视频,杨澜对话张新成,23.7万观看,", card.spoken)
+            assertEquals("bilibili://video/42", card.uri)
+        }
+        for (card in others) assertEquals("文艺工作者就是要有文化啊！", card.title)
+    }
+
+    @Test
+    fun keywordsSeeRestoredTitleAndMissingDetailsLeaveCardsAlone() {
+        val keep = MaterialCard(1)
+        val missing = MaterialCard(2)
+        val blocked = MaterialCard(3)
+        RecommendationHost.lookup = { _, _ ->
+            mapOf(Video(1) to RecommendationDetails(null, 1),
+                Video(3) to RecommendationDetails(null, 3, OriginalVideoCard("杨澜对话张新成", "https://i0.hdslb.com/bfs/archive/show.jpg")))
+        }
+        rig.config.reload(flags(
+            booleans = mapOf(Features.FEED_ORIGINAL to true, Features.FEED_KEYWORD to true),
+            strings = mapOf("feed_filter_keywords" to "杨澜"),
+        ))
+        assertEquals(listOf(keep, missing), parse(listOf(keep, missing, blocked)))
+        for (card in listOf(keep, missing)) {
+            assertEquals("文艺工作者就是要有文化啊！", card.title)
+            assertEquals("https://i0.hdslb.com/bfs/legacy/card.png", card.image)
+        }
     }
 
     @Test

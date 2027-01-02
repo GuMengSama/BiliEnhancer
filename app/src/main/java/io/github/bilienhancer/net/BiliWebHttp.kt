@@ -3,6 +3,7 @@ package io.github.bilienhancer.net
 import io.github.bilienhancer.core.AiSummary
 import io.github.bilienhancer.core.CapturedVideoMeta
 import io.github.bilienhancer.core.DownloadOption
+import io.github.bilienhancer.core.OriginalVideoCard
 import io.github.bilienhancer.core.RecommendationDetails
 import io.github.bilienhancer.core.RecommendationQuery
 import io.github.bilienhancer.core.VideoToolsCodec
@@ -115,7 +116,7 @@ object BiliWebHttp {
 
     internal class RateLimited : IOException()
 
-    /** Fetch only the public data needed. Use one combined request if both fields are needed or the MID is missing. */
+    /** The public view reply serves both the publication date filter and original card restoration. */
     internal fun recommendationDetails(query: RecommendationQuery): RecommendationDetails? {
         val path = when (query) {
             is RecommendationQuery.Uploader -> "card?mid=${query.mid}"
@@ -146,7 +147,12 @@ object BiliWebHttp {
             }
             is RecommendationQuery.Video -> {
                 if (data.optLong("aid") != query.aid) return null
-                RecommendationDetails(null, data.published() ?: return null)
+                val title = (data.opt("title") as? String)?.takeIf { it.isNotBlank() }
+                val pic = (data.opt("pic") as? String)?.trim()
+                val original = if (title != null && pic != null && COVER_URL.matches(pic)) {
+                    OriginalVideoCard(title, VideoToolsCodec.fullSizeCover(pic))
+                } else null
+                RecommendationDetails(null, data.published(), original).takeIf { it.published != null || it.original != null }
             }
             is RecommendationQuery.Detail -> {
                 val view = data.optJSONObject("View") ?: return null
@@ -156,6 +162,8 @@ object BiliWebHttp {
             }
         }
     }
+
+    private val COVER_URL = Regex("""(?:https?:)?//[\w.-]+\.hdslb\.com/bfs/\S+""")
 
     fun fetchViewMeta(bvid: String, cookies: String): CapturedVideoMeta? {
         val res = getBytes("$VIEW_URL$bvid", cookies, MAX_JSON_BYTES) as? HttpBytesResult.Ok ?: return null

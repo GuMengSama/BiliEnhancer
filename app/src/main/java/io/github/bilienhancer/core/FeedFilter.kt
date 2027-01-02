@@ -238,6 +238,55 @@ private fun FeedKindHost.video(item: Any): RecommendedVideo? {
     return RecommendedVideo(aid, duration, item.coverViews(), mid)
 }
 
+/** In the Android feed a promoted title can look like any other av. A cover test alone is unrelated. */
+private fun restoreFeedOriginals(call: Call): Outcome {
+    val items = call.args[0] as? List<*> ?: return Outcome.Proceed
+    val host = FeedKindHost(call.loader)
+    val candidates = items.mapNotNull { item ->
+        if (item == null || !host.isData(item) || host.cardGoto(item) != "av") return@mapNotNull null
+        val material = item.pegasusValue("material_id") as? Number ?: return@mapNotNull null
+        if (material.toLong() <= 0 || item.pegasusValue("ad_info")?.pegasusValue("is_ad") == true) return@mapNotNull null
+        val aid = host.video(item)?.aid ?: return@mapNotNull null
+        item to RecommendationQuery.Video(aid)
+    }
+    if (candidates.isEmpty()) return Outcome.Proceed
+    FilterPass.looksUp()
+    val details = RecommendationHost.lookup(candidates.mapTo(linkedSetOf()) { it.second }, false)
+    val restored = candidates.count { (item, query) ->
+        val original = details[query]?.original ?: return@count false
+        item.restoreOriginal(original)
+    }
+    if (restored == 0) return Outcome.Proceed
+    Trail.note(Features.FEED_ORIGINAL, EventCode.FEED_RESTORED, restored)
+    return Outcome.Watched
+}
+
+/** Check both fields before changing either. Keep the rest of the accessibility label, including the counters. */
+private fun Any.restoreOriginal(original: OriginalVideoCard): Boolean {
+    val title = pegasusField(this, "title") ?: return false
+    val cover = pegasusField(this, "cover") ?: return false
+    val oldTitle = title.get(this) as? String ?: return false
+    val oldCover = cover.get(this) as? String ?: return false
+    if (oldTitle == original.title && oldCover == original.cover) return false
+    title.set(this, original.title)
+    cover.set(this, original.cover)
+    val spoken = pegasusField(this, "talk_back")
+    val label = spoken?.get(this) as? String
+    if (label != null && oldTitle.isNotBlank() && oldTitle != original.title && oldTitle in label) {
+        spoken.set(this, label.replaceFirst(oldTitle, original.title))
+    }
+    return true
+}
+
+internal val feedOriginal = Feature(
+    key = Features.FEED_ORIGINAL,
+    title = "还原首页视频的标题和封面",
+    summary = "首页推荐的标题或封面与实际不符时，优先显示视频详情页的标题和封面。下拉刷新生效",
+    category = Category.HOME,
+    topic = Topic.HOME_FEED,
+    rules = listOf(Rule.Method(PEGASUS_RESPONSE_CTOR, decide = ::restoreFeedOriginals)),
+)
+
 /**
  * PegasusResponse.copy reuses the same card objects when balancing columns. Once the host has laid
  * them out, a late lookup must not punch a new hole in a row. A fresh response gets fresh objects.

@@ -14,6 +14,7 @@ object Features {
     const val HOME_AUTO_REFRESH = "home_auto_refresh"
     const val FEED_AD = "feed_ad"
     const val FEED_FILTER = "feed_filter"
+    const val FEED_ORIGINAL = "feed_original"
     const val FEED_VIDEO = "feed_video"
     const val FEED_KEYWORD = "feed_keyword"
     const val FEED_REFILL = "feed_refill"
@@ -94,6 +95,7 @@ object Features {
         homeAutoRefresh,
         feedAd,
         feedFilter,
+        feedOriginal,
         feedKeyword,
         feedVideo,
         feedRefill,

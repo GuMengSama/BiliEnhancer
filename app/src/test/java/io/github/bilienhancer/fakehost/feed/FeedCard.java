@@ -17,6 +17,7 @@ public class FeedCard implements BasePegasusData {
     @SerializedName("ad_info")
     private final AdInfo d;
 
+    @SerializedName("title")
     private final String title;
     private final String uri;
 

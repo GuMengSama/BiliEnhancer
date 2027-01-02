@@ -57,7 +57,8 @@ internal class RecommendationSettings(key: String) {
 internal const val RECOMMENDATION_SUMMARY = "只保留符合全部条件的视频。等级和发布时间需向 B 站查询，缺失的条件会跳过"
 
 internal data class RecommendedVideo(val aid: Long?, val duration: Long?, val views: Long?, val mid: Long? = null)
-internal data class RecommendationDetails(val level: Int?, val published: Long?)
+internal data class OriginalVideoCard(val title: String, val cover: String)
+internal data class RecommendationDetails(val level: Int?, val published: Long?, val original: OriginalVideoCard? = null)
 
 /** Account IDs and video IDs may have the same numeric value. Each endpoint has its own cache keys. */
 internal sealed interface RecommendationQuery {

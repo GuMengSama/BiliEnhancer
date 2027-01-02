@@ -1,5 +1,6 @@
 package io.github.bilienhancer.hook
 
+import io.github.bilienhancer.core.OriginalVideoCard
 import io.github.bilienhancer.core.RecommendationDetails
 import io.github.bilienhancer.core.RecommendationQuery.Detail
 import io.github.bilienhancer.core.RecommendationQuery.Uploader
@@ -14,6 +15,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecommendationLookupsTest {
+    @Test
+    fun originalNeedsMatchingAidAndBothTitleAndCover() {
+        val body = """{"code":0,"data":{"aid":42,"title":"清唱版","pic":"http://i0.hdslb.com/bfs/archive/test.jpg","pubdate":123}}"""
+        fun parse(text: String) = BiliWebHttp.parseRecommendationDetails(Video(42), text)
+        val card = OriginalVideoCard("清唱版", "https://i0.hdslb.com/bfs/archive/test.jpg")
+        assertEquals(RecommendationDetails(null, 123, card), parse(body))
+        assertNull(parse(body.replace("42", "43")))
+        assertEquals(RecommendationDetails(null, 123), parse(body.replace("清唱版", " ")))
+        assertNull(parse(body.replace("hdslb.com", "example.org"))?.original)
+        assertNull(parse(body.replace("pic", "missing"))?.original)
+    }
+
     @Test
     fun parsesOnlyTheRequestedVideoAndDistinguishesZeroFromMissingLevel() {
         fun parse(body: String) = BiliWebHttp.parseRecommendationDetails(Detail(123), body)

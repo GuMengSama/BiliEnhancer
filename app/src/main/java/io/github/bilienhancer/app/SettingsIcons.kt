@@ -67,6 +67,7 @@ fun featureIcon(key: String): ImageVector = when (key) {
     Features.HOME_AUTO_REFRESH -> SettingsIcons.RotateCw
     Features.FEED_AD -> SettingsIcons.Home
     Features.FEED_FILTER -> SettingsIcons.LayoutGrid
+    Features.FEED_ORIGINAL -> SettingsIcons.ImagePlay
     Features.FEED_VIDEO, Features.RELATE_VIDEO -> SettingsIcons.Filter
     Features.FEED_KEYWORD -> SettingsIcons.TextSearch
     Features.FEED_REFILL -> SettingsIcons.ListChecks
