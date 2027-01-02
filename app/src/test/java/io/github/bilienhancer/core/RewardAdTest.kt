@@ -1,5 +1,6 @@
 package io.github.bilienhancer.core
 
+import com.bilibili.story.page.PageController
 import kotlin.coroutines.Continuation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -108,6 +109,8 @@ class RewardAdTest {
         fun b(): SeasonIaaState = state
     }
 
+    private class BarePlacement(@Suppress("unused") val a: ItemId, @Suppress("unused") @JvmField var b: SeasonIaaState)
+
     class Page(@Suppress("unused") val a: Long, private val current: Long) {
         val moved = ArrayList<ItemId>()
 
@@ -117,20 +120,24 @@ class RewardAdTest {
         }
     }
 
-    class StorySeasonIaaService(@Suppress("unused") val a: Page)
+    class StorySeasonIaaService(@Suppress("unused") val a: Any)
 
     class StorySeasonIaaCoordinator(@Suppress("unused") val a: StorySeasonIaaService)
 
-    private class Recover(@Suppress("unused") val a: Placement, @Suppress("unused") val b: StorySeasonIaaCoordinator)
+    private class Recover(@Suppress("unused") val a: Any, @Suppress("unused") val b: StorySeasonIaaCoordinator)
 
     private enum class Suspended { COROUTINE_SUSPENDED }
 
     private fun movedAfter(state: SeasonIaaState, result: Any = Unit): List<ItemId> {
         val page = Page(a = 7L, current = 31L)
-        val recover = Recover(Placement(state, AD), StorySeasonIaaCoordinator(StorySeasonIaaService(page)))
+        recover(Placement(state, AD), page, result)
+        return page.moved
+    }
+
+    private fun recover(placement: Any, page: Any, result: Any = Unit) {
+        val recover = Recover(placement, StorySeasonIaaCoordinator(StorySeasonIaaService(page)))
         val outcome = router.decide(KMP_RECOVER, Call(listOf(Unit), Any::class.java, listOf(Any::class.java), receiver = recover))
         assertSame(result, (outcome as Outcome.Transform).result(result))
-        return page.moved
     }
 
     @Test
@@ -142,6 +149,40 @@ class RewardAdTest {
 
         assertEquals(listOf(AD), movedAfter(SeasonIaaState.REWARDED))
         assertEquals(HookStatus.Active(1), status())
+    }
+
+    @Test
+    fun aPlacementWithoutAGetterIsReadFromItsField() {
+        val page = Page(a = 7L, current = 31L)
+
+        recover(BarePlacement(AD, SeasonIaaState.REWARDING), page)
+        assertEquals(emptyList<ItemId>(), page.moved)
+        recover(BarePlacement(AD, SeasonIaaState.REWARDED), page)
+
+        assertEquals(listOf(AD), page.moved)
+        assertEquals(HookStatus.Active(1), status())
+    }
+
+    @Test
+    fun aRequestWhoseContinuationR8NarrowedStillMovesTheFeed() {
+        val page = PageController(7L, 31L, false)
+
+        recover(Placement(SeasonIaaState.REWARDED, AD), page)
+
+        assertEquals(listOf(AD), page.moved)
+        assertEquals(listOf(7L, 31L), page.started)
+    }
+
+    @Test
+    fun aNarrowedRequestThatHadToWaitRunsOnceAndOnlyToItsEnd() {
+        val page = PageController(7L, 31L, true)
+
+        recover(Placement(SeasonIaaState.REWARDED, AD), page)
+        assertEquals(emptyList<ItemId>(), page.moved)
+        page.unlock()
+
+        assertEquals(listOf(AD), page.moved)
+        assertEquals(listOf(7L, 31L), page.started)
     }
 
     @Test

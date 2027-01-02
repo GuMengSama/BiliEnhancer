@@ -70,19 +70,29 @@ private fun turnPage(coordinator: Any, event: Any) {
     scroll.invoke(pager, current + 1, true)
 }
 
-private fun seasonState(placement: Any): Any? =
-    placement.javaClass.declaredMethods.singleOrNull { it.parameterCount == 0 && it.returnType.simpleName == "SeasonIaaState" }
-        ?.apply { isAccessible = true }?.invoke(placement)
+private const val SEASON_STATE = "SeasonIaaState"
 
-private const val CONTINUATION = "kotlin.coroutines.Continuation"
+private fun seasonState(placement: Any): Any? {
+    val type = placement.javaClass
+    val getter = type.declaredMethods.singleOrNull { it.parameterCount == 0 && it.returnType.simpleName == SEASON_STATE }
+    if (getter != null) return getter.apply { isAccessible = true }.invoke(placement)
+    return type.declaredFields.singleOrNull { it.type.simpleName == SEASON_STATE }?.apply { isAccessible = true }?.get(placement)
+}
+
+private val CONTINUATIONS = setOf("kotlin.coroutines.Continuation", "kotlin.coroutines.jvm.internal.ContinuationImpl")
+
+/** The state in which the KMP feed's request below keeps itself while it waits. */
+private const val REQUEST_STATE = "com.bilibili.story.page.PageController\$requestAdjacentIfCurrent\$1"
 
 /**
- * The KMP feed's own way to go on when a live card ends: `(item id, generation, Boolean, Continuation)`. It moves only from
- * the item that is on screen and only for the current generation, so it can be offered every number the page holds.
+ * The KMP feed's own way to go on when a live card ends. It takes an item id, a generation, a Boolean and a continuation, in an
+ * order R8 picks. It moves only from the item that is on screen and only for the current generation, so it can be offered every
+ * number the page holds.
  */
 private fun adjacentRequest(page: Any) = page.javaClass.declaredMethods.singleOrNull {
     val params = it.parameterTypes
-    params.size == 4 && params[1] == Long::class.javaPrimitiveType && params[2] == Boolean::class.javaPrimitiveType && params[3].name == CONTINUATION
+    params.size == 4 && params.count { type -> type == Long::class.javaPrimitiveType } == 1 &&
+        params.count { type -> type == Boolean::class.javaPrimitiveType } == 1 && params.count { type -> type.name in CONTINUATIONS } == 1
 }
 
 /** A host coroutine's caller that drops the result. */
@@ -101,6 +111,19 @@ private fun nobody(type: Class<*>): Any {
 }
 
 /**
+ * What a request of [page] takes as its [type] of continuation. Where R8 has narrowed that to a class no proxy can be, it is the
+ * state the request would make for itself. The sign bit is how the request knows its own state, and without it would wrap this one
+ * and run a second time once done; the rest of the label, zero, is its beginning.
+ */
+private fun callerOf(page: Any, type: Class<*>): Any {
+    if (type.isInterface) return nobody(type)
+    val state = page.javaClass.classLoader!!.loadClass(REQUEST_STATE)
+    val constructor = state.declaredConstructors.single().apply { isAccessible = true }
+    val label = state.getDeclaredField("label").apply { isAccessible = true }
+    return constructor.newInstance(page, nobody(constructor.parameterTypes[1])).also { label.setInt(it, Int.MIN_VALUE) }
+}
+
+/**
  * Moves the KMP feed on from the ad whose unlocking [recover] just finished, which happens once for each reward. A host whose
  * feed has no such request stays put.
  */
@@ -112,11 +135,21 @@ private fun turnKmpPage(recover: Any) {
     val (page, request) = coordinator.fieldValues().filter { it.javaClass.simpleName == "StorySeasonIaaService" }
         .flatMap { it.fieldValues() }
         .firstNotNullOfOrNull { page -> adjacentRequest(page)?.let { page to it } } ?: return
-    val ad = placement.fieldValues().singleOrNull { it.javaClass == request.parameterTypes[0] } ?: return
+    val ad = placement.fieldValues().singleOrNull { it.javaClass in request.parameterTypes } ?: return
     val generations = page.javaClass.declaredFields.filter { it.type == Long::class.javaPrimitiveType }
         .map { it.isAccessible = true; it.getLong(page) }
     request.isAccessible = true
-    for (generation in generations.distinct()) request.invoke(page, ad, generation, false, nobody(request.parameterTypes[3]))
+    for (generation in generations.distinct()) {
+        val args = request.parameterTypes.map { type ->
+            when (type) {
+                ad.javaClass -> ad
+                Long::class.javaPrimitiveType -> generation
+                Boolean::class.javaPrimitiveType -> false
+                else -> callerOf(page, type)
+            }
+        }
+        request.invoke(page, *args.toTypedArray())
+    }
 }
 
 /**
