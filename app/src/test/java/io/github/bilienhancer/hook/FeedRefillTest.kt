@@ -294,7 +294,7 @@ class FeedRefillTest {
     @Test
     fun aMissingHostClassFailsThisFeatureOnly() {
         rig = AdapterRig(registry = Features.all)
-        points = hookAll(HidingLoader(setOf("com.bilibili.pegasus.request.ApiManagerKt\$cacheIndexFeed\$job\$1")))
+        points = hookAll(HidingLoader(setOf("com.bilibili.pegasus.request.a")))
         on()
         val loaded = load(page())
         assertSame(loaded.sent, loaded.returned)

@@ -8,7 +8,6 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-private const val SERVICE_GENERATOR = "com.bilibili.okretro.ServiceGenerator"
 private const val GENERAL_RESPONSE = "com.bilibili.okretro.GeneralResponse"
 private const val PARSER = "com.bilibili.okretro.converter.IParser"
 private const val CONVERTER = "retrofit2.Converter"
@@ -16,8 +15,9 @@ private const val QUERY = "retrofit2.http.Query"
 private const val FEED_CONFIG = "com.bilibili.pegasus.PegasusDDConfigKt"
 private const val HOLDER_DATA = "com.bilibili.pegasus.PegasusHolderData"
 
-/** R8 renames the feed's API interface. This class keeps its name and its constructor takes one. */
-private const val PRELOAD_JOB = "com.bilibili.pegasus.request.ApiManagerKt\$cacheIndexFeed\$job\$1"
+/** R8 renames the feed's API interface. This class keeps its name and its only Lazy makes the service Bilibili calls. */
+private const val FEED_API_MANAGER = "com.bilibili.pegasus.request.a"
+private const val LAZY = "kotlin.Lazy"
 private const val SUPPLEMENT = "getSupplementIndexList"
 private const val SUPPLEMENT_ACTION = "supplement_action"
 private const val FEED_PATH = "/x/v2/feed/index"
@@ -170,9 +170,10 @@ private class RefillHost(private val loader: ClassLoader, callType: Class<*>) {
     private val code = load(GENERAL_RESPONSE).getField("code")
     private val data = load(GENERAL_RESPONSE).getField("data")
 
-    private val api = load(PRELOAD_JOB).declaredConstructors.flatMap { it.parameterTypes.asList() }
-        .first { type -> type.isInterface && type.methods.any { it.name == SUPPLEMENT } }
-    private val supplement = api.methods.single { it.name == SUPPLEMENT }
+    /** Bilibili took the page's own request from it, so it exists by now. */
+    private val service = load(FEED_API_MANAGER).declaredFields.single { it.type.name == LAZY }
+        .let { it.type.getMethod("getValue").call(it.get(null)) }!!
+    private val supplement = service.javaClass.interfaces.flatMap { it.methods.asList() }.single { it.name == SUPPLEMENT }
     private val queryNames = supplement.parameterAnnotations.map { notes ->
         val note = notes.first { it.annotationClass.java.name == QUERY }
         note.annotationClass.java.getMethod("value").call(note) as String
@@ -184,7 +185,6 @@ private class RefillHost(private val loader: ClassLoader, callType: Class<*>) {
     } catch (_: ReflectiveOperationException) {
         null
     }
-    private val service = load(SERVICE_GENERATOR).getMethod("createService", Class::class.java).call(null, api)
 
     fun url(biliCall: Any): Any = requestUrl.call(request.call(biliCall))!!
 
