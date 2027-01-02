@@ -42,16 +42,25 @@ internal class NewPageFullMenu(private val reader: NewPageReader, private val en
             .invoke(null, wide, SIDE_DP, 0f, SIDE_DP, BOTTOM_DP)
 
         /** `(modifier, rows, composer, changed)` */
-        private val group = layout.composable(compose.modifierType, compose.function(2), compose.composerType, INT)
+        private val group = checkNotNull(layout.composable(compose.modifierType, compose.function(2), compose.composerType, INT))
 
-        /** `(title, icon, onClick, modifier, value, arrow, contentDescription, composer, changed, defaulted)` */
-        private val link = layout.composable(
-            TEXT, TEXT, compose.function(0), compose.modifierType, TEXT, Boolean::class.java, TEXT, compose.composerType, INT, INT,
-        )
+        private val plainLink = layout.link()
+
+        /**
+         * `(title, icon, onClick, modifier, value, arrow, contentDescription, composer, changed, defaulted)`, until 9.23 with a
+         * painter before the composer, which is drawn instead of the icon unless it is null, its default.
+         */
+        private val link = plainLink ?: checkNotNull(layout.link(compose.loader.load("androidx.compose.ui.graphics.painter.Painter")))
+
+        /** Stand-ins for the parameters between modifier and composer, which [defaulted] leaves to their defaults. */
+        private val optional = if (plainLink != null) arrayOf(null, false, null) else arrayOf(null, false, null, null)
+
+        /** A bit for each parameter, from the first one on. */
+        private val defaulted = ((1 shl optional.size) - 1) shl REQUIRED
 
         fun contentWith(content: Any, entries: List<Pair<DescLinkEntry, Any>>): Any {
             val rows = compose.lambda(2) { (composer, _) ->
-                for ((entry, open) in entries) link.callHost(null, entry.label, entry.icon, open, wide, null, false, null, composer, 0, DEFAULTED)
+                for ((entry, open) in entries) link.callHost(null, entry.label, entry.icon, open, wide, *optional, composer, 0, defaulted)
             }
             return compose.lambda(3) { (scope, composer, changed) ->
                 compose.run(content, scope, composer, changed)
@@ -59,8 +68,12 @@ internal class NewPageFullMenu(private val reader: NewPageReader, private val en
             }
         }
 
+        private fun Class<*>.link(vararg painter: Class<*>) = composable(
+            TEXT, TEXT, compose.function(0), compose.modifierType, TEXT, Boolean::class.java, TEXT, *painter, compose.composerType, INT, INT,
+        )
+
         private fun Class<*>.composable(vararg params: Class<*>) =
-            declaredMethods.single { it.parameterTypes.contentEquals(params) }.apply { isAccessible = true }
+            declaredMethods.singleOrNull { it.parameterTypes.contentEquals(params) }?.apply { isAccessible = true }
     }
 
     private companion object {
@@ -72,7 +85,7 @@ internal class NewPageFullMenu(private val reader: NewPageReader, private val en
         const val SIDE_DP = 16f
         const val BOTTOM_DP = 20f
 
-        /** value, arrow and contentDescription */
-        const val DEFAULTED = 0b1110000
+        /** title, icon, onClick and modifier */
+        const val REQUIRED = 4
     }
 }

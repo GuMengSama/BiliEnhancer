@@ -142,6 +142,7 @@ class NewPageComposeTest {
     }
 
     private val layout = Class.forName("io.github.bilienhancer.fakehost.FakeFullMenuKt")
+    private val painterLayout = Class.forName("io.github.bilienhancer.fakehost.FakePainterFullMenuKt")
 
     private var downloads by mutableStateOf(true)
     private val done = ArrayList<Any>()
@@ -154,20 +155,25 @@ class NewPageComposeTest {
     )
 
     @Composable
-    private fun FullMenu() {
+    private fun FullMenu(layout: Class<*>) {
         val content: @Composable ColumnScope.() -> Unit = { Link("播放反馈", "feedback@500", {}, Modifier) }
-        val shown = fullMenu.withEntries(layout, content) ?: content
-        assertNull("the panel composes itself again with what it got", fullMenu.withEntries(layout, shown).takeIf { shown !== content })
         @Suppress("UNCHECKED_CAST")
-        Panel(Modifier, shown as @Composable ColumnScope.() -> Unit)
+        val shown = fullMenu.withEntries(layout, content) as (@Composable ColumnScope.() -> Unit)? ?: content
+        assertNull("the panel composes itself again with what it got", fullMenu.withEntries(layout, shown).takeIf { shown !== content })
+        Panel(Modifier, shown)
     }
 
     @Test
-    fun theFullScreenPanelEndsWithTheEntriesWhichCloseItFirst() {
+    fun theFullScreenPanelEndsWithTheEntriesWhichCloseItFirst() = fullScreenPanelEndsWithTheEntries(layout)
+
+    @Test
+    fun thePanelWhoseLinksTakeAPainterGetsTheEntriesWithTheirNamedIcons() = fullScreenPanelEndsWithTheEntries(painterLayout)
+
+    private fun fullScreenPanelEndsWithTheEntries(layout: Class<*>) {
         val close = { done += "closed" }
         onPage({ page ->
             fullMenu.opened(FakeFullMenu(VertexContext(CoroutineScope(Job()), contextAware(page))), close)
-            FullMenu()
+            FullMenu(layout)
         }) { page ->
             assertEquals(1, compose.onAllNodesWithText("播放反馈|feedback@500||true|").fetchSemanticsNodes().size)
             assertEquals(3, compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
